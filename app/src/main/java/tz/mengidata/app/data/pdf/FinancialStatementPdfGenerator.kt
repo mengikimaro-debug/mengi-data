@@ -72,7 +72,14 @@ data class StatementAnalyticsSnapshot(
     val pendingIncomingCount: Int = 0,
     val pendingOutgoingPaid: Double = 0.0,
     val pendingOutgoingRemaining: Double = 0.0,
-    val pendingOutgoingCount: Int = 0
+    val pendingOutgoingCount: Int = 0,
+    val pendingIncomingEntries: List<PendingTransactionEntity> = emptyList(),
+    val pendingOutgoingEntries: List<PendingTransactionEntity> = emptyList(),
+    val unpaidBillsList: List<BillEntity> = emptyList(),
+    val openInvoicesList: List<InvoiceWithItems> = emptyList(),
+    val linkedPendingByTxnId: Map<String, PendingTransactionEntity> = emptyMap(),
+    val highBillThreshold: Double = 100_000.0,
+    val highBillIds: Set<String> = emptySet()
 )
 
 /**
@@ -117,15 +124,30 @@ object FinancialStatementPdfGenerator {
         val bronzeLight = Color.parseColor("#DFC7A2")
         val bronzeSoft = Color.parseColor("#F4EDE1")
 
-        // Semantic Bucket Palette (Zero Green)
+        // Semantic Bucket Palette (Zero Green) + Horizontal Row Fill Backgrounds
         val income = Color.parseColor("#24476E")
-        val incomeSoft = Color.parseColor("#E1E9F2")
-        val personal = Color.parseColor("#7E4949")
-        val personalSoft = Color.parseColor("#F2E4E4")
-        val household = Color.parseColor("#3A526E")
-        val householdSoft = Color.parseColor("#E3EAF1")
+        val incomeSoft = Color.parseColor("#D3E1F0")
+        val incomeRowBg = Color.parseColor("#E8F0F8")
+
+        val highBill = Color.parseColor("#5B4378")
+        val highBillSoft = Color.parseColor("#DFD6EE")
+        val highBillRowBg = Color.parseColor("#EDE7F6")
+
+        val bill = Color.parseColor("#7D5D3B")
+        val billSoft = Color.parseColor("#EADECB")
+        val billRowBg = Color.parseColor("#F6EFE3")
+
+        val household = Color.parseColor("#355C69")
+        val householdSoft = Color.parseColor("#D4E5EA")
+        val householdRowBg = Color.parseColor("#E5F1F4")
+
         val savings = Color.parseColor("#4E446B")
-        val savingsSoft = Color.parseColor("#E7E4F0")
+        val savingsSoft = Color.parseColor("#DDD7EC")
+        val savingsRowBg = Color.parseColor("#ECE9F5")
+
+        val personal = Color.parseColor("#8A4436")
+        val personalSoft = Color.parseColor("#F2DDD7")
+        val personalRowBg = Color.parseColor("#FAECE8")
 
         val monoLabelMuted = Color.parseColor("#9BA8B8")
         val surplusBg = Color.parseColor("#243A52")
@@ -203,14 +225,47 @@ object FinancialStatementPdfGenerator {
             .sortedByDescending { it.amount }
             .take(3)
 
-        val pendingIn = pendingTransactions.filter { it.isIncome }
-        val pendingOut = pendingTransactions.filter { !it.isIncome }
+        val pendingIn = pendingTransactions
+            .filter { it.isIncome }
+            .sortedWith(compareBy<PendingTransactionEntity> { it.isFullyPaid }.thenBy { it.expectedDate })
+        val pendingOut = pendingTransactions
+            .filter { !it.isIncome }
+            .sortedWith(compareBy<PendingTransactionEntity> { it.isFullyPaid }.thenBy { it.expectedDate })
         val pendingInReceived = safeFinite(pendingIn.sumOf { safeFinite(it.effectivePaidAmount) })
         val pendingInRemaining = safeFinite(pendingIn.filter { !it.isFullyPaid }.sumOf { safeFinite(it.remainingAmount) })
         val pendingInOpenCount = pendingIn.count { !it.isFullyPaid }
         val pendingOutPaid = safeFinite(pendingOut.sumOf { safeFinite(it.effectivePaidAmount) })
         val pendingOutRemaining = safeFinite(pendingOut.filter { !it.isFullyPaid }.sumOf { safeFinite(it.remainingAmount) })
         val pendingOutOpenCount = pendingOut.count { !it.isFullyPaid }
+
+        val linkedMap = buildMap<String, PendingTransactionEntity> {
+            pendingTransactions.forEach { p ->
+                val lId = p.linkedTxnId?.trim().orEmpty()
+                if (lId.isNotEmpty()) put(lId, p)
+                put(p.id, p)
+            }
+        }
+
+        val nonHouseholdBills = bills.filter { !AutoAccountingEngine.isHouseholdBill(it) }
+        val avgBillAmt = if (nonHouseholdBills.isNotEmpty()) {
+            safeFinite(nonHouseholdBills.sumOf { safeFinite(it.amount) } / nonHouseholdBills.size)
+        } else 0.0
+        val highBillThreshold = max(100_000.0, avgBillAmt * 1.25)
+        val highBillIds = buildSet<String> {
+            nonHouseholdBills.forEach { b ->
+                if (safeFinite(b.amount) >= highBillThreshold) {
+                    add(b.id)
+                    val lTxn = b.linkedTxnId?.trim().orEmpty()
+                    if (lTxn.isNotEmpty()) add(lTxn)
+                }
+            }
+            periodTxns.forEach { t ->
+                val b = AutoAccountingEngine.classifyTransaction(t)
+                if (!t.isIncome && (b == AutoBucket.BILL || b == AutoBucket.HIGH_BILL_TODAY || t.source == "bill") && safeFinite(t.amount) >= highBillThreshold) {
+                    add(t.id)
+                }
+            }
+        }
 
         return StatementAnalyticsSnapshot(
             periodTransactions = periodTxns,
@@ -243,7 +298,14 @@ object FinancialStatementPdfGenerator {
             pendingIncomingCount = pendingInOpenCount,
             pendingOutgoingPaid = pendingOutPaid,
             pendingOutgoingRemaining = pendingOutRemaining,
-            pendingOutgoingCount = pendingOutOpenCount
+            pendingOutgoingCount = pendingOutOpenCount,
+            pendingIncomingEntries = pendingIn,
+            pendingOutgoingEntries = pendingOut,
+            unpaidBillsList = unpaidBills.sortedBy { it.dueDate },
+            openInvoicesList = openInvoices.sortedBy { it.invoice.dueDate },
+            linkedPendingByTxnId = linkedMap,
+            highBillThreshold = highBillThreshold,
+            highBillIds = highBillIds
         )
     }
 
@@ -587,7 +649,42 @@ object FinancialStatementPdfGenerator {
                 y,
                 countRightP
             )
-            y += 9f
+            y += 6f
+
+            // Horizontal Row Color Key Strip (Mwongozo wa Rangi za Kila Mstari)
+            val legendChips = listOf(
+                Triple(tr(language, "Mapato (Income)", "Income"), pal.incomeRowBg, pal.income),
+                Triple(tr(language, "Bili Kubwa (High Bill)", "High Bill"), pal.highBillRowBg, pal.highBill),
+                Triple(tr(language, "Bili (Bill)", "Bill"), pal.billRowBg, pal.bill),
+                Triple(tr(language, "Bili Nyumbani", "Household"), pal.householdRowBg, pal.household),
+                Triple(tr(language, "Akiba", "Savings"), pal.savingsRowBg, pal.savings),
+                Triple(tr(language, "Matumizi", "Expense"), pal.personalRowBg, pal.personal)
+            )
+            var legX = MARGIN_LEFT
+            val legChipH = 14f
+            val legTxtP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 6.5f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            legendChips.forEach { (lbl, bgCol, dotCol) ->
+                val chipW = legTxtP.measureText(lbl) + 18f
+                val chipRect = RectF(legX, y, (legX + chipW).coerceAtMost(CONTENT_RIGHT), y + legChipH)
+                fillPaint.color = bgCol
+                canvas.drawRoundRect(chipRect, 4f, 4f, fillPaint)
+                val chipBorderP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 0.6f
+                    color = dotCol
+                    alpha = 90
+                }
+                canvas.drawRoundRect(chipRect, 4f, 4f, chipBorderP)
+                fillPaint.color = dotCol
+                canvas.drawCircle(chipRect.left + 6f, chipRect.centerY(), 2.3f, fillPaint)
+                legTxtP.color = dotCol
+                canvas.drawText(lbl, chipRect.left + 11f, chipRect.centerY() + 2.2f, legTxtP)
+                legX = chipRect.right + 5f
+            }
+            y += legChipH + 6f
 
             var tableBlockTop = y
             y = drawLedgerColumnHeaders(canvas, y)
@@ -619,17 +716,31 @@ object FinancialStatementPdfGenerator {
                         tableBlockTop = y - 26f
                     }
 
-                    val bucket = AutoAccountingEngine.classifyTransaction(txn)
-                    val (accentColor, softBg) = when {
-                        txn.isIncome -> pal.income to pal.incomeSoft
-                        bucket == AutoBucket.HOUSEHOLD_BILL -> pal.household to pal.householdSoft
-                        bucket == AutoBucket.SAVINGS -> pal.savings to pal.savingsSoft
-                        else -> pal.personal to pal.personalSoft
+                    val rawBucket = AutoAccountingEngine.classifyTransaction(txn)
+                    val isHighBillRow = !txn.isIncome && (
+                        txn.id in snapshot.highBillIds ||
+                            (txn.linkedId != null && txn.linkedId in snapshot.highBillIds) ||
+                            rawBucket == AutoBucket.HIGH_BILL_TODAY ||
+                            ((rawBucket == AutoBucket.BILL || txn.source == "bill") && txn.amount >= snapshot.highBillThreshold)
+                        )
+                    val effectiveBucket = if (isHighBillRow) AutoBucket.HIGH_BILL_TODAY else rawBucket
+
+                    data class RowColorTheme(val accent: Int, val pillBg: Int, val rowHorizontalBg: Int)
+                    val rowTheme = when {
+                        txn.isIncome -> RowColorTheme(pal.income, pal.incomeSoft, pal.incomeRowBg)
+                        isHighBillRow -> RowColorTheme(pal.highBill, pal.highBillSoft, pal.highBillRowBg)
+                        effectiveBucket == AutoBucket.HOUSEHOLD_BILL -> RowColorTheme(pal.household, pal.householdSoft, pal.householdRowBg)
+                        effectiveBucket == AutoBucket.SAVINGS -> RowColorTheme(pal.savings, pal.savingsSoft, pal.savingsRowBg)
+                        effectiveBucket == AutoBucket.BILL || txn.source == "bill" -> RowColorTheme(pal.bill, pal.billSoft, pal.billRowBg)
+                        else -> RowColorTheme(pal.personal, pal.personalSoft, pal.personalRowBg)
                     }
+                    val accentColor = rowTheme.accent
+                    val softBg = rowTheme.pillBg
 
                     val isLastRow = idx == snapshot.periodTransactions.lastIndex
                     val rowRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + rowH)
-                    fillPaint.color = if (idx % 2 == 1) pal.ivoryTint else pal.cardIvory
+                    // Full-width horizontal background color for this line based on its bucket (Income, High Bill, Bill, Household, Savings, Expense)
+                    fillPaint.color = rowTheme.rowHorizontalBg
                     if (isLastRow) {
                         val lastPath = Path().apply {
                             addRoundRect(rowRect, floatArrayOf(0f, 0f, 0f, 0f, 8f, 8f, 8f, 8f), Path.Direction.CW)
@@ -638,6 +749,9 @@ object FinancialStatementPdfGenerator {
                     } else {
                         canvas.drawRect(rowRect, fillPaint)
                     }
+                    // Left edge vertical accent stripe on the horizontal colored line
+                    fillPaint.color = accentColor
+                    canvas.drawRect(MARGIN_LEFT, y + 1.5f, MARGIN_LEFT + 3.6f, y + rowH - 1.5f, fillPaint)
 
                     // Bucket color indicator dot + Date
                     fillPaint.color = accentColor
@@ -648,7 +762,7 @@ object FinancialStatementPdfGenerator {
                     }
                     canvas.drawText(txn.date.take(10), MARGIN_LEFT + 22f, y + 16f, dateP)
 
-                    // Entry Title + Sub-caption (Party · Category)
+                    // Entry Title + Sub-caption (Party · Category · Auto Payment Status)
                     val descMain = txn.description.ifBlank { FormatUtils.localizedCategory(txn.category, language) }
                     canvas.drawText(
                         truncateText(descMain, 214f, bodyBoldPaint),
@@ -657,9 +771,25 @@ object FinancialStatementPdfGenerator {
                         bodyBoldPaint
                     )
 
+                    val linkedPending = snapshot.linkedPendingByTxnId[txn.id]
+                        ?: txn.linkedId?.let { snapshot.linkedPendingByTxnId[it] }
+                    val autoStatusLabel = when {
+                        linkedPending != null && linkedPending.isPartiallyPaid -> {
+                            val remStr = FormatUtils.formatCompactMoney(linkedPending.remainingAmount, currency)
+                            if (txn.isIncome) {
+                                tr(language, "IMELIPWA NUSU · Bado Kuingia $remStr", "PARTIAL · Awaiting $remStr")
+                            } else {
+                                tr(language, "IMELIPWA NUSU · Bado Kulipa $remStr", "PARTIAL · Remaining $remStr")
+                            }
+                        }
+                        txn.isIncome -> tr(language, "✓ IMESHAINGIA / IMELIPWA", "✓ RECEIVED / PAID")
+                        else -> tr(language, "✓ IMELIPWA TAYARI", "✓ PAID IN FULL")
+                    }
+
                     val subParts = listOf(
                         txn.party.trim(),
-                        FormatUtils.localizedCategory(txn.category, language)
+                        FormatUtils.localizedCategory(txn.category, language),
+                        autoStatusLabel
                     ).filter { it.isNotBlank() }.distinct().joinToString(" · ")
                     canvas.drawText(
                         truncateText(subParts.ifBlank { "—" }, 214f, smallMutedPaint),
@@ -668,8 +798,13 @@ object FinancialStatementPdfGenerator {
                         smallMutedPaint
                     )
 
-                    // Soft Bucket Pill + Payment Method sub-caption
-                    val bucketLbl = truncateText(bucket.label(language), 104f, smallMutedPaint)
+                    // Soft Bucket Pill + Payment Method & Auto-Settlement sub-caption
+                    val bucketDisplayLabel = if (isHighBillRow) {
+                        tr(language, "Bili Kubwa (High Bill)", "High Bill")
+                    } else {
+                        effectiveBucket.label(language)
+                    }
+                    val bucketLbl = truncateText(bucketDisplayLabel, 104f, smallMutedPaint)
                     val pillTxtP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = accentColor
                         textSize = 7.1f
@@ -681,9 +816,21 @@ object FinancialStatementPdfGenerator {
                     canvas.drawRoundRect(pillRect, 4f, 4f, fillPaint)
                     canvas.drawText(truncateText(bucketLbl, pillW - 10f, pillTxtP), pillRect.left + 6f, pillRect.centerY() + 2.3f, pillTxtP)
 
-                    val methodLabel = FormatUtils.localizedMethod(txn.method, language)
+                    val methodBadge = buildString {
+                        append(FormatUtils.localizedMethod(txn.method, language))
+                        append(" · ")
+                        if (linkedPending != null && linkedPending.isPartiallyPaid) {
+                            append(tr(language, "Nusu", "Partial"))
+                        } else if (txn.isIncome) {
+                            append(tr(language, "Imeingia", "Settled In"))
+                        } else if (isHighBillRow) {
+                            append(tr(language, "Bili Kubwa", "High Bill"))
+                        } else {
+                            append(tr(language, "Imelipwa", "Paid"))
+                        }
+                    }
                     canvas.drawText(
-                        truncateText(methodLabel, 110f, smallMutedPaint),
+                        truncateText(methodBadge, 114f, smallMutedPaint),
                         MARGIN_LEFT + 314f,
                         y + 28f,
                         smallMutedPaint
@@ -711,7 +858,295 @@ object FinancialStatementPdfGenerator {
 
                 // Frame completed ledger table
                 canvas.drawRoundRect(RectF(MARGIN_LEFT, tableBlockTop, CONTENT_RIGHT, y), 8f, 8f, warmBorderPaint)
-                y += 18f
+                y += 16f
+            }
+
+            // ==================== 2B. AUTO-RECOGNITION LEDGER: SETTLED VS AWAITING INCOMING & OUTGOING ====================
+            val hasPendingOrObligations = snapshot.pendingIncomingEntries.isNotEmpty() ||
+                snapshot.pendingOutgoingEntries.isNotEmpty() ||
+                snapshot.unpaidBillsList.isNotEmpty() ||
+                snapshot.openInvoicesList.isNotEmpty()
+
+            if (hasPendingOrObligations) {
+                if (y + 92f > PAGE_HEIGHT - 56f) {
+                    y = startNewPageWithMasthead(
+                        subtitle = tr(language, "Utambuzi Otomatiki wa Malipo & Inayosubiri", "Auto Payment & Pending Recognition"),
+                        withLedgerHeaders = false
+                    )
+                }
+
+                fillPaint.color = pal.bronze
+                canvas.drawRect(MARGIN_LEFT, y, MARGIN_LEFT + 36f, y + 2f, fillPaint)
+                canvas.drawText(
+                    tr(
+                        language,
+                        "UTAMBUZI OTOMATIKI: MIAMALA ILIYOLIPWA TAYARI & INAYOSUBIRI KUINGIA / KULIPWA",
+                        "AUTO-RECOGNITION: SETTLED ENTRIES VS AWAITING INCOMING & OUTGOING"
+                    ),
+                    MARGIN_LEFT + 44f,
+                    y + 3.2f,
+                    trackedEyebrowPaint
+                )
+                y += 12f
+
+                // Build unified auto-recognized status rows with horizontal row background colors
+                data class AutoRecognitionRow(
+                    val dateStr: String,
+                    val title: String,
+                    val subtitle: String,
+                    val statusBadge: String,
+                    val paidSoFarStr: String,
+                    val remainingStr: String,
+                    val isIncoming: Boolean,
+                    val isSettled: Boolean,
+                    val isHighBill: Boolean = false,
+                    val isBill: Boolean = false,
+                    val isHousehold: Boolean = false
+                )
+
+                val autoRows = buildList {
+                    // 1. Pending Incoming (Miamala Inayosubiri Kuingia / Imeshaingia)
+                    snapshot.pendingIncomingEntries.forEach { p ->
+                        val title = listOf(p.party.trim(), p.description.trim()).filter { it.isNotBlank() }.joinToString(" · ")
+                            .ifBlank { FormatUtils.localizedCategory(p.category, language) }
+                        val statusBadge = when {
+                            p.isFullyPaid -> tr(language, "✓ IMESHAINGIA YOTE", "✓ FULLY RECEIVED")
+                            p.isPartiallyPaid -> tr(language, "IMELIPWA NUSU · INASUBIRI KUINGIA", "PARTIAL · AWAITING INCOMING")
+                            else -> tr(language, "BADO · INASUBIRI KUINGIA", "UNPAID · AWAITING INCOMING")
+                        }
+                        val sub = buildList {
+                            add(FormatUtils.localizedCategory(p.category, language))
+                            add(FormatUtils.localizedMethod(p.method, language))
+                            if (p.phoneNumber.isNotBlank()) add(p.phoneNumber.trim())
+                        }.joinToString(" · ")
+                        add(
+                            AutoRecognitionRow(
+                                dateStr = p.expectedDate.take(10),
+                                title = title,
+                                subtitle = sub,
+                                statusBadge = statusBadge,
+                                paidSoFarStr = "${tr(language, "Imeingia", "Received")}: ${FormatUtils.formatMoney(p.effectivePaidAmount, currency)}",
+                                remainingStr = if (p.isFullyPaid) {
+                                    tr(language, "Baki: 0 (Imekamilika)", "Rem: 0 (Settled)")
+                                } else {
+                                    "${tr(language, "Inasubiri Kuingia", "Awaiting In")}: ${FormatUtils.formatMoney(p.remainingAmount, currency)}"
+                                },
+                                isIncoming = true,
+                                isSettled = p.isFullyPaid
+                            )
+                        )
+                    }
+
+                    // 2. Open Customer Invoices awaiting incoming payment
+                    snapshot.openInvoicesList.forEach { inv ->
+                        val paidAmt = inv.invoice.amountPaid
+                        val remAmt = inv.balance
+                        val statusBadge = if (paidAmt > 0.005) {
+                            tr(language, "ANKARA NUSU · INASUBIRI KUINGIA", "INVOICE PARTIAL · AWAITING IN")
+                        } else {
+                            tr(language, "ANKARA · INASUBIRI KUINGIA", "INVOICE · AWAITING INCOMING")
+                        }
+                        add(
+                            AutoRecognitionRow(
+                                dateStr = inv.invoice.dueDate.take(10),
+                                title = "${inv.invoice.number} · ${inv.invoice.customerName}",
+                                subtitle = tr(language, "Ankara ya Mteja", "Customer Invoice"),
+                                statusBadge = statusBadge,
+                                paidSoFarStr = "${tr(language, "Imeingia", "Received")}: ${FormatUtils.formatMoney(paidAmt, currency)}",
+                                remainingStr = "${tr(language, "Inasubiri Kuingia", "Awaiting In")}: ${FormatUtils.formatMoney(remAmt, currency)}",
+                                isIncoming = true,
+                                isSettled = false
+                            )
+                        )
+                    }
+
+                    // 3. Pending Outgoing (Malipo Yanayosubiri Kulipwa / Yaliyolipa)
+                    snapshot.pendingOutgoingEntries.forEach { p ->
+                        val title = listOf(p.party.trim(), p.description.trim()).filter { it.isNotBlank() }.joinToString(" · ")
+                            .ifBlank { FormatUtils.localizedCategory(p.category, language) }
+                        val isHigh = p.amount >= snapshot.highBillThreshold
+                        val isHouse = AutoAccountingEngine.isHouseholdText("${p.description} ${p.category} ${p.party}")
+                        val statusBadge = when {
+                            p.isFullyPaid -> tr(language, "✓ IMESHAINGIA / IMELIPWA", "✓ PAID IN FULL")
+                            isHigh && p.isPartiallyPaid -> tr(language, "BILI KUBWA NUSU · BADO KULIPA", "HIGH BILL PARTIAL · REMAINING")
+                            isHigh -> tr(language, "BILI KUBWA · BADO HAIJALIPWA", "HIGH BILL · UNPAID")
+                            p.isPartiallyPaid -> tr(language, "IMELIPWA NUSU · BADO KULIPA", "PARTIAL · REMAINING TO PAY")
+                            else -> tr(language, "BADO HAIJALIPWA", "UNPAID · AWAITING PAYMENT")
+                        }
+                        val sub = buildList {
+                            add(FormatUtils.localizedCategory(p.category, language))
+                            add(FormatUtils.localizedMethod(p.method, language))
+                        }.joinToString(" · ")
+                        add(
+                            AutoRecognitionRow(
+                                dateStr = p.expectedDate.take(10),
+                                title = title,
+                                subtitle = sub,
+                                statusBadge = statusBadge,
+                                paidSoFarStr = "${tr(language, "Imelipwa Tayari", "Paid So Far")}: ${FormatUtils.formatMoney(p.effectivePaidAmount, currency)}",
+                                remainingStr = if (p.isFullyPaid) {
+                                    tr(language, "Baki: 0 (Imelipwa)", "Rem: 0 (Paid)")
+                                } else {
+                                    "${tr(language, "Bado Kulipa", "Remaining Out")}: ${FormatUtils.formatMoney(p.remainingAmount, currency)}"
+                                },
+                                isIncoming = false,
+                                isSettled = p.isFullyPaid,
+                                isHighBill = isHigh,
+                                isHousehold = isHouse
+                            )
+                        )
+                    }
+
+                    // 4. Unpaid Bills (with High Bill detection)
+                    snapshot.unpaidBillsList.forEach { bill ->
+                        val title = listOf(bill.name.trim(), bill.payee.trim()).filter { it.isNotBlank() }.joinToString(" · ")
+                        val isHigh = bill.id in snapshot.highBillIds || bill.amount >= snapshot.highBillThreshold
+                        val isHouse = AutoAccountingEngine.isHouseholdBill(bill)
+                        add(
+                            AutoRecognitionRow(
+                                dateStr = bill.dueDate.take(10),
+                                title = title,
+                                subtitle = FormatUtils.localizedCategory(bill.category, language),
+                                statusBadge = if (isHigh) {
+                                    tr(language, "BILI KUBWA · BADO HAIJALIPWA", "HIGH BILL · UNPAID")
+                                } else {
+                                    tr(language, "BILI · BADO HAIJALIPWA", "BILL · UNPAID")
+                                },
+                                paidSoFarStr = "${tr(language, "Imelipwa Tayari", "Paid So Far")}: ${FormatUtils.formatMoney(0.0, currency)}",
+                                remainingStr = "${tr(language, "Bado Kulipa", "Remaining Out")}: ${FormatUtils.formatMoney(bill.amount, currency)}",
+                                isIncoming = false,
+                                isSettled = false,
+                                isHighBill = isHigh,
+                                isBill = true,
+                                isHousehold = isHouse
+                            )
+                        )
+                    }
+                }
+
+                if (autoRows.isNotEmpty()) {
+                    var pendingBlockTop = y
+                    val hdrRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + 24f)
+                    fillPaint.color = pal.stoneMuted
+                    canvas.drawRoundRect(hdrRect, 6f, 6f, fillPaint)
+                    fillPaint.color = pal.obsidian
+                    canvas.drawRect(MARGIN_LEFT, y + 22.5f, CONTENT_RIGHT, y + 24f, fillPaint)
+
+                    val th = Paint(trackedEyebrowPaint).apply {
+                        color = pal.inkPrimary
+                        textSize = 7.0f
+                    }
+                    val thRight = Paint(th).apply { textAlign = Paint.Align.RIGHT }
+                    canvas.drawText(tr(language, "TAREHE", "DATE"), MARGIN_LEFT + 10f, y + 15.5f, th)
+                    canvas.drawText(tr(language, "MUAMALA & MHUSIKA", "ENTRY & PARTY"), MARGIN_LEFT + 82f, y + 15.5f, th)
+                    canvas.drawText(tr(language, "HALI YA MALIPO (AUTO)", "AUTO STATUS"), MARGIN_LEFT + 266f, y + 15.5f, th)
+                    canvas.drawText(tr(language, "IMELIPWA / BADO KUINGIA", "PAID / AWAITING"), CONTENT_RIGHT - 10f, y + 15.5f, thRight)
+                    y += 24f
+
+                    val pRowH = 34f
+                    autoRows.forEachIndexed { idx, row ->
+                        if (y + pRowH > PAGE_HEIGHT - 56f) {
+                            canvas.drawRoundRect(RectF(MARGIN_LEFT, pendingBlockTop, CONTENT_RIGHT, y), 8f, 8f, warmBorderPaint)
+                            y = startNewPageWithMasthead(
+                                subtitle = tr(language, "Utambuzi Otomatiki wa Malipo & Inayosubiri", "Auto Payment & Pending Recognition"),
+                                withLedgerHeaders = false
+                            )
+                            pendingBlockTop = y
+                        }
+
+                        val (accent, softBg, rowHorizontalBg) = when {
+                            row.isIncoming -> Triple(pal.income, pal.incomeSoft, pal.incomeRowBg)
+                            row.isHighBill -> Triple(pal.highBill, pal.highBillSoft, pal.highBillRowBg)
+                            row.isHousehold -> Triple(pal.household, pal.householdSoft, pal.householdRowBg)
+                            row.isBill -> Triple(pal.bill, pal.billSoft, pal.billRowBg)
+                            else -> Triple(pal.personal, pal.personalSoft, pal.personalRowBg)
+                        }
+
+                        val rowRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + pRowH)
+                        // Full-width horizontal background color for this row
+                        fillPaint.color = rowHorizontalBg
+                        canvas.drawRect(rowRect, fillPaint)
+                        // Left edge vertical accent stripe
+                        fillPaint.color = accent
+                        canvas.drawRect(MARGIN_LEFT, y + 1.5f, MARGIN_LEFT + 3.6f, y + pRowH - 1.5f, fillPaint)
+
+                        fillPaint.color = accent
+                        canvas.drawCircle(MARGIN_LEFT + 12f, y + 13.5f, 2.8f, fillPaint)
+                        val dateP = Paint(smallMutedPaint).apply {
+                            color = pal.inkSecondary
+                            textSize = 7.8f
+                        }
+                        canvas.drawText(row.dateStr, MARGIN_LEFT + 20f, y + 16f, dateP)
+
+                        canvas.drawText(
+                            truncateText(row.title, 176f, bodyBoldPaint),
+                            MARGIN_LEFT + 82f,
+                            y + 14.0f,
+                            bodyBoldPaint
+                        )
+                        canvas.drawText(
+                            truncateText(row.subtitle, 176f, smallMutedPaint),
+                            MARGIN_LEFT + 82f,
+                            y + 25.5f,
+                            smallMutedPaint
+                        )
+
+                        val badgeTxtP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = accent
+                            textSize = 6.7f
+                            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                        }
+                        val badgeLbl = truncateText(row.statusBadge, 118f, badgeTxtP)
+                        val badgeW = (badgeTxtP.measureText(badgeLbl) + 10f).coerceAtMost(128f)
+                        val badgeRect = RectF(MARGIN_LEFT + 266f, y + 6f, MARGIN_LEFT + 266f + badgeW, y + 18.5f)
+                        fillPaint.color = softBg
+                        canvas.drawRoundRect(badgeRect, 4f, 4f, fillPaint)
+                        canvas.drawText(badgeLbl, badgeRect.left + 5f, badgeRect.centerY() + 2.2f, badgeTxtP)
+
+                        val dirCaption = if (row.isIncoming) {
+                            tr(language, "Mapato · Inotarajiwa Kuingia", "Income · Expected Inflow")
+                        } else {
+                            tr(language, "Matumizi · Yanayosubiri Kulipwa", "Expense · Outgoing Payable")
+                        }
+                        canvas.drawText(
+                            truncateText(dirCaption, 128f, smallMutedPaint),
+                            MARGIN_LEFT + 266f,
+                            y + 28f,
+                            smallMutedPaint
+                        )
+
+                        val rightTopP = Paint(rightBoldPaint).apply {
+                            color = if (row.isSettled) pal.income else accent
+                            textSize = 8.0f
+                        }
+                        val rightBottomP = Paint(smallMutedPaint).apply {
+                            color = pal.inkSecondary
+                            textSize = 7.4f
+                            textAlign = Paint.Align.RIGHT
+                            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                        }
+                        canvas.drawText(
+                            truncateText(row.remainingStr, 146f, rightTopP),
+                            CONTENT_RIGHT - 10f,
+                            y + 14.2f,
+                            rightTopP
+                        )
+                        canvas.drawText(
+                            truncateText(row.paidSoFarStr, 146f, rightBottomP),
+                            CONTENT_RIGHT - 10f,
+                            y + 25.8f,
+                            rightBottomP
+                        )
+
+                        if (idx < autoRows.lastIndex) {
+                            canvas.drawLine(MARGIN_LEFT + 10f, y + pRowH, CONTENT_RIGHT - 10f, y + pRowH, hairlinePaint)
+                        }
+                        y += pRowH
+                    }
+
+                    canvas.drawRoundRect(RectF(MARGIN_LEFT, pendingBlockTop, CONTENT_RIGHT, y), 8f, 8f, warmBorderPaint)
+                    y += 16f
+                }
             }
 
             // ==================== 3. BOTTOM TOTALS & EXECUTIVE FINANCIAL SUMMARY ====================

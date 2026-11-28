@@ -188,4 +188,113 @@ class FinancialStatementSnapshotTest {
         assertEquals("TZS 0", FormatUtils.formatMoney(Double.POSITIVE_INFINITY, "TZS"))
         assertEquals("TZS 0", FormatUtils.formatCompactMoney(Double.NaN, "TZS"))
     }
+
+    @Test
+    fun autoRecognizesSettledPartiallyPaidAndAwaitingIncomingEntries() {
+        val today = FormatUtils.todayIso()
+        val txns = listOf(
+            TransactionEntity(
+                id = "txn_partial_in",
+                type = "income",
+                date = today,
+                description = "Malipo ya awali ya mzigo",
+                party = "Asha Mussa",
+                category = "Mauzo ya bidhaa",
+                amount = 120_000.0,
+                linkedId = "pend_in_1"
+            ),
+            TransactionEntity(
+                id = "txn_paid_bill",
+                type = "expense",
+                date = today,
+                description = "TANESCO LUKU",
+                party = "TANESCO",
+                category = "Umeme & maji",
+                amount = 45_000.0
+            )
+        )
+        val pendings = listOf(
+            tz.mengidata.app.data.db.PendingTransactionEntity(
+                id = "pend_in_1",
+                type = "income",
+                description = "Mzigo wa jumla",
+                party = "Asha Mussa",
+                category = "Mauzo ya bidhaa",
+                amount = 300_000.0,
+                paidAmount = 120_000.0,
+                expectedDate = today,
+                linkedTxnId = "txn_partial_in"
+            ),
+            tz.mengidata.app.data.db.PendingTransactionEntity(
+                id = "pend_in_2",
+                type = "income",
+                description = "Huduma ya usafiri",
+                party = "Juma Bakari",
+                category = "Huduma",
+                amount = 80_000.0,
+                paidAmount = 0.0,
+                expectedDate = today
+            )
+        )
+
+        val snap = FinancialStatementPdfGenerator.computeSnapshot(
+            transactions = txns,
+            bills = emptyList(),
+            invoices = emptyList(),
+            savingsGoals = emptyList(),
+            period = PeriodFilter.ALL,
+            pendingTransactions = pendings
+        )
+
+        assertEquals(2, snap.periodTransactions.size)
+        assertEquals(2, snap.pendingIncomingEntries.size)
+        assertEquals(120_000.0, snap.pendingIncomingReceived, 0.001)
+        assertEquals(260_000.0, snap.pendingIncomingRemaining, 0.001)
+        assertEquals(2, snap.pendingIncomingCount)
+        assertEquals("pend_in_1", snap.linkedPendingByTxnId["txn_partial_in"]?.id)
+    }
+
+    @Test
+    fun detectsHighBillIdsForPdfHorizontalRowBackgrounds() {
+        val today = FormatUtils.todayIso()
+        val txns = listOf(
+            TransactionEntity(
+                id = "txn_regular_bill",
+                type = "expense",
+                date = today,
+                description = "Maji DAWASA",
+                party = "DAWASA",
+                category = "Umeme & maji",
+                amount = 25_000.0
+            ),
+            TransactionEntity(
+                id = "txn_high_bill",
+                type = "expense",
+                date = today,
+                description = "Kodi ya Pango la Ofisi",
+                party = "Landlord",
+                category = "Kodi ya pango",
+                amount = 450_000.0
+            )
+        )
+        val bills = listOf(
+            BillEntity(id = "bill_small", name = "Internet", amount = 40_000.0, paid = false),
+            BillEntity(id = "bill_huge", name = "TANESCO Industrial", amount = 320_000.0, paid = false)
+        )
+
+        val snap = FinancialStatementPdfGenerator.computeSnapshot(
+            transactions = txns,
+            bills = bills,
+            invoices = emptyList(),
+            savingsGoals = emptyList(),
+            period = PeriodFilter.ALL
+        )
+
+        assertTrue(snap.highBillThreshold >= 100_000.0)
+        assertTrue(snap.highBillIds.contains("txn_high_bill"))
+        assertTrue(snap.highBillIds.contains("bill_huge"))
+        assertTrue(!snap.highBillIds.contains("txn_regular_bill"))
+        assertTrue(!snap.highBillIds.contains("bill_small"))
+    }
 }
+

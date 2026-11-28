@@ -76,7 +76,13 @@ data class StatementPdfPreviewState(
     val pdfBytes: ByteArray,
     val cachedFile: File,
     val entryCount: Int,
-    val fileSizeKb: Int
+    val fileSizeKb: Int,
+    val settledCount: Int = 0,
+    val awaitingIncomingCount: Int = 0,
+    val awaitingIncomingAmount: Double = 0.0,
+    val awaitingOutgoingCount: Int = 0,
+    val awaitingOutgoingAmount: Double = 0.0,
+    val currency: String = "TZS"
 )
 
 /**
@@ -201,6 +207,52 @@ fun StatementPdfPreviewDialog(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = tr(language, "Funga", "Close"),
                                 tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = colors.cardBorder)
+
+                // Automatic Recognition Summary Strip (Imeshalipwa Tayari vs Inasubiri Kuingia / Kulipwa)
+                Surface(
+                    color = colors.subtleSurface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StatusPill(
+                            text = tr(
+                                language,
+                                "✓ Imelipwa Tayari: ${preview.settledCount}",
+                                "✓ Settled: ${preview.settledCount}"
+                            ),
+                            containerColor = colors.incomeSoft,
+                            contentColor = colors.income
+                        )
+                        StatusPill(
+                            text = tr(
+                                language,
+                                "Inasubiri Kuingia: ${preview.awaitingIncomingCount}",
+                                "Awaiting In: ${preview.awaitingIncomingCount}"
+                            ),
+                            containerColor = colors.warningSoft,
+                            contentColor = colors.warning
+                        )
+                        if (preview.awaitingOutgoingCount > 0) {
+                            StatusPill(
+                                text = tr(
+                                    language,
+                                    "Bado Kulipa: ${preview.awaitingOutgoingCount}",
+                                    "Remaining Out: ${preview.awaitingOutgoingCount}"
+                                ),
+                                containerColor = colors.expenseSoft,
+                                contentColor = colors.expense
                             )
                         }
                     }

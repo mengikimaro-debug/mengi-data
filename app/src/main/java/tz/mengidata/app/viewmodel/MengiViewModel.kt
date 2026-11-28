@@ -1517,22 +1517,28 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
                     runCatching { repository.savePdfToPublicDocuments(filename, pdfBytes) }
 
-                    val entryCount = FinancialStatementPdfGenerator.computeSnapshot(
+                    val snap = FinancialStatementPdfGenerator.computeSnapshot(
                         transactions = currentTxns,
                         bills = currentBills,
                         invoices = currentInvoices,
                         savingsGoals = currentGoals,
                         period = period,
                         pendingTransactions = currentPendings
-                    ).periodTransactions.size
+                    )
 
                     StatementPdfPreviewState(
                         filename = filename,
                         period = period,
                         pdfBytes = pdfBytes,
                         cachedFile = cachedFile,
-                        entryCount = entryCount,
-                        fileSizeKb = ((pdfBytes.size + 1023) / 1024).coerceAtLeast(1)
+                        entryCount = snap.periodTransactions.size,
+                        fileSizeKb = ((pdfBytes.size + 1023) / 1024).coerceAtLeast(1),
+                        settledCount = snap.periodTransactions.size,
+                        awaitingIncomingCount = snap.pendingIncomingCount + snap.openInvoicesCount,
+                        awaitingIncomingAmount = snap.pendingIncomingRemaining + snap.receivablesAmount,
+                        awaitingOutgoingCount = snap.pendingOutgoingCount + snap.unpaidBillsCount,
+                        awaitingOutgoingAmount = snap.pendingOutgoingRemaining + snap.unpaidBillsAmount,
+                        currency = currentSettings.currency.ifBlank { "TZS" }
                     )
                 }
             }
