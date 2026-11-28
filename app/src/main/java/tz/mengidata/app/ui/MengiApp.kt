@@ -193,6 +193,8 @@ fun MengiApp(viewModel: MengiViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingExport by remember { mutableStateOf<PendingFileExport?>(null) }
     var quickAddTxnTrigger by remember { mutableIntStateOf(0) }
+    var requestedTxnTab by remember { mutableStateOf("list") }
+    var requestedTxnTabTrigger by remember { mutableIntStateOf(0) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     var showAutoAccountingSheet by remember { mutableStateOf(false) }
     var showPartyDirectory by remember { mutableStateOf(false) }
@@ -1147,6 +1149,11 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             updateState = updateState,
                                             onSelectPeriod = viewModel::setSelectedPeriod,
                                             onOpenTransactions = { navigateTopLevel(TransactionsRoute) },
+                                            onOpenPendingTransactions = {
+                                                requestedTxnTab = "pending"
+                                                requestedTxnTabTrigger++
+                                                navigateTopLevel(TransactionsRoute)
+                                            },
                                             onOpenInvoices = { navigateTopLevel(InvoicesRoute) },
                                             onOpenBills = { navigateTopLevel(BillsRoute) },
                                             onOpenHub = { navigateTopLevel(HubRoute) },
@@ -1186,6 +1193,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             currency = settings.currency.ifBlank { "TZS" },
                                             language = language,
                                             openEditorTrigger = quickAddTxnTrigger,
+                                            initialTabRequestTrigger = requestedTxnTabTrigger,
+                                            initialTabRequest = requestedTxnTab,
                                             onSelectPeriod = viewModel::setSelectedPeriod,
                                             onSaveTransaction = viewModel::saveTransaction,
                                             onDuplicateTransaction = viewModel::duplicateTransaction,

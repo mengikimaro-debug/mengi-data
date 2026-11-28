@@ -2,6 +2,7 @@ package tz.mengidata.app.data.accounting
 
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
+import tz.mengidata.app.data.db.PendingTransactionEntity
 import tz.mengidata.app.data.db.SavingsGoalEntity
 import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.data.db.TransactionEntity
@@ -94,17 +95,19 @@ data class PartySummary(
     val billCount: Int = 0,
     val savingsCount: Int = 0,
     val transactionCount: Int = 0,
+    val pendingCount: Int = 0,
     val modules: Set<String> = emptySet(),
     val lastActivityDate: String = ""
 ) {
     val netFlow: Double get() = totalReceived - totalPaidOut
-    val totalRecordCount: Int get() = transactionCount + invoiceCount + billCount + savingsCount
+    val totalRecordCount: Int get() = transactionCount + invoiceCount + billCount + savingsCount + pendingCount
 
     fun modulesLabel(language: AppLanguage): String {
-        val ordered = listOf("transaction", "bill", "savings", "invoice").filter { it in modules }
+        val ordered = listOf("transaction", "pending", "bill", "savings", "invoice").filter { it in modules }
         return ordered.joinToString(" · ") { mod ->
             when (mod) {
                 "transaction" -> tr(language, "Miamala", "Transactions")
+                "pending" -> tr(language, "Inayosubiri", "Pending")
                 "bill" -> tr(language, "Bili", "Bills")
                 "savings" -> tr(language, "Akiba", "Savings")
                 "invoice" -> tr(language, "Ankara", "Invoices")
@@ -123,7 +126,8 @@ object BusinessHealthEngine {
         savingsGoals: List<SavingsGoalEntity>,
         categoryAnalytics: CategoryAnalyticsReport,
         currency: String = "TZS",
-        todayIso: String = FormatUtils.todayIso()
+        todayIso: String = FormatUtils.todayIso(),
+        pendingTransactions: List<PendingTransactionEntity> = emptyList()
     ): BusinessHealthReport {
         val currentMonthKey = FormatUtils.monthKey(todayIso)
         val prevMonthKey = FormatUtils.monthKey(FormatUtils.addMonthsIso(todayIso, -1))
@@ -153,17 +157,31 @@ object BusinessHealthEngine {
             0.0
         }
 
-        // Invoice collection rate
+        // Invoice & Pending Incoming collection rate
         val issuedInvoices = invoices.filter { !it.isDraft }
         val totalInvoiced = issuedInvoices.sumOf { it.total }
         val totalCollected = issuedInvoices.sumOf { it.invoice.amountPaid }
-        val collectionRatePct = if (totalInvoiced > 0.0) {
-            ((totalCollected / totalInvoiced) * 100.0).coerceIn(0.0, 100.0)
+
+        val pendingIncoming = pendingTransactions.filter { it.isIncome }
+        val pendingIncomingTotal = pendingIncoming.sumOf { max(it.amount, 0.0) }
+        val pendingIncomingReceived = pendingIncoming.sumOf { it.effectivePaidAmount }
+        val pendingIncomingRemaining = pendingIncoming.filter { !it.isFullyPaid }.sumOf { it.remainingAmount }
+        val overduePendingIn = pendingIncoming.filter { it.isOverdue }
+
+        val pendingOutgoing = pendingTransactions.filter { !it.isIncome }
+        val pendingOutgoingRemaining = pendingOutgoing.filter { !it.isFullyPaid }.sumOf { it.remainingAmount }
+        val pendingOutgoingPaid = pendingOutgoing.sumOf { it.effectivePaidAmount }
+        val overduePendingOut = pendingOutgoing.filter { it.isOverdue }
+
+        val expectedCollectionsTotal = totalInvoiced + pendingIncomingTotal
+        val collectedTotal = totalCollected + pendingIncomingReceived
+        val collectionRatePct = if (expectedCollectionsTotal > 0.0) {
+            ((collectedTotal / expectedCollectionsTotal) * 100.0).coerceIn(0.0, 100.0)
         } else {
             100.0
         }
         val overdueInvoices = issuedInvoices.filter { it.isOverdue }
-        val totalReceivables = issuedInvoices.sumOf { it.balance }
+        val totalReceivables = issuedInvoices.sumOf { it.balance } + pendingIncomingRemaining
 
         // Bills punctuality
         val unpaidBills = bills.filter { !it.paid }
@@ -206,9 +224,9 @@ object BusinessHealthEngine {
             else -> max(0.0, 15.0 + profitMarginPct * 0.25)
         }
         // 2. Receivables collection efficiency (up to 20 pts)
-        val collectionPts = (collectionRatePct / 100.0) * 20.0 - min(overdueInvoices.size * 3.0, 10.0)
+        val collectionPts = (collectionRatePct / 100.0) * 20.0 - min((overdueInvoices.size + overduePendingIn.size) * 3.0, 10.0)
         // 3. Bill punctuality (up to 20 pts)
-        val billPts = max(0.0, 20.0 - overdueBills.size * 6.0)
+        val billPts = max(0.0, 20.0 - (overdueBills.size + overduePendingOut.size) * 6.0)
         // 4. Savings & runway resilience (up to 15 pts)
         val resiliencePts = min(runwayMonths / 3.0, 1.0) * 10.0 + savingsProgressRatio * 5.0
         // 5. Budget discipline (up to 10 pts)
@@ -240,14 +258,47 @@ object BusinessHealthEngine {
             )
         }
 
-        if (totalReceivables > 0.0) {
+        if (pendingIncomingRemaining > 0.005 || pendingIncomingReceived > 0.005) {
+            val openInCount = pendingIncoming.count { !it.isFullyPaid }
+            insights += BusinessInsight(
+                id = "pending_incoming_tracker",
+                titleSw = if (openInCount > 0) {
+                    "Pesa inayosubiri kuingia ($openInCount)"
+                } else {
+                    "Pesa zote zinazosubiri kuingia zimepokelewa"
+                },
+                titleEn = if (openInCount > 0) {
+                    "Pending incoming receipts ($openInCount)"
+                } else {
+                    "All pending incoming funds received"
+                },
+                detailSw = "Umepokea ${FormatUtils.formatCompactMoney(pendingIncomingReceived, currency)} hadi sasa · Bado kuingia ${FormatUtils.formatCompactMoney(pendingIncomingRemaining, currency)}.",
+                detailEn = "Received ${FormatUtils.formatCompactMoney(pendingIncomingReceived, currency)} so far · Still incoming ${FormatUtils.formatCompactMoney(pendingIncomingRemaining, currency)}.",
+                severity = if (overduePendingIn.isNotEmpty()) InsightSeverity.WARNING else InsightSeverity.INFO
+            )
+        }
+
+        if (pendingOutgoingRemaining > 0.005) {
+            val openOutCount = pendingOutgoing.count { !it.isFullyPaid }
+            insights += BusinessInsight(
+                id = "pending_outgoing_tracker",
+                titleSw = "Malipo yanayosubiri kutoka ($openOutCount)",
+                titleEn = "Pending outgoing payments ($openOutCount)",
+                detailSw = "Umeshalipa ${FormatUtils.formatCompactMoney(pendingOutgoingPaid, currency)} · Bado kulipa ${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}.",
+                detailEn = "Paid ${FormatUtils.formatCompactMoney(pendingOutgoingPaid, currency)} so far · Remaining ${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}.",
+                severity = if (overduePendingOut.isNotEmpty()) InsightSeverity.ACTION else InsightSeverity.WARNING
+            )
+        }
+
+        val openInvoiceReceivables = issuedInvoices.sumOf { it.balance }
+        if (openInvoiceReceivables > 0.005) {
             val dueCount = issuedInvoices.count { !it.isPaid }
             insights += BusinessInsight(
                 id = "receivables_followup",
                 titleSw = "Fuatilia madai ya ankara ($dueCount)",
                 titleEn = "Follow up on $dueCount unpaid invoice(s)",
-                detailSw = "Kuna ${FormatUtils.formatCompactMoney(totalReceivables, currency)} nje kwa wateja.",
-                detailEn = "${FormatUtils.formatCompactMoney(totalReceivables, currency)} waiting to be collected.",
+                detailSw = "Kuna ${FormatUtils.formatCompactMoney(openInvoiceReceivables, currency)} nje kwa wateja.",
+                detailEn = "${FormatUtils.formatCompactMoney(openInvoiceReceivables, currency)} waiting to be collected.",
                 severity = if (overdueInvoices.isNotEmpty()) InsightSeverity.WARNING else InsightSeverity.INFO
             )
         }
@@ -311,8 +362,8 @@ object BusinessHealthEngine {
             expenseMoMDeltaPct = expenseMoM,
             collectionRatePct = collectionRatePct,
             cashRunwayMonths = runwayMonths,
-            overdueBillsCount = overdueBills.size,
-            overdueInvoicesCount = overdueInvoices.size,
+            overdueBillsCount = overdueBills.size + overduePendingOut.size,
+            overdueInvoicesCount = overdueInvoices.size + overduePendingIn.size,
             budgetAlertsCount = overBudgetCategories.size,
             insights = insights.take(4)
         )
@@ -339,6 +390,7 @@ object PartyDirectoryEngine {
         var billCount: Int = 0,
         var savingsCount: Int = 0,
         var transactionCount: Int = 0,
+        var pendingCount: Int = 0,
         val modules: MutableSet<String> = mutableSetOf(),
         var lastActivityDate: String = ""
     )
@@ -357,7 +409,7 @@ object PartyDirectoryEngine {
     }
 
     /**
-     * Indexes EVERY name entered anywhere across Transactions, Bills, Savings, and Invoices
+     * Indexes EVERY name entered anywhere across Transactions, Pending Payments, Bills, Savings, and Invoices
      * so the entire app recognizes and remembers every person or entity automatically.
      */
     fun buildDirectory(
@@ -365,9 +417,11 @@ object PartyDirectoryEngine {
         invoices: List<InvoiceWithItems>,
         bills: List<BillEntity>,
         savingsGoals: List<SavingsGoalEntity> = emptyList(),
-        savingsLogs: List<SavingsLogEntity> = emptyList()
+        savingsLogs: List<SavingsLogEntity> = emptyList(),
+        pendingTransactions: List<PendingTransactionEntity> = emptyList()
     ): List<PartySummary> {
         val map = LinkedHashMap<String, MutableParty>()
+        val seenTxnIds = transactions.map { it.id }.toSet()
 
         fun getOrCreate(rawName: String): MutableParty? {
             val clean = rawName.trim()
@@ -458,6 +512,37 @@ object PartyDirectoryEngine {
             }
         }
 
+        // 5. Pending Transactions (Incoming & Outgoing — including unpaid, partial, phone, location, zero double counting)
+        pendingTransactions.forEach { pending ->
+            val p = getOrCreate(pending.party) ?: return@forEach
+            p.pendingCount++
+            p.modules += "pending"
+            if (p.phone.isBlank() && pending.phoneNumber.isNotBlank()) p.phone = pending.phoneNumber
+            if (p.address.isBlank() && pending.location.isNotBlank()) p.address = pending.location
+            val isLinkedInLedger = !pending.linkedTxnId.isNullOrBlank() && pending.linkedTxnId in seenTxnIds
+            if (pending.isIncome) {
+                p.isCustomer = true
+                if (!pending.isFullyPaid) {
+                    p.unpaidReceivables += pending.remainingAmount
+                }
+                if (pending.effectivePaidAmount > 0.005 && !isLinkedInLedger) {
+                    p.totalReceived += pending.effectivePaidAmount
+                }
+            } else {
+                if (AutoAccountingEngine.isHouseholdText("${pending.description} ${pending.category} ${pending.party}")) {
+                    p.isHousehold = true
+                }
+                p.isVendor = true
+                if (!pending.isFullyPaid) {
+                    p.unpaidBills += pending.remainingAmount
+                }
+                if (pending.effectivePaidAmount > 0.005 && !isLinkedInLedger) {
+                    p.totalPaidOut += pending.effectivePaidAmount
+                }
+            }
+            if (pending.expectedDate > p.lastActivityDate) p.lastActivityDate = pending.expectedDate
+        }
+
         return map.values.map { p ->
             val role = when {
                 p.isHousehold -> PartyRole.HOUSEHOLD
@@ -482,12 +567,13 @@ object PartyDirectoryEngine {
                 billCount = p.billCount,
                 savingsCount = p.savingsCount,
                 transactionCount = p.transactionCount,
+                pendingCount = p.pendingCount,
                 modules = p.modules.toSet(),
                 lastActivityDate = p.lastActivityDate
             )
         }.sortedWith(
             compareByDescending<PartySummary> { it.unpaidReceivables > 0.0 }
-                .thenByDescending { it.unpaidReceivables + it.totalReceived + it.totalPaidOut + it.savingsTotal }
+                .thenByDescending { it.unpaidReceivables + it.unpaidBills + it.totalReceived + it.totalPaidOut + it.savingsTotal }
                 .thenBy { it.name.lowercase(Locale.ROOT) }
         )
     }

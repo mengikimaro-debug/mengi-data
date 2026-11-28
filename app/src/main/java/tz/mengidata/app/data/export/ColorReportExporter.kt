@@ -82,6 +82,7 @@ object ColorReportExporter {
             invoices = invoices,
             savingsGoals = savingsGoals,
             savingsLogs = savingsLogs,
+            pendingTransactions = pendingTransactions,
             currency = currency
         )
 
@@ -208,8 +209,49 @@ object ColorReportExporter {
             ExcelCellModel.text(tr(language, "AKIBA", "SAVINGS"), ExcelCellStyle.SAVINGS),
             moneyCell(summary.netSavingsBalance, ExcelCellStyle.SAVINGS_NUM)
         )
+        val pendingInPaidStr = FormatUtils.formatCompactMoney(summary.pendingIncomingReceived, currency)
+        val pendingOutPaidStr = FormatUtils.formatCompactMoney(summary.pendingOutgoingPaid, currency)
         summaryBody += row(
-            ExcelCellModel.text(tr(language, "Miamala Inayosubiri (Bado Kukamilika)", "Pending Transactions Remaining"), ExcelCellStyle.DEFAULT),
+            ExcelCellModel.text(
+                tr(
+                    language,
+                    "Inayosubiri Kuingia (Umepokea Hadi Sasa: $pendingInPaidStr)",
+                    "Pending Incoming (Received So Far: $pendingInPaidStr)"
+                ),
+                ExcelCellStyle.DEFAULT
+            ),
+            ExcelCellModel.text(
+                "${summary.pendingIncomingCount} ${tr(language, "bado kuingia", "incoming")}",
+                if (summary.pendingRemainingReceivable > 0.005) ExcelCellStyle.MONEY_IN else ExcelCellStyle.SUBTLE
+            ),
+            moneyCell(
+                summary.pendingRemainingReceivable,
+                if (summary.pendingRemainingReceivable > 0.005) ExcelCellStyle.MONEY_IN_NUM else ExcelCellStyle.DEFAULT
+            )
+        )
+        summaryBody += row(
+            ExcelCellModel.text(
+                tr(
+                    language,
+                    "Inayosubiri Kulipa (Umelipa Hadi Sasa: $pendingOutPaidStr)",
+                    "Pending Outgoing (Paid So Far: $pendingOutPaidStr)"
+                ),
+                ExcelCellStyle.ZEBRA_ALT
+            ),
+            ExcelCellModel.text(
+                "${summary.pendingOutgoingCount} ${tr(language, "bado kulipa", "outgoing")}",
+                if (summary.pendingRemainingPayable > 0.005) ExcelCellStyle.HIGH_BILL else ExcelCellStyle.SUBTLE
+            ),
+            moneyCell(
+                summary.pendingRemainingPayable,
+                if (summary.pendingRemainingPayable > 0.005) ExcelCellStyle.HIGH_BILL_NUM else ExcelCellStyle.ZEBRA_ALT
+            )
+        )
+        summaryBody += row(
+            ExcelCellModel.text(
+                tr(language, "Jumla Inayosubiri Bado Kukamilika", "Total Open Pending Remaining"),
+                ExcelCellStyle.DEFAULT
+            ),
             ExcelCellModel.text("$pendingOpenCount ${tr(language, "bado", "pending")}", ExcelCellStyle.HIGH_BILL),
             moneyCell(pendingRemaining, ExcelCellStyle.HIGH_BILL_NUM)
         )
@@ -508,13 +550,13 @@ object ColorReportExporter {
                 else -> ExcelCellStyle.EXPENSE_NUM
             }
             val statusStr = when {
-                p.isFullyPaid -> tr(language, "Imekamilika (100%)", "Fully Paid (100%)")
-                p.isPartiallyPaid -> tr(language, "Imelipwa Nusu", "Partially Paid")
-                else -> tr(language, "Inasubiri Malipo", "Awaiting Payment")
+                p.isFullyPaid -> if (isIn) tr(language, "Imepokelewa Yote (100%)", "Received Full (100%)") else tr(language, "Imelipwa Yote (100%)", "Paid Full (100%)")
+                p.isPartiallyPaid -> if (isIn) tr(language, "Imepokelewa Nusu", "Partially Received") else tr(language, "Imelipwa Nusu", "Partially Paid")
+                else -> if (isIn) tr(language, "Inasubiri Kuingia", "Awaiting Receipt") else tr(language, "Inasubiri Kulipwa", "Awaiting Payment")
             }
             pendingBody += row(
                 ExcelCellModel.text(p.expectedDate, z),
-                ExcelCellModel.text(if (isIn) tr(language, "Mapato", "Income") else tr(language, "Matumizi", "Expense"), textSt),
+                ExcelCellModel.text(if (isIn) tr(language, "Pesa Kuingia", "Incoming") else tr(language, "Pesa Kutoka", "Outgoing"), textSt),
                 ExcelCellModel.text(p.description, z),
                 ExcelCellModel.text(p.party.ifBlank { "-" }, z),
                 moneyCell(p.amount, z.let { if (isIn) ExcelCellStyle.MONEY_IN_NUM else ExcelCellStyle.EXPENSE_NUM }),
@@ -572,7 +614,8 @@ object ColorReportExporter {
         invoices: List<InvoiceWithItems>,
         savingsGoals: List<SavingsGoalEntity>,
         savingsLogs: List<SavingsLogEntity>,
-        language: AppLanguage
+        language: AppLanguage,
+        pendingTransactions: List<PendingTransactionEntity> = emptyList()
     ): String {
         val currency = settings.currency.ifBlank { "TZS" }
         val today = FormatUtils.todayIso()
@@ -582,6 +625,7 @@ object ColorReportExporter {
             invoices = invoices,
             savingsGoals = savingsGoals,
             savingsLogs = savingsLogs,
+            pendingTransactions = pendingTransactions,
             currency = currency
         )
 
@@ -785,6 +829,16 @@ object ColorReportExporter {
             XmlCell(tr(language, "Jumla ya Akiba Iliyopo", "Current Savings Balance"), "SavingsBlue"),
             XmlCell(tr(language, "AKIBA", "SAVINGS"), "SavingsBlue"),
             XmlCell(summary.netSavingsBalance, "SavingsBlueNum")
+        ))
+        xmlRow(sb, listOf(
+            XmlCell(tr(language, "Inayosubiri Kuingia (Umepokea: ${FormatUtils.formatCompactMoney(summary.pendingIncomingReceived, currency)})", "Pending Incoming (Received: ${FormatUtils.formatCompactMoney(summary.pendingIncomingReceived, currency)})"), "MoneyIn"),
+            XmlCell(tr(language, "BADO KUINGIA", "PENDING INCOMING"), "MoneyIn"),
+            XmlCell(summary.pendingRemainingReceivable, "MoneyInNum")
+        ))
+        xmlRow(sb, listOf(
+            XmlCell(tr(language, "Inayosubiri Kulipa (Umelipa: ${FormatUtils.formatCompactMoney(summary.pendingOutgoingPaid, currency)})", "Pending Outgoing (Paid: ${FormatUtils.formatCompactMoney(summary.pendingOutgoingPaid, currency)})"), if (summary.pendingRemainingPayable > 0.005) "HighBillRed" else "BillAmber"),
+            XmlCell(tr(language, "BADO KULIPA", "PENDING OUTGOING"), if (summary.pendingRemainingPayable > 0.005) "HighBillRed" else "BillAmber"),
+            XmlCell(summary.pendingRemainingPayable, if (summary.pendingRemainingPayable > 0.005) "HighBillRedNum" else "BillAmberNum")
         ))
         xmlRow(sb, listOf(
             XmlCell(tr(language, "SALIO HALISI LA FEDHA", "VERIFIED CASH BALANCE"), "TotalRow"),
@@ -992,6 +1046,60 @@ object ColorReportExporter {
         ))
         sb.append("  </Table>\n </Worksheet>\n")
 
+        // ==================== SHEET 6: PENDING TRANSACTIONS (INCOMING & OUTGOING) ====================
+        val sheetPending = tr(language, "Zinazosubiri", "Pending")
+        sb.append(""" <Worksheet ss:Name="$sheetPending">""").append('\n')
+        sb.append("  <Table>\n")
+        xmlRow(sb, listOf(
+            XmlCell(tr(language, "Tarehe Tarajiwa", "Expected Date"), "Header"),
+            XmlCell(tr(language, "Mwelekeo", "Direction"), "Header"),
+            XmlCell(tr(language, "Maelezo", "Description"), "Header"),
+            XmlCell(tr(language, "Mhusika", "Party"), "Header"),
+            XmlCell(tr(language, "Jumla ya Kiasi", "Total Amount"), "Header"),
+            XmlCell(tr(language, "Imepokelewa / Imelipwa (Auto)", "Received / Paid (Auto)"), "Header"),
+            XmlCell(tr(language, "Baki Inayosubiri", "Remaining Balance"), "Header"),
+            XmlCell(tr(language, "Hali", "Status"), "Header")
+        ))
+        pendingTransactions.sortedBy { it.expectedDate }.forEach { p ->
+            val isIn = p.type == "income"
+            val textSt = when {
+                p.isPartiallyPaid -> "HighBillRed"
+                isIn -> "MoneyIn"
+                else -> "ExpenseOrange"
+            }
+            val numSt = when {
+                p.isPartiallyPaid -> "HighBillRedNum"
+                isIn -> "MoneyInNum"
+                else -> "ExpenseOrangeNum"
+            }
+            val statusStr = when {
+                p.isFullyPaid -> if (isIn) tr(language, "Imepokelewa Yote (100%)", "Received Full (100%)") else tr(language, "Imelipwa Yote (100%)", "Paid Full (100%)")
+                p.isPartiallyPaid -> if (isIn) tr(language, "Imepokelewa Nusu", "Partially Received") else tr(language, "Imelipwa Nusu", "Partially Paid")
+                else -> if (isIn) tr(language, "Inasubiri Kuingia", "Awaiting Receipt") else tr(language, "Inasubiri Kulipwa", "Awaiting Payment")
+            }
+            xmlRow(sb, listOf(
+                XmlCell(p.expectedDate, textSt),
+                XmlCell(if (isIn) tr(language, "Pesa Kuingia", "Incoming") else tr(language, "Pesa Kutoka", "Outgoing"), textSt),
+                XmlCell(p.description, textSt),
+                XmlCell(p.party.ifBlank { "-" }, textSt),
+                XmlCell(p.amount, if (isIn) "MoneyInNum" else "ExpenseOrangeNum"),
+                XmlCell(p.effectivePaidAmount, numSt),
+                XmlCell(p.remainingAmount, if (p.remainingAmount > 0.005) "HighBillRedNum" else "MoneyInNum"),
+                XmlCell(statusStr, textSt)
+            ))
+        }
+        xmlRow(sb, listOf(
+            XmlCell(tr(language, "JUMLA ZINAZOSUBIRI", "PENDING TOTALS"), "TotalRow"),
+            XmlCell("${pendingTransactions.size}", "TotalRow"),
+            XmlCell("", "TotalRow"),
+            XmlCell("", "TotalRow"),
+            XmlCell(pendingTransactions.sumOf { it.amount }, "TotalRowNum"),
+            XmlCell(pendingTransactions.sumOf { it.effectivePaidAmount }, "TotalRowNum"),
+            XmlCell(pendingTransactions.sumOf { it.remainingAmount }, "TotalRowNum"),
+            XmlCell(tr(language, "Auto-Sync Imewashwa", "Auto-Synced"), "TotalRow")
+        ))
+        sb.append("  </Table>\n </Worksheet>\n")
+
         sb.append("</Workbook>\n")
         return sb.toString()
     }
@@ -1130,11 +1238,18 @@ object ColorReportExporter {
         invoices: List<InvoiceWithItems>,
         savingsGoals: List<SavingsGoalEntity>,
         savingsLogs: List<SavingsLogEntity>,
-        language: AppLanguage
+        language: AppLanguage,
+        pendingTransactions: List<PendingTransactionEntity> = emptyList()
     ): String {
         val currency = settings.currency.ifBlank { "TZS" }
         val summary = AutoAccountingEngine.computeZeroLossSummary(
-            transactions, bills, invoices, savingsGoals, savingsLogs, currency
+            transactions = transactions,
+            bills = bills,
+            invoices = invoices,
+            savingsGoals = savingsGoals,
+            savingsLogs = savingsLogs,
+            pendingTransactions = pendingTransactions,
+            currency = currency
         )
         val sb = StringBuilder(UTF8_BOM)
         sb.append(
@@ -1151,6 +1266,10 @@ object ColorReportExporter {
         sb.append(csv(tr(language, "Bili za Leo", "Today's Bills"))).append(',').append(num(summary.todayBillsTotal)).append(',').append(csv(if (summary.isTodayBillHigh) AutoBucket.HIGH_BILL_TODAY.colorHex else AutoBucket.BILL.colorHex)).append(',').append(csv(if (summary.isTodayBillHigh) tr(language, summary.highBillAlertSw, summary.highBillAlertEn) else tr(language, "KAWAIDA", "NORMAL"))).append('\n')
         sb.append(csv(tr(language, "Bili ya Nyumbani", "Household Bill"))).append(',').append(num(summary.totalHouseholdBills)).append(',').append(csv(AutoBucket.HOUSEHOLD_BILL.colorHex)).append(',').append(csv(AutoBucket.HOUSEHOLD_BILL.colorMeaning(language))).append('\n')
         sb.append(csv(tr(language, "Akiba Iliyopo", "Savings Balance"))).append(',').append(num(summary.netSavingsBalance)).append(',').append(csv(AutoBucket.SAVINGS.colorHex)).append(',').append(csv(AutoBucket.SAVINGS.colorMeaning(language))).append('\n')
+        sb.append(csv(tr(language, "Inayosubiri Kuingia (Imepokelewa Tayari)", "Pending Incoming (Already Received)"))).append(',').append(num(summary.pendingIncomingReceived)).append(',').append(csv(AutoBucket.MONEY_IN.colorHex)).append(',').append(csv(tr(language, "Auto-Sync kwenye Mapato", "Auto-Synced to Income"))).append('\n')
+        sb.append(csv(tr(language, "Inayosubiri Kuingia (Bado Haijaingia)", "Pending Incoming (Still Remaining)"))).append(',').append(num(summary.pendingRemainingReceivable)).append(',').append(csv("#24476E")).append(',').append(csv(tr(language, "Bado Inasubiri Kuingia", "Still Waiting to Come In"))).append('\n')
+        sb.append(csv(tr(language, "Inayosubiri Kulipa (Imelipwa Tayari)", "Pending Outgoing (Already Paid)"))).append(',').append(num(summary.pendingOutgoingPaid)).append(',').append(csv(AutoBucket.EXPENSE.colorHex)).append(',').append(csv(tr(language, "Auto-Sync kwenye Matumizi", "Auto-Synced to Expenses"))).append('\n')
+        sb.append(csv(tr(language, "Inayosubiri Kulipa (Bado Haijalipwa)", "Pending Outgoing (Still Remaining)"))).append(',').append(num(summary.pendingRemainingPayable)).append(',').append(csv("#5D4C7A")).append(',').append(csv(tr(language, "Bado Inasubiri Kulipwa", "Still Waiting to Be Paid"))).append('\n')
         sb.append(csv(tr(language, "SALIO HALISI", "VERIFIED CASH BALANCE"))).append(',').append(num(summary.verifiedCashBalance)).append(',').append(csv("#253447")).append(',').append(csv(tr(language, "0% UPOTEVU", "0% LOSS VERIFIED"))).append('\n')
         sb.append(csv(tr(language, "HATIMILIKI", "COPYRIGHT"))).append(',').append(csv(CopyrightVault.shortNotice(language))).append(',').append(csv(CopyrightVault.AUTHORIZED_PACKAGE_ID)).append(',').append(csv(CopyrightVault.REGISTRATION_CODE)).append('\n')
         sb.append('\n')
@@ -1203,6 +1322,39 @@ object ColorReportExporter {
                 .append(csv(FormatUtils.localizedMethod(t.method, language))).append(',')
                 .append(csv(AutoBucket.HOUSEHOLD_BILL.colorHex)).append(',')
                 .append(csv(AutoBucket.HOUSEHOLD_BILL.colorMeaning(language))).append('\n')
+        }
+        sb.append('\n')
+
+        sb.append(
+            tr(
+                language,
+                "=== SEHEMU YA 6: MIAMALA INAYOSUBIRI (KUINGIA & KULIPA) ===\n",
+                "=== SECTION 6: PENDING TRANSACTIONS (INCOMING & OUTGOING) ===\n"
+            )
+        )
+        sb.append(
+            tr(
+                language,
+                "Tarehe_Tarajiwa,Mwelekeo,Maelezo,Mhusika,Jumla_Kiasi,Imepokelewa_Au_Imelipwa,Baki_Inayosubiri,Hali\n",
+                "Expected_Date,Direction,Description,Party,Total_Amount,Received_Or_Paid,Remaining_Balance,Status\n"
+            )
+        )
+        pendingTransactions.sortedBy { it.expectedDate }.forEach { p ->
+            val isIn = p.type == "income"
+            val dir = if (isIn) tr(language, "PESA_KUINGIA", "INCOMING") else tr(language, "PESA_KUTOKA", "OUTGOING")
+            val st = when {
+                p.isFullyPaid -> if (isIn) tr(language, "Imepokelewa Yote", "Received Full") else tr(language, "Imelipwa Yote", "Paid Full")
+                p.isPartiallyPaid -> if (isIn) tr(language, "Imepokelewa Nusu", "Partially Received") else tr(language, "Imelipwa Nusu", "Partially Paid")
+                else -> if (isIn) tr(language, "Inasubiri Kuingia", "Awaiting Receipt") else tr(language, "Inasubiri Kulipwa", "Awaiting Payment")
+            }
+            sb.append(csv(p.expectedDate)).append(',')
+                .append(csv(dir)).append(',')
+                .append(csv(p.description)).append(',')
+                .append(csv(p.party.ifBlank { "-" })).append(',')
+                .append(num(p.amount)).append(',')
+                .append(num(p.effectivePaidAmount)).append(',')
+                .append(num(p.remainingAmount)).append(',')
+                .append(csv(st)).append('\n')
         }
         return sb.toString()
     }

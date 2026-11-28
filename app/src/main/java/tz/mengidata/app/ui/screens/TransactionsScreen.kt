@@ -65,6 +65,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,6 +125,8 @@ fun TransactionsScreen(
     currency: String,
     language: AppLanguage,
     openEditorTrigger: Int,
+    initialTabRequestTrigger: Int = 0,
+    initialTabRequest: String = "list",
     onSelectPeriod: (PeriodFilter) -> Unit,
     onSaveTransaction: (TransactionEntity) -> Unit,
     onDuplicateTransaction: (TransactionEntity) -> Unit = {},
@@ -141,11 +144,16 @@ fun TransactionsScreen(
 ) {
     var search by remember { mutableStateOf("") }
     var pendingSearch by remember { mutableStateOf("") }
-    var pendingFilter by remember { mutableStateOf("all") } // "all" | "unpaid" | "partial" | "full" | "overdue"
+    var pendingFilter by remember { mutableStateOf("all") } // "all" | "income" | "expense" | "unpaid" | "partial" | "full" | "overdue"
     var typeFilter by remember { mutableStateOf("all") }
     var categoryFilter by remember { mutableStateOf<String?>(null) }
     var showCategoryStrip by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf("list") } // "list" | "pending" | "analytics"
+    LaunchedEffect(initialTabRequestTrigger) {
+        if (initialTabRequestTrigger > 0) {
+            activeTab = initialTabRequest
+        }
+    }
     var editingTxn by remember { mutableStateOf<TransactionEntity?>(null) }
     var showEditor by remember(openEditorTrigger) { mutableStateOf(openEditorTrigger > 0) }
     var editingPending by remember { mutableStateOf<PendingTransactionEntity?>(null) }
@@ -161,6 +169,8 @@ fun TransactionsScreen(
         val q = pendingSearch.trim().lowercase()
         pendingTransactions.filter { item ->
             val filterOk = when (pendingFilter) {
+                "income" -> item.isIncome
+                "expense" -> !item.isIncome
                 "unpaid" -> item.isUnpaid
                 "partial" -> item.isPartiallyPaid
                 "full" -> item.isFullyPaid
@@ -391,6 +401,8 @@ fun TransactionsScreen(
                                 .testTag("pending_txns_search_input")
                         )
 
+                        val pIncomeCount = remember(pendingTransactions) { pendingTransactions.count { it.isIncome } }
+                        val pExpenseCount = remember(pendingTransactions) { pendingTransactions.count { !it.isIncome } }
                         val pUnpaidCount = remember(pendingTransactions) { pendingTransactions.count { it.isUnpaid } }
                         val pPartialCount = remember(pendingTransactions) { pendingTransactions.count { it.isPartiallyPaid } }
                         val pFullCount = remember(pendingTransactions) { pendingTransactions.count { it.isFullyPaid } }
@@ -403,6 +415,8 @@ fun TransactionsScreen(
                         ) {
                             listOf(
                                 "all" to tr(language, "Zote (${pendingTransactions.size})", "All (${pendingTransactions.size})"),
+                                "income" to tr(language, "Kuingia ($pIncomeCount)", "Incoming ($pIncomeCount)"),
+                                "expense" to tr(language, "Kulipa ($pExpenseCount)", "Outgoing ($pExpenseCount)"),
                                 "unpaid" to tr(language, "Hajalipa ($pUnpaidCount)", "Unpaid ($pUnpaidCount)"),
                                 "partial" to tr(language, "Nusu / Kiasi ($pPartialCount)", "Partial ($pPartialCount)"),
                                 "full" to tr(language, "Kamili Chote ($pFullCount)", "Paid Full ($pFullCount)"),
@@ -813,6 +827,11 @@ fun TransactionsScreen(
             },
             onSave = { txn ->
                 onSaveTransaction(txn)
+                showEditor = false
+                editingTxn = null
+            },
+            onSavePending = { pending ->
+                onSavePendingTransaction(pending)
                 showEditor = false
                 editingTxn = null
             }
@@ -1254,7 +1273,8 @@ private fun TransactionEditorSheet(
     language: AppLanguage,
     onDismiss: () -> Unit,
     onOpenCategoryManager: (activeType: String) -> Unit,
-    onSave: (TransactionEntity) -> Unit
+    onSave: (TransactionEntity) -> Unit,
+    onSavePending: (PendingTransactionEntity) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val learnedHouseholdNames = remember(knownParties) {
@@ -1264,6 +1284,9 @@ private fun TransactionEditorSheet(
     var isHouseholdSelected by remember(initial) {
         mutableStateOf(initial?.let { AutoAccountingEngine.isHouseholdTransaction(it) } ?: false)
     }
+    var isPendingEntry by remember(initial) { mutableStateOf(false) }
+    var partialPaidText by remember(initial) { mutableStateOf("") }
+    var expectedDate by remember(initial) { mutableStateOf(FormatUtils.todayIso()) }
     var description by remember(initial) { mutableStateOf(initial?.description ?: "") }
     var amountText by remember(initial, currency) {
         mutableStateOf(if (initial != null && initial.amount > 0) FormatUtils.formatEditableAmount(initial.amount, currency) else "")
@@ -1354,12 +1377,50 @@ private fun TransactionEditorSheet(
                 testTags = listOf("txn_type_income", "txn_type_expense", "txn_type_household")
             )
 
+            if (initial == null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = !isPendingEntry,
+                        onClick = { isPendingEntry = false },
+                        shape = CircleShape,
+                        label = { Text(tr(language, "Imekamilika (Ledger)", "Completed (Ledger)")) },
+                        modifier = Modifier.weight(1f).testTag("txn_status_completed")
+                    )
+                    FilterChip(
+                        selected = isPendingEntry,
+                        onClick = { isPendingEntry = true },
+                        shape = CircleShape,
+                        label = { Text(tr(language, "Inasubiri (Pending)", "Pending (Waiting)")) },
+                        modifier = Modifier.weight(1f).testTag("txn_status_pending")
+                    )
+                }
+            }
+
             OutlinedTextField(
                 value = description,
                 onValueChange = { newVal ->
                     description = newVal
                     errorText = null
                     val slash = AutoAccountingEngine.parseSlashTag(newVal)
+                    val classified = AutoAccountingEngine.classifyText(
+                        description = newVal,
+                        party = party,
+                        learnedHouseholdNames = learnedHouseholdNames
+                    )
+                    if (initial == null && (slash.isPendingTag || classified.isPending)) {
+                        isPendingEntry = true
+                        if (slash.pendingTypeHint != null) {
+                            type = slash.pendingTypeHint
+                            isHouseholdSelected = false
+                        } else if (classified.suggestedTxnType == "income") {
+                            type = "income"
+                            isHouseholdSelected = false
+                        }
+                    }
                     when {
                         slash.hasSlashTag && slash.detectedBucket == AutoBucket.HOUSEHOLD_BILL -> {
                             isHouseholdSelected = true
@@ -1619,6 +1680,75 @@ private fun TransactionEditorSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            AnimatedVisibility(visible = isPendingEntry && initial == null) {
+                val totalVal = amountText.toDoubleOrNull() ?: 0.0
+                val partialVal = (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, totalVal.coerceAtLeast(0.0))
+                val remainVal = (totalVal - partialVal).coerceAtLeast(0.0)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = partialPaidText,
+                        onValueChange = { partialPaidText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = {
+                            Text(
+                                if (type == "income") {
+                                    tr(language, "Kiasi Nilichopokea Hadi Sasa (hiari)", "Amount Received So Far (optional)")
+                                } else {
+                                    tr(language, "Kiasi Nilicholipa Hadi Sasa (hiari)", "Amount Paid So Far (optional)")
+                                }
+                            )
+                        },
+                        placeholder = { Text("0") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("txn_pending_partial_input")
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = partialPaidText.isBlank() || (partialPaidText.toDoubleOrNull() ?: 0.0) <= 0.0,
+                            onClick = { partialPaidText = "" },
+                            shape = CircleShape,
+                            label = { Text(tr(language, "Bado Kabisa (0)", "Not Yet (0)")) }
+                        )
+                        if (totalVal > 0.0) {
+                            val halfVal = totalVal * 0.5
+                            FilterChip(
+                                selected = kotlin.math.abs((partialPaidText.toDoubleOrNull() ?: 0.0) - halfVal) < 0.01,
+                                onClick = { partialPaidText = FormatUtils.formatEditableAmount(halfVal, currency) },
+                                shape = CircleShape,
+                                label = { Text(tr(language, "Nusu (50%)", "Half (50%)")) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = expectedDate,
+                        onValueChange = { expectedDate = it },
+                        label = { Text(tr(language, "Tarehe Tarajiwa", "Expected Date")) },
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (totalVal > 0.0) {
+                        Text(
+                            text = tr(
+                                language,
+                                "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} itaingizwa kwenye mfumo · Bado ${FormatUtils.formatCompactMoney(remainVal, currency)}.",
+                                "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} synced across system · Remaining ${FormatUtils.formatCompactMoney(remainVal, currency)}."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
             if (errorText != null) {
                 Text(
                     text = errorText!!,
@@ -1668,20 +1798,38 @@ private fun TransactionEditorSheet(
                         isSavings -> "Akiba"
                         else -> category
                     }
-                    onSave(
-                        (initial ?: TransactionEntity(id = "", type = type, date = date, description = cleanDesc)).copy(
-                            type = type,
-                            date = date.ifBlank { FormatUtils.todayIso() },
-                            description = cleanDesc,
-                            party = cleanParty,
-                            category = resolvedCategory,
-                            amount = amount,
-                            method = method,
-                            reference = reference.trim(),
-                            notes = notes.trim(),
-                            source = resolvedSource
+                    if (isPendingEntry && initial == null) {
+                        val partialPaid = (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, amount)
+                        onSavePending(
+                            PendingTransactionEntity(
+                                id = "",
+                                type = if (isHousehold) "expense" else type,
+                                description = cleanDesc,
+                                details = notes.trim(),
+                                party = cleanParty,
+                                category = resolvedCategory,
+                                amount = amount,
+                                paidAmount = partialPaid,
+                                method = method,
+                                expectedDate = expectedDate.ifBlank { date.ifBlank { FormatUtils.todayIso() } }
+                            )
                         )
-                    )
+                    } else {
+                        onSave(
+                            (initial ?: TransactionEntity(id = "", type = type, date = date, description = cleanDesc)).copy(
+                                type = type,
+                                date = date.ifBlank { FormatUtils.todayIso() },
+                                description = cleanDesc,
+                                party = cleanParty,
+                                category = resolvedCategory,
+                                amount = amount,
+                                method = method,
+                                reference = reference.trim(),
+                                notes = notes.trim(),
+                                source = resolvedSource
+                            )
+                        )
+                    }
                 },
                 shape = CircleShape,
                 modifier = Modifier
@@ -1689,7 +1837,13 @@ private fun TransactionEditorSheet(
                     .height(52.dp)
                     .testTag("save_transaction_btn")
             ) {
-                Text(tr(language, "Hifadhi Muamala", "Save Transaction"))
+                Text(
+                    if (isPendingEntry && initial == null) {
+                        tr(language, "Hifadhi Kama Inayosubiri", "Save as Pending")
+                    } else {
+                        tr(language, "Hifadhi Muamala", "Save Transaction")
+                    }
+                )
             }
             Spacer(Modifier.height(24.dp))
         }

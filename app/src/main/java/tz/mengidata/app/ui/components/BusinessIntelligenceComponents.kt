@@ -545,7 +545,7 @@ fun PartyDirectorySheet(
                 "customers" -> p.role == PartyRole.CUSTOMER || p.role == PartyRole.BOTH
                 "vendors" -> p.role == PartyRole.VENDOR || p.role == PartyRole.BOTH
                 "savings" -> p.role == PartyRole.SAVINGS || p.savingsCount > 0
-                "owing" -> p.unpaidReceivables > 0.005
+                "owing" -> p.unpaidReceivables > 0.005 || p.unpaidBills > 0.005
                 else -> true
             }
             val searchOk = q.isEmpty() ||
@@ -585,8 +585,8 @@ fun PartyDirectorySheet(
                     Text(
                         text = tr(
                             language,
-                            "Majina ${parties.size} (Miamala, Bili, Akiba, Ankara) · Madai: ${FormatUtils.formatCompactMoney(totalOwed, currency)}",
-                            "${parties.size} names (Transactions, Bills, Savings, Invoices) · Receivables: ${FormatUtils.formatCompactMoney(totalOwed, currency)}"
+                            "Majina ${parties.size} (Miamala, Zinazosubiri, Bili, Akiba, Ankara) · Madai: ${FormatUtils.formatCompactMoney(totalOwed, currency)}",
+                            "${parties.size} names (Transactions, Pending, Bills, Savings, Invoices) · Receivables: ${FormatUtils.formatCompactMoney(totalOwed, currency)}"
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -700,6 +700,13 @@ fun PartyDirectorySheet(
                                                 text = "${tr(language, "Anadaiwa", "Owes")} ${FormatUtils.formatCompactMoney(party.unpaidReceivables, currency)}",
                                                 containerColor = colors.warningSoft,
                                                 contentColor = colors.warning
+                                            )
+                                        }
+                                        if (party.unpaidBills > 0.005) {
+                                            StatusPill(
+                                                text = "${tr(language, "Bado kulipa", "To pay")} ${FormatUtils.formatCompactMoney(party.unpaidBills, currency)}",
+                                                containerColor = colors.expenseSoft,
+                                                contentColor = colors.expense
                                             )
                                         }
                                     }

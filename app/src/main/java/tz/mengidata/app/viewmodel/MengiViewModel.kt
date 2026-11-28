@@ -114,6 +114,10 @@ data class DashboardMetrics(
     val pendingReceivables: Double = 0.0,
     val pendingPayables: Double = 0.0,
     val pendingPaidSynced: Double = 0.0,
+    val pendingIncomingReceived: Double = 0.0,
+    val pendingIncomingCount: Int = 0,
+    val pendingOutgoingPaid: Double = 0.0,
+    val pendingOutgoingCount: Int = 0,
     val totalSavings: Double = 0.0,
     val totalSavingsTarget: Double = 0.0,
     val chartPoints: List<MonthlyChartPoint> = emptyList(),
@@ -446,13 +450,17 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        val pendingReceivables = pendings
-            .filter { it.isIncome && !it.isFullyPaid }
+        val pendingInList = pendings.filter { it.isIncome }
+        val pendingOutList = pendings.filter { !it.isIncome }
+        val pendingReceivables = pendingInList
+            .filter { !it.isFullyPaid }
             .sumOf { it.remainingAmount }
-        val pendingPayables = pendings
-            .filter { !it.isIncome && !it.isFullyPaid }
+        val pendingPayables = pendingOutList
+            .filter { !it.isFullyPaid }
             .sumOf { it.remainingAmount }
-        val pendingPaidSynced = pendings.sumOf { it.effectivePaidAmount }
+        val pendingIncomingReceived = pendingInList.sumOf { it.effectivePaidAmount }
+        val pendingOutgoingPaid = pendingOutList.sumOf { it.effectivePaidAmount }
+        val pendingPaidSynced = pendingIncomingReceived + pendingOutgoingPaid
 
         DashboardMetrics(
             periodIncome = income,
@@ -468,6 +476,10 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             pendingReceivables = pendingReceivables,
             pendingPayables = pendingPayables,
             pendingPaidSynced = pendingPaidSynced,
+            pendingIncomingReceived = pendingIncomingReceived,
+            pendingIncomingCount = pendingInList.count { !it.isFullyPaid },
+            pendingOutgoingPaid = pendingOutgoingPaid,
+            pendingOutgoingCount = pendingOutList.count { !it.isFullyPaid },
             totalSavings = totalVaultSavings,
             totalSavingsTarget = totalSavingsTarget,
             chartPoints = chart,
@@ -523,6 +535,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         bills,
         savingsGoals,
         categoryAnalytics,
+        pendingTransactions,
         settings
     ) { values ->
         @Suppress("UNCHECKED_CAST")
@@ -534,14 +547,17 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         @Suppress("UNCHECKED_CAST")
         val goals = values[3] as List<SavingsGoalEntity>
         val catReport = values[4] as CategoryAnalyticsReport
-        val s = values[5] as BusinessSettingsEntity
+        @Suppress("UNCHECKED_CAST")
+        val pendings = values[5] as List<PendingTransactionEntity>
+        val s = values[6] as BusinessSettingsEntity
         BusinessHealthEngine.evaluate(
             transactions = txns,
             invoices = invs,
             bills = bls,
             savingsGoals = goals,
             categoryAnalytics = catReport,
-            currency = s.currency.ifBlank { "TZS" }
+            currency = s.currency.ifBlank { "TZS" },
+            pendingTransactions = pendings
         )
     }
         .conflate()
@@ -554,9 +570,22 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         invoices,
         bills,
         savingsGoals,
-        savingsLogs
-    ) { txns, invs, bls, goals, logs ->
-        PartyDirectoryEngine.buildDirectory(txns, invs, bls, goals, logs)
+        savingsLogs,
+        pendingTransactions
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val txns = values[0] as List<TransactionEntity>
+        @Suppress("UNCHECKED_CAST")
+        val invs = values[1] as List<InvoiceWithItems>
+        @Suppress("UNCHECKED_CAST")
+        val bls = values[2] as List<BillEntity>
+        @Suppress("UNCHECKED_CAST")
+        val goals = values[3] as List<SavingsGoalEntity>
+        @Suppress("UNCHECKED_CAST")
+        val logs = values[4] as List<SavingsLogEntity>
+        @Suppress("UNCHECKED_CAST")
+        val pendings = values[5] as List<PendingTransactionEntity>
+        PartyDirectoryEngine.buildDirectory(txns, invs, bls, goals, logs, pendings)
     }
         .conflate()
         .flowOn(Dispatchers.Default)
@@ -939,9 +968,17 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         method: String,
         date: String,
         overrideBucket: AutoBucket? = null,
-        markBillPaid: Boolean = true
+        markBillPaid: Boolean = true,
+        isPending: Boolean = false,
+        partialPaidAmount: Double = 0.0,
+        expectedDate: String = ""
     ) {
         viewModelScope.launch {
+            val classification = AutoAccountingEngine.classifyText(
+                description = description.trim(),
+                party = party.trim()
+            )
+            val savedAsPending = isPending || (overrideBucket == null && classification.isPending)
             val bucket = repository.saveSmartAutoEntry(
                 description = description,
                 amount = amount,
@@ -949,25 +986,52 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 method = method,
                 date = date,
                 overrideBucket = overrideBucket,
-                markBillPaid = markBillPaid
+                markBillPaid = markBillPaid,
+                isPending = isPending,
+                partialPaidAmount = partialPaidAmount,
+                expectedDate = expectedDate
             )
             refreshStorageStatus()
-            val label = bucket.label(language.value)
+            val cur = settings.value.currency.ifBlank { "TZS" }
+            val lang = language.value
+            val label = bucket.label(lang)
             val threshold = prefs.largeBillThreshold.value
-            if ((bucket == AutoBucket.HOUSEHOLD_BILL || bucket == AutoBucket.EXPENSE) && amount >= threshold) {
-                triggerLargeBillWarning(
-                    billName = description.ifBlank { label },
-                    amount = amount,
-                    category = label
+            if (savedAsPending) {
+                EveningReminderScheduler.scheduleDailyEveningReminder(getApplication())
+                val cleanPaid = partialPaidAmount.coerceIn(0.0, amount.coerceAtLeast(0.0))
+                val remaining = (amount - cleanPaid).coerceAtLeast(0.0)
+                val paidStr = FormatUtils.formatMoney(cleanPaid, cur)
+                val remStr = FormatUtils.formatMoney(remaining, cur)
+                val noticeMsg = if (cleanPaid > 0.005) {
+                    tr(
+                        lang,
+                        "Muamala unaosubiri ($label) umehifadhiwa! Kiasi $paidStr kimesawazishwa na mfumo mzima · Bado $remStr.",
+                        "Pending entry ($label) saved! $paidStr auto-synced across the system · Remaining $remStr."
+                    )
+                } else {
+                    tr(
+                        lang,
+                        "Muamala unaosubiri ($label) umehifadhiwa na unafuatiliwa ($remStr).",
+                        "Pending entry ($label) saved and tracked ($remStr)."
+                    )
+                }
+                emitNotice(noticeMsg)
+            } else {
+                if ((bucket == AutoBucket.HOUSEHOLD_BILL || bucket == AutoBucket.EXPENSE) && amount >= threshold) {
+                    triggerLargeBillWarning(
+                        billName = description.ifBlank { label },
+                        amount = amount,
+                        category = label
+                    )
+                }
+                emitNotice(
+                    tr(
+                        lang,
+                        "Imehifadhiwa kiotomatiki kama: $label",
+                        "Auto-saved under: $label"
+                    )
                 )
             }
-            emitNotice(
-                tr(
-                    language.value,
-                    "Imehifadhiwa kiotomatiki kama: $label",
-                    "Auto-saved under: $label"
-                )
-            )
         }
     }
 
@@ -1422,6 +1486,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             val currentBills = bills.value
             val currentInvoices = invoices.value
             val currentGoals = savingsGoals.value
+            val currentPendings = pendingTransactions.value
 
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -1432,7 +1497,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         invoices = currentInvoices,
                         savingsGoals = currentGoals,
                         period = period,
-                        language = lang
+                        language = lang,
+                        pendingTransactions = currentPendings
                     )
                     require(pdfBytes.isNotEmpty()) { "Generated statement PDF is empty." }
 
@@ -1450,7 +1516,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         bills = currentBills,
                         invoices = currentInvoices,
                         savingsGoals = currentGoals,
-                        period = period
+                        period = period,
+                        pendingTransactions = currentPendings
                     ).periodTransactions.size
 
                     StatementPdfPreviewState(
@@ -1542,6 +1609,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             val currentBills = bills.value
             val currentInvoices = invoices.value
             val currentGoals = savingsGoals.value
+            val currentPendings = pendingTransactions.value
             val prefix = tr(lang, "Mengidata_Taarifa_Fedha", "Mengidata_Financial_Statement")
             val filename = "${prefix}_${period.name.lowercase()}_${FormatUtils.todayIso()}.pdf"
 
@@ -1554,7 +1622,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         invoices = currentInvoices,
                         savingsGoals = currentGoals,
                         period = period,
-                        language = lang
+                        language = lang,
+                        pendingTransactions = currentPendings
                     )
                     require(pdfBytes.isNotEmpty()) { "Generated statement PDF is empty." }
                     runCatching { repository.savePdfToPublicDocuments(filename, pdfBytes) }
@@ -1594,7 +1663,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 invoices = invoices.value,
                 savingsGoals = savingsGoals.value,
                 period = period,
-                language = lang
+                language = lang,
+                pendingTransactions = pendingTransactions.value
             )
         }.getOrNull() ?: return null
         val prefix = tr(lang, "Mengidata_Taarifa_Fedha", "Mengidata_Financial_Statement")

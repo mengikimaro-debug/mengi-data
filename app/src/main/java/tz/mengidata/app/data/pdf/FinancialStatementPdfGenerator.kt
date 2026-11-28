@@ -14,6 +14,7 @@ import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.BusinessSettingsEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
+import tz.mengidata.app.data.db.PendingTransactionEntity
 import tz.mengidata.app.data.db.SavingsGoalEntity
 import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
@@ -65,7 +66,13 @@ data class StatementAnalyticsSnapshot(
     val totalSavingsVault: Double,
     val savingsGoalsCount: Int,
     val averageGoalCompletionPct: Int,
-    val topCategories: List<StatementCategoryHighlight>
+    val topCategories: List<StatementCategoryHighlight>,
+    val pendingIncomingReceived: Double = 0.0,
+    val pendingIncomingRemaining: Double = 0.0,
+    val pendingIncomingCount: Int = 0,
+    val pendingOutgoingPaid: Double = 0.0,
+    val pendingOutgoingRemaining: Double = 0.0,
+    val pendingOutgoingCount: Int = 0
 )
 
 /**
@@ -134,7 +141,8 @@ object FinancialStatementPdfGenerator {
         bills: List<BillEntity>,
         invoices: List<InvoiceWithItems>,
         savingsGoals: List<SavingsGoalEntity>,
-        period: PeriodFilter
+        period: PeriodFilter,
+        pendingTransactions: List<PendingTransactionEntity> = emptyList()
     ): StatementAnalyticsSnapshot {
         val periodTxns = transactions
             .filter { FormatUtils.isDateInPeriod(it.date, period) }
@@ -195,6 +203,15 @@ object FinancialStatementPdfGenerator {
             .sortedByDescending { it.amount }
             .take(3)
 
+        val pendingIn = pendingTransactions.filter { it.isIncome }
+        val pendingOut = pendingTransactions.filter { !it.isIncome }
+        val pendingInReceived = safeFinite(pendingIn.sumOf { safeFinite(it.effectivePaidAmount) })
+        val pendingInRemaining = safeFinite(pendingIn.filter { !it.isFullyPaid }.sumOf { safeFinite(it.remainingAmount) })
+        val pendingInOpenCount = pendingIn.count { !it.isFullyPaid }
+        val pendingOutPaid = safeFinite(pendingOut.sumOf { safeFinite(it.effectivePaidAmount) })
+        val pendingOutRemaining = safeFinite(pendingOut.filter { !it.isFullyPaid }.sumOf { safeFinite(it.remainingAmount) })
+        val pendingOutOpenCount = pendingOut.count { !it.isFullyPaid }
+
         return StatementAnalyticsSnapshot(
             periodTransactions = periodTxns,
             incomeTotal = incomeTotal,
@@ -220,7 +237,13 @@ object FinancialStatementPdfGenerator {
             totalSavingsVault = totalVault,
             savingsGoalsCount = savingsGoals.size,
             averageGoalCompletionPct = avgCompletion,
-            topCategories = topCats
+            topCategories = topCats,
+            pendingIncomingReceived = pendingInReceived,
+            pendingIncomingRemaining = pendingInRemaining,
+            pendingIncomingCount = pendingInOpenCount,
+            pendingOutgoingPaid = pendingOutPaid,
+            pendingOutgoingRemaining = pendingOutRemaining,
+            pendingOutgoingCount = pendingOutOpenCount
         )
     }
 
@@ -231,7 +254,8 @@ object FinancialStatementPdfGenerator {
         invoices: List<InvoiceWithItems>,
         savingsGoals: List<SavingsGoalEntity>,
         period: PeriodFilter,
-        language: AppLanguage
+        language: AppLanguage,
+        pendingTransactions: List<PendingTransactionEntity> = emptyList()
     ): ByteArray {
         val doc = PdfDocument()
         try {
@@ -240,7 +264,7 @@ object FinancialStatementPdfGenerator {
             val today = FormatUtils.todayIso()
             val businessName = settings.businessName.ifBlank { "VaultLedger" }
             val periodLabel = if (language == AppLanguage.EN) period.labelEn else period.labelSw
-            val snapshot = computeSnapshot(transactions, bills, invoices, savingsGoals, period)
+            val snapshot = computeSnapshot(transactions, bills, invoices, savingsGoals, period, pendingTransactions)
             val statementRef = "VL-${today.replace("-", "")}-${period.name.take(3)}"
 
             // Core Vector Paints
@@ -932,16 +956,44 @@ object FinancialStatementPdfGenerator {
             )
 
             val vaultSlotH = (matrixTotalH - 23f) / 3f
+            val totalReceivablePlusPendingIn = snapshot.receivablesAmount + snapshot.pendingIncomingRemaining
+            val receivableSub = buildList {
+                add("${snapshot.openInvoicesCount} ${tr(language, "ankara", "inv")}")
+                if (snapshot.pendingIncomingCount > 0 || snapshot.pendingIncomingReceived > 0.005) {
+                    add(
+                        tr(
+                            language,
+                            "Inasubiri(${snapshot.pendingIncomingCount}) Imepokea ${FormatUtils.formatCompactMoney(snapshot.pendingIncomingReceived, currency)}",
+                            "Pend(${snapshot.pendingIncomingCount}) Rec ${FormatUtils.formatCompactMoney(snapshot.pendingIncomingReceived, currency)}"
+                        )
+                    )
+                }
+            }.joinToString(" · ")
+
+            val totalPayablePlusPendingOut = snapshot.unpaidBillsAmount + snapshot.pendingOutgoingRemaining
+            val payableSub = buildList {
+                add("${snapshot.unpaidBillsCount} ${tr(language, "bili", "bills")}")
+                if (snapshot.pendingOutgoingCount > 0 || snapshot.pendingOutgoingPaid > 0.005) {
+                    add(
+                        tr(
+                            language,
+                            "Kulipa(${snapshot.pendingOutgoingCount}) Imelipa ${FormatUtils.formatCompactMoney(snapshot.pendingOutgoingPaid, currency)}",
+                            "Out(${snapshot.pendingOutgoingCount}) Paid ${FormatUtils.formatCompactMoney(snapshot.pendingOutgoingPaid, currency)}"
+                        )
+                    )
+                }
+            }.joinToString(" · ")
+
             val vRows = listOf(
                 Triple(
-                    tr(language, "Madai ya Ankara", "Receivables"),
-                    FormatUtils.formatCompactMoney(snapshot.receivablesAmount, currency),
-                    "${snapshot.openInvoicesCount} ${tr(language, "ankara wazi", "open invoices")}"
+                    tr(language, "Madai & Inayosubiri Kuingia", "Receivables & Pending In"),
+                    FormatUtils.formatCompactMoney(totalReceivablePlusPendingIn, currency),
+                    receivableSub
                 ),
                 Triple(
-                    tr(language, "Bili Zinazodaiwa", "Unpaid Bills"),
-                    FormatUtils.formatCompactMoney(snapshot.unpaidBillsAmount, currency),
-                    "${snapshot.unpaidBillsCount} ${tr(language, "bili hazijalipwa", "bills pending")}"
+                    tr(language, "Bili & Malipo Yanayosubiri", "Unpaid Bills & Pending Out"),
+                    FormatUtils.formatCompactMoney(totalPayablePlusPendingOut, currency),
+                    payableSub
                 ),
                 Triple(
                     tr(language, "Mfuko wa Akiba", "Savings Vault"),
@@ -957,7 +1009,7 @@ object FinancialStatementPdfGenerator {
                     typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 }
                 val vAmtP = Paint(bodyBoldPaint).apply {
-                    color = if (idx == 1 && snapshot.unpaidBillsAmount > 0.0) pal.personal else pal.inkPrimary
+                    color = if (idx == 1 && totalPayablePlusPendingOut > 0.0) pal.personal else pal.inkPrimary
                     textSize = fitTextSize(amt, vaultW - 24f, 10.4f, 8.2f)
                 }
                 canvas.drawText(lbl, vaultRect.left + 12f, slotTop + 11.5f, vLblP)

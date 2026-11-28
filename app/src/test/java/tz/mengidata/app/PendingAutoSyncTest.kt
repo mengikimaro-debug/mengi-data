@@ -253,4 +253,187 @@ class PendingAutoSyncTest {
         assertTrue(overPaid.isFullyPaid)
         assertEquals(1.0f, overPaid.paymentProgressRatio, 0.001f)
     }
+
+    @Test
+    fun classifyTextRecognizesPendingIncomingPhrasesAndSlashTags() {
+        val phraseResult = AutoAccountingEngine.classifyText(
+            description = "Oda ya Juma inasubiri kuingia",
+            party = "Juma"
+        )
+        assertTrue(phraseResult.isPending)
+        assertEquals("income", phraseResult.suggestedTxnType)
+        assertEquals(tz.mengidata.app.data.accounting.AutoBucket.MONEY_IN, phraseResult.bucket)
+
+        val slashIn = AutoAccountingEngine.classifyText(
+            description = "Neema/pendingin",
+            party = ""
+        )
+        assertTrue(slashIn.isPending)
+        assertTrue(slashIn.slashTag.isPendingTag)
+        assertEquals("income", slashIn.suggestedTxnType)
+        assertEquals("Neema", slashIn.slashTag.cleanName)
+
+        val slashOut = AutoAccountingEngine.classifyText(
+            description = "Kodi ya duka/pendingout",
+            party = ""
+        )
+        assertTrue(slashOut.isPending)
+        assertTrue(slashOut.slashTag.isPendingTag)
+        assertEquals("expense", slashOut.suggestedTxnType)
+    }
+
+    @Test
+    fun pendingIncomingAndOutgoingSyncAcrossHealthDirectoryPdfAndExportsWithoutDoubleCounting() {
+        val today = FormatUtils.todayIso()
+        val settings = tz.mengidata.app.data.db.BusinessSettingsEntity(
+            businessName = "Test Biz",
+            currency = "TZS"
+        )
+        val pendingInPartial = PendingTransactionEntity(
+            id = "ptx_in_partial",
+            type = "income",
+            description = "Mzigo wa Asha unakuja",
+            party = "Asha Ali",
+            category = "Mauzo ya bidhaa",
+            amount = 300_000.0,
+            paidAmount = 120_000.0,
+            expectedDate = today,
+            linkedTxnId = "txn_ptx_in_partial"
+        )
+        val pendingInZero = PendingTransactionEntity(
+            id = "ptx_in_zero",
+            type = "income",
+            description = "Malipo ya Bakari bado kuingia",
+            party = "Bakari Musa",
+            category = "Huduma",
+            amount = 200_000.0,
+            paidAmount = 0.0,
+            expectedDate = today,
+            linkedTxnId = null
+        )
+        val pendingOutPartial = PendingTransactionEntity(
+            id = "ptx_out_partial",
+            type = "expense",
+            description = "Kununua mzigo Soko Kuu",
+            party = "Soko Kuu",
+            category = "Manunuzi / stock",
+            amount = 150_000.0,
+            paidAmount = 50_000.0,
+            expectedDate = today,
+            linkedTxnId = "txn_ptx_out_partial"
+        )
+
+        val syncedIn = AutoAccountingEngine.buildPendingSyncTransaction(pendingInPartial, "txn_ptx_in_partial", today)
+        val syncedOut = AutoAccountingEngine.buildPendingSyncTransaction(pendingOutPartial, "txn_ptx_out_partial", today)
+        val txns = listOf(syncedIn, syncedOut)
+        val pendings = listOf(pendingInPartial, pendingInZero, pendingOutPartial)
+
+        // 1. Drift detection check: mismatched synced amount triggers missingSyncCount > 0
+        val driftedSummary = AutoAccountingEngine.computeZeroLossSummary(
+            transactions = listOf(syncedIn.copy(amount = 90_000.0), syncedOut),
+            bills = emptyList(),
+            invoices = emptyList(),
+            savingsGoals = emptyList(),
+            savingsLogs = emptyList(),
+            pendingTransactions = pendings
+        )
+        assertTrue(driftedSummary.missingSyncCount > 0)
+
+        // 2. Accurate split pending totals
+        val zeroLoss = AutoAccountingEngine.computeZeroLossSummary(
+            transactions = txns,
+            bills = emptyList(),
+            invoices = emptyList(),
+            savingsGoals = emptyList(),
+            savingsLogs = emptyList(),
+            pendingTransactions = pendings
+        )
+        assertEquals(0, zeroLoss.missingSyncCount)
+        assertEquals(120_000.0, zeroLoss.pendingIncomingReceived, 0.01)
+        assertEquals(380_000.0, zeroLoss.pendingRemainingReceivable, 0.01)
+        assertEquals(2, zeroLoss.pendingIncomingCount)
+        assertEquals(50_000.0, zeroLoss.pendingOutgoingPaid, 0.01)
+        assertEquals(100_000.0, zeroLoss.pendingRemainingPayable, 0.01)
+        assertEquals(1, zeroLoss.pendingOutgoingCount)
+
+        // 3. BusinessHealthEngine includes pending incoming collection rate & insights
+        val analytics = CategoryAnalyticsEngine.analyze(txns, CategoryAnalyticsEngine.defaultCategories(), PeriodFilter.ALL)
+        val health = BusinessHealthEngine.evaluate(
+            transactions = txns,
+            invoices = emptyList(),
+            bills = emptyList(),
+            savingsGoals = emptyList(),
+            categoryAnalytics = analytics,
+            todayIso = today,
+            pendingTransactions = pendings
+        )
+        assertEquals(24.0, health.collectionRatePct, 0.2) // 120k / 500k = 24%
+        assertTrue(health.insights.any { it.id == "pending_incoming_tracker" })
+        assertTrue(health.insights.any { it.id == "pending_outgoing_tracker" })
+
+        // 4. PartyDirectoryEngine merges pending & avoids double counting synced transactions
+        val directory = PartyDirectoryEngine.buildDirectory(
+            transactions = txns,
+            invoices = emptyList(),
+            bills = emptyList(),
+            pendingTransactions = pendings
+        )
+        val asha = directory.first { it.name == "Asha Ali" }
+        assertEquals(120_000.0, asha.totalReceived, 0.01)
+        assertEquals(180_000.0, asha.unpaidReceivables, 0.01)
+        assertTrue("pending" in asha.modules)
+
+        val bakari = directory.first { it.name == "Bakari Musa" }
+        assertEquals(0.0, bakari.totalReceived, 0.01)
+        assertEquals(200_000.0, bakari.unpaidReceivables, 0.01)
+        assertTrue("pending" in bakari.modules)
+
+        val soko = directory.first { it.name == "Soko Kuu" }
+        assertEquals(50_000.0, soko.totalPaidOut, 0.01)
+        assertEquals(100_000.0, soko.unpaidBills, 0.01)
+
+        // 5. FinancialStatementPdfGenerator snapshot tracks incoming & outgoing received/paid + remaining
+        val pdfSnap = FinancialStatementPdfGenerator.computeSnapshot(
+            transactions = txns,
+            bills = emptyList(),
+            invoices = emptyList(),
+            savingsGoals = emptyList(),
+            period = PeriodFilter.ALL,
+            pendingTransactions = pendings
+        )
+        assertEquals(120_000.0, pdfSnap.pendingIncomingReceived, 0.01)
+        assertEquals(380_000.0, pdfSnap.pendingIncomingRemaining, 0.01)
+        assertEquals(2, pdfSnap.pendingIncomingCount)
+        assertEquals(50_000.0, pdfSnap.pendingOutgoingPaid, 0.01)
+        assertEquals(100_000.0, pdfSnap.pendingOutgoingRemaining, 0.01)
+        assertEquals(1, pdfSnap.pendingOutgoingCount)
+
+        // 6. ColorReportExporter XLSX bundle & Master CSV reflect split pending amounts
+        val excelBundle = tz.mengidata.app.data.export.ColorReportExporter.buildColorExcelReportBundle(
+            settings = settings,
+            transactions = txns,
+            bills = emptyList(),
+            invoices = emptyList(),
+            savingsGoals = emptyList(),
+            savingsLogs = emptyList(),
+            pendingTransactions = pendings,
+            language = tz.mengidata.app.i18n.AppLanguage.SW
+        )
+        assertEquals(480_000.0, excelBundle.summary.pendingRemaining, 0.01)
+        assertEquals(3, excelBundle.summary.pendingCount)
+
+        val masterCsv = tz.mengidata.app.data.export.ColorReportExporter.buildMasterSeparatedCsv(
+            settings = settings,
+            transactions = txns,
+            bills = emptyList(),
+            invoices = emptyList(),
+            savingsGoals = emptyList(),
+            savingsLogs = emptyList(),
+            language = tz.mengidata.app.i18n.AppLanguage.SW,
+            pendingTransactions = pendings
+        )
+        assertTrue(masterCsv.contains("380000.00"))
+        assertTrue(masterCsv.contains("120000.00"))
+        assertTrue(masterCsv.contains("SEHEMU YA 6: MIAMALA INAYOSUBIRI"))
+    }
 }

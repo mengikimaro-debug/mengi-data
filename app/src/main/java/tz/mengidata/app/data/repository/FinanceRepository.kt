@@ -307,7 +307,8 @@ class FinanceRepository(
      */
     suspend fun reconcileLedgerIntegrity(): Int = db.withTransaction {
         var repaired = 0
-        val existingTxnIds = txnDao.getAll().map { it.id }.toSet()
+        val existingTxnsById = txnDao.getAll().associateBy { it.id }
+        val existingTxnIds = existingTxnsById.keys
 
         billDao.getAll().forEach { bill ->
             if (bill.paid && (bill.linkedTxnId.isNullOrBlank() || bill.linkedTxnId !in existingTxnIds)) {
@@ -329,11 +330,20 @@ class FinanceRepository(
         }
 
         pendingTxnDao.getAll().forEach { pending ->
-            if (pending.effectivePaidAmount > 0.005 &&
-                (pending.linkedTxnId.isNullOrBlank() || pending.linkedTxnId !in existingTxnIds)
-            ) {
-                val newTxnId = syncPendingTransactionLocked(pending.copy(linkedTxnId = null))
-                pendingTxnDao.upsert(pending.copy(linkedTxnId = newTxnId))
+            val paidAmt = pending.effectivePaidAmount
+            val linkedTxn = pending.linkedTxnId?.let { existingTxnsById[it] }
+            if (paidAmt > 0.005) {
+                if (linkedTxn == null ||
+                    abs(linkedTxn.amount - paidAmt) > 0.005 ||
+                    linkedTxn.type != pending.type
+                ) {
+                    val newTxnId = syncPendingTransactionLocked(pending)
+                    pendingTxnDao.upsert(pending.copy(linkedTxnId = newTxnId))
+                    repaired++
+                }
+            } else if (!pending.linkedTxnId.isNullOrBlank()) {
+                syncPendingTransactionLocked(pending)
+                pendingTxnDao.upsert(pending.copy(linkedTxnId = null))
                 repaired++
             }
         }
@@ -378,7 +388,10 @@ class FinanceRepository(
         method: String,
         date: String,
         overrideBucket: AutoBucket? = null,
-        markBillPaid: Boolean = true
+        markBillPaid: Boolean = true,
+        isPending: Boolean = false,
+        partialPaidAmount: Double = 0.0,
+        expectedDate: String = ""
     ): AutoBucket {
         val rawDesc = description.trim()
         val rawParty = party.trim()
@@ -410,6 +423,39 @@ class FinanceRepository(
         val cleanDesc = when {
             parsedDesc.hasSlashTag -> parsedDesc.cleanName
             else -> rawDesc
+        }
+
+        if (isPending || (overrideBucket == null && classification.isPending)) {
+            val isIncoming = bucket == AutoBucket.MONEY_IN
+            val cleanTotal = if (amount.isFinite()) max(amount, 0.0) else 0.0
+            val cleanPaid = (if (partialPaidAmount.isFinite()) partialPaidAmount else 0.0).coerceIn(0.0, cleanTotal)
+            val resolvedCategory = when {
+                bucket == AutoBucket.HOUSEHOLD_BILL -> AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                bucket == AutoBucket.SAVINGS -> "Akiba"
+                else -> classification.suggestedCategory
+            }
+            savePendingTransaction(
+                PendingTransactionEntity(
+                    id = "",
+                    type = if (isIncoming) "income" else "expense",
+                    description = cleanDesc.ifBlank {
+                        if (isIncoming) "Pesa Inayosubiri Kuingia" else "Malipo Yanayosubiri"
+                    },
+                    details = if (isIncoming) {
+                        "Imetambuliwa kiotomatiki kama muamala unaosubiri kuingia."
+                    } else {
+                        "Imetambuliwa kiotomatiki kama muamala unaosubiri kulipa."
+                    },
+                    party = cleanParty,
+                    category = resolvedCategory,
+                    amount = cleanTotal,
+                    paidAmount = cleanPaid,
+                    method = method.ifBlank { "M-Pesa" },
+                    expectedDate = expectedDate.ifBlank { cleanDate }
+                )
+            )
+            scheduleAutoBackup()
+            return bucket
         }
 
         when (bucket) {
@@ -597,7 +643,21 @@ class FinanceRepository(
             }
             else -> withId
         }
-        txnDao.upsert(clean)
+        db.withTransaction {
+            txnDao.upsert(clean)
+            if (clean.source == "pending" && !clean.linkedId.isNullOrBlank()) {
+                pendingTxnDao.getById(clean.linkedId)?.let { linkedPending ->
+                    val clampedPaid = clean.amount.coerceIn(0.0, max(linkedPending.amount, clean.amount))
+                    pendingTxnDao.upsert(
+                        linkedPending.copy(
+                            type = clean.type,
+                            paidAmount = clampedPaid,
+                            linkedTxnId = clean.id
+                        )
+                    )
+                }
+            }
+        }
         scheduleAutoBackup()
     }
 
@@ -606,6 +666,16 @@ class FinanceRepository(
             val found = txnDao.getById(id) ?: return@withTransaction null
             archiveTransactionLocked(found)
             txnDao.deleteById(id)
+            if (found.source == "pending" && !found.linkedId.isNullOrBlank()) {
+                pendingTxnDao.getById(found.linkedId)?.let { linkedPending ->
+                    pendingTxnDao.upsert(
+                        linkedPending.copy(
+                            paidAmount = 0.0,
+                            linkedTxnId = null
+                        )
+                    )
+                }
+            }
             found
         } ?: return null
         scheduleAutoBackup()
@@ -1900,6 +1970,7 @@ class FinanceRepository(
             invoices = invoiceDao.getAllWithItems(),
             savingsGoals = savingsDao.getGoals(),
             savingsLogs = savingsDao.getAllLogs(),
+            pendingTransactions = pendingTxnDao.getAll(),
             language = language
         )
     }
@@ -1940,6 +2011,7 @@ class FinanceRepository(
             invoices = invoiceDao.getAllWithItems(),
             savingsGoals = savingsDao.getGoals(),
             savingsLogs = savingsDao.getAllLogs(),
+            pendingTransactions = pendingTxnDao.getAll(),
             language = language
         )
     }

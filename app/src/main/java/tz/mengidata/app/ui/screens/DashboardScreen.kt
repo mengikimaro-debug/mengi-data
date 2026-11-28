@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -109,6 +110,7 @@ fun DashboardScreen(
     updateState: UpdateUiState,
     onSelectPeriod: (PeriodFilter) -> Unit,
     onOpenTransactions: () -> Unit,
+    onOpenPendingTransactions: () -> Unit = onOpenTransactions,
     onOpenInvoices: () -> Unit,
     onOpenBills: () -> Unit,
     onOpenHub: () -> Unit,
@@ -118,7 +120,7 @@ fun DashboardScreen(
     onSyncPhoneStorage: () -> Unit = {},
     onExportStatementPdf: () -> Unit = {},
     onQuickAddTransaction: () -> Unit,
-    onSaveSmartAutoEntry: (String, Double, String, String, String, AutoBucket?, Boolean) -> Unit,
+    onSaveSmartAutoEntry: (String, Double, String, String, String, AutoBucket?, Boolean, Boolean, Double, String) -> Unit,
     onReconcileLedger: () -> Unit,
     onExportColorExcel: () -> Unit,
     onExportCategoryCsv: () -> Unit,
@@ -545,12 +547,12 @@ fun DashboardScreen(
                                 iconBg = colors.warningSoft,
                                 iconTint = colors.warning,
                                 label = tr(language, "Madai & Inayosubiri", "Receivables"),
-                                value = FormatUtils.formatCompactMoney(metrics.receivablesBalance + metrics.pendingReceivables, currency),
+                                value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.receivablesBalance + metrics.pendingReceivables, currency),
                                 caption = if (metrics.pendingReceivables > 0.005) {
                                     tr(
                                         language,
-                                        "Inayosubiri: ${FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency)}",
-                                        "Pending due: ${FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency)}"
+                                        "Inayosubiri: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency)}",
+                                        "Pending due: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency)}"
                                     )
                                 } else {
                                     tr(language, "Salio linalodaiwa", "Unpaid invoices")
@@ -563,15 +565,15 @@ fun DashboardScreen(
                                 iconBg = colors.expenseSoft,
                                 iconTint = colors.expense,
                                 label = tr(language, "Bili Zinazodaiwa", "Unpaid Bills"),
-                                value = FormatUtils.formatCompactMoney(metrics.unpaidBillsTotal + metrics.pendingPayables, currency),
+                                value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.unpaidBillsTotal + metrics.pendingPayables, currency),
                                 caption = when {
                                     metrics.overdueBillsCount > 0 ->
                                         tr(language, "${metrics.overdueBillsCount} zimechelewa", "${metrics.overdueBillsCount} overdue")
                                     metrics.pendingPayables > 0.005 ->
                                         tr(
                                             language,
-                                            "Inayosubiri: ${FormatUtils.formatCompactMoney(metrics.pendingPayables, currency)}",
-                                            "Pending out: ${FormatUtils.formatCompactMoney(metrics.pendingPayables, currency)}"
+                                            "Inayosubiri: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingPayables, currency)}",
+                                            "Pending out: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingPayables, currency)}"
                                         )
                                     else -> tr(language, "Hakuna zilizochelewa", "All on schedule")
                                 },
@@ -588,7 +590,7 @@ fun DashboardScreen(
                                 iconBg = colors.incomeSoft,
                                 iconTint = colors.income,
                                 label = tr(language, "Jumla ya Akiba", "Total Savings"),
-                                value = FormatUtils.formatCompactMoney(metrics.totalSavings, currency),
+                                value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.totalSavings, currency),
                                 caption = if (metrics.totalSavingsTarget > 0) {
                                     val pct = ((metrics.totalSavings / metrics.totalSavingsTarget) * 100).toInt().coerceIn(0, 100)
                                     tr(language, "$pct% ya lengo", "$pct% of target")
@@ -603,7 +605,7 @@ fun DashboardScreen(
                                 iconBg = colors.limeSoft,
                                 iconTint = colors.limeInk,
                                 label = tr(language, "Pesa Kuingia Leo", "Today's Money In"),
-                                value = FormatUtils.formatCompactMoney(zeroLossLedger.todayMoneyIn, currency),
+                                value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(zeroLossLedger.todayMoneyIn, currency),
                                 caption = tr(language, "Miamala yote", "View ledger"),
                                 onClick = onOpenTransactions
                             )
@@ -671,6 +673,128 @@ fun DashboardScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = householdColors.ink
                                 )
+                            }
+                        }
+
+                        // Dedicated Pending Incoming & Outgoing Summary Card (Auto-Synced Paid + Remaining)
+                        MengiCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("dashboard_pending_summary_card"),
+                            onClick = onOpenPendingTransactions,
+                            contentPadding = 16.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Schedule,
+                                        contentDescription = null,
+                                        tint = colors.warning,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = tr(language, "Miamala Inayosubiri (Kuingia & Kulipa)", "Pending (Incoming & Outgoing)"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                StatusPill(
+                                    text = tr(
+                                        language,
+                                        "${metrics.pendingIncomingCount + metrics.pendingOutgoingCount} wazi",
+                                        "${metrics.pendingIncomingCount + metrics.pendingOutgoingCount} open"
+                                    ),
+                                    containerColor = colors.warningSoft,
+                                    contentColor = colors.warning
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.incomeSoft,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                        Text(
+                                            text = tr(language, "Inayosubiri Kuingia (${metrics.pendingIncomingCount})", "Pending In (${metrics.pendingIncomingCount})"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.income,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colors.income,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = tr(
+                                                language,
+                                                "Umepokea: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingIncomingReceived, currency)}",
+                                                "Received: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingIncomingReceived, currency)}"
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.expenseSoft,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                        Text(
+                                            text = tr(language, "Inayosubiri Kulipa (${metrics.pendingOutgoingCount})", "Pending Out (${metrics.pendingOutgoingCount})"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.expense,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingPayables, currency),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colors.expense,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = tr(
+                                                language,
+                                                "Umelipa: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingOutgoingPaid, currency)}",
+                                                "Paid: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingOutgoingPaid, currency)}"
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -766,8 +890,8 @@ fun DashboardScreen(
             currency = settings.currency.ifBlank { "TZS" },
             knownParties = knownParties,
             onDismiss = { showSmartEntry = false },
-            onSave = { desc, amt, party, method, date, overrideBucket, markBillPaid ->
-                onSaveSmartAutoEntry(desc, amt, party, method, date, overrideBucket, markBillPaid)
+            onSave = { desc, amt, party, method, date, overrideBucket, markBillPaid, isPending, partialPaid, expectedDate ->
+                onSaveSmartAutoEntry(desc, amt, party, method, date, overrideBucket, markBillPaid, isPending, partialPaid, expectedDate)
                 showSmartEntry = false
             }
         )

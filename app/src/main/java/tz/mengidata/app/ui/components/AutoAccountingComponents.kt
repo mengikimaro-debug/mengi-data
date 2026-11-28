@@ -592,7 +592,10 @@ fun SmartAutoEntrySheet(
         method: String,
         date: String,
         overrideBucket: AutoBucket?,
-        markBillPaid: Boolean
+        markBillPaid: Boolean,
+        isPending: Boolean,
+        partialPaidAmount: Double,
+        expectedDate: String
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -603,6 +606,9 @@ fun SmartAutoEntrySheet(
     var date by remember { mutableStateOf(FormatUtils.todayIso()) }
     var manualOverride by remember { mutableStateOf<AutoBucket?>(null) }
     var markBillPaid by remember { mutableStateOf(true) }
+    var pendingOverride by remember { mutableStateOf<Boolean?>(null) }
+    var partialPaidText by remember { mutableStateOf("") }
+    var expectedDate by remember { mutableStateOf(FormatUtils.todayIso()) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     val learnedHouseholdNames = remember(knownParties) {
@@ -616,6 +622,7 @@ fun SmartAutoEntrySheet(
         )
     }
     val activeBucket = manualOverride ?: autoResult.bucket
+    val isPendingActive = pendingOverride ?: (manualOverride == null && autoResult.isPending)
     val activeColors = bucketVisualColors(activeBucket)
 
     ModalBottomSheet(
@@ -645,8 +652,8 @@ fun SmartAutoEntrySheet(
             Text(
                 text = tr(
                     language,
-                    "Andika jina lolote na alama ya mkwaju (/) kwa utambuzi otomatiki: mf. Juma my/mybill, Asha/household, Neema/invoice, Kaka/saving au Juma/rentsaving.",
-                    "Type any name with a slash tag (/) for instant auto-routing: e.g. Alex my/mybill, Sam/household, Maya/invoice, Chris/saving, or Pat/rentsaving."
+                    "Andika jina lolote na alama ya mkwaju (/) kwa utambuzi otomatiki: mf. Juma/pendingin, Asha my/mybill, Sam/household, Neema/invoice au Kaka/rentsaving.",
+                    "Type any name with a slash tag (/) for instant auto-routing: e.g. Alex/pendingin, Sam my/mybill, Chris/household, Maya/invoice, or Pat/rentsaving."
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -656,7 +663,7 @@ fun SmartAutoEntrySheet(
                 value = description,
                 onValueChange = { description = it; errorText = null },
                 label = { Text(tr(language, "Maelezo au Jina/Tag *", "Description or Name/Tag *")) },
-                placeholder = { Text(tr(language, "Mf. Juma/household, Asha my/mybill, Neema/rentsaving...", "e.g. Alex/household, Sam my/mybill, Maya/rentsaving...")) },
+                placeholder = { Text(tr(language, "Mf. Juma/pendingin, Asha my/mybill, Neema/household...", "e.g. Alex/pendingin, Sam my/mybill, Maya/household...")) },
                 singleLine = true,
                 shape = OneUiFieldShape,
                 colors = oneUiTextFieldColors(),
@@ -692,7 +699,7 @@ fun SmartAutoEntrySheet(
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            text = "${tr(language, "Imetambuliwa:", "Detected:")} ${activeBucket.label(language)}",
+                            text = "${tr(language, "Imetambuliwa:", "Detected:")} ${activeBucket.label(language)}${if (isPendingActive) tr(language, " · Inasubiri (Pending)", " · Pending") else ""}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = animInk
@@ -815,7 +822,94 @@ fun SmartAutoEntrySheet(
                 }
             )
 
-            if (activeBucket == AutoBucket.BILL || activeBucket == AutoBucket.HIGH_BILL_TODAY) {
+            // Transaction Status Toggle: Completed vs Pending (Incoming / Outgoing)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = !isPendingActive,
+                    onClick = { pendingOverride = false },
+                    shape = CircleShape,
+                    label = { Text(tr(language, "Kamili (Imepita)", "Completed")) },
+                    modifier = Modifier.weight(1f).testTag("smart_status_completed")
+                )
+                FilterChip(
+                    selected = isPendingActive,
+                    onClick = { pendingOverride = true },
+                    shape = CircleShape,
+                    label = { Text(tr(language, "Inasubiri (Pending)", "Pending (Waiting)")) },
+                    modifier = Modifier.weight(1f).testTag("smart_status_pending")
+                )
+            }
+
+            if (isPendingActive) {
+                val totalVal = amountText.toDoubleOrNull() ?: 0.0
+                val partialVal = (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, totalVal.coerceAtLeast(0.0))
+                val remVal = (totalVal - partialVal).coerceAtLeast(0.0)
+                val isIn = activeBucket == AutoBucket.MONEY_IN
+                OutlinedTextField(
+                    value = partialPaidText,
+                    onValueChange = { partialPaidText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = {
+                        Text(
+                            if (isIn) {
+                                tr(language, "Kiasi Nilichopokea Hadi Sasa (hiari)", "Amount Received So Far (optional)")
+                            } else {
+                                tr(language, "Kiasi Nilicholipa Hadi Sasa (hiari)", "Amount Paid So Far (optional)")
+                            }
+                        )
+                    },
+                    placeholder = { Text("0") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = OneUiFieldShape,
+                    colors = oneUiTextFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("smart_entry_partial_paid")
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = partialPaidText.isBlank() || (partialPaidText.toDoubleOrNull() ?: 0.0) <= 0.0,
+                        onClick = { partialPaidText = "" },
+                        shape = CircleShape,
+                        label = { Text(tr(language, "Bado Kabisa (0)", "Not Yet (0)")) }
+                    )
+                    if (totalVal > 0.0) {
+                        val halfVal = totalVal * 0.5
+                        FilterChip(
+                            selected = kotlin.math.abs((partialPaidText.toDoubleOrNull() ?: 0.0) - halfVal) < 0.01,
+                            onClick = { partialPaidText = FormatUtils.formatEditableAmount(halfVal, currency) },
+                            shape = CircleShape,
+                            label = { Text(tr(language, "Nusu (50%)", "Half (50%)")) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = expectedDate,
+                    onValueChange = { expectedDate = it },
+                    label = { Text(tr(language, "Tarehe Tarajiwa", "Expected Date")) },
+                    singleLine = true,
+                    shape = OneUiFieldShape,
+                    colors = oneUiTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (totalVal > 0.0) {
+                    Text(
+                        text = tr(
+                            language,
+                            "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} itaingizwa kwenye mfumo · Bado ${FormatUtils.formatCompactMoney(remVal, currency)}.",
+                            "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} synced across system · Remaining ${FormatUtils.formatCompactMoney(remVal, currency)}."
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            } else if (activeBucket == AutoBucket.BILL || activeBucket == AutoBucket.HIGH_BILL_TODAY) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -858,7 +952,23 @@ fun SmartAutoEntrySheet(
                         errorText = tr(language, "Tafadhali jaza maelezo (au jina) na kiasi sahihi.", "Please enter description (or name) and valid amount.")
                         return@Button
                     }
-                    onSave(description.trim(), amt, party.trim(), method, date, manualOverride, markBillPaid)
+                    val cleanPartial = if (isPendingActive) {
+                        (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, amt)
+                    } else {
+                        0.0
+                    }
+                    onSave(
+                        description.trim(),
+                        amt,
+                        party.trim(),
+                        method,
+                        date,
+                        manualOverride,
+                        markBillPaid,
+                        isPendingActive,
+                        cleanPartial,
+                        expectedDate.ifBlank { date }
+                    )
                 },
                 shape = CircleShape,
                 modifier = Modifier
@@ -866,7 +976,13 @@ fun SmartAutoEntrySheet(
                     .height(52.dp)
                     .testTag("smart_entry_save_btn")
             ) {
-                Text(tr(language, "Hifadhi Kiotomatiki", "Auto-Save Entry"))
+                Text(
+                    if (isPendingActive) {
+                        tr(language, "Hifadhi Kama Inayosubiri", "Save Pending Auto-Entry")
+                    } else {
+                        tr(language, "Hifadhi Kiotomatiki", "Auto-Save Entry")
+                    }
+                )
             }
             Spacer(Modifier.height(24.dp))
         }

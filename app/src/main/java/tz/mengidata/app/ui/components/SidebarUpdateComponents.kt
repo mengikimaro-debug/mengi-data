@@ -735,8 +735,8 @@ fun UpdateScreen(
             val displayNotesVersion = activeInfo?.takeIf { it.releaseNotes.isNotBlank() }?.version ?: BuildConfig.VERSION_NAME
             val displayNotesBody = activeInfo?.releaseNotes?.trim()?.takeIf { it.isNotBlank() } ?: tr(
                 language,
-                "• Malipo ya Nusu & Kamili Kiotomatiki: Kila kiasi kinacholipwa kwenye miamala inayosubiri hutambuliwa na kuunganishwa moja kwa moja kwenye mfumo mzima.\n• Ripoti Kuu ya Excel (.xlsx) Yenye Muonekano Mpya: Kurasa 6 zilizopangwa kwa uwazi (Muhtasari, Miamala, Bili, Akiba, Nyumbani, Zinazosubiri).\n• Taarifa za PDF (Jumla Chini) & Mfumo Ulioboreshwa wa Print, Ulinzi wa Biometric (AndroidX) na Hatimiliki (Anti-Clone).",
-                "• Automatic Partial & Full Payment Sync: Partial or full payments on pending items are instantly recognized across balances, PDF statements & Excel.\n• Executive Excel Workbook (.xlsx) Redesign: 6 cleanly styled sheets (Summary, Transactions, Bills, Savings, Household, Pending) with full in-app viewer.\n• Premium Bottom-Totals Statement PDF, Fixed Android Print Pipeline, Biometric App Lock & Anti-Clone Copyright Guard."
+                "• Utambuzi Otomatiki wa Miamala Inayosubiri Kuingia & Kulipa: Kila kiasi kilichopokelewa au kulipwa hadi sasa na kiasi kilichobaki kinatambuliwa na kuunganishwa moja kwa moja kwenye Dashibodi, Afya ya Biashara, Wahusika, PDF, Excel na CSV.\n• Malipo ya Nusu & Kamili Kiotomatiki (0% Upotevu) kupitia fomu za Miamala, Haraka na Zinazosubiri.\n• Ripoti Kuu ya Excel (.xlsx), Taarifa za PDF (Jumla Chini), Mfumo Uliorekebishwa wa Print, Ulinzi wa Biometric (AndroidX) na Hatimiliki.",
+                "• Auto Pending Incoming & Outgoing Recognition: Amounts already received/paid so far and remaining balances sync automatically across Dashboard, Business Health, Party Directory, PDF, Excel & CSV.\n• Zero-Loss Partial & Full Auto-Sync directly from Transactions, Smart Auto-Entry, and Pending.\n• Executive Excel Workbook (.xlsx), Bottom-Totals Statement PDF, Fixed Print Service, Biometric Lock & Copyright Guard."
             )
             item {
                 MengiCard(contentPadding = 20.dp) {

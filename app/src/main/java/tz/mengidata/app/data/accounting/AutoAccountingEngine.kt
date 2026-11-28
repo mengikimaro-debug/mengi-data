@@ -9,6 +9,7 @@ import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -97,6 +98,8 @@ data class SlashTagParseResult(
     val rawTag: String = "",
     val detectedBucket: AutoBucket? = null,
     val isInvoiceTag: Boolean = false,
+    val isPendingTag: Boolean = false,
+    val pendingTypeHint: String? = null,
     val suggestedCategory: String? = null,
     val suggestedSavingsGoalTitle: String? = null
 )
@@ -107,20 +110,22 @@ data class AutoClassificationResult(
     val suggestedCategory: String,
     val reasonSw: String,
     val reasonEn: String,
-    val slashTag: SlashTagParseResult = SlashTagParseResult()
+    val slashTag: SlashTagParseResult = SlashTagParseResult(),
+    val isPendingDetected: Boolean = false
 ) {
     val isSavings: Boolean get() = bucket == AutoBucket.SAVINGS
     val isBill: Boolean get() = bucket == AutoBucket.BILL || bucket == AutoBucket.HIGH_BILL_TODAY
     val isHousehold: Boolean get() = bucket == AutoBucket.HOUSEHOLD_BILL
     val isInvoiceTagged: Boolean get() = slashTag.isInvoiceTag
+    val isPending: Boolean get() = isPendingDetected || slashTag.isPendingTag
     val suggestedSavingsGoalTitle: String? get() = slashTag.suggestedSavingsGoalTitle
     fun reason(language: AppLanguage): String = if (language == AppLanguage.EN) reasonEn else reasonSw
 }
 
 /**
  * Auditable, zero-loss accounting snapshot across Transactions, Bills, Household Bills,
- * Invoices, and Savings. Guarantees no money entering or leaving is silently dropped,
- * while clearly separating Household Bills from Personal Expenses.
+ * Invoices, Savings, and Pending Transactions. Guarantees no money entering or leaving is silently dropped,
+ * while clearly separating Household Bills from Personal Expenses and tracking partial/unreceived Pending items.
  */
 data class ZeroLossLedgerSummary(
     val totalMoneyIn: Double = 0.0,
@@ -150,6 +155,12 @@ data class ZeroLossLedgerSummary(
     val pendingPaidSynced: Double = 0.0,
     val pendingRemainingReceivable: Double = 0.0,
     val pendingRemainingPayable: Double = 0.0,
+    val pendingIncomingTotal: Double = 0.0,
+    val pendingIncomingReceived: Double = 0.0,
+    val pendingIncomingCount: Int = 0,
+    val pendingOutgoingTotal: Double = 0.0,
+    val pendingOutgoingPaid: Double = 0.0,
+    val pendingOutgoingCount: Int = 0,
     val totalRecordsCount: Int = 0,
     val missingSyncCount: Int = 0
 ) {
@@ -210,6 +221,24 @@ object AutoAccountingEngine {
         "matumizi", "expense", "manunuzi", "stock", "duka", "matengenezo", "repair",
         "garage", "matibabu", "hospital", "dawa", "vifaa", "supplies", "stationery",
         "printer", "toner", "nunua", "buy", "bought", "lipa", "paid"
+    )
+
+    private val pendingKeywords = listOf(
+        "inasubiri", "nasubiri", "nasubiria", "ninasubiri", "ninayosubiria", "inayosubiri",
+        "yanayosubiri", "subiri", "subiria", "kusubiri", "kusubiria", "unasubiri",
+        "pending", "waiting", "awaiting", "bado kuingia", "haijaingia", "haikijaingia",
+        "bado hajalipa", "hajanilipa", "bado kulipwa", "receivable", "payable"
+    )
+
+    private val pendingIncomingHints = listOf(
+        "kuingia", "ingia", "mapato", "mteja", "client", "mauzo", "sale", "hajanilipa",
+        "hajapokea", "nalipwa", "ninadai", "anadaiwa", "ankara", "invoice", "pokea",
+        "receivable", "incoming", "income"
+    )
+
+    private val pendingOutgoingHints = listOf(
+        "kulipa", "kutoa", "natakiwa kulipa", "nalipa", "sijalipa", "matumizi", "expense",
+        "manunuzi", "supplier", "msambazaji", "payable", "outgoing", "bili", "bill", "deni langu"
     )
 
     private fun normalize(raw: String): String = raw
@@ -346,6 +375,49 @@ object AutoAccountingEngine {
             )
         }
 
+        // 7. Pending Incoming & Outgoing tags:
+        // /pendingin, /subirikuingia, /nasubiriakuingia, /receivable -> Pending Income
+        // /pendingout, /subirikulipa, /payable -> Pending Expense
+        // /pending, /inasubiri, /subiri, /kusubiri, /nasubiri, /waiting -> Pending (type inferred from prefix)
+        if (compactTag in setOf("pendingin", "subirikuingia", "nasubirikuingia", "nasubiriakuingia", "kuingiasubiri", "receivable", "waitin")) {
+            return SlashTagParseResult(
+                hasSlashTag = true,
+                cleanName = cleanedPrefix,
+                rawTag = rawTag,
+                detectedBucket = AutoBucket.MONEY_IN,
+                isPendingTag = true,
+                pendingTypeHint = "income",
+                suggestedCategory = "Mauzo ya bidhaa"
+            )
+        }
+        if (compactTag in setOf("pendingout", "subirikulipa", "nasubirikulipa", "kulipasubiri", "payable", "waitout")) {
+            return SlashTagParseResult(
+                hasSlashTag = true,
+                cleanName = cleanedPrefix,
+                rawTag = rawTag,
+                detectedBucket = AutoBucket.EXPENSE,
+                isPendingTag = true,
+                pendingTypeHint = "expense",
+                suggestedCategory = inferExpenseCategory(cleanedPrefix)
+            )
+        }
+        if (compactTag in setOf("pending", "inasubiri", "subiri", "subiria", "kusubiri", "nasubiri", "nasubiria", "unasubiri", "waiting", "wait")) {
+            val normPrefix = normalize(cleanedPrefix)
+            val inferredIncome = pendingIncomingHints.any { normPrefix.contains(it) } ||
+                !pendingOutgoingHints.any { normPrefix.contains(it) }
+            val bucket = if (inferredIncome) AutoBucket.MONEY_IN else AutoBucket.EXPENSE
+            val cat = if (inferredIncome) inferIncomeCategory(normPrefix) else inferExpenseCategory(normPrefix)
+            return SlashTagParseResult(
+                hasSlashTag = true,
+                cleanName = cleanedPrefix,
+                rawTag = rawTag,
+                detectedBucket = bucket,
+                isPendingTag = true,
+                pendingTypeHint = if (inferredIncome) "income" else "expense",
+                suggestedCategory = cat
+            )
+        }
+
         return SlashTagParseResult(cleanName = trimmed)
     }
 
@@ -470,6 +542,17 @@ object AutoAccountingEngine {
         return savingsKeywords.any { norm.contains(it) }
     }
 
+    /**
+     * Checks whether text explicitly describes a transaction waiting to come in or be paid (Pending).
+     */
+    fun isPendingText(text: String): Boolean {
+        val slash = parseSlashTag(text)
+        if (slash.hasSlashTag && slash.isPendingTag) return true
+        val norm = normalize(text)
+        if (norm.isEmpty()) return false
+        return pendingKeywords.any { norm.contains(it) }
+    }
+
     fun classifyText(
         description: String,
         category: String = "",
@@ -492,7 +575,11 @@ object AutoAccountingEngine {
             }
             val namePrefixSw = if (cleanName.isNotBlank()) "($cleanName) " else ""
             val namePrefixEn = if (cleanName.isNotBlank()) "($cleanName) " else ""
-            val txnType = if (tagBucket == AutoBucket.MONEY_IN) "income" else "expense"
+            val txnType = when {
+                activeSlash.pendingTypeHint != null -> activeSlash.pendingTypeHint
+                tagBucket == AutoBucket.MONEY_IN -> "income"
+                else -> "expense"
+            }
             val resolvedCat = activeSlash.suggestedCategory ?: when (tagBucket) {
                 AutoBucket.HOUSEHOLD_BILL -> HOUSEHOLD_CATEGORY
                 AutoBucket.SAVINGS -> "Akiba"
@@ -501,6 +588,14 @@ object AutoAccountingEngine {
                 AutoBucket.EXPENSE -> inferExpenseCategory("$description $party")
             }
             val (reasonSw, reasonEn) = when {
+                activeSlash.isPendingTag && txnType == "income" -> Pair(
+                    "Alama /${activeSlash.rawTag} ${namePrefixSw}imetambuliwa kama MUAMALA UNAOSUBIRI KUINGIA — kiasi kilichopokelewa kitasawazishwa na salio litabaki.",
+                    "Tag /${activeSlash.rawTag} ${namePrefixEn}detected as PENDING INCOMING — received amount auto-syncs and remaining stays tracked."
+                )
+                activeSlash.isPendingTag -> Pair(
+                    "Alama /${activeSlash.rawTag} ${namePrefixSw}imetambuliwa kama MUAMALA UNAOSUBIRI KULIPA.",
+                    "Tag /${activeSlash.rawTag} ${namePrefixEn}detected as PENDING OUTGOING."
+                )
                 activeSlash.isInvoiceTag -> Pair(
                     "Alama /${activeSlash.rawTag} ${namePrefixSw}imetambuliwa kiotomatiki kama ANKARA — itarekodiwa kwenye Ankara na Mapato.",
                     "Tag /${activeSlash.rawTag} ${namePrefixEn}auto-routed as INVOICE — recorded under Invoices and Income."
@@ -536,12 +631,53 @@ object AutoAccountingEngine {
                 suggestedCategory = resolvedCat,
                 reasonSw = reasonSw,
                 reasonEn = reasonEn,
-                slashTag = activeSlash
+                slashTag = activeSlash,
+                isPendingDetected = activeSlash.isPendingTag
             )
         }
 
         val text = normalize("$description $category")
         val partyIsHousehold = isHouseholdParty(party, learnedHouseholdNames)
+
+        // 0b. Pending Incoming / Outgoing phrases ("inasubiri kuingia", "nasubiri kulipa", n.k.)
+        if (isPendingText(text)) {
+            val isExplicitOut = pendingOutgoingHints.any { text.contains(it) } ||
+                partyIsHousehold ||
+                isHouseholdText(text) ||
+                explicitType == "expense"
+            val isExplicitIn = pendingIncomingHints.any { text.contains(it) } || explicitType == "income"
+            val pendingType = when {
+                isExplicitIn && !pendingOutgoingHints.any { text.contains(it) } -> "income"
+                isExplicitOut -> "expense"
+                else -> "income"
+            }
+            val bucket = when {
+                pendingType == "income" -> AutoBucket.MONEY_IN
+                partyIsHousehold || isHouseholdText(text) -> AutoBucket.HOUSEHOLD_BILL
+                else -> AutoBucket.EXPENSE
+            }
+            val cat = when {
+                bucket == AutoBucket.HOUSEHOLD_BILL -> HOUSEHOLD_CATEGORY
+                pendingType == "income" -> inferIncomeCategory(text)
+                else -> inferExpenseCategory(text)
+            }
+            return AutoClassificationResult(
+                bucket = bucket,
+                suggestedTxnType = pendingType,
+                suggestedCategory = cat,
+                reasonSw = if (pendingType == "income") {
+                    "Imetambuliwa kama PESA INAYOSUBIRI KUINGIA — kiasi kilichopokelewa kitaingia kwenye mfumo kiotomatiki na baki itaendelea kufuatiliwa."
+                } else {
+                    "Imetambuliwa kama MALIPO YANAYOSUBIRI KULIPA — kiasi kilicholipwa kitasawazishwa na baki itaendelea kufuatiliwa."
+                },
+                reasonEn = if (pendingType == "income") {
+                    "Detected as PENDING INCOMING — any amount received so far auto-syncs across the system while remaining stays tracked."
+                } else {
+                    "Detected as PENDING OUTGOING — any amount paid so far auto-syncs while remaining stays tracked."
+                },
+                isPendingDetected = true
+            )
+        }
 
         // 1. Household Bill ALWAYS has highest priority:
         // deducted normally from system balance while clearly tagged & saved as Household Bill
@@ -691,21 +827,32 @@ object AutoAccountingEngine {
         pendingTransactions: List<PendingTransactionEntity> = emptyList()
     ): ZeroLossLedgerSummary {
         val today = FormatUtils.todayIso()
-        val txnIds = transactions.map { it.id }.toSet()
+        val txnsById = transactions.associateBy { it.id }
+        val txnIds = txnsById.keys
 
-        // Verify zero-loss sync integrity for paid bills, paid invoices & paid/partial pending transactions
+        // Verify zero-loss sync integrity for paid bills, paid invoices & paid/partial pending transactions (including amount/type drift)
         val missingBillLinks = bills.count { it.paid && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds) }
         val missingInvoiceLinks = invoices.count {
             !it.isDraft && it.invoice.amountPaid > 0.005 &&
                 (it.invoice.linkedTxnId.isNullOrBlank() || it.invoice.linkedTxnId !in txnIds)
         }
-        val missingPendingLinks = pendingTransactions.count {
-            it.effectivePaidAmount > 0.005 &&
-                (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds)
+        val missingPendingLinks = pendingTransactions.count { p ->
+            val paid = p.effectivePaidAmount
+            val linked = p.linkedTxnId?.let { txnsById[it] }
+            (paid > 0.005 && (linked == null || abs(linked.amount - paid) > 0.005 || linked.type != p.type)) ||
+                (paid <= 0.005 && linked != null && linked.source == "pending")
         }
         val pendingPaidSynced = pendingTransactions.sumOf { it.effectivePaidAmount }
-        val pendingRemainingReceivable = pendingTransactions.filter { it.isIncome && !it.isFullyPaid }.sumOf { it.remainingAmount }
-        val pendingRemainingPayable = pendingTransactions.filter { !it.isIncome && !it.isFullyPaid }.sumOf { it.remainingAmount }
+        val pendingIncomingItems = pendingTransactions.filter { it.isIncome }
+        val pendingOutgoingItems = pendingTransactions.filter { !it.isIncome }
+        val pendingIncomingTotal = pendingIncomingItems.sumOf { max(it.amount, 0.0) }
+        val pendingIncomingReceived = pendingIncomingItems.sumOf { it.effectivePaidAmount }
+        val pendingIncomingCount = pendingIncomingItems.count { !it.isFullyPaid }
+        val pendingOutgoingTotal = pendingOutgoingItems.sumOf { max(it.amount, 0.0) }
+        val pendingOutgoingPaid = pendingOutgoingItems.sumOf { it.effectivePaidAmount }
+        val pendingOutgoingCount = pendingOutgoingItems.count { !it.isFullyPaid }
+        val pendingRemainingReceivable = pendingIncomingItems.filter { !it.isFullyPaid }.sumOf { it.remainingAmount }
+        val pendingRemainingPayable = pendingOutgoingItems.filter { !it.isFullyPaid }.sumOf { it.remainingAmount }
 
         val operatingIncome = transactions
             .filter { it.isIncome && it.source != "savings" }
@@ -825,6 +972,12 @@ object AutoAccountingEngine {
             pendingPaidSynced = pendingPaidSynced,
             pendingRemainingReceivable = pendingRemainingReceivable,
             pendingRemainingPayable = pendingRemainingPayable,
+            pendingIncomingTotal = pendingIncomingTotal,
+            pendingIncomingReceived = pendingIncomingReceived,
+            pendingIncomingCount = pendingIncomingCount,
+            pendingOutgoingTotal = pendingOutgoingTotal,
+            pendingOutgoingPaid = pendingOutgoingPaid,
+            pendingOutgoingCount = pendingOutgoingCount,
             totalRecordsCount = transactions.size + bills.size + invoices.size + savingsLogs.size + pendingTransactions.size,
             missingSyncCount = missingBillLinks + missingInvoiceLinks + missingPendingLinks
         )
@@ -901,9 +1054,17 @@ object AutoAccountingEngine {
         val cur = currency.ifBlank { "TZS" }
         val syncSummary = if (!completedToLedger) {
             if (pending.isFullyPaid) {
-                "Malipo kamili kutoka Miamala Inayosubiri"
+                if (pending.isIncome) {
+                    "Malipo kamili yamepokelewa kutoka Miamala Inayosubiri Kuingia"
+                } else {
+                    "Malipo kamili kutoka Miamala Inayosubiri"
+                }
             } else {
-                "Malipo ya sehemu (${FormatUtils.formatCompactMoney(cleanAmount, cur)} / ${FormatUtils.formatCompactMoney(cleanTotal, cur)} · Bado: ${FormatUtils.formatCompactMoney(pending.remainingAmount, cur)})"
+                if (pending.isIncome) {
+                    "Imepokelewa sehemu (${FormatUtils.formatCompactMoney(cleanAmount, cur)} / ${FormatUtils.formatCompactMoney(cleanTotal, cur)} · Bado kuingia: ${FormatUtils.formatCompactMoney(pending.remainingAmount, cur)})"
+                } else {
+                    "Malipo ya sehemu (${FormatUtils.formatCompactMoney(cleanAmount, cur)} / ${FormatUtils.formatCompactMoney(cleanTotal, cur)} · Bado kulipa: ${FormatUtils.formatCompactMoney(pending.remainingAmount, cur)})"
+                }
             }
         } else {
             ""

@@ -88,8 +88,16 @@ fun PendingTransactionsSummaryCard(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalMengiColors.current
-    val totalRemaining = remember(pendingItems) { pendingItems.sumOf { it.remainingAmount } }
-    val totalAlreadyPaid = remember(pendingItems) { pendingItems.sumOf { it.effectivePaidAmount } }
+    val pendingInItems = remember(pendingItems) { pendingItems.filter { it.isIncome } }
+    val pendingOutItems = remember(pendingItems) { pendingItems.filter { !it.isIncome } }
+    val pendingInCount = remember(pendingInItems) { pendingInItems.count { !it.isFullyPaid } }
+    val pendingInRemaining = remember(pendingInItems) { pendingInItems.filter { !it.isFullyPaid }.sumOf { it.remainingAmount } }
+    val pendingInReceived = remember(pendingInItems) { pendingInItems.sumOf { it.effectivePaidAmount } }
+    val pendingOutCount = remember(pendingOutItems) { pendingOutItems.count { !it.isFullyPaid } }
+    val pendingOutRemaining = remember(pendingOutItems) { pendingOutItems.filter { !it.isFullyPaid }.sumOf { it.remainingAmount } }
+    val pendingOutPaid = remember(pendingOutItems) { pendingOutItems.sumOf { it.effectivePaidAmount } }
+
+    val totalAlreadySynced = pendingInReceived + pendingOutPaid
     val overdueCount = remember(pendingItems) { pendingItems.count { it.isOverdue } }
     val partialCount = remember(pendingItems) { pendingItems.count { it.isPartiallyPaid } }
     val fullPaidCount = remember(pendingItems) { pendingItems.count { it.isFullyPaid } }
@@ -114,7 +122,7 @@ fun PendingTransactionsSummaryCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = tr(language, "Malipo Yanayosubiri", "Pending Payments"),
+                    text = tr(language, "Miamala Inayosubiri (Kuingia & Kulipa)", "Pending (Incoming & Outgoing)"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -124,7 +132,7 @@ fun PendingTransactionsSummaryCard(
                 text = if (overdueCount > 0) {
                     tr(language, "$overdueCount zimechelewa", "$overdueCount overdue")
                 } else {
-                    tr(language, "${pendingItems.size} zinasubiri", "${pendingItems.size} waiting")
+                    tr(language, "${pendingInCount + pendingOutCount} bado", "${pendingInCount + pendingOutCount} open")
                 },
                 containerColor = if (overdueCount > 0) colors.expenseSoft else colors.warningSoft,
                 contentColor = if (overdueCount > 0) colors.expense else colors.warning
@@ -139,23 +147,38 @@ fun PendingTransactionsSummaryCard(
         ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = colors.expenseSoft,
-                modifier = Modifier.weight(1f)
+                color = colors.incomeSoft,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("pending_summary_incoming_tile")
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Text(
-                        text = tr(language, "Bado Kulipa", "Remaining"),
+                        text = tr(language, "Inayosubiri Kuingia ($pendingInCount)", "Pending In ($pendingInCount)"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.expense,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.income,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = FormatUtils.formatCompactMoney(pendingInRemaining, currency),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.income,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = FormatUtils.formatCompactMoney(totalRemaining, currency),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colors.expense,
+                        text = tr(
+                            language,
+                            "✓ Umepokea: ${FormatUtils.formatCompactMoney(pendingInReceived, currency)}",
+                            "✓ Received: ${FormatUtils.formatCompactMoney(pendingInReceived, currency)}"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -164,23 +187,38 @@ fun PendingTransactionsSummaryCard(
 
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = colors.incomeSoft,
-                modifier = Modifier.weight(1f)
+                color = colors.expenseSoft,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("pending_summary_outgoing_tile")
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Text(
-                        text = tr(language, "Imelipwa (Auto-Mfumo)", "Auto-Synced Paid"),
+                        text = tr(language, "Inayosubiri Kulipa ($pendingOutCount)", "Pending Out ($pendingOutCount)"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.income,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.expense,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = FormatUtils.formatCompactMoney(pendingOutRemaining, currency),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.expense,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = FormatUtils.formatCompactMoney(totalAlreadyPaid, currency),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colors.income,
+                        text = tr(
+                            language,
+                            "✓ Umelipa: ${FormatUtils.formatCompactMoney(pendingOutPaid, currency)}",
+                            "✓ Paid: ${FormatUtils.formatCompactMoney(pendingOutPaid, currency)}"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -188,7 +226,7 @@ fun PendingTransactionsSummaryCard(
             }
         }
 
-        if (partialCount > 0 || fullPaidCount > 0 || totalAlreadyPaid > 0.005) {
+        if (partialCount > 0 || fullPaidCount > 0 || totalAlreadySynced > 0.005) {
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
@@ -197,9 +235,13 @@ fun PendingTransactionsSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (totalAlreadyPaid > 0.005) {
+                if (totalAlreadySynced > 0.005) {
                     StatusPill(
-                        text = tr(language, "Mfumo Unatambua Kiotomatiki", "Auto-Synced to System"),
+                        text = tr(
+                            language,
+                            "Auto-Sync: ${FormatUtils.formatCompactMoney(totalAlreadySynced, currency)}",
+                            "Auto-Synced: ${FormatUtils.formatCompactMoney(totalAlreadySynced, currency)}"
+                        ),
                         containerColor = colors.incomeSoft,
                         contentColor = colors.income
                     )
@@ -213,7 +255,7 @@ fun PendingTransactionsSummaryCard(
                 }
                 if (fullPaidCount > 0) {
                     StatusPill(
-                        text = tr(language, "$fullPaidCount Kamili Chote", "$fullPaidCount Paid Full"),
+                        text = tr(language, "$fullPaidCount Kamili Chote", "$fullPaidCount Completed"),
                         containerColor = colors.incomeSoft,
                         contentColor = colors.income
                     )
@@ -424,6 +466,19 @@ private fun PendingConversationListRow(
                     ) {
                         Surface(
                             shape = CircleShape,
+                            color = if (item.isIncome) colors.incomeSoft else colors.subtleSurface
+                        ) {
+                            Text(
+                                text = if (item.isIncome) tr(language, "Kuingia", "In") else tr(language, "Kulipa", "Out"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (item.isIncome) colors.income else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
                             color = statusBg
                         ) {
                             Text(
@@ -441,11 +496,19 @@ private fun PendingConversationListRow(
                                 color = colors.incomeSoft
                             ) {
                                 Text(
-                                    text = tr(
-                                        language,
-                                        "✓ ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}",
-                                        "✓ ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}"
-                                    ),
+                                    text = if (item.isIncome) {
+                                        tr(
+                                            language,
+                                            "✓ Nimepokea ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}",
+                                            "✓ Rec ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}"
+                                        )
+                                    } else {
+                                        tr(
+                                            language,
+                                            "✓ Nimelipa ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}",
+                                            "✓ Paid ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}"
+                                        )
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.income,
@@ -455,8 +518,9 @@ private fun PendingConversationListRow(
                             }
                         }
                         if (item.isPartiallyPaid) {
+                            val leftWord = if (item.isIncome) tr(language, "Bado Kuingia", "Left In") else tr(language, "Bado Kulipa", "Left Out")
                             Text(
-                                text = "${tr(language, "Bado", "Left")} ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)}",
+                                text = "$leftWord ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.expense,
