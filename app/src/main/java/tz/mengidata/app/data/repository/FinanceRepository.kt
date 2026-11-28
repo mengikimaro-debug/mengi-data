@@ -244,10 +244,14 @@ class FinanceRepository(
         false
     }
 
-    suspend fun ensureDefaultCategoriesSeeded() {
+    suspend fun ensureDefaultCategoriesSeeded(): Int {
         val existing = categoryDao.getAll()
         val existingIds = existing.map { it.id }.toSet()
-        val missingDefaults = CategoryAnalyticsEngine.defaultCategories().filter { it.id !in existingIds }
+        val existingTypeAndNames = existing.map { "${it.type}:${it.name.trim().lowercase(Locale.ROOT)}" }.toSet()
+        val missingDefaults = CategoryAnalyticsEngine.defaultCategories().filter { def ->
+            def.id !in existingIds &&
+                "${def.type}:${def.name.trim().lowercase(Locale.ROOT)}" !in existingTypeAndNames
+        }
         val migratedLegacyGreen = existing.filter {
             it.colorHex.trim().uppercase() in CategoryAnalyticsEngine.legacyGreenHexCodes
         }.map {
@@ -257,6 +261,17 @@ class FinanceRepository(
         if (toUpsert.isNotEmpty()) {
             categoryDao.upsertAll(toUpsert)
         }
+        return missingDefaults.size
+    }
+
+    suspend fun restoreDefaultCategories(): Int {
+        val restoredCount = db.withTransaction {
+            ensureDefaultCategoriesSeeded()
+        }
+        if (restoredCount > 0) {
+            scheduleAutoBackup()
+        }
+        return restoredCount
     }
 
     // --- Transaction Categories (Custom & Default Business Grouping) ---
@@ -274,7 +289,7 @@ class FinanceRepository(
                 name = cleanName,
                 type = cleanType,
                 iconKey = category.iconKey.ifBlank { "tag" },
-                colorHex = category.colorHex.ifBlank { "#2563EB" },
+                colorHex = category.colorHex.ifBlank { "#2C4C70" },
                 monthlyBudget = max(category.monthlyBudget, 0.0),
                 createdAt = category.createdAt.ifBlank { FormatUtils.todayIso() }
             )

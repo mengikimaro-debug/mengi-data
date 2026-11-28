@@ -264,6 +264,17 @@ class PendingAutoSyncTest {
         assertEquals("income", phraseResult.suggestedTxnType)
         assertEquals(tz.mengidata.app.data.accounting.AutoBucket.MONEY_IN, phraseResult.bucket)
 
+        val fallbackOverriddenResult = AutoAccountingEngine.classifyText(
+            description = "Miamala ninayosubiria kuingia",
+            category = "Matumizi mengine",
+            party = "Mteja Amina",
+            explicitType = "expense"
+        )
+        assertTrue(fallbackOverriddenResult.isPending)
+        assertEquals("income", fallbackOverriddenResult.suggestedTxnType)
+        assertEquals(tz.mengidata.app.data.accounting.AutoBucket.MONEY_IN, fallbackOverriddenResult.bucket)
+        assertTrue(fallbackOverriddenResult.suggestedCategory in FormatUtils.incomeCategories)
+
         val slashIn = AutoAccountingEngine.classifyText(
             description = "Neema/pendingin",
             party = ""

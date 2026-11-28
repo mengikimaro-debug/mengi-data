@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -29,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
@@ -54,10 +56,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -611,134 +616,202 @@ private fun SavingsGoalEditorSheet(
     onDismiss: () -> Unit,
     onSave: (SavingsGoalEntity) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
-    var targetText by remember(initial, currency) { mutableStateOf(if ((initial?.targetAmount ?: 0.0) > 0) FormatUtils.formatEditableAmount(initial!!.targetAmount, currency) else "") }
-    var currentText by remember(initial, currency) { mutableStateOf(if ((initial?.currentAmount ?: 0.0) > 0) FormatUtils.formatEditableAmount(initial!!.currentAmount, currency) else "0") }
-    var targetDate by remember(initial) { mutableStateOf(initial?.targetDate ?: FormatUtils.addMonthsIso(FormatUtils.todayIso(), 6)) }
-    var notes by remember(initial) { mutableStateOf(initial?.notes ?: "") }
+    val colors = LocalMengiColors.current
+    val keyId = initial?.id ?: "new_savings_goal"
+    var title by rememberSaveable(keyId) { mutableStateOf(initial?.title ?: "") }
+    var targetText by rememberSaveable(keyId, currency) { mutableStateOf(if ((initial?.targetAmount ?: 0.0) > 0) FormatUtils.formatEditableAmount(initial!!.targetAmount, currency) else "") }
+    var currentText by rememberSaveable(keyId, currency) { mutableStateOf(if ((initial?.currentAmount ?: 0.0) > 0) FormatUtils.formatEditableAmount(initial!!.currentAmount, currency) else "0") }
+    var targetDate by rememberSaveable(keyId) { mutableStateOf(initial?.targetDate ?: FormatUtils.addMonthsIso(FormatUtils.todayIso(), 6)) }
+    var notes by rememberSaveable(keyId) { mutableStateOf(initial?.notes ?: "") }
     var errorText by remember { mutableStateOf<String?>(null) }
+    val hasUnsavedInput = title.isNotBlank() || targetText.isNotBlank() || notes.isNotBlank()
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+    Dialog(
+        onDismissRequest = {
+            if (!hasUnsavedInput) onDismiss()
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = !hasUnsavedInput,
+            dismissOnClickOutside = !hasUnsavedInput,
+            usePlatformDefaultWidth = false
+        )
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+            border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .widthIn(max = 345.dp)
+                .heightIn(max = 460.dp)
+                .testTag("savings_goal_editor_small_dialog")
         ) {
-            Text(
-                text = if (initial == null) tr(language, "Lengo Jipya la Akiba", "New Savings Goal")
-                else tr(language, "Hariri Lengo la Akiba", "Edit Savings Goal"),
-                style = MaterialTheme.typography.headlineMedium
-            )
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it; errorText = null },
-                label = { Text(tr(language, "Jina la Lengo *", "Goal Title *")) },
-                placeholder = { Text(tr(language, "Mfano: Jina/rentsaving au Akiba ya Kodi", "e.g. Name/rentsaving or Rent Savings")) },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier.fillMaxWidth().testTag("savings_goal_title_input")
-            )
-            if (knownParties.isNotEmpty()) {
-                RecognizedNameSuggestionsBar(
-                    query = title,
-                    knownParties = knownParties,
-                    language = language,
-                    onSelectParty = { selected ->
-                        title = selected.name
-                    }
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = targetText,
-                    onValueChange = { targetText = it.filter { c -> c.isDigit() || c == '.' }; errorText = null },
-                    label = { Text(tr(language, "Lengo ($currency) *", "Target ($currency) *")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = currentText,
-                    onValueChange = { currentText = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text(tr(language, "Kiasi cha sasa", "Current")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            OutlinedTextField(
-                value = targetDate,
-                onValueChange = { targetDate = it },
-                label = { Text(tr(language, "Tarehe ya lengo", "Target Date")) },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text(tr(language, "Maelezo", "Notes")) },
-                minLines = 2,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (errorText != null) {
-                Text(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            Button(
-                onClick = {
-                    val target = targetText.toDoubleOrNull() ?: 0.0
-                    val current = (currentText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
-                    if (title.isBlank() || target <= 0.0) {
-                        errorText = tr(language, "Jaza jina na kiasi cha lengo.", "Enter goal title and valid target amount.")
-                        return@Button
-                    }
-                    val parsed = AutoAccountingEngine.parseSlashTag(title)
-                    val resolvedTitle = parsed.suggestedSavingsGoalTitle
-                        ?: AutoAccountingEngine.stripSlashTag(title).ifBlank { title.trim() }
-                    val resolvedNotes = if (
-                        parsed.hasSlashTag &&
-                        parsed.cleanName.isNotBlank() &&
-                        parsed.suggestedSavingsGoalTitle != null &&
-                        !notes.contains(parsed.cleanName, ignoreCase = true)
-                    ) {
-                        listOf(parsed.cleanName, notes.trim()).filter { it.isNotBlank() }.joinToString(" · ")
-                    } else {
-                        notes.trim()
-                    }
-                    onSave(
-                        (initial ?: SavingsGoalEntity(id = "", title = resolvedTitle)).copy(
-                            title = resolvedTitle,
-                            targetAmount = target,
-                            currentAmount = current,
-                            targetDate = targetDate.trim(),
-                            notes = resolvedNotes
-                        )
-                    )
-                },
-                shape = CircleShape,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Text(tr(language, "Hifadhi Lengo", "Save Goal"))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (initial == null) tr(language, "Lengo Jipya la Akiba", "New Savings Goal")
+                        else tr(language, "Hariri Lengo la Akiba", "Edit Savings Goal"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .testTag("close_savings_goal_editor_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it; errorText = null },
+                        label = { Text(tr(language, "Jina la Lengo *", "Goal Title *")) },
+                        placeholder = { Text(tr(language, "Mfano: Jina/rentsaving au Akiba ya Kodi", "e.g. Name/rentsaving or Rent Savings")) },
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth().testTag("savings_goal_title_input")
+                    )
+                    if (knownParties.isNotEmpty()) {
+                        RecognizedNameSuggestionsBar(
+                            query = title,
+                            knownParties = knownParties,
+                            language = language,
+                            onSelectParty = { selected ->
+                                title = selected.name
+                            }
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = targetText,
+                            onValueChange = { targetText = it.filter { c -> c.isDigit() || c == '.' }; errorText = null },
+                            label = { Text(tr(language, "Lengo ($currency) *", "Target ($currency) *")) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = currentText,
+                            onValueChange = { currentText = it.filter { c -> c.isDigit() || c == '.' } },
+                            label = { Text(tr(language, "Kiasi cha sasa", "Current")) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = targetDate,
+                        onValueChange = { targetDate = it },
+                        label = { Text(tr(language, "Tarehe ya lengo", "Target Date")) },
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text(tr(language, "Maelezo", "Notes")) },
+                        minLines = 1,
+                        maxLines = 2,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (errorText != null) {
+                    Text(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .height(40.dp)
+                    ) {
+                        Text(tr(language, "Ghairi", "Cancel"), style = MaterialTheme.typography.labelMedium)
+                    }
+                    Button(
+                        onClick = {
+                            val target = targetText.toDoubleOrNull() ?: 0.0
+                            val current = (currentText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+                            if (title.isBlank() || target <= 0.0) {
+                                errorText = tr(language, "Jaza jina na kiasi cha lengo.", "Enter goal title and valid target amount.")
+                                return@Button
+                            }
+                            val parsed = AutoAccountingEngine.parseSlashTag(title)
+                            val resolvedTitle = parsed.suggestedSavingsGoalTitle
+                                ?: AutoAccountingEngine.stripSlashTag(title).ifBlank { title.trim() }
+                            val resolvedNotes = if (
+                                parsed.hasSlashTag &&
+                                parsed.cleanName.isNotBlank() &&
+                                parsed.suggestedSavingsGoalTitle != null &&
+                                !notes.contains(parsed.cleanName, ignoreCase = true)
+                            ) {
+                                listOf(parsed.cleanName, notes.trim()).filter { it.isNotBlank() }.joinToString(" · ")
+                            } else {
+                                notes.trim()
+                            }
+                            onSave(
+                                (initial ?: SavingsGoalEntity(id = "", title = resolvedTitle)).copy(
+                                    title = resolvedTitle,
+                                    targetAmount = target,
+                                    currentAmount = current,
+                                    targetDate = targetDate.trim(),
+                                    notes = resolvedNotes
+                                )
+                            )
+                        },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(40.dp)
+                    ) {
+                        Text(
+                            tr(language, "Hifadhi Lengo", "Save Goal"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -753,106 +826,175 @@ private fun SavingsTransactionDialog(
     onDismiss: () -> Unit,
     onSubmit: (Double, String, String) -> Unit
 ) {
-    var amountText by remember { mutableStateOf("") }
-    var partyName by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = OneUiDialogShape,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = {
-            Text(
-                if (type == "deposit") tr(language, "Weka Akiba", "Deposit to Savings")
-                else tr(language, "Toa Akiba", "Withdraw from Savings")
-            )
+    val colors = LocalMengiColors.current
+    var amountText by rememberSaveable(goal.id, type) { mutableStateOf("") }
+    var partyName by rememberSaveable(goal.id, type) { mutableStateOf("") }
+    var note by rememberSaveable(goal.id, type) { mutableStateOf("") }
+    val hasUnsavedInput = amountText.isNotBlank() || partyName.isNotBlank() || note.isNotBlank()
+
+    Dialog(
+        onDismissRequest = {
+            if (!hasUnsavedInput) onDismiss()
         },
-        text = {
+        properties = DialogProperties(
+            dismissOnBackPress = !hasUnsavedInput,
+            dismissOnClickOutside = !hasUnsavedInput,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .widthIn(max = 335.dp)
+                .heightIn(max = 420.dp)
+                .testTag("savings_txn_small_dialog")
+        ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Text(
-                    "${goal.title} (${FormatUtils.formatMoney(goal.currentAmount, currency)})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text(tr(language, "Kiasi ($currency)", "Amount ($currency)")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth().testTag("savings_txn_amount_input")
-                )
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf(10_000L to "+10K", 25_000L to "+25K", 50_000L to "+50K", 100_000L to "+100K").forEach { (preset, chipLabel) ->
-                        Surface(
-                            onClick = {
-                                val current = amountText.toDoubleOrNull()?.toLong() ?: 0L
-                                amountText = (current + preset).toString()
-                            },
-                            shape = CircleShape,
-                            color = LocalMengiColors.current.savingsSoft
-                        ) {
-                            Text(
-                                text = chipLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = LocalMengiColors.current.savings,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (type == "deposit") tr(language, "Weka Akiba", "Deposit to Savings")
+                            else tr(language, "Toa Akiba", "Withdraw from Savings"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "${goal.title} (${FormatUtils.formatMoney(goal.currentAmount, currency)})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
-                OutlinedTextField(
-                    value = partyName,
-                    onValueChange = { partyName = it },
-                    label = { Text(tr(language, "Jina Lolote la Mchangiaji (Hiari)", "Any Contributor Name (Optional)")) },
-                    placeholder = { Text(tr(language, "Jina lolote au Jina/saving", "Any name or Name/saving")) },
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth().testTag("savings_txn_party_input")
-                )
-                RecognizedNameSuggestionsBar(
-                    query = partyName,
-                    knownParties = knownParties,
-                    language = language,
-                    onSelectParty = { selected -> partyName = selected.name }
-                )
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text(tr(language, "Maelezo (Hiari)", "Note (Optional)")) },
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text(tr(language, "Kiasi ($currency)", "Amount ($currency)")) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth().testTag("savings_txn_amount_input")
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(10_000L to "+10K", 25_000L to "+25K", 50_000L to "+50K", 100_000L to "+100K").forEach { (preset, chipLabel) ->
+                            Surface(
+                                onClick = {
+                                    val current = amountText.toDoubleOrNull()?.toLong() ?: 0L
+                                    amountText = (current + preset).toString()
+                                },
+                                shape = CircleShape,
+                                color = colors.savingsSoft
+                            ) {
+                                Text(
+                                    text = chipLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.savings,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = partyName,
+                        onValueChange = { partyName = it },
+                        label = { Text(tr(language, "Jina Lolote la Mchangiaji (Hiari)", "Any Contributor Name (Optional)")) },
+                        placeholder = { Text(tr(language, "Jina lolote au Jina/saving", "Any name or Name/saving")) },
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth().testTag("savings_txn_party_input")
+                    )
+                    RecognizedNameSuggestionsBar(
+                        query = partyName,
+                        knownParties = knownParties,
+                        language = language,
+                        onSelectParty = { selected -> partyName = selected.name }
+                    )
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text(tr(language, "Maelezo (Hiari)", "Note (Optional)")) },
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .height(40.dp)
+                    ) {
+                        Text(tr(language, "Ghairi", "Cancel"), style = MaterialTheme.typography.labelMedium)
+                    }
+                    Button(
+                        onClick = {
+                            val amt = amountText.toDoubleOrNull() ?: 0.0
+                            val cleanParty = AutoAccountingEngine.stripSlashTag(partyName)
+                            if (amt > 0.0) onSubmit(amt, note.trim(), cleanParty)
+                        },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .height(40.dp)
+                            .testTag("savings_txn_confirm_btn")
+                    ) {
+                        Text(
+                            tr(language, "Thibitisha", "Confirm"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val amt = amountText.toDoubleOrNull() ?: 0.0
-                    val cleanParty = AutoAccountingEngine.stripSlashTag(partyName)
-                    if (amt > 0.0) onSubmit(amt, note.trim(), cleanParty)
-                },
-                shape = CircleShape,
-                modifier = Modifier.testTag("savings_txn_confirm_btn")
-            ) {
-                Text(tr(language, "Thibitisha", "Confirm"))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) { Text(tr(language, "Ghairi", "Cancel")) }
         }
-    )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

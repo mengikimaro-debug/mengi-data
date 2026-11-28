@@ -8,12 +8,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -32,9 +36,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +59,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
@@ -598,7 +606,7 @@ fun SmartAutoEntrySheet(
         expectedDate: String
     ) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = LocalMengiColors.current
     var description by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
     var party by remember { mutableStateOf("") }
@@ -624,367 +632,378 @@ fun SmartAutoEntrySheet(
     val activeBucket = manualOverride ?: autoResult.bucket
     val isPendingActive = pendingOverride ?: (manualOverride == null && autoResult.isPending)
     val activeColors = bucketVisualColors(activeBucket)
+    val hasUnsavedInput = description.isNotBlank() || amountText.isNotBlank() || party.isNotBlank()
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+    Dialog(
+        onDismissRequest = {
+            if (!hasUnsavedInput) onDismiss()
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = !hasUnsavedInput,
+            dismissOnClickOutside = !hasUnsavedInput,
+            usePlatformDefaultWidth = false
+        )
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+            border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .widthIn(max = 345.dp)
+                .heightIn(max = 460.dp)
+                .testTag("smart_entry_small_pop_dialog")
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text(
-                    text = tr(language, "Ingiza Haraka (Kiotomatiki)", "Smart Auto-Entry"),
-                    style = MaterialTheme.typography.headlineMedium
-                )
-            }
-
-            Text(
-                text = tr(
-                    language,
-                    "Andika jina lolote na alama ya mkwaju (/) kwa utambuzi otomatiki: mf. Juma/pendingin, Asha my/mybill, Sam/household, Neema/invoice au Kaka/rentsaving.",
-                    "Type any name with a slash tag (/) for instant auto-routing: e.g. Alex/pendingin, Sam my/mybill, Chris/household, Maya/invoice, or Pat/rentsaving."
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it; errorText = null },
-                label = { Text(tr(language, "Maelezo au Jina/Tag *", "Description or Name/Tag *")) },
-                placeholder = { Text(tr(language, "Mf. Juma/pendingin, Asha my/mybill, Neema/household...", "e.g. Alex/pendingin, Sam my/mybill, Maya/household...")) },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("smart_entry_description")
-            )
-
-            // Live Auto-Classification Preview Card
-            val animBg by animateColorAsState(activeColors.softBg, tween(240), label = "preview_bg")
-            val animBorder by animateColorAsState(activeColors.border, tween(240), label = "preview_border")
-            val animInk by animateColorAsState(activeColors.ink, tween(240), label = "preview_ink")
-            val animDot by animateColorAsState(activeColors.dot, tween(240), label = "preview_dot")
-
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = animBg,
-                border = BorderStroke(1.dp, animBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("smart_entry_preview")
+                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = if (activeBucket == AutoBucket.HOUSEHOLD_BILL) Icons.Rounded.Home else Icons.Rounded.CheckCircle,
+                        Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = animDot,
-                        modifier = Modifier.size(20.dp)
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
                     )
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            text = "${tr(language, "Imetambuliwa:", "Detected:")} ${activeBucket.label(language)}${if (isPendingActive) tr(language, " · Inasubiri (Pending)", " · Pending") else ""}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = animInk
+                    Text(
+                        text = tr(language, "Ingiza Haraka (Auto)", "Smart Auto-Entry"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            modifier = Modifier.size(17.dp)
                         )
-                        Text(
-                            text = if (manualOverride != null) {
-                                tr(language, "Umechagua mwenyewe aina hii.", "Manually selected bucket.")
-                            } else {
-                                autoResult.reason(language)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = animInk
-                        )
-                        if (manualOverride == null && autoResult.slashTag.hasSlashTag) {
-                            val tagMeta = buildList {
-                                if (autoResult.slashTag.cleanName.isNotBlank()) {
-                                    add("${tr(language, "Jina", "Name")}: ${autoResult.slashTag.cleanName}")
-                                }
-                                if (!autoResult.suggestedSavingsGoalTitle.isNullOrBlank()) {
-                                    add("${tr(language, "Lengo", "Goal")}: ${autoResult.suggestedSavingsGoalTitle}")
-                                }
-                                if (autoResult.isInvoiceTagged) {
-                                    add(tr(language, "Ankara Otomatiki", "Auto-Invoice"))
-                                }
-                            }.joinToString(" · ")
-                            if (tagMeta.isNotBlank()) {
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it; errorText = null },
+                        label = { Text(tr(language, "Maelezo au Jina/Tag *", "Description or Name/Tag *"), style = MaterialTheme.typography.labelSmall) },
+                        placeholder = { Text(tr(language, "Mf. Juma/pendingin, Asha my/mybill...", "e.g. Alex/pendingin, Sam my/mybill..."), style = MaterialTheme.typography.bodySmall) },
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("smart_entry_description")
+                    )
+
+                    // Live Auto-Classification Preview Card
+                    val animBg by animateColorAsState(activeColors.softBg, tween(240), label = "preview_bg")
+                    val animBorder by animateColorAsState(activeColors.border, tween(240), label = "preview_border")
+                    val animInk by animateColorAsState(activeColors.ink, tween(240), label = "preview_ink")
+                    val animDot by animateColorAsState(activeColors.dot, tween(240), label = "preview_dot")
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = animBg,
+                        border = BorderStroke(1.dp, animBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("smart_entry_preview")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (activeBucket == AutoBucket.HOUSEHOLD_BILL) Icons.Rounded.Home else Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = animDot,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = tagMeta,
+                                    text = "${tr(language, "Imetambuliwa:", "Detected:")} ${activeBucket.label(language)}${if (isPendingActive) tr(language, " · Inasubiri", " · Pending") else ""}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = animInk
+                                )
+                                Text(
+                                    text = if (manualOverride != null) {
+                                        tr(language, "Umechagua mwenyewe aina hii.", "Manually selected bucket.")
+                                    } else {
+                                        autoResult.reason(language)
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
                                     color = animInk
                                 )
                             }
                         }
                     }
-                }
-            }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = manualOverride == null,
-                    onClick = { manualOverride = null },
-                    shape = CircleShape,
-                    label = { Text(tr(language, "Kiotomatiki", "Auto")) }
-                )
-                listOf(
-                    AutoBucket.HOUSEHOLD_BILL to tr(language, "Bili ya Nyumbani", "Household Bill"),
-                    AutoBucket.EXPENSE to tr(language, "Matumizi Yangu", "My Expense"),
-                    AutoBucket.BILL to tr(language, "Bili Zangu", "My Bill"),
-                    AutoBucket.MONEY_IN to tr(language, "Pesa Kuingia", "Money In"),
-                    AutoBucket.SAVINGS to tr(language, "Akiba", "Savings")
-                ).forEach { (bucket, label) ->
-                    FilterChip(
-                        selected = manualOverride == bucket,
-                        onClick = { manualOverride = bucket },
-                        shape = CircleShape,
-                        label = { Text(label) },
-                        modifier = Modifier.testTag("smart_override_${bucket.code.lowercase()}")
-                    )
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' }; errorText = null },
-                    label = { Text(tr(language, "Kiasi ($currency) *", "Amount ($currency) *")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("smart_entry_amount")
-                )
-                OutlinedTextField(
-                    value = date,
-                    onValueChange = { date = it },
-                    label = { Text(tr(language, "Tarehe", "Date")) },
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            OutlinedTextField(
-                value = party,
-                onValueChange = { party = it; errorText = null },
-                label = { Text(tr(language, "Jina Lolote au Jina/Tag (hiari)", "Any Name or Name/Tag (optional)")) },
-                placeholder = { Text(tr(language, "Mf. Juma/household, Asha/invoice, Kaka/rentsaving", "e.g. Alex/household, Sam/invoice, Pat/rentsaving")) },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("smart_entry_party")
-            )
-
-            // Universal Name Recognition Bar (real saved names across Transactions, Bills, Savings & Invoices)
-            RecognizedNameSuggestionsBar(
-                query = party,
-                knownParties = knownParties,
-                language = language,
-                onSelectParty = { selected ->
-                    party = selected.name
-                    if (selected.role == PartyRole.HOUSEHOLD) {
-                        if (description.isBlank()) {
-                            description = tr(language, "Bili ya Nyumbani", "Household Bill")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = manualOverride == null,
+                            onClick = { manualOverride = null },
+                            shape = CircleShape,
+                            label = { Text(tr(language, "Kiotomatiki", "Auto"), style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.height(30.dp)
+                        )
+                        listOf(
+                            AutoBucket.HOUSEHOLD_BILL to tr(language, "Bili ya Nyumbani", "Household Bill"),
+                            AutoBucket.EXPENSE to tr(language, "Matumizi Yangu", "My Expense"),
+                            AutoBucket.BILL to tr(language, "Bili Zangu", "My Bill"),
+                            AutoBucket.MONEY_IN to tr(language, "Pesa Kuingia", "Money In"),
+                            AutoBucket.SAVINGS to tr(language, "Akiba", "Savings")
+                        ).forEach { (bucket, label) ->
+                            FilterChip(
+                                selected = manualOverride == bucket,
+                                onClick = { manualOverride = bucket },
+                                shape = CircleShape,
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier
+                                    .height(30.dp)
+                                    .testTag("smart_override_${bucket.code.lowercase()}")
+                            )
                         }
-                        manualOverride = AutoBucket.HOUSEHOLD_BILL
-                    } else {
-                        manualOverride = null
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = amountText,
+                            onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' }; errorText = null },
+                            label = { Text(tr(language, "Kiasi ($currency) *", "Amount ($currency) *"), style = MaterialTheme.typography.labelSmall) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .testTag("smart_entry_amount")
+                        )
+                        OutlinedTextField(
+                            value = date,
+                            onValueChange = { date = it },
+                            label = { Text(tr(language, "Tarehe", "Date"), style = MaterialTheme.typography.labelSmall) },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier.weight(0.9f)
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = party,
+                        onValueChange = { party = it; errorText = null },
+                        label = { Text(tr(language, "Jina au Jina/Tag (hiari)", "Name or Name/Tag (optional)"), style = MaterialTheme.typography.labelSmall) },
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("smart_entry_party")
+                    )
+
+                    RecognizedNameSuggestionsBar(
+                        query = party,
+                        knownParties = knownParties,
+                        language = language,
+                        onSelectParty = { selected ->
+                            party = selected.name
+                            if (selected.role == PartyRole.HOUSEHOLD) {
+                                if (description.isBlank()) {
+                                    description = tr(language, "Bili ya Nyumbani", "Household Bill")
+                                }
+                                manualOverride = AutoBucket.HOUSEHOLD_BILL
+                            } else {
+                                manualOverride = null
+                            }
+                        }
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = !isPendingActive,
+                            onClick = { pendingOverride = false },
+                            shape = CircleShape,
+                            label = { Text(tr(language, "Kamili", "Completed"), style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.weight(1f).height(32.dp).testTag("smart_status_completed")
+                        )
+                        FilterChip(
+                            selected = isPendingActive,
+                            onClick = { pendingOverride = true },
+                            shape = CircleShape,
+                            label = { Text(tr(language, "Inasubiri (Pending)", "Pending"), style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.weight(1f).height(32.dp).testTag("smart_status_pending")
+                        )
+                    }
+
+                    if (isPendingActive) {
+                        val totalVal = amountText.toDoubleOrNull() ?: 0.0
+                        val partialVal = (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, totalVal.coerceAtLeast(0.0))
+                        val remVal = (totalVal - partialVal).coerceAtLeast(0.0)
+                        val isIn = activeBucket == AutoBucket.MONEY_IN
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = partialPaidText,
+                                onValueChange = { partialPaidText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                label = {
+                                    Text(
+                                        if (isIn) {
+                                            tr(language, "Nilichopokea Sasa", "Received So Far")
+                                        } else {
+                                            tr(language, "Nilicholipa Sasa", "Paid So Far")
+                                        },
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                placeholder = { Text("0") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                singleLine = true,
+                                shape = OneUiFieldShape,
+                                colors = oneUiTextFieldColors(),
+                                modifier = Modifier
+                                    .weight(1.1f)
+                                    .testTag("smart_entry_partial_paid")
+                            )
+                            OutlinedTextField(
+                                value = expectedDate,
+                                onValueChange = { expectedDate = it },
+                                label = { Text(tr(language, "Tarehe Tarajiwa", "Expected Date"), style = MaterialTheme.typography.labelSmall) },
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                singleLine = true,
+                                shape = OneUiFieldShape,
+                                colors = oneUiTextFieldColors(),
+                                modifier = Modifier.weight(0.9f)
+                            )
+                        }
+                        if (totalVal > 0.0) {
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} · Bado ${FormatUtils.formatCompactMoney(remVal, currency)}",
+                                    "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} · Remaining ${FormatUtils.formatCompactMoney(remVal, currency)}"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else if (activeBucket == AutoBucket.BILL || activeBucket == AutoBucket.HIGH_BILL_TODAY) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Checkbox(checked = markBillPaid, onCheckedChange = { markBillPaid = it })
+                            Text(
+                                text = tr(language, "Bili hii imeshalipwa leo", "Bill already paid today"),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FormatUtils.paymentMethods.forEach { m ->
+                            val selectedMethod = FormatUtils.samePaymentMethod(method, m)
+                            Surface(
+                                onClick = { method = m },
+                                shape = CircleShape,
+                                color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
+                                border = BorderStroke(
+                                    0.8.dp,
+                                    if (selectedMethod) MaterialTheme.colorScheme.secondary else colors.cardBorder
+                                ),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = FormatUtils.localizedMethod(m, language),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selectedMethod) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selectedMethod) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (errorText != null) {
+                        Text(text = errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                     }
                 }
-            )
 
-            // Transaction Status Toggle: Completed vs Pending (Incoming / Outgoing)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = !isPendingActive,
-                    onClick = { pendingOverride = false },
-                    shape = CircleShape,
-                    label = { Text(tr(language, "Kamili (Imepita)", "Completed")) },
-                    modifier = Modifier.weight(1f).testTag("smart_status_completed")
-                )
-                FilterChip(
-                    selected = isPendingActive,
-                    onClick = { pendingOverride = true },
-                    shape = CircleShape,
-                    label = { Text(tr(language, "Inasubiri (Pending)", "Pending (Waiting)")) },
-                    modifier = Modifier.weight(1f).testTag("smart_status_pending")
-                )
-            }
-
-            if (isPendingActive) {
-                val totalVal = amountText.toDoubleOrNull() ?: 0.0
-                val partialVal = (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, totalVal.coerceAtLeast(0.0))
-                val remVal = (totalVal - partialVal).coerceAtLeast(0.0)
-                val isIn = activeBucket == AutoBucket.MONEY_IN
-                OutlinedTextField(
-                    value = partialPaidText,
-                    onValueChange = { partialPaidText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = {
-                        Text(
-                            if (isIn) {
-                                tr(language, "Kiasi Nilichopokea Hadi Sasa (hiari)", "Amount Received So Far (optional)")
-                            } else {
-                                tr(language, "Kiasi Nilicholipa Hadi Sasa (hiari)", "Amount Paid So Far (optional)")
-                            }
+                Button(
+                    onClick = {
+                        val amt = amountText.toDoubleOrNull() ?: 0.0
+                        if ((description.isBlank() && party.isBlank()) || amt <= 0.0) {
+                            errorText = tr(language, "Tafadhali jaza maelezo (au jina) na kiasi sahihi.", "Please enter description (or name) and valid amount.")
+                            return@Button
+                        }
+                        val cleanPartial = if (isPendingActive) {
+                            (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, amt)
+                        } else {
+                            0.0
+                        }
+                        onSave(
+                            description.trim(),
+                            amt,
+                            party.trim(),
+                            method,
+                            date,
+                            manualOverride,
+                            markBillPaid,
+                            isPendingActive,
+                            cleanPartial,
+                            expectedDate.ifBlank { date }
                         )
                     },
-                    placeholder = { Text("0") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("smart_entry_partial_paid")
-                )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .height(40.dp)
+                        .testTag("smart_entry_save_btn")
                 ) {
-                    FilterChip(
-                        selected = partialPaidText.isBlank() || (partialPaidText.toDoubleOrNull() ?: 0.0) <= 0.0,
-                        onClick = { partialPaidText = "" },
-                        shape = CircleShape,
-                        label = { Text(tr(language, "Bado Kabisa (0)", "Not Yet (0)")) }
-                    )
-                    if (totalVal > 0.0) {
-                        val halfVal = totalVal * 0.5
-                        FilterChip(
-                            selected = kotlin.math.abs((partialPaidText.toDoubleOrNull() ?: 0.0) - halfVal) < 0.01,
-                            onClick = { partialPaidText = FormatUtils.formatEditableAmount(halfVal, currency) },
-                            shape = CircleShape,
-                            label = { Text(tr(language, "Nusu (50%)", "Half (50%)")) }
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = expectedDate,
-                    onValueChange = { expectedDate = it },
-                    label = { Text(tr(language, "Tarehe Tarajiwa", "Expected Date")) },
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (totalVal > 0.0) {
                     Text(
-                        text = tr(
-                            language,
-                            "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} itaingizwa kwenye mfumo · Bado ${FormatUtils.formatCompactMoney(remVal, currency)}.",
-                            "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} synced across system · Remaining ${FormatUtils.formatCompactMoney(remVal, currency)}."
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            } else if (activeBucket == AutoBucket.BILL || activeBucket == AutoBucket.HIGH_BILL_TODAY) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Checkbox(checked = markBillPaid, onCheckedChange = { markBillPaid = it })
-                    Text(
-                        text = tr(language, "Bili hii imeshalipwa leo (irekodiwe kwenye matumizi)", "Bill already paid today (sync to ledger)"),
-                        style = MaterialTheme.typography.bodySmall
+                        if (isPendingActive) {
+                            tr(language, "Hifadhi Inayosubiri", "Save Pending Auto-Entry")
+                        } else {
+                            tr(language, "Hifadhi Kiotomatiki", "Auto-Save Entry")
+                        },
+                        style = MaterialTheme.typography.labelLarge
                     )
                 }
             }
-
-            Text(
-                text = tr(language, "Mfumo wa Malipo (${FormatUtils.paymentMethods.size})", "Payment Method (${FormatUtils.paymentMethods.size})"),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FormatUtils.paymentMethods.forEach { m ->
-                    FilterChip(
-                        selected = FormatUtils.samePaymentMethod(method, m),
-                        onClick = { method = m },
-                        shape = CircleShape,
-                        label = { Text(FormatUtils.localizedMethod(m, language)) }
-                    )
-                }
-            }
-
-            if (errorText != null) {
-                Text(text = errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-
-            Button(
-                onClick = {
-                    val amt = amountText.toDoubleOrNull() ?: 0.0
-                    if ((description.isBlank() && party.isBlank()) || amt <= 0.0) {
-                        errorText = tr(language, "Tafadhali jaza maelezo (au jina) na kiasi sahihi.", "Please enter description (or name) and valid amount.")
-                        return@Button
-                    }
-                    val cleanPartial = if (isPendingActive) {
-                        (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, amt)
-                    } else {
-                        0.0
-                    }
-                    onSave(
-                        description.trim(),
-                        amt,
-                        party.trim(),
-                        method,
-                        date,
-                        manualOverride,
-                        markBillPaid,
-                        isPendingActive,
-                        cleanPartial,
-                        expectedDate.ifBlank { date }
-                    )
-                },
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("smart_entry_save_btn")
-            ) {
-                Text(
-                    if (isPendingActive) {
-                        tr(language, "Hifadhi Kama Inayosubiri", "Save Pending Auto-Entry")
-                    } else {
-                        tr(language, "Hifadhi Kiotomatiki", "Auto-Save Entry")
-                    }
-                )
-            }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }

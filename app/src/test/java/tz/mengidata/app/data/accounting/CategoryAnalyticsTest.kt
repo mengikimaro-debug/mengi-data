@@ -2,12 +2,17 @@ package tz.mengidata.app.data.accounting
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.data.db.TransactionEntity
+import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
+import tz.mengidata.app.ui.components.categoryIconForKey
+import tz.mengidata.app.ui.components.categoryIconForName
+import tz.mengidata.app.ui.components.categoryIconLabel
 
 class CategoryAnalyticsTest {
 
@@ -60,5 +65,53 @@ class CategoryAnalyticsTest {
         val fallback = report.expenseBreakdown.first { it.categoryName == "Matumizi mengine" }
         assertEquals(50_000.0, fallback.totalAmount, 0.01)
         assertFalse(fallback.isOverBudget)
+    }
+
+    @Test
+    fun defaultCategoriesAndIconCatalog_containsRestoredCategoriesAndAllDomainIcons() {
+        val defaults = CategoryAnalyticsEngine.defaultCategories("2026-11-28")
+        val incomeNames = defaults.filter { it.isIncome }.map { it.name }.toSet()
+        val expenseNames = defaults.filter { !it.isIncome }.map { it.name }.toSet()
+
+        // All restored income categories present
+        val expectedIncome = listOf(
+            "Mauzo ya bidhaa", "Huduma", "Malipo ya ankara", "Ushauri",
+            "Kamisheni", "Pango & kodi", "Mshahara & posho", "Riba & gawio",
+            "Mazao & mifugo", "Usafirishaji & mizigo", "Ruzuku & michango",
+            "Marejesho", "Zawadi & bonasi", "Mapato mengine"
+        )
+        expectedIncome.forEach { cat ->
+            assertTrue("Missing income category: $cat", cat in incomeNames)
+            assertTrue("Missing in FormatUtils.incomeCategories: $cat", cat in FormatUtils.incomeCategories)
+            assertTrue(FormatUtils.localizedCategory(cat, AppLanguage.SW).isNotBlank())
+            assertTrue(FormatUtils.localizedCategory(cat, AppLanguage.EN).isNotBlank())
+        }
+
+        // All restored expense & legacy categories present
+        val expectedExpense = listOf(
+            "Manunuzi ya bidhaa", "Manunuzi / stock", "Kodi ya pango", "Umeme & maji",
+            "Maji", "Mtandao & simu", "Internet & simu", "Mishahara",
+            "Usafiri", "Mafuta & usafiri", "Chakula", "Matengenezo",
+            "Ukarabati & vifaa", "Masoko & matangazo", "Kodi & vibali", "Kodi & leseni",
+            "Ulinzi & usafi", "Usafi & mazingira", "Afya & bima", "Mkopo & marejesho",
+            "Vifaa vya ofisi", "Elimu & mafunzo", "Ujenzi & vifaa", "Kilimo & mifugo",
+            "Mavazi & saluni", "Safari & malazi", "Michango & sadaka",
+            "Makato ya benki & simu", "Bili Zangu", "Bili ya Nyumbani",
+            "Akiba", "Matumizi mengine", "Mengineyo"
+        )
+        expectedExpense.forEach { cat ->
+            assertTrue("Missing expense category: $cat", cat in expenseNames)
+            assertTrue(FormatUtils.localizedCategory(cat, AppLanguage.SW).isNotBlank())
+            assertTrue(FormatUtils.localizedCategory(cat, AppLanguage.EN).isNotBlank())
+            assertNotNull(categoryIconForName(cat))
+        }
+
+        // Full 72-icon catalog is available and mapped with Swahili + English labels
+        assertTrue(CategoryAnalyticsEngine.iconKeyOptions.size >= 72)
+        CategoryAnalyticsEngine.iconKeyOptions.forEach { key ->
+            assertNotNull("Icon vector missing for key: $key", categoryIconForKey(key))
+            assertTrue("SW label missing for key: $key", categoryIconLabel(key, AppLanguage.SW).isNotBlank())
+            assertTrue("EN label missing for key: $key", categoryIconLabel(key, AppLanguage.EN).isNotBlank())
+        }
     }
 }

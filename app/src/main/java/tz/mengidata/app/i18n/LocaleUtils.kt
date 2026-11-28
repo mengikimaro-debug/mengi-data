@@ -207,47 +207,84 @@ object FormatUtils {
         "Ushauri",
         "Kamisheni",
         "Pango & kodi",
+        "Mshahara & posho",
+        "Riba & gawio",
+        "Mazao & mifugo",
+        "Usafirishaji & mizigo",
+        "Ruzuku & michango",
         "Marejesho",
+        "Zawadi & bonasi",
         "Mapato mengine"
     )
 
     val expenseCategories = listOf(
         "Kodi ya pango",
         "Umeme & maji",
+        "Maji",
         "Mtandao & simu",
+        "Internet & simu",
         "Mishahara",
         "Manunuzi ya bidhaa",
+        "Manunuzi / stock",
         "Usafiri",
+        "Mafuta & usafiri",
         "Chakula",
         "Matengenezo",
+        "Ukarabati & vifaa",
         "Masoko & matangazo",
         "Kodi & vibali",
+        "Kodi & leseni",
         "Afya & bima",
         "Ulinzi & usafi",
+        "Usafi & mazingira",
         "Mkopo & marejesho",
         "Vifaa vya ofisi",
+        "Elimu & mafunzo",
+        "Ujenzi & vifaa",
+        "Kilimo & mifugo",
+        "Mavazi & saluni",
+        "Safari & malazi",
+        "Michango & sadaka",
+        "Makato ya benki & simu",
         "Bili Zangu",
         "Bili ya Nyumbani",
         "Akiba",
+        "Matumizi mengine",
         "Mengineyo"
     )
 
     val billCategories = listOf(
         "Kodi ya pango",
         "Umeme & maji",
+        "Maji",
         "Mtandao & simu",
+        "Internet & simu",
         "Mishahara",
         "Kodi & vibali",
+        "Kodi & leseni",
         "Ulinzi & usafi",
+        "Usafi & mazingira",
         "Afya & bima",
         "Mkopo & marejesho",
         "Manunuzi ya bidhaa",
+        "Manunuzi / stock",
         "Matengenezo",
+        "Ukarabati & vifaa",
         "Usafiri",
+        "Mafuta & usafiri",
         "Chakula",
         "Masoko & matangazo",
         "Vifaa vya ofisi",
+        "Elimu & mafunzo",
+        "Ujenzi & vifaa",
+        "Kilimo & mifugo",
+        "Mavazi & saluni",
+        "Safari & malazi",
+        "Michango & sadaka",
+        "Makato ya benki & simu",
+        "Bili Zangu",
         "Bili ya Nyumbani",
+        "Matumizi mengine",
         "Mengineyo"
     )
 
@@ -316,36 +353,76 @@ object FormatUtils {
             "malipo ya ankara", "invoice payment", "invoice payments" -> tr(lang, "Malipo ya ankara", "Invoice Payment")
             "kamisheni", "commission" -> tr(lang, "Kamisheni", "Commission")
             "pango & kodi", "kodi / pango", "rental income" -> tr(lang, "Pango & kodi", "Rental Income")
+            "mshahara & posho", "mshahara", "salary & allowance", "salary income" ->
+                tr(lang, "Mshahara & posho", "Salary & Allowance")
+            "riba & gawio", "interest & dividends", "dividends", "interest" ->
+                tr(lang, "Riba & gawio", "Interest & Dividends")
+            "mazao & mifugo", "farm & livestock sales", "crop sales" ->
+                tr(lang, "Mazao & mifugo", "Crop & Livestock Sales")
+            "usafirishaji & mizigo", "logistics & freight", "delivery income" ->
+                tr(lang, "Usafirishaji & mizigo", "Logistics & Delivery")
+            "ruzuku & michango", "grants & contributions", "grants" ->
+                tr(lang, "Ruzuku & michango", "Grants & Contributions")
             "marejesho", "refunds & returns", "refunds" -> tr(lang, "Marejesho", "Refunds & Returns")
+            "zawadi & bonasi", "gifts & bonus", "bonus" ->
+                tr(lang, "Zawadi & bonasi", "Gifts & Bonuses")
             "mapato mengine", "other income" -> tr(lang, "Mapato mengine", "Other Income")
-            "manunuzi / stock", "manunuzi ya stock", "manunuzi ya bidhaa", "inventory / stock", "inventory" ->
-                tr(lang, "Manunuzi ya bidhaa", "Inventory & Stock")
+            "manunuzi / stock", "manunuzi ya stock", "inventory / stock" ->
+                tr(lang, "Manunuzi ya bidhaa", "Stock & Inventory")
+            "manunuzi ya bidhaa", "inventory" ->
+                tr(lang, "Manunuzi ya bidhaa", "Inventory & Goods")
             "kodi ya pango", "rent" -> tr(lang, "Kodi ya pango", "Rent")
-            "umeme & maji", "utilities" -> tr(lang, "Umeme & maji", "Utilities")
-            "mishahara", "salaries", "payroll" -> tr(lang, "Mishahara", "Salaries")
+            "umeme & maji", "utilities" -> tr(lang, "Umeme & maji", "Electricity & Water")
+            "maji", "water", "dawasa" -> tr(lang, "Maji", "Water")
+            "mishahara", "salaries", "payroll" -> tr(lang, "Mishahara", "Salaries & Payroll")
             "usafiri", "transport" -> tr(lang, "Usafiri", "Transport")
+            "mafuta & usafiri", "fuel & transport", "mafuta" ->
+                tr(lang, "Mafuta & usafiri", "Fuel & Transport")
             "chakula", "food", "meals", "food & meals" -> tr(lang, "Chakula", "Food & Meals")
-            "internet & simu", "mtandao & simu", "internet & phone", "communication" ->
+            "mtandao & simu", "internet & phone", "communication" ->
                 tr(lang, "Mtandao & simu", "Internet & Phone")
-            "matengenezo", "ukarabati & vifaa", "maintenance", "repairs & maintenance" ->
+            "internet & simu", "data & airtime" ->
+                tr(lang, "Mtandao & simu", "Internet & Mobile")
+            "matengenezo", "maintenance", "repairs & maintenance" ->
                 tr(lang, "Matengenezo", "Repairs & Maintenance")
+            "ukarabati & vifaa", "repairs & equipment" ->
+                tr(lang, "Ukarabati & vifaa", "Equipment & Repairs")
             "masoko", "masoko & matangazo", "marketing", "marketing & ads" ->
                 tr(lang, "Masoko & matangazo", "Marketing & Ads")
-            "kodi & vibali", "kodi & leseni", "taxes & permits", "tax & licenses" ->
+            "kodi & vibali", "taxes & permits" ->
                 tr(lang, "Kodi & vibali", "Taxes & Permits")
+            "kodi & leseni", "tax & licenses" ->
+                tr(lang, "Kodi & leseni", "Tax & Licenses")
             "afya & bima", "bima", "health & insurance", "insurance" ->
                 tr(lang, "Afya & bima", "Health & Insurance")
             "ulinzi & usafi", "security & cleaning" ->
                 tr(lang, "Ulinzi & usafi", "Security & Cleaning")
+            "usafi & mazingira", "cleaning & sanitation" ->
+                tr(lang, "Usafi & mazingira", "Cleaning & Sanitation")
             "mkopo & marejesho", "loan repayment", "loans & credit" ->
                 tr(lang, "Mkopo & marejesho", "Loan Repayment")
             "vifaa vya ofisi", "office supplies" ->
                 tr(lang, "Vifaa vya ofisi", "Office Supplies")
+            "elimu & mafunzo", "education & training", "school fees", "ada" ->
+                tr(lang, "Elimu & mafunzo", "Education & Training")
+            "ujenzi & vifaa", "construction & hardware" ->
+                tr(lang, "Ujenzi & vifaa", "Construction & Hardware")
+            "kilimo & mifugo", "agriculture & livestock" ->
+                tr(lang, "Kilimo & mifugo", "Agriculture & Livestock")
+            "mavazi & saluni", "fashion & salon", "clothing" ->
+                tr(lang, "Mavazi & saluni", "Clothing & Salon")
+            "safari & malazi", "travel & lodging", "hotel" ->
+                tr(lang, "Safari & malazi", "Travel & Lodging")
+            "michango & sadaka", "charity & donations", "donations" ->
+                tr(lang, "Michango & sadaka", "Charity & Contributions")
+            "makato ya benki & simu", "bank & mobile fees", "transaction fees" ->
+                tr(lang, "Makato ya benki & simu", "Bank & Mobile Fees")
             "household bill", "bili ya nyumbani", "bili za nyumbani", "matumizi ya nyumbani", "household bills" ->
                 tr(lang, "Bili ya Nyumbani", "Household Bill")
             "bili", "bili zangu", "my bills", "bills" -> tr(lang, "Bili Zangu", "My Bills")
             "akiba", "akiba / akiba vault", "savings", "savings transfer" -> tr(lang, "Akiba", "Savings")
-            "matumizi mengine", "mengineyo", "other expense", "other" -> tr(lang, "Mengineyo", "Other Expense")
+            "matumizi mengine" -> tr(lang, "Matumizi mengine", "Other Expenses")
+            "mengineyo", "other expense", "other" -> tr(lang, "Mengineyo", "Miscellaneous")
             else -> clean
         }
     }

@@ -224,16 +224,17 @@ object AutoAccountingEngine {
     )
 
     private val pendingKeywords = listOf(
-        "inasubiri", "nasubiri", "nasubiria", "ninasubiri", "ninayosubiria", "inayosubiri",
-        "yanayosubiri", "subiri", "subiria", "kusubiri", "kusubiria", "unasubiri",
-        "pending", "waiting", "awaiting", "bado kuingia", "haijaingia", "haikijaingia",
+        "inasubiri", "nasubiri", "nasubiria", "ninasubiri", "ninayosubiri", "ninayosubiria",
+        "ninazosubiri", "ninazosubiria", "inayosubiri", "yanayosubiri", "subiri", "subiria",
+        "kusubiri", "kusubiria", "unasubiri", "pending", "waiting", "awaiting",
+        "bado kuingia", "haijaingia", "haikijaingia", "bado haijaingia", "bado haikijaingia",
         "bado hajalipa", "hajanilipa", "bado kulipwa", "receivable", "payable"
     )
 
     private val pendingIncomingHints = listOf(
-        "kuingia", "ingia", "mapato", "mteja", "client", "mauzo", "sale", "hajanilipa",
-        "hajapokea", "nalipwa", "ninadai", "anadaiwa", "ankara", "invoice", "pokea",
-        "receivable", "incoming", "income"
+        "kuingia", "ingia", "inaingia", "unaingia", "zinaingia", "inakuja", "unakuja", "zinakuja",
+        "mapato", "mteja", "client", "mauzo", "sale", "hajanilipa", "hajapokea", "nalipwa",
+        "ninadai", "anadaiwa", "ankara", "invoice", "pokea", "receivable", "incoming", "income"
     )
 
     private val pendingOutgoingHints = listOf(
@@ -636,19 +637,25 @@ object AutoAccountingEngine {
             )
         }
 
-        val text = normalize("$description $category")
+        val userText = normalize("$description $party")
+        val text = normalize("$description $party $category")
         val partyIsHousehold = isHouseholdParty(party, learnedHouseholdNames)
 
         // 0b. Pending Incoming / Outgoing phrases ("inasubiri kuingia", "nasubiri kulipa", n.k.)
-        if (isPendingText(text)) {
-            val isExplicitOut = pendingOutgoingHints.any { text.contains(it) } ||
+        if (isPendingText(userText) || isPendingText(text)) {
+            val userHasInHint = pendingIncomingHints.any { userText.contains(it) }
+            val userHasOutHint = pendingOutgoingHints.any { userText.contains(it) } ||
                 partyIsHousehold ||
-                isHouseholdText(text) ||
-                explicitType == "expense"
-            val isExplicitIn = pendingIncomingHints.any { text.contains(it) } || explicitType == "income"
+                isHouseholdText(userText)
+            val isExplicitIn = userHasInHint ||
+                (!userHasOutHint && (pendingIncomingHints.any { text.contains(it) } || explicitType == "income"))
+            val isExplicitOut = userHasOutHint ||
+                (!userHasInHint && (pendingOutgoingHints.any { text.contains(it) } || explicitType == "expense"))
             val pendingType = when {
-                isExplicitIn && !pendingOutgoingHints.any { text.contains(it) } -> "income"
-                isExplicitOut -> "expense"
+                userHasInHint && !userHasOutHint -> "income"
+                userHasOutHint && !userHasInHint -> "expense"
+                isExplicitIn && !isExplicitOut -> "income"
+                isExplicitOut && !isExplicitIn -> "expense"
                 else -> "income"
             }
             val bucket = when {
@@ -658,20 +665,20 @@ object AutoAccountingEngine {
             }
             val cat = when {
                 bucket == AutoBucket.HOUSEHOLD_BILL -> HOUSEHOLD_CATEGORY
-                pendingType == "income" -> inferIncomeCategory(text)
-                else -> inferExpenseCategory(text)
+                pendingType == "income" -> inferIncomeCategory(userText.ifBlank { text })
+                else -> inferExpenseCategory(userText.ifBlank { text })
             }
             return AutoClassificationResult(
                 bucket = bucket,
                 suggestedTxnType = pendingType,
                 suggestedCategory = cat,
                 reasonSw = if (pendingType == "income") {
-                    "Imetambuliwa kama PESA INAYOSUBIRI KUINGIA — kiasi kilichopokelewa kitaingia kwenye mfumo kiotomatiki na baki itaendelea kufuatiliwa."
+                    "Imetambuliwa kama MAPATO YANAYOSUBIRI KUINGIA (Income) — kiasi kilichopokelewa kinaingia kwenye Mapato na Dashibodi kiotomatiki."
                 } else {
                     "Imetambuliwa kama MALIPO YANAYOSUBIRI KULIPA — kiasi kilicholipwa kitasawazishwa na baki itaendelea kufuatiliwa."
                 },
                 reasonEn = if (pendingType == "income") {
-                    "Detected as PENDING INCOMING — any amount received so far auto-syncs across the system while remaining stays tracked."
+                    "Detected as PENDING INCOMING (Income) — received amount auto-syncs to Income & Dashboard while remaining stays tracked."
                 } else {
                     "Detected as PENDING OUTGOING — any amount paid so far auto-syncs while remaining stays tracked."
                 },

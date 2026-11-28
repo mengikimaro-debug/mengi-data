@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -69,6 +72,8 @@ import tz.mengidata.app.data.accounting.CategoryAnalyticsReport
 import tz.mengidata.app.data.accounting.PartySummary
 import tz.mengidata.app.data.accounting.ZeroLossLedgerSummary
 import tz.mengidata.app.data.db.BusinessSettingsEntity
+import tz.mengidata.app.data.db.PendingTransactionEntity
+import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
@@ -77,6 +82,7 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.BusinessHealthScoreCard
 import tz.mengidata.app.ui.components.CategoryAnalyticsCard
+import tz.mengidata.app.ui.components.CategoryManagerSheet
 import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HighBillTodayAlertBanner
 import tz.mengidata.app.ui.components.MengiCard
@@ -89,6 +95,7 @@ import tz.mengidata.app.ui.components.SpendingTrendsChartCard
 import tz.mengidata.app.ui.components.DashboardUpdateCapsule
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.bucketVisualColors
+import tz.mengidata.app.ui.components.categoryIconForName
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
@@ -99,6 +106,7 @@ fun DashboardScreen(
     metrics: DashboardMetrics,
     zeroLossLedger: ZeroLossLedgerSummary,
     categoryAnalytics: CategoryAnalyticsReport,
+    categories: List<TransactionCategoryEntity> = emptyList(),
     businessHealth: BusinessHealthReport,
     partyCount: Int,
     deletedCount: Int = 0,
@@ -111,6 +119,7 @@ fun DashboardScreen(
     onSelectPeriod: (PeriodFilter) -> Unit,
     onOpenTransactions: () -> Unit,
     onOpenPendingTransactions: () -> Unit = onOpenTransactions,
+    onOpenPendingIncomingTransactions: () -> Unit = onOpenPendingTransactions,
     onOpenInvoices: () -> Unit,
     onOpenBills: () -> Unit,
     onOpenHub: () -> Unit,
@@ -121,6 +130,9 @@ fun DashboardScreen(
     onExportStatementPdf: () -> Unit = {},
     onQuickAddTransaction: () -> Unit,
     onSaveSmartAutoEntry: (String, Double, String, String, String, AutoBucket?, Boolean, Boolean, Double, String) -> Unit,
+    onSaveCategory: (TransactionCategoryEntity, String?) -> Unit = { _, _ -> },
+    onDeleteCategory: (String) -> Unit = {},
+    onRestoreDefaultCategories: () -> Unit = {},
     onReconcileLedger: () -> Unit,
     onExportColorExcel: () -> Unit,
     onExportCategoryCsv: () -> Unit,
@@ -131,6 +143,7 @@ fun DashboardScreen(
     val colors = LocalMengiColors.current
     val currency = settings.currency.ifBlank { "TZS" }
     var showSmartEntry by remember { mutableStateOf(false) }
+    var showCategoryManager by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -430,6 +443,19 @@ fun DashboardScreen(
                 }
             }
 
+            // Prominent Dedicated Pending Incoming Card (Recognized as Income / Mapato)
+            item(key = "pending_incoming_dashboard_card") {
+                PremiumReveal(delayMillis = 20) {
+                    PendingIncomingDashboardCard(
+                        metrics = metrics,
+                        currency = currency,
+                        language = language,
+                        privacyMaskEnabled = privacyMaskEnabled,
+                        onOpenPendingIncoming = onOpenPendingIncomingTransactions
+                    )
+                }
+            }
+
             // All-Services Command Hub (Huduma Zote) — 1-Tap Access to Every Upgraded Service
             item(key = "all_services_hub") {
                 PremiumReveal(delayMillis = 30) {
@@ -676,123 +702,93 @@ fun DashboardScreen(
                             }
                         }
 
-                        // Dedicated Pending Incoming & Outgoing Summary Card (Auto-Synced Paid + Remaining)
-                        MengiCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("dashboard_pending_summary_card"),
-                            onClick = onOpenPendingTransactions,
-                            contentPadding = 16.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        // Pending Outgoing Payments Card (Roomy, Readable Full-Width Layout)
+                        if (metrics.pendingOutgoingCount > 0 || metrics.pendingOutgoingPaid > 0.005) {
+                            MengiCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("dashboard_pending_summary_card"),
+                                onClick = onOpenPendingTransactions,
+                                contentPadding = 16.dp
                             ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Schedule,
-                                        contentDescription = null,
-                                        tint = colors.warning,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = tr(language, "Miamala Inayosubiri (Kuingia & Kulipa)", "Pending (Incoming & Outgoing)"),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                StatusPill(
-                                    text = tr(
-                                        language,
-                                        "${metrics.pendingIncomingCount + metrics.pendingOutgoingCount} wazi",
-                                        "${metrics.pendingIncomingCount + metrics.pendingOutgoingCount} open"
-                                    ),
-                                    containerColor = colors.warningSoft,
-                                    contentColor = colors.warning
-                                )
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = colors.incomeSoft,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                        Text(
-                                            text = tr(language, "Inayosubiri Kuingia (${metrics.pendingIncomingCount})", "Pending In (${metrics.pendingIncomingCount})"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = colors.income,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = colors.income,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Schedule,
+                                            contentDescription = null,
+                                            tint = colors.expense,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                         Text(
-                                            text = tr(
-                                                language,
-                                                "Umepokea: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingIncomingReceived, currency)}",
-                                                "Received: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingIncomingReceived, currency)}"
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            text = tr(language, "Malipo Yanayosubiri Kulipa", "Pending Outgoing Payments"),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
+                                    StatusPill(
+                                        text = tr(
+                                            language,
+                                            "${metrics.pendingOutgoingCount} wazi",
+                                            "${metrics.pendingOutgoingCount} open"
+                                        ),
+                                        containerColor = colors.expenseSoft,
+                                        contentColor = colors.expense
+                                    )
                                 }
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = colors.expenseSoft,
-                                    modifier = Modifier.weight(1f)
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                        Text(
-                                            text = tr(language, "Inayosubiri Kulipa (${metrics.pendingOutgoingCount})", "Pending Out (${metrics.pendingOutgoingCount})"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = colors.expense,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingPayables, currency),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = colors.expense,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = tr(
-                                                language,
-                                                "Umelipa: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingOutgoingPaid, currency)}",
-                                                "Paid: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingOutgoingPaid, currency)}"
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = colors.expenseSoft,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                            Text(
+                                                text = tr(language, "Bado Kulipa", "Remaining Out"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.expense
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(metrics.pendingPayables, currency),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = colors.expense
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = colors.subtleSurface,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                            Text(
+                                                text = tr(language, "Umelipa Tayari", "Paid So Far"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(metrics.pendingOutgoingPaid, currency),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -825,6 +821,7 @@ fun DashboardScreen(
                         language = language,
                         maxVisibleItems = 5,
                         onCategoryClick = { _, _ -> onOpenTransactions() },
+                        onManageCategories = { showCategoryManager = true },
                         onExportCategoryCsv = onExportCategoryCsv
                     )
                 }
@@ -894,6 +891,19 @@ fun DashboardScreen(
                 onSaveSmartAutoEntry(desc, amt, party, method, date, overrideBucket, markBillPaid, isPending, partialPaid, expectedDate)
                 showSmartEntry = false
             }
+        )
+    }
+
+    if (showCategoryManager) {
+        CategoryManagerSheet(
+            categories = categories,
+            initialType = "expense",
+            currency = currency,
+            language = language,
+            onDismiss = { showCategoryManager = false },
+            onSaveCategory = onSaveCategory,
+            onDeleteCategory = onDeleteCategory,
+            onRestoreDefaults = onRestoreDefaultCategories
         )
     }
 }
@@ -1070,6 +1080,7 @@ private fun RecentTransactionRow(
             Icon(
                 imageVector = when {
                     isHousehold -> Icons.Rounded.Home
+                    txn.category.isNotBlank() -> categoryIconForName(txn.category)
                     txn.isIncome -> Icons.Rounded.ArrowDownward
                     else -> Icons.Rounded.ArrowUpward
                 },
@@ -1151,4 +1162,375 @@ private fun ServiceQuickTile(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PendingIncomingDashboardCard(
+    metrics: DashboardMetrics,
+    currency: String,
+    language: AppLanguage,
+    privacyMaskEnabled: Boolean,
+    onOpenPendingIncoming: () -> Unit
+) {
+    val colors = LocalMengiColors.current
+    val totalExpected = metrics.pendingIncomingTotal
+    val received = metrics.pendingIncomingReceived
+    val remaining = metrics.pendingReceivables
+    val ratio = if (totalExpected > 0.005) (received / totalExpected).toFloat().coerceIn(0f, 1f) else 0f
+    val pct = (ratio * 100).toInt()
+    val items = metrics.pendingIncomingItems
+
+    MengiCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("dashboard_pending_incoming_card"),
+        borderColor = colors.cardBorder,
+        onClick = onOpenPendingIncoming,
+        contentPadding = 18.dp
+    ) {
+        // Header: Clear Income / Mapato designation
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.incomeSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowDownward,
+                        contentDescription = tr(language, "Miamala Inayosubiri Kuingia", "Pending Incoming"),
+                        tint = colors.income,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = tr(language, "Miamala Inayosubiri Kuingia", "Pending Incoming"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2
+                    )
+                    Text(
+                        text = tr(
+                            language,
+                            "Inatambulika kama Mapato (Income) kwenye mfumo",
+                            "Recognized as Income across Ledger & Dashboard"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.income,
+                        maxLines = 2
+                    )
+                }
+            }
+            StatusPill(
+                text = tr(language, "MAPATO · ${metrics.pendingIncomingCount}", "INCOME · ${metrics.pendingIncomingCount}"),
+                containerColor = colors.incomeSoft,
+                contentColor = colors.income
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // Spacious Metric Pairs (Zero cramped truncation)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.incomeSoft,
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = tr(language, "Imeshaingia (Mapato)", "Received (Income)"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.income
+                    )
+                    Text(
+                        text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(received, currency),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.income
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.warningSoft,
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = tr(language, "Bado Kuingia", "Remaining to Come In"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.warning
+                    )
+                    Text(
+                        text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(remaining, currency),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.warning
+                    )
+                }
+            }
+        }
+
+        if (totalExpected > 0.005) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = tr(
+                        language,
+                        "Jumla Tarajiwa: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(totalExpected, currency)}",
+                        "Expected Total: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(totalExpected, currency)}"
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "$pct%",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.income
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(colors.subtleSurface)
+            ) {
+                if (ratio > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(ratio)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(colors.income)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        if (items.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.subtleSurface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = tr(
+                        language,
+                        "Hakuna miamala inayosubiri kuingia kwa sasa. Gusa hapa chini kuongeza mapato unayotarajia kupokea.",
+                        "No open pending incoming items right now. Tap below to record income you are waiting to receive."
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(14.dp)
+                )
+            }
+        } else {
+            Text(
+                text = tr(language, "ORODHA YA MAPATO YANAYOSUBIRI KUINGIA", "OPEN PENDING INCOME ITEMS"),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.take(4).forEach { item ->
+                    DashboardPendingIncomingItemRow(
+                        item = item,
+                        currency = currency,
+                        language = language,
+                        privacyMaskEnabled = privacyMaskEnabled,
+                        onClick = onOpenPendingIncoming
+                    )
+                }
+                if (items.size > 4) {
+                    Text(
+                        text = tr(
+                            language,
+                            "+${items.size - 4} miamala mingine inayosubiri kuingia · Gusa kuona yote",
+                            "+${items.size - 4} more pending incoming items · Tap to view all"
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.income,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        FilledTonalButton(
+            onClick = onOpenPendingIncoming,
+            shape = CircleShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("dashboard_open_pending_incoming_btn")
+        ) {
+            Text(
+                text = tr(
+                    language,
+                    "Fungua Miamala Inayosubiri Kuingia (Mapato)",
+                    "View All Pending Incoming (Income)"
+                ),
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DashboardPendingIncomingItemRow(
+    item: PendingTransactionEntity,
+    currency: String,
+    language: AppLanguage,
+    privacyMaskEnabled: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = LocalMengiColors.current
+    val primaryTitle = item.party.trim().ifBlank { item.description.trim() }
+    val secondaryDesc = if (item.party.isNotBlank() && item.description.isNotBlank()) {
+        item.description.trim()
+    } else {
+        FormatUtils.localizedCategory(item.category, language)
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.8.dp, colors.cardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("dashboard_pending_in_item_${item.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = primaryTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2
+                    )
+                    if (secondaryDesc.isNotBlank()) {
+                        Text(
+                            text = secondaryDesc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = if (privacyMaskEnabled) "••••" else "+" + FormatUtils.formatMoney(item.amount, currency),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.income
+                    )
+                    Text(
+                        text = FormatUtils.friendlyDateLabel(item.expectedDate, language),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (item.isOverdue) FontWeight.Bold else FontWeight.Medium,
+                        color = if (item.isOverdue) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StatusPill(
+                    text = tr(language, "Mapato · Income", "Income · In"),
+                    containerColor = colors.incomeSoft,
+                    contentColor = colors.income
+                )
+                if (item.effectivePaidAmount > 0.005) {
+                    StatusPill(
+                        text = tr(
+                            language,
+                            "✓ Nimepokea ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}",
+                            "✓ Received ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}"
+                        ),
+                        containerColor = colors.incomeSoft,
+                        contentColor = colors.income
+                    )
+                }
+                StatusPill(
+                    text = tr(
+                        language,
+                        "Bado Kuingia ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(item.remainingAmount, currency)}",
+                        "Remaining ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(item.remainingAmount, currency)}"
+                    ),
+                    containerColor = colors.warningSoft,
+                    contentColor = colors.warning
+                )
+                if (item.isOverdue) {
+                    StatusPill(
+                        text = tr(language, "Imechelewa", "Overdue"),
+                        containerColor = colors.expenseSoft,
+                        contentColor = colors.expense
+                    )
+                }
+            }
+        }
+    }
+}
+
 

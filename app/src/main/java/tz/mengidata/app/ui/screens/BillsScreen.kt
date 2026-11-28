@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,7 +60,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -65,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,16 +81,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.BillCategoryTab
 import tz.mengidata.app.data.accounting.BillLedgerEntry
 import tz.mengidata.app.data.accounting.BillsComparisonEngine
+import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartyRole
 import tz.mengidata.app.data.accounting.PartySummary
 import tz.mengidata.app.data.accounting.ZeroLossLedgerSummary
 import tz.mengidata.app.data.db.BillEntity
+import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
@@ -91,6 +102,8 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AutoBillExpenseRowCard
 import tz.mengidata.app.ui.components.BillsComparisonOverviewCard
 import tz.mengidata.app.ui.components.BillsDailyGroupHeader
+import tz.mengidata.app.ui.components.CategoryManagerSheet
+import tz.mengidata.app.ui.components.CompactCategoryPickerField
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.MengiCard
@@ -101,7 +114,9 @@ import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSheetShape
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.accessibleCategoryAccent
 import tz.mengidata.app.ui.components.bucketVisualColors
+import tz.mengidata.app.ui.components.categoryIconForKey
 import tz.mengidata.app.ui.components.categoryIconForName
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
@@ -111,6 +126,7 @@ import java.util.Locale
 fun BillsScreen(
     bills: List<BillEntity>,
     transactions: List<TransactionEntity> = emptyList(),
+    categories: List<TransactionCategoryEntity> = emptyList(),
     zeroLossLedger: ZeroLossLedgerSummary,
     knownParties: List<PartySummary> = emptyList(),
     currency: String,
@@ -121,14 +137,56 @@ fun BillsScreen(
     onPayAllDueBills: () -> Unit = {},
     onScheduleNextMonth: (String) -> Unit,
     onDeleteBill: (String) -> Unit,
+    onSaveCategory: (TransactionCategoryEntity, String?) -> Unit = { _, _ -> },
+    onDeleteCategory: (String) -> Unit = {},
+    onRestoreDefaultCategories: () -> Unit = {},
     onExportBillsCsv: () -> Unit
 ) {
     var selectedCategoryTab by remember { mutableStateOf(BillCategoryTab.HOUSEHOLD) }
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("all") }
+    var billCategoryFilter by remember { mutableStateOf<String?>(null) }
+    var showBillCategoryPop by remember { mutableStateOf(false) }
     var editingBill by remember { mutableStateOf<BillEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var showCategoryManager by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+
+    val billFilterCategories = remember(categories) {
+        val dbExpense = categories.filter { !it.isIncome }
+        val defaultExpense = CategoryAnalyticsEngine.defaultCategories().filter { !it.isIncome }
+        val seen = mutableSetOf<String>()
+        val result = mutableListOf<TransactionCategoryEntity>()
+        val byName = (dbExpense + defaultExpense).associateBy { it.name.trim().lowercase(Locale.ROOT) }
+        FormatUtils.billCategories.forEach { billCatName ->
+            val key = billCatName.trim().lowercase(Locale.ROOT)
+            if (key !in seen) {
+                seen += key
+                result += byName[key] ?: TransactionCategoryEntity(
+                    id = "bill_$key",
+                    name = billCatName,
+                    type = "expense",
+                    colorHex = "#334B63",
+                    iconKey = "receipt"
+                )
+            }
+        }
+        (dbExpense + defaultExpense).forEach { cat ->
+            val key = cat.name.trim().lowercase(Locale.ROOT)
+            if (key !in seen) {
+                seen += key
+                result += cat
+            }
+        }
+        result
+    }
+
+    val categoryLookup = remember(categories) {
+        val merged = CategoryAnalyticsEngine.defaultCategories().toMutableList().apply {
+            addAll(categories)
+        }
+        merged.associateBy { it.name.trim().lowercase(Locale.ROOT) }
+    }
 
     val comparison = remember(bills, transactions) {
         BillsComparisonEngine.analyze(
@@ -137,13 +195,24 @@ fun BillsScreen(
         )
     }
 
-    val activeDailyGroups = remember(comparison, selectedCategoryTab, filter, search, language) {
-        BillsComparisonEngine.filterDailyGroups(
+    val activeDailyGroups = remember(comparison, selectedCategoryTab, filter, search, billCategoryFilter, language) {
+        val baseGroups = BillsComparisonEngine.filterDailyGroups(
             groups = comparison.dailyGroupsFor(selectedCategoryTab),
             filterKey = filter,
             query = search,
             language = language
         )
+        val catFilter = billCategoryFilter
+        if (catFilter.isNullOrBlank()) {
+            baseGroups
+        } else {
+            baseGroups.mapNotNull { group ->
+                val matchingEntries = group.entries.filter { entry ->
+                    entry.category.equals(catFilter, ignoreCase = true)
+                }
+                if (matchingEntries.isEmpty()) null else group.copy(entries = matchingEntries)
+            }
+        }
     }
 
     val activeTotalCount = comparison.countFor(selectedCategoryTab)
@@ -165,14 +234,36 @@ fun BillsScreen(
                     eyebrow = tr(language, "Uchambuzi wa Bili Kila Siku", "Daily Bills & Spending"),
                     title = tr(language, "Bili", "Bills"),
                     trailing = {
-                        FilledTonalButton(
-                            onClick = onExportBillsCsv,
-                            shape = CircleShape,
-                            modifier = Modifier.testTag("bills_screen_export_csv_btn")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(6.dp))
-                            Text(tr(language, "Hamisha CSV", "Export CSV"), maxLines = 1)
+                            Surface(
+                                onClick = { showCategoryManager = true },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("bills_manage_categories_btn")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.Category,
+                                        contentDescription = tr(language, "Simamia Makundi", "Manage Categories"),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = onExportBillsCsv,
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("bills_screen_export_csv_btn")
+                            ) {
+                                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.size(6.dp))
+                                Text(tr(language, "Hamisha CSV", "Export CSV"), maxLines = 1)
+                            }
                         }
                     }
                 )
@@ -266,6 +357,93 @@ fun BillsScreen(
                                 modifier = Modifier.testTag("bill_filter_$key")
                             )
                         }
+
+                        // Pop-List Category Filter Pill on Bills Screen
+                        Surface(
+                            onClick = { showBillCategoryPop = true },
+                            shape = CircleShape,
+                            color = if (showBillCategoryPop || billCategoryFilter != null) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .testTag("bill_category_pop_filter_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Category,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (billCategoryFilter != null) {
+                                        FormatUtils.localizedCategory(billCategoryFilter!!, language) + " ▾"
+                                    } else {
+                                        tr(language, "Makundi ▾", "Categories ▾")
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        if (billCategoryFilter != null) {
+                            Surface(
+                                onClick = { billCategoryFilter = null },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .heightIn(min = 34.dp)
+                                    .testTag("clear_bill_category_filter_chip")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = FormatUtils.localizedCategory(billCategoryFilter!!, language),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        maxLines = 1
+                                    )
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (showBillCategoryPop) {
+                        tz.mengidata.app.ui.components.CompactCategoryGridPopDialog(
+                            title = tr(language, "Chuja Bili kwa Kundi", "Filter Bills by Category"),
+                            categories = billFilterCategories,
+                            selectedCategoryName = billCategoryFilter ?: "",
+                            language = language,
+                            onSelectCategory = { picked ->
+                                billCategoryFilter = if (billCategoryFilter.equals(picked, ignoreCase = true)) null else picked
+                                showBillCategoryPop = false
+                            },
+                            onOpenCategoryManager = {
+                                showBillCategoryPop = false
+                                showCategoryManager = true
+                            },
+                            onDismiss = { showBillCategoryPop = false }
+                        )
                     }
                 }
             }
@@ -334,6 +512,7 @@ fun BillsScreen(
                                 val isHighToday = bill.id in zeroLossLedger.highBillIds
                                 BillCard(
                                     bill = bill,
+                                    categoryMeta = categoryLookup[bill.category.trim().lowercase(Locale.ROOT)],
                                     isHighToday = isHighToday,
                                     currency = currency,
                                     language = language,
@@ -378,9 +557,11 @@ fun BillsScreen(
         BillEditorSheet(
             initial = editingBill,
             defaultHousehold = selectedCategoryTab == BillCategoryTab.HOUSEHOLD,
+            categories = categories,
             knownParties = knownParties,
             currency = currency,
             language = language,
+            onOpenCategoryManager = { showCategoryManager = true },
             onDismiss = {
                 showEditor = false
                 editingBill = null
@@ -390,6 +571,19 @@ fun BillsScreen(
                 showEditor = false
                 editingBill = null
             }
+        )
+    }
+
+    if (showCategoryManager) {
+        CategoryManagerSheet(
+            categories = categories,
+            initialType = "expense",
+            currency = currency,
+            language = language,
+            onDismiss = { showCategoryManager = false },
+            onSaveCategory = onSaveCategory,
+            onDeleteCategory = onDeleteCategory,
+            onRestoreDefaults = onRestoreDefaultCategories
         )
     }
 
@@ -447,6 +641,7 @@ private fun BillsSolidFilterPill(
 @Composable
 private fun BillCard(
     bill: BillEntity,
+    categoryMeta: TransactionCategoryEntity? = null,
     isHighToday: Boolean,
     currency: String,
     language: AppLanguage,
@@ -526,7 +721,8 @@ private fun BillCard(
                     imageVector = when {
                         isHousehold -> Icons.Rounded.Home
                         bill.paid -> Icons.Rounded.CheckCircle
-                        else -> Icons.AutoMirrored.Rounded.ReceiptLong
+                        categoryMeta != null -> categoryIconForKey(categoryMeta.iconKey)
+                        else -> categoryIconForName(bill.category)
                     },
                     contentDescription = bill.name,
                     tint = badgeFg,
@@ -759,31 +955,63 @@ private fun BillCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun BillEditorSheet(
     initial: BillEntity?,
     defaultHousehold: Boolean = false,
+    categories: List<TransactionCategoryEntity> = emptyList(),
     knownParties: List<PartySummary>,
     currency: String = "TZS",
     language: AppLanguage,
+    onOpenCategoryManager: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (BillEntity) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = LocalMengiColors.current
     val learnedHouseholdNames = remember(knownParties) {
         PartyDirectoryEngine.householdNames(knownParties)
     }
-    var isHouseholdBill by remember(initial, defaultHousehold) {
+    val availableBillCats = remember(categories) {
+        val dbExpense = categories.filter { !it.isIncome }
+        val defaultExpense = CategoryAnalyticsEngine.defaultCategories().filter { !it.isIncome }
+        val seen = mutableSetOf<String>()
+        val result = mutableListOf<TransactionCategoryEntity>()
+        val byName = (dbExpense + defaultExpense).associateBy { it.name.trim().lowercase(Locale.ROOT) }
+        FormatUtils.billCategories.forEach { billCatName ->
+            val key = billCatName.trim().lowercase(Locale.ROOT)
+            if (key !in seen) {
+                seen += key
+                val meta = byName[key]
+                result += meta ?: TransactionCategoryEntity(
+                    id = "bill_$key",
+                    name = billCatName,
+                    type = "expense",
+                    colorHex = "#334B63",
+                    iconKey = "receipt"
+                )
+            }
+        }
+        (dbExpense + defaultExpense).forEach { cat ->
+            val key = cat.name.trim().lowercase(Locale.ROOT)
+            if (key !in seen) {
+                seen += key
+                result += cat
+            }
+        }
+        result
+    }
+    val keyId = initial?.id ?: "new_bill"
+    var isHouseholdBill by rememberSaveable(keyId, defaultHousehold) {
         mutableStateOf(initial?.let { AutoAccountingEngine.isHouseholdBill(it) } ?: defaultHousehold)
     }
-    var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
-    var payee by remember(initial) { mutableStateOf(initial?.payee ?: "") }
-    var amountText by remember(initial, currency) {
+    var name by rememberSaveable(keyId) { mutableStateOf(initial?.name ?: "") }
+    var payee by rememberSaveable(keyId) { mutableStateOf(initial?.payee ?: "") }
+    var amountText by rememberSaveable(keyId, currency) {
         mutableStateOf(if (initial != null && initial.amount > 0) FormatUtils.formatEditableAmount(initial.amount, currency) else "")
     }
-    var dueDate by remember(initial) { mutableStateOf(initial?.dueDate ?: FormatUtils.todayIso()) }
-    var category by remember(initial, defaultHousehold) {
+    var dueDate by rememberSaveable(keyId) { mutableStateOf(initial?.dueDate ?: FormatUtils.todayIso()) }
+    var category by rememberSaveable(keyId, defaultHousehold) {
         mutableStateOf(
             initial?.category ?: if (defaultHousehold) {
                 AutoAccountingEngine.HOUSEHOLD_CATEGORY
@@ -792,13 +1020,14 @@ private fun BillEditorSheet(
             }
         )
     }
-    var method by remember(initial) {
+    var method by rememberSaveable(keyId) {
         mutableStateOf(FormatUtils.normalizePaymentMethod(initial?.method ?: "M-Pesa"))
     }
-    var recurring by remember(initial) { mutableStateOf(initial?.recurring ?: false) }
-    var paid by remember(initial) { mutableStateOf(initial?.paid ?: false) }
-    var notes by remember(initial) { mutableStateOf(initial?.notes ?: "") }
+    var recurring by rememberSaveable(keyId) { mutableStateOf(initial?.recurring ?: false) }
+    var paid by rememberSaveable(keyId) { mutableStateOf(initial?.paid ?: false) }
+    var notes by rememberSaveable(keyId) { mutableStateOf(initial?.notes ?: "") }
     var errorText by remember { mutableStateOf<String?>(null) }
+    val hasUnsavedInput = name.isNotBlank() || amountText.isNotBlank() || payee.isNotBlank() || notes.isNotBlank()
 
     val quickBillTemplates = remember(language) {
         listOf(
@@ -816,310 +1045,422 @@ private fun BillEditorSheet(
         )
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+    Dialog(
+        onDismissRequest = {
+            if (!hasUnsavedInput) onDismiss()
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = !hasUnsavedInput,
+            dismissOnClickOutside = !hasUnsavedInput,
+            usePlatformDefaultWidth = false
+        )
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+            border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .widthIn(max = 345.dp)
+                .heightIn(max = 465.dp)
+                .testTag("bill_editor_medium_dialog")
         ) {
-            Text(
-                text = if (initial == null) tr(language, "Bili Mpya", "New Bill") else tr(language, "Hariri Bili", "Edit Bill"),
-                style = MaterialTheme.typography.headlineMedium
-            )
-
-            OneUiSegmentedTabs(
-                options = listOf(
-                    tr(language, "Bili Binafsi", "Personal Bill"),
-                    tr(language, "Bili ya Nyumbani", "Household Bill")
-                ),
-                selectedIndex = if (isHouseholdBill) 1 else 0,
-                onSelect = { idx ->
-                    val homeSelected = idx == 1
-                    isHouseholdBill = homeSelected
-                    if (homeSelected) {
-                        category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        if (name.isBlank()) name = tr(language, "Bili ya Nyumbani", "Household Bill")
-                    } else if (category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
-                        category = FormatUtils.billCategories.first()
-                    }
-                },
-                testTags = listOf("bill_type_personal", "bill_type_household")
-            )
-
-            Text(
-                text = tr(language, "Chagua Bili ya Haraka", "Quick Bill Templates"),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                quickBillTemplates.forEach { (presetName, presetPayee, presetCat) ->
-                    val selectedPreset = name.equals(presetName, ignoreCase = true)
-                    FilterChip(
-                        selected = selectedPreset,
-                        onClick = {
-                            name = presetName
-                            if (presetPayee.isNotBlank() && payee.isBlank()) {
-                                payee = presetPayee
-                            }
-                            if (presetCat.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
-                                isHouseholdBill = true
+                // Compact Medium Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (initial == null) tr(language, "Ongeza Bili Mpya", "Add New Bill") else tr(language, "Hariri Bili", "Edit Bill"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .testTag("close_bill_editor_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Scrollable Medium Form Content
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OneUiSegmentedTabs(
+                        options = listOf(
+                            tr(language, "Bili Binafsi", "Personal Bill"),
+                            tr(language, "Bili ya Nyumbani", "Household Bill")
+                        ),
+                        selectedIndex = if (isHouseholdBill) 1 else 0,
+                        onSelect = { idx ->
+                            val homeSelected = idx == 1
+                            isHouseholdBill = homeSelected
+                            if (homeSelected) {
                                 category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                            } else {
-                                isHouseholdBill = false
-                                category = presetCat
+                                if (name.isBlank()) name = tr(language, "Bili ya Nyumbani", "Household Bill")
+                            } else if (category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
+                                category = FormatUtils.billCategories.first()
                             }
-                            errorText = null
                         },
-                        shape = CircleShape,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = categoryIconForName(presetCat),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                        testTags = listOf("bill_type_personal", "bill_type_household")
+                    )
+
+                    // Compact Quick Bill Templates Strip
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        quickBillTemplates.forEach { (presetName, presetPayee, presetCat) ->
+                            val selectedPreset = name.equals(presetName, ignoreCase = true)
+                            Surface(
+                                onClick = {
+                                    name = presetName
+                                    if (presetPayee.isNotBlank() && payee.isBlank()) {
+                                        payee = presetPayee
+                                    }
+                                    if (presetCat.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
+                                        isHouseholdBill = true
+                                        category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                    } else {
+                                        isHouseholdBill = false
+                                        category = presetCat
+                                    }
+                                    errorText = null
+                                },
+                                shape = CircleShape,
+                                color = if (selectedPreset) MaterialTheme.colorScheme.primary else colors.subtleSurface,
+                                border = BorderStroke(
+                                    0.8.dp,
+                                    if (selectedPreset) MaterialTheme.colorScheme.primary else colors.cardBorder
+                                ),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = categoryIconForName(presetCat),
+                                        contentDescription = null,
+                                        tint = if (selectedPreset) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = presetName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selectedPreset) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selectedPreset) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { newVal ->
+                            name = newVal
+                            errorText = null
+                            val slash = AutoAccountingEngine.parseSlashTag(newVal)
+                            when {
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.HOUSEHOLD_BILL -> {
+                                    isHouseholdBill = true
+                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                }
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.BILL -> {
+                                    isHouseholdBill = false
+                                    if (category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
+                                        category = FormatUtils.billCategories.first()
+                                    }
+                                }
+                                AutoAccountingEngine.isHouseholdText(newVal) -> {
+                                    isHouseholdBill = true
+                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                }
+                            }
+                        },
+                        label = { Text(tr(language, "Jina la Bili *", "Bill Name *"), style = MaterialTheme.typography.labelSmall) },
+                        placeholder = {
+                            Text(
+                                tr(language, "Mf. LUKU au Jina/household", "e.g. LUKU or Name/household"),
+                                style = MaterialTheme.typography.bodySmall
                             )
                         },
-                        label = { Text(presetName) }
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth().testTag("bill_name_input")
                     )
-                }
-            }
 
-            OutlinedTextField(
-                value = name,
-                onValueChange = { newVal ->
-                    name = newVal
-                    errorText = null
-                    val slash = AutoAccountingEngine.parseSlashTag(newVal)
-                    when {
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.HOUSEHOLD_BILL -> {
-                            isHouseholdBill = true
-                            category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        }
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.BILL -> {
-                            isHouseholdBill = false
-                            if (category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
-                                category = FormatUtils.billCategories.first()
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = amountText,
+                            onValueChange = { amountText = it.filter { c -> c.isDigit() || c == '.' }; errorText = null },
+                            label = { Text(tr(language, "Kiasi ($currency) *", "Amount ($currency) *"), style = MaterialTheme.typography.labelSmall) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier.weight(1.1f).testTag("bill_amount_input")
+                        )
+                        OutlinedTextField(
+                            value = dueDate,
+                            onValueChange = { dueDate = it },
+                            label = { Text(tr(language, "Tarehe ya mwisho", "Due Date"), style = MaterialTheme.typography.labelSmall) },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier.weight(0.9f)
+                        )
+                    }
+
+                    // Always display Pop-List Bill Category Selector for both Personal and Household Bills
+                    CompactCategoryPickerField(
+                        label = tr(language, "Kundi la Bili (${availableBillCats.size})", "Bill Category (${availableBillCats.size})"),
+                        categories = availableBillCats,
+                        selectedCategoryName = category,
+                        language = language,
+                        onSelectCategory = { picked ->
+                            category = picked
+                            isHouseholdBill = picked.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)
+                        },
+                        onOpenCategoryManager = onOpenCategoryManager,
+                        newCategoryButtonTestTag = "bill_editor_new_category_chip",
+                        popGridButtonTestTag = "bill_editor_category_pop_grid_btn"
+                    )
+
+                    OutlinedTextField(
+                        value = payee,
+                        onValueChange = { newVal ->
+                            payee = newVal
+                            val slash = AutoAccountingEngine.parseSlashTag(newVal)
+                            when {
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.HOUSEHOLD_BILL -> {
+                                    isHouseholdBill = true
+                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                }
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.BILL -> {
+                                    isHouseholdBill = false
+                                    if (category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
+                                        category = FormatUtils.billCategories.first()
+                                    }
+                                }
+                                AutoAccountingEngine.isHouseholdParty(newVal, learnedHouseholdNames) -> {
+                                    isHouseholdBill = true
+                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                }
+                            }
+                        },
+                        label = { Text(tr(language, "Mpokeaji (hiari)", "Payee / Recipient (optional)"), style = MaterialTheme.typography.labelSmall) },
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth().testTag("bill_payee_input")
+                    )
+
+                    RecognizedNameSuggestionsBar(
+                        query = payee,
+                        knownParties = knownParties,
+                        language = language,
+                        onSelectParty = { selected ->
+                            payee = selected.name
+                            if (selected.role == PartyRole.HOUSEHOLD) {
+                                isHouseholdBill = true
+                                category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                if (name.isBlank()) name = tr(language, "Bili ya Nyumbani", "Household Bill")
                             }
                         }
-                        AutoAccountingEngine.isHouseholdText(newVal) -> {
-                            isHouseholdBill = true
-                            category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        }
-                    }
-                },
-                label = { Text(tr(language, "Jina la Bili *", "Bill Name *")) },
-                placeholder = {
-                    Text(
-                        tr(
-                            language,
-                            "Mfano: Jina my/mybill au Jina/household",
-                            "e.g. Name my/mybill or Name/household"
-                        )
                     )
-                },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier.fillMaxWidth().testTag("bill_name_input")
-            )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it.filter { c -> c.isDigit() || c == '.' }; errorText = null },
-                    label = { Text(tr(language, "Kiasi ($currency) *", "Amount ($currency) *")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier.weight(1f).testTag("bill_amount_input")
-                )
-                OutlinedTextField(
-                    value = dueDate,
-                    onValueChange = { dueDate = it },
-                    label = { Text(tr(language, "Tarehe ya mwisho", "Due Date")) },
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            OutlinedTextField(
-                value = payee,
-                onValueChange = { newVal ->
-                    payee = newVal
-                    val slash = AutoAccountingEngine.parseSlashTag(newVal)
-                    when {
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.HOUSEHOLD_BILL -> {
-                            isHouseholdBill = true
-                            category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        }
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.BILL -> {
-                            isHouseholdBill = false
-                            if (category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
-                                category = FormatUtils.billCategories.first()
+                    // Compact Payment Method Strip
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FormatUtils.paymentMethods.forEach { m ->
+                            val selectedMethod = FormatUtils.samePaymentMethod(method, m)
+                            Surface(
+                                onClick = { method = m },
+                                shape = CircleShape,
+                                color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
+                                border = BorderStroke(
+                                    0.8.dp,
+                                    if (selectedMethod) MaterialTheme.colorScheme.secondary else colors.cardBorder
+                                ),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = FormatUtils.localizedMethod(m, language),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selectedMethod) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selectedMethod) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
-                        AutoAccountingEngine.isHouseholdParty(newVal, learnedHouseholdNames) -> {
-                            isHouseholdBill = true
-                            category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        }
                     }
-                },
-                label = { Text(tr(language, "Jina Lolote la Mpokeaji (hiari)", "Any Payee or Recipient Name (optional)")) },
-                placeholder = {
-                    Text(
-                        tr(
-                            language,
-                            "Jina lolote au Jina/household, Jina my/mybill",
-                            "Any name or Name/household, Name my/mybill"
-                        )
-                    )
-                },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier.fillMaxWidth().testTag("bill_payee_input")
-            )
 
-            // Universal Name Recognition Bar across all modules
-            RecognizedNameSuggestionsBar(
-                query = payee,
-                knownParties = knownParties,
-                language = language,
-                onSelectParty = { selected ->
-                    payee = selected.name
-                    if (selected.role == PartyRole.HOUSEHOLD) {
-                        isHouseholdBill = true
-                        category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        if (name.isBlank()) name = tr(language, "Bili ya Nyumbani", "Household Bill")
-                    }
-                }
-            )
-
-            if (!isHouseholdBill) {
-                Text(tr(language, "Kundi la Bili (${FormatUtils.billCategories.size})", "Bill Category (${FormatUtils.billCategories.size})"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FormatUtils.billCategories.forEach { cat ->
+                    // Side-by-side compact toggle chips for Recurring & Paid
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         FilterChip(
-                            selected = category.equals(cat, ignoreCase = true),
-                            onClick = { category = cat },
+                            selected = recurring,
+                            onClick = { recurring = !recurring },
                             shape = CircleShape,
                             leadingIcon = {
                                 Icon(
-                                    imageVector = categoryIconForName(cat),
+                                    imageVector = Icons.Rounded.EventRepeat,
                                     contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             },
-                            label = { Text(FormatUtils.localizedCategory(cat, language)) }
+                            label = {
+                                Text(
+                                    text = tr(language, "Inajirudia Mwezi", "Monthly"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier.weight(1f).height(34.dp)
+                        )
+                        FilterChip(
+                            selected = paid,
+                            onClick = { paid = !paid },
+                            shape = CircleShape,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = tr(language, "Imelipwa", "Already Paid"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier.weight(1f).height(34.dp)
                         )
                     }
-                }
-            }
 
-            Text(tr(language, "Mfumo wa Malipo (${FormatUtils.paymentMethods.size})", "Payment Method (${FormatUtils.paymentMethods.size})"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FormatUtils.paymentMethods.forEach { m ->
-                    FilterChip(
-                        selected = FormatUtils.samePaymentMethod(method, m),
-                        onClick = { method = m },
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text(tr(language, "Maelezo mafupi (hiari)", "Short notes (optional)"), style = MaterialTheme.typography.labelSmall) },
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (errorText != null) {
+                        Text(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+
+                // Compact Sticky Footer Actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
                         shape = CircleShape,
-                        label = { Text(FormatUtils.localizedMethod(m, language)) }
-                    )
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .testTag("cancel_bill_btn")
+                    ) {
+                        Text(tr(language, "Ghairi", "Cancel"), style = MaterialTheme.typography.labelLarge)
+                    }
+                    Button(
+                        onClick = {
+                            val amt = amountText.toDoubleOrNull() ?: 0.0
+                            if (name.isBlank() || amt <= 0.0) {
+                                errorText = tr(language, "Jaza jina la bili na kiasi sahihi.", "Enter bill name and a valid amount.")
+                                return@Button
+                            }
+                            val nameSlash = AutoAccountingEngine.parseSlashTag(name)
+                            val cleanName = AutoAccountingEngine.stripSlashTag(name).ifBlank {
+                                if (isHouseholdBill) tr(language, "Bili ya Nyumbani", "Household Bill")
+                                else tr(language, "Bili", "Bill")
+                            }
+                            val cleanPayee = AutoAccountingEngine.stripSlashTag(payee).ifBlank {
+                                if (nameSlash.hasSlashTag) nameSlash.cleanName else ""
+                            }
+                            val resolvedCategory = if (isHouseholdBill) {
+                                AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                            } else {
+                                category
+                            }
+                            val base = initial ?: BillEntity(id = "", name = cleanName)
+                            onSave(
+                                base.copy(
+                                    name = cleanName,
+                                    payee = cleanPayee,
+                                    category = resolvedCategory,
+                                    amount = amt,
+                                    dueDate = dueDate.ifBlank { FormatUtils.todayIso() },
+                                    method = method,
+                                    recurring = recurring,
+                                    paid = paid,
+                                    paidDate = if (paid) base.paidDate.ifBlank { FormatUtils.todayIso() } else "",
+                                    notes = notes.trim()
+                                )
+                            )
+                        },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .height(42.dp)
+                            .testTag("save_bill_btn")
+                    ) {
+                        Text(tr(language, "Hifadhi Bili", "Save Bill"), style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(tr(language, "Bili inayojirudia kila mwezi", "Recurring monthly bill"), style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = recurring, onCheckedChange = { recurring = it })
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(tr(language, "Tayari imelipwa", "Already paid"), style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = paid, onCheckedChange = { paid = it })
-            }
-
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text(tr(language, "Maelezo", "Notes")) },
-                minLines = 2,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            if (errorText != null) {
-                Text(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-
-            Button(
-                onClick = {
-                    val amt = amountText.toDoubleOrNull() ?: 0.0
-                    if (name.isBlank() || amt <= 0.0) {
-                        errorText = tr(language, "Jaza jina la bili na kiasi sahihi.", "Enter bill name and a valid amount.")
-                        return@Button
-                    }
-                    val nameSlash = AutoAccountingEngine.parseSlashTag(name)
-                    val cleanName = AutoAccountingEngine.stripSlashTag(name).ifBlank {
-                        if (isHouseholdBill) tr(language, "Bili ya Nyumbani", "Household Bill")
-                        else tr(language, "Bili", "Bill")
-                    }
-                    val cleanPayee = AutoAccountingEngine.stripSlashTag(payee).ifBlank {
-                        if (nameSlash.hasSlashTag) nameSlash.cleanName else ""
-                    }
-                    val resolvedCategory = if (isHouseholdBill) {
-                        AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                    } else {
-                        category
-                    }
-                    val base = initial ?: BillEntity(id = "", name = cleanName)
-                    onSave(
-                        base.copy(
-                            name = cleanName,
-                            payee = cleanPayee,
-                            category = resolvedCategory,
-                            amount = amt,
-                            dueDate = dueDate.ifBlank { FormatUtils.todayIso() },
-                            method = method,
-                            recurring = recurring,
-                            paid = paid,
-                            paidDate = if (paid) base.paidDate.ifBlank { FormatUtils.todayIso() } else "",
-                            notes = notes.trim()
-                        )
-                    )
-                },
-                shape = CircleShape,
-                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("save_bill_btn")
-            ) {
-                Text(tr(language, "Hifadhi Bili", "Save Bill"))
-            }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }

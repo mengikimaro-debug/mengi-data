@@ -194,6 +194,7 @@ fun MengiApp(viewModel: MengiViewModel) {
     var pendingExport by remember { mutableStateOf<PendingFileExport?>(null) }
     var quickAddTxnTrigger by remember { mutableIntStateOf(0) }
     var requestedTxnTab by remember { mutableStateOf("list") }
+    var requestedPendingFilter by remember { mutableStateOf("all") }
     var requestedTxnTabTrigger by remember { mutableIntStateOf(0) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     var showAutoAccountingSheet by remember { mutableStateOf(false) }
@@ -1129,6 +1130,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
                                         val zeroLossLedger by viewModel.zeroLossLedger.collectAsStateWithLifecycle()
                                         val categoryAnalytics by viewModel.categoryAnalytics.collectAsStateWithLifecycle()
+                                        val categories by viewModel.categories.collectAsStateWithLifecycle()
                                         val businessHealth by viewModel.businessHealth.collectAsStateWithLifecycle()
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
                                         val deletedRecords by viewModel.deletedRecords.collectAsStateWithLifecycle()
@@ -1138,6 +1140,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             metrics = metrics,
                                             zeroLossLedger = zeroLossLedger,
                                             categoryAnalytics = categoryAnalytics,
+                                            categories = categories,
                                             businessHealth = businessHealth,
                                             partyCount = partyDirectory.size,
                                             deletedCount = deletedRecords.size,
@@ -1151,6 +1154,13 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onOpenTransactions = { navigateTopLevel(TransactionsRoute) },
                                             onOpenPendingTransactions = {
                                                 requestedTxnTab = "pending"
+                                                requestedPendingFilter = "all"
+                                                requestedTxnTabTrigger++
+                                                navigateTopLevel(TransactionsRoute)
+                                            },
+                                            onOpenPendingIncomingTransactions = {
+                                                requestedTxnTab = "pending"
+                                                requestedPendingFilter = "income"
                                                 requestedTxnTabTrigger++
                                                 navigateTopLevel(TransactionsRoute)
                                             },
@@ -1167,6 +1177,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 navigateTopLevel(TransactionsRoute)
                                             },
                                             onSaveSmartAutoEntry = viewModel::saveSmartAutoEntry,
+                                            onSaveCategory = viewModel::saveCategory,
+                                            onDeleteCategory = { viewModel.deleteCategory(it) },
+                                            onRestoreDefaultCategories = viewModel::restoreDefaultCategories,
                                             onReconcileLedger = viewModel::reconcileLedgerNow,
                                             onExportColorExcel = viewModel::exportColorExcelReport,
                                             onExportCategoryCsv = { viewModel.exportCategoryAnalyticsCsv(selectedPeriod) },
@@ -1195,6 +1208,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             openEditorTrigger = quickAddTxnTrigger,
                                             initialTabRequestTrigger = requestedTxnTabTrigger,
                                             initialTabRequest = requestedTxnTab,
+                                            initialPendingFilterRequest = requestedPendingFilter,
                                             onSelectPeriod = viewModel::setSelectedPeriod,
                                             onSaveTransaction = viewModel::saveTransaction,
                                             onDuplicateTransaction = viewModel::duplicateTransaction,
@@ -1209,6 +1223,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onDeletePendingTransaction = viewModel::deletePendingTransaction,
                                             onSaveCategory = viewModel::saveCategory,
                                             onDeleteCategory = { viewModel.deleteCategory(it) },
+                                            onRestoreDefaultCategories = viewModel::restoreDefaultCategories,
                                             onExportStatementPdf = viewModel::openStatementPdfPreview,
                                             onExportTransactionsCsv = viewModel::exportTransactionsCsv,
                                             onExportCategoryAnalyticsCsv = viewModel::exportCategoryAnalyticsCsv
@@ -1314,11 +1329,13 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     composable<BillsRoute> {
                                         val bills by viewModel.bills.collectAsStateWithLifecycle()
                                         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
+                                        val categories by viewModel.categories.collectAsStateWithLifecycle()
                                         val zeroLossLedger by viewModel.zeroLossLedger.collectAsStateWithLifecycle()
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
                                         BillsScreen(
                                             bills = bills,
                                             transactions = transactions,
+                                            categories = categories,
                                             zeroLossLedger = zeroLossLedger,
                                             knownParties = partyDirectory,
                                             currency = settings.currency.ifBlank { "TZS" },
@@ -1329,6 +1346,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onPayAllDueBills = viewModel::payAllDueBills,
                                             onScheduleNextMonth = viewModel::scheduleNextRecurringBill,
                                             onDeleteBill = viewModel::deleteBill,
+                                            onSaveCategory = viewModel::saveCategory,
+                                            onDeleteCategory = { viewModel.deleteCategory(it) },
+                                            onRestoreDefaultCategories = viewModel::restoreDefaultCategories,
                                             onExportBillsCsv = viewModel::exportBillsCsv
                                         )
                                     }

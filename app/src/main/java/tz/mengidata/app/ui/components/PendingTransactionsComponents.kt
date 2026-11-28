@@ -8,6 +8,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,6 +28,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -35,6 +41,7 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,10 +49,12 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -54,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,20 +76,25 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
+import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.PartySummary
 import tz.mengidata.app.data.db.PendingTransactionEntity
+import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import java.util.Locale
 import kotlin.math.roundToLong
 
 /**
  * Matte Android 17 summary card for Pending Transactions inside the Ledger bar,
  * showing remaining balances and partial/full payment counts.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PendingTransactionsSummaryCard(
     pendingItems: List<PendingTransactionEntity>,
@@ -91,9 +106,11 @@ fun PendingTransactionsSummaryCard(
     val pendingInItems = remember(pendingItems) { pendingItems.filter { it.isIncome } }
     val pendingOutItems = remember(pendingItems) { pendingItems.filter { !it.isIncome } }
     val pendingInCount = remember(pendingInItems) { pendingInItems.count { !it.isFullyPaid } }
+    val pendingInTotal = remember(pendingInItems) { pendingInItems.sumOf { kotlin.math.max(it.amount, 0.0) } }
     val pendingInRemaining = remember(pendingInItems) { pendingInItems.filter { !it.isFullyPaid }.sumOf { it.remainingAmount } }
     val pendingInReceived = remember(pendingInItems) { pendingInItems.sumOf { it.effectivePaidAmount } }
     val pendingOutCount = remember(pendingOutItems) { pendingOutItems.count { !it.isFullyPaid } }
+    val pendingOutTotal = remember(pendingOutItems) { pendingOutItems.sumOf { kotlin.math.max(it.amount, 0.0) } }
     val pendingOutRemaining = remember(pendingOutItems) { pendingOutItems.filter { !it.isFullyPaid }.sumOf { it.remainingAmount } }
     val pendingOutPaid = remember(pendingOutItems) { pendingOutItems.sumOf { it.effectivePaidAmount } }
 
@@ -101,6 +118,7 @@ fun PendingTransactionsSummaryCard(
     val overdueCount = remember(pendingItems) { pendingItems.count { it.isOverdue } }
     val partialCount = remember(pendingItems) { pendingItems.count { it.isPartiallyPaid } }
     val fullPaidCount = remember(pendingItems) { pendingItems.count { it.isFullyPaid } }
+    val inRatio = if (pendingInTotal > 0.005) (pendingInReceived / pendingInTotal).toFloat().coerceIn(0f, 1f) else 0f
 
     MengiCard(
         modifier = modifier.testTag("pending_txns_summary_card"),
@@ -113,7 +131,8 @@ fun PendingTransactionsSummaryCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Schedule,
@@ -122,7 +141,7 @@ fun PendingTransactionsSummaryCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = tr(language, "Miamala Inayosubiri (Kuingia & Kulipa)", "Pending (Incoming & Outgoing)"),
+                    text = tr(language, "Muhtasari wa Miamala Inayosubiri", "Pending Transactions Summary"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -141,106 +160,216 @@ fun PendingTransactionsSummaryCard(
 
         Spacer(Modifier.height(12.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        // Section 1: Spacious Full-Width Pending Incoming Card (Recognized as Income / Mapato)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = colors.incomeSoft,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("pending_summary_incoming_tile")
         ) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = colors.incomeSoft,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("pending_summary_incoming_tile")
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    Text(
-                        text = tr(language, "Inayosubiri Kuingia ($pendingInCount)", "Pending In ($pendingInCount)"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.income,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowDownward,
+                            contentDescription = null,
+                            tint = colors.income,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = tr(language, "Inayosubiri Kuingia · MAPATO", "Pending Incoming · INCOME"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.income
+                        )
+                    }
+                    StatusPill(
+                        text = tr(language, "$pendingInCount wazi", "$pendingInCount open"),
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = colors.income
                     )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = FormatUtils.formatCompactMoney(pendingInRemaining, currency),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colors.income,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(2.dp))
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr(language, "Bado Kuingia", "Remaining In"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = FormatUtils.formatMoney(pendingInRemaining, currency),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.warning
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = tr(language, "✓ Imeshaingia (Mapato)", "✓ Received (Income)"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = FormatUtils.formatMoney(pendingInReceived, currency),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.income
+                        )
+                    }
+                }
+
+                if (pendingInTotal > 0.005) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                    ) {
+                        if (inRatio > 0.01f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(inRatio)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(colors.income)
+                            )
+                        }
+                    }
                     Text(
                         text = tr(
                             language,
-                            "✓ Umepokea: ${FormatUtils.formatCompactMoney(pendingInReceived, currency)}",
-                            "✓ Received: ${FormatUtils.formatCompactMoney(pendingInReceived, currency)}"
+                            "Jumla Tarajiwa: ${FormatUtils.formatMoney(pendingInTotal, currency)} (${(inRatio * 100).toInt()}% imeingia kwenye Mapato)",
+                            "Expected Total: ${FormatUtils.formatMoney(pendingInTotal, currency)} (${(inRatio * 100).toInt()}% synced to Income)"
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.income
                     )
                 }
             }
+        }
 
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = colors.expenseSoft,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("pending_summary_outgoing_tile")
+        Spacer(Modifier.height(10.dp))
+
+        // Section 2: Spacious Full-Width Pending Outgoing Card
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = colors.expenseSoft,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("pending_summary_outgoing_tile")
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    Text(
-                        text = tr(language, "Inayosubiri Kulipa ($pendingOutCount)", "Pending Out ($pendingOutCount)"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.expense,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowUpward,
+                            contentDescription = null,
+                            tint = colors.expense,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = tr(language, "Inayosubiri Kulipa · MATUMIZI", "Pending Outgoing · EXPENSE"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.expense
+                        )
+                    }
+                    StatusPill(
+                        text = tr(language, "$pendingOutCount wazi", "$pendingOutCount open"),
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = colors.expense
                     )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = FormatUtils.formatCompactMoney(pendingOutRemaining, currency),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colors.expense,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(2.dp))
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr(language, "Bado Kulipa", "Remaining Out"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = FormatUtils.formatMoney(pendingOutRemaining, currency),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.expense
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = tr(language, "✓ Umelipa Tayari", "✓ Paid So Far"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = FormatUtils.formatMoney(pendingOutPaid, currency),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                if (pendingOutTotal > 0.005) {
                     Text(
                         text = tr(
                             language,
-                            "✓ Umelipa: ${FormatUtils.formatCompactMoney(pendingOutPaid, currency)}",
-                            "✓ Paid: ${FormatUtils.formatCompactMoney(pendingOutPaid, currency)}"
+                            "Jumla ya Ahadi ya Kulipa: ${FormatUtils.formatMoney(pendingOutTotal, currency)}",
+                            "Total Outgoing Commitment: ${FormatUtils.formatMoney(pendingOutTotal, currency)}"
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
 
         if (partialCount > 0 || fullPaidCount > 0 || totalAlreadySynced > 0.005) {
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (totalAlreadySynced > 0.005) {
                     StatusPill(
                         text = tr(
                             language,
-                            "Auto-Sync: ${FormatUtils.formatCompactMoney(totalAlreadySynced, currency)}",
-                            "Auto-Synced: ${FormatUtils.formatCompactMoney(totalAlreadySynced, currency)}"
+                            "Auto-Sync: ${FormatUtils.formatMoney(totalAlreadySynced, currency)}",
+                            "Auto-Synced: ${FormatUtils.formatMoney(totalAlreadySynced, currency)}"
                         ),
                         containerColor = colors.incomeSoft,
                         contentColor = colors.income
@@ -314,6 +443,7 @@ fun PendingConversationListCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PendingConversationListRow(
     item: PendingTransactionEntity,
@@ -364,18 +494,18 @@ private fun PendingConversationListRow(
         color = Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 76.dp)
+            .heightIn(min = 84.dp)
             .testTag("pending_txn_card_${item.id}")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Conversation Avatar with live payment-status dot
-            Box(modifier = Modifier.size(48.dp)) {
+            // Avatar with live payment-status dot
+            Box(modifier = Modifier.padding(top = 2.dp).size(48.dp)) {
                 Box(
                     modifier = Modifier
                         .size(46.dp)
@@ -404,145 +534,130 @@ private fun PendingConversationListRow(
                 )
             }
 
-            // Center: Name/Title, 1-line conversation preview, compact status line
+            // Roomy multi-line content with zero badge truncation
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Text(
-                        text = primaryTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    )
-                    Text(
-                        text = FormatUtils.friendlyDateLabel(item.expectedDate, language),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (item.isOverdue) FontWeight.Bold else FontWeight.Medium,
-                        color = if (item.isOverdue) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = previewLine,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    )
-                    Text(
-                        text = (if (item.isIncome) "+" else "-") + FormatUtils.formatCompactMoney(item.amount, currency),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (item.isIncome) colors.income else statusFg,
-                        maxLines = 1
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (item.isIncome) colors.incomeSoft else colors.subtleSurface
-                        ) {
+                        Text(
+                            text = primaryTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2
+                        )
+                        if (previewLine.isNotBlank()) {
                             Text(
-                                text = if (item.isIncome) tr(language, "Kuingia", "In") else tr(language, "Kulipa", "Out"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (item.isIncome) colors.income else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                maxLines = 1
-                            )
-                        }
-                        Surface(
-                            shape = CircleShape,
-                            color = statusBg
-                        ) {
-                            Text(
-                                text = statusLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = statusFg,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                maxLines = 1
-                            )
-                        }
-                        if (item.effectivePaidAmount > 0.005) {
-                            Surface(
-                                shape = CircleShape,
-                                color = colors.incomeSoft
-                            ) {
-                                Text(
-                                    text = if (item.isIncome) {
-                                        tr(
-                                            language,
-                                            "✓ Nimepokea ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}",
-                                            "✓ Rec ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}"
-                                        )
-                                    } else {
-                                        tr(
-                                            language,
-                                            "✓ Nimelipa ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}",
-                                            "✓ Paid ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}"
-                                        )
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.income,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                        if (item.isPartiallyPaid) {
-                            val leftWord = if (item.isIncome) tr(language, "Bado Kuingia", "Left In") else tr(language, "Bado Kulipa", "Left Out")
-                            Text(
-                                text = "$leftWord ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.expense,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        } else if (item.isOverdue) {
-                            Text(
-                                text = tr(language, "Imechelewa", "Overdue"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.expense,
-                                maxLines = 1
+                                text = previewLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2
                             )
                         }
                     }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = (if (item.isIncome) "+" else "-") + FormatUtils.formatMoney(item.amount, currency),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (item.isIncome) colors.income else statusFg
+                        )
+                        Text(
+                            text = FormatUtils.friendlyDateLabel(item.expectedDate, language),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (item.isOverdue) FontWeight.Bold else FontWeight.Medium,
+                            color = if (item.isOverdue) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
 
-                    if (item.isPartiallyPaid) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    StatusPill(
+                        text = if (item.isIncome) {
+                            tr(language, "Mapato · Kuingia", "Income · In")
+                        } else {
+                            tr(language, "Matumizi · Kulipa", "Expense · Out")
+                        },
+                        containerColor = if (item.isIncome) colors.incomeSoft else colors.subtleSurface,
+                        contentColor = if (item.isIncome) colors.income else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (item.category.isNotBlank()) {
+                        StatusPill(
+                            text = FormatUtils.localizedCategory(item.category, language),
+                            containerColor = colors.subtleSurface,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    StatusPill(
+                        text = statusLabel,
+                        containerColor = statusBg,
+                        contentColor = statusFg
+                    )
+                    if (item.effectivePaidAmount > 0.005) {
+                        StatusPill(
+                            text = if (item.isIncome) {
+                                tr(
+                                    language,
+                                    "✓ Nimepokea ${FormatUtils.formatMoney(item.effectivePaidAmount, currency)}",
+                                    "✓ Received ${FormatUtils.formatMoney(item.effectivePaidAmount, currency)}"
+                                )
+                            } else {
+                                tr(
+                                    language,
+                                    "✓ Nimelipa ${FormatUtils.formatMoney(item.effectivePaidAmount, currency)}",
+                                    "✓ Paid ${FormatUtils.formatMoney(item.effectivePaidAmount, currency)}"
+                                )
+                            },
+                            containerColor = colors.incomeSoft,
+                            contentColor = colors.income
+                        )
+                    }
+                    if (!item.isFullyPaid) {
+                        val leftWord = if (item.isIncome) {
+                            tr(language, "Bado Kuingia", "Remaining In")
+                        } else {
+                            tr(language, "Bado Kulipa", "Remaining Out")
+                        }
+                        StatusPill(
+                            text = "$leftWord ${FormatUtils.formatMoney(item.remainingAmount, currency)}",
+                            containerColor = if (item.isIncome) colors.warningSoft else colors.expenseSoft,
+                            contentColor = if (item.isIncome) colors.warning else colors.expense
+                        )
+                    }
+                    if (item.isOverdue) {
+                        StatusPill(
+                            text = tr(language, "Imechelewa", "Overdue"),
+                            containerColor = colors.expenseSoft,
+                            contentColor = colors.expense
+                        )
+                    }
+                }
+
+                if (item.isPartiallyPaid) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Box(
                             modifier = Modifier
-                                .width(42.dp)
-                                .height(4.dp)
+                                .weight(1f)
+                                .height(5.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         ) {
@@ -551,9 +666,15 @@ private fun PendingConversationListRow(
                                     .fillMaxWidth(item.paymentProgressRatio)
                                     .fillMaxHeight()
                                     .clip(CircleShape)
-                                    .background(colors.warning)
+                                    .background(if (item.isIncome) colors.income else colors.warning)
                             )
                         }
+                        Text(
+                            text = "${(item.paymentProgressRatio * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -1046,265 +1167,302 @@ fun PendingPaymentUpdateSheet(
     onRecordPartialPayment: (Double) -> Unit,
     onMarkFullyPaid: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = LocalMengiColors.current
-    var addedPaymentText by remember(item.id) { mutableStateOf("") }
+    var addedPaymentText by rememberSaveable(item.id) { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     val addedAmount = addedPaymentText.toDoubleOrNull() ?: 0.0
     val projectedPaid = (item.effectivePaidAmount + addedAmount).coerceAtMost(item.amount)
     val projectedRemaining = (item.amount - projectedPaid).coerceAtLeast(0.0)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+    Dialog(
+        onDismissRequest = {
+            if (addedPaymentText.isBlank()) onDismiss()
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = addedPaymentText.isBlank(),
+            dismissOnClickOutside = addedPaymentText.isBlank(),
+            usePlatformDefaultWidth = false
+        )
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+            border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .widthIn(max = 335.dp)
+                .heightIn(max = 415.dp)
+                .testTag("pending_payment_small_pop_dialog")
         ) {
-            Text(
-                text = tr(language, "Rekodi Malipo ya Muamala", "Record Pending Payment"),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = item.description,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (item.party.isNotBlank() || item.phoneNumber.isNotBlank()) {
-                        Text(
-                            text = listOf(item.party, item.phoneNumber, item.location)
-                                .filter { it.isNotBlank() }
-                                .joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = tr(language, "Jumla: ${FormatUtils.formatMoney(item.amount, currency)}", "Total: ${FormatUtils.formatMoney(item.amount, currency)}"),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = tr(language, "Bado: ${FormatUtils.formatMoney(item.remainingAmount, currency)}", "Remaining: ${FormatUtils.formatMoney(item.remainingAmount, currency)}"),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colors.expense
-                        )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = addedPaymentText,
-                onValueChange = {
-                    addedPaymentText = it.filter { c -> c.isDigit() || c == '.' }
-                    errorText = null
-                },
-                label = {
-                    Text(
-                        if (item.isIncome) {
-                            tr(language, "Kiasi Nilicholipwa Sasa ($currency)", "Amount Received Now ($currency)")
-                        } else {
-                            tr(language, "Kiasi Nilicholipa Sasa ($currency)", "Amount Paid Now ($currency)")
-                        }
-                    )
-                },
-                placeholder = {
-                    Text(
-                        tr(
-                            language,
-                            "Mfano: ${(item.remainingAmount / 2.0).roundToLong()}",
-                            "e.g. ${(item.remainingAmount / 2.0).roundToLong()}"
-                        )
-                    )
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("pending_partial_payment_input")
-            )
-
-            if (item.remainingAmount > 0.01) {
+                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf(
-                        Triple(0.25, "25%", "pending_quick_25"),
-                        Triple(0.50, tr(language, "50% (Nusu)", "50% (Half)"), "pending_quick_50"),
-                        Triple(0.75, "75%", "pending_quick_75")
-                    ).forEach { (ratio, label, tag) ->
-                        val quickVal = (item.remainingAmount * ratio).roundToLong().toDouble()
-                        FilterChip(
-                            selected = addedAmount > 0.0 && kotlin.math.abs(addedAmount - quickVal) < 0.5,
-                            onClick = {
-                                addedPaymentText = FormatUtils.formatEditableAmount(quickVal, currency)
-                                errorText = null
-                            },
-                            shape = CircleShape,
-                            label = {
-                                Text(
-                                    text = "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
-                                    maxLines = 1
-                                )
-                            },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag(tag)
+                    Text(
+                        text = tr(language, "Rekodi Malipo", "Record Payment"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
-            }
 
-            if (addedAmount > 0.0) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (projectedRemaining <= 0.005) colors.incomeSoft else colors.warningSoft,
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = item.description,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (item.party.isNotBlank() || item.phoneNumber.isNotBlank()) {
+                                Text(
+                                    text = listOf(item.party, item.phoneNumber, item.location)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = tr(language, "Jumla: ${FormatUtils.formatCompactMoney(item.amount, currency)}", "Total: ${FormatUtils.formatCompactMoney(item.amount, currency)}"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = tr(language, "Bado: ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)}", "Rem: ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)}"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.expense
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = addedPaymentText,
+                        onValueChange = {
+                            addedPaymentText = it.filter { c -> c.isDigit() || c == '.' }
+                            errorText = null
+                        },
+                        label = {
+                            Text(
+                                if (item.isIncome) {
+                                    tr(language, "Kiasi Nilicholipwa Sasa ($currency)", "Amount Received Now ($currency)")
+                                } else {
+                                    tr(language, "Kiasi Nilicholipa Sasa ($currency)", "Amount Paid Now ($currency)")
+                                },
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                "${(item.remainingAmount / 2.0).roundToLong()}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pending_partial_payment_input")
+                    )
+
+                    if (item.remainingAmount > 0.01) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                Triple(0.25, "25%", "pending_quick_25"),
+                                Triple(0.50, tr(language, "50% (Nusu)", "50% (Half)"), "pending_quick_50"),
+                                Triple(0.75, "75%", "pending_quick_75")
+                            ).forEach { (ratio, label, tag) ->
+                                val quickVal = (item.remainingAmount * ratio).roundToLong().toDouble()
+                                FilterChip(
+                                    selected = addedAmount > 0.0 && kotlin.math.abs(addedAmount - quickVal) < 0.5,
+                                    onClick = {
+                                        addedPaymentText = FormatUtils.formatEditableAmount(quickVal, currency)
+                                        errorText = null
+                                    },
+                                    shape = CircleShape,
+                                    label = {
+                                        Text(
+                                            text = "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .height(32.dp)
+                                        .testTag(tag)
+                                )
+                            }
+                        }
+                    }
+
+                    if (addedAmount > 0.0) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (projectedRemaining <= 0.005) colors.incomeSoft else colors.warningSoft,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (projectedRemaining <= 0.005) {
+                                    tr(language, "Kamili Kiasi Chote (Bado 0) · Auto-Sync", "Paid in Full (Rem 0) · Auto-Sync")
+                                } else {
+                                    tr(
+                                        language,
+                                        "Jumla: ${FormatUtils.formatCompactMoney(projectedPaid, currency)} • Bado ${FormatUtils.formatCompactMoney(projectedRemaining, currency)}",
+                                        "Paid: ${FormatUtils.formatCompactMoney(projectedPaid, currency)} • Rem ${FormatUtils.formatCompactMoney(projectedRemaining, currency)}"
+                                    )
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (projectedRemaining <= 0.005) colors.income else colors.warning,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+
+                    if (errorText != null) {
+                        Text(
+                            text = errorText!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(
+                        onClick = {
+                            if (addedAmount <= 0.0) {
+                                errorText = tr(language, "Weka kiasi kilicholipwa kwanza.", "Enter the amount paid first.")
+                                return@Button
+                            }
+                            onRecordPartialPayment(addedAmount)
+                        },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp)
+                            .testTag("confirm_partial_payment_btn")
                     ) {
                         Text(
-                            text = if (projectedRemaining <= 0.005) {
-                                tr(language, "Baada ya malipo haya: Kamili Kiasi Chote (Bado 0)", "After this payment: Paid in Full (Remaining 0)")
-                            } else {
-                                tr(
-                                    language,
-                                    "Jumla itakuwa imelipwa ${FormatUtils.formatMoney(projectedPaid, currency)} • Bado ${FormatUtils.formatMoney(projectedRemaining, currency)}",
-                                    "Total paid will be ${FormatUtils.formatMoney(projectedPaid, currency)} • Remaining ${FormatUtils.formatMoney(projectedRemaining, currency)}"
-                                )
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (projectedRemaining <= 0.005) colors.income else colors.warning
+                            tr(language, "Hifadhi & Sawazisha Kiasi", "Save & Auto-Sync Amount"),
+                            style = MaterialTheme.typography.labelLarge
                         )
+                    }
+
+                    FilledTonalButton(
+                        onClick = onMarkFullyPaid,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp)
+                            .testTag("confirm_full_payment_btn")
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = tr(
                                 language,
-                                "Mfumo wote (Dashibodi, Salio, Takwimu & PDF) utatambua kiasi hiki kiotomatiki.",
-                                "The entire system (Dashboard, Balance, Analytics & PDF) will auto-recognize this amount."
+                                "Kamilisha Chote (${FormatUtils.formatCompactMoney(item.amount, currency)})",
+                                "Mark Full (${FormatUtils.formatCompactMoney(item.amount, currency)})"
                             ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.income
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
                 }
             }
-
-            if (errorText != null) {
-                Text(
-                    text = errorText!!,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            Button(
-                onClick = {
-                    if (addedAmount <= 0.0) {
-                        errorText = tr(language, "Weka kiasi kilicholipwa kwanza.", "Enter the amount paid first.")
-                        return@Button
-                    }
-                    onRecordPartialPayment(addedAmount)
-                },
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("confirm_partial_payment_btn")
-            ) {
-                Text(tr(language, "Hifadhi & Sawazisha Kiasi Hiki", "Save & Auto-Sync Amount"))
-            }
-
-            FilledTonalButton(
-                onClick = onMarkFullyPaid,
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("confirm_full_payment_btn")
-            ) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = tr(
-                        language,
-                        "Kamilisha Kiasi Chote (${FormatUtils.formatCompactMoney(item.amount, currency)})",
-                        "Mark Paid in Full (${FormatUtils.formatCompactMoney(item.amount, currency)})"
-                    ),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(Modifier.height(20.dp))
         }
     }
 }
 
 /**
- * Bottom sheet for adding or editing a Pending Transaction inside the Ledger bar,
+ * Small-Size Pop-View Dialog for adding or editing a Pending Transaction inside the Ledger bar,
  * including:
  * - Jina (Name), Namba ya Simu (Phone Number), Eneo (Location)
+ * - Pop-List Category Selector (CompactCategoryPickerField)
  * - Payment Status: Hajalipa / Amelipa Nusu (+ Bado kiasi gani) / Kalipa Kiasi Chote
- * - Prominent multi-line Details (Maelezo) field
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PendingTransactionEditorSheet(
     initial: PendingTransactionEntity?,
     knownParties: List<PartySummary>,
+    categories: List<TransactionCategoryEntity> = emptyList(),
     currency: String,
     language: AppLanguage,
+    onOpenCategoryManager: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (PendingTransactionEntity) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = LocalMengiColors.current
-    var type by remember(initial) { mutableStateOf(initial?.type ?: "income") }
-    var description by remember(initial) { mutableStateOf(initial?.description ?: "") }
-    var details by remember(initial) { mutableStateOf(initial?.details ?: "") }
-    var amountText by remember(initial, currency) {
+    val keyId = initial?.id ?: "new_pending_txn"
+    var type by rememberSaveable(keyId) { mutableStateOf(initial?.type ?: "income") }
+    var description by rememberSaveable(keyId) { mutableStateOf(initial?.description ?: "") }
+    var details by rememberSaveable(keyId) { mutableStateOf(initial?.details ?: "") }
+    var amountText by rememberSaveable(keyId, currency) {
         mutableStateOf(if (initial != null && initial.amount > 0) FormatUtils.formatEditableAmount(initial.amount, currency) else "")
     }
-    var expectedDate by remember(initial) {
+    var expectedDate by rememberSaveable(keyId) {
         mutableStateOf(initial?.expectedDate ?: FormatUtils.todayIso())
     }
-    var party by remember(initial) { mutableStateOf(initial?.party ?: "") }
-    var phoneNumber by remember(initial) { mutableStateOf(initial?.phoneNumber ?: "") }
-    var location by remember(initial) { mutableStateOf(initial?.location ?: "") }
+    var party by rememberSaveable(keyId) { mutableStateOf(initial?.party ?: "") }
+    var phoneNumber by rememberSaveable(keyId) { mutableStateOf(initial?.phoneNumber ?: "") }
+    var location by rememberSaveable(keyId) { mutableStateOf(initial?.location ?: "") }
 
     // 0 = Hajalipa (Unpaid), 1 = Amelipa Nusu / Kiasi (Partial / Any), 2 = Kamili Chote (Full)
-    var paymentMode by remember(initial) {
+    var paymentMode by rememberSaveable(keyId) {
         mutableIntStateOf(
             when {
                 initial == null -> 0
@@ -1314,7 +1472,7 @@ fun PendingTransactionEditorSheet(
             }
         )
     }
-    var paidAmountText by remember(initial, currency) {
+    var paidAmountText by rememberSaveable(keyId, currency) {
         mutableStateOf(
             if (initial != null && initial.effectivePaidAmount > 0.0) {
                 FormatUtils.formatEditableAmount(initial.effectivePaidAmount, currency)
@@ -1324,15 +1482,26 @@ fun PendingTransactionEditorSheet(
         )
     }
 
-    val availableCategories = remember(type) {
-        if (type == "income") FormatUtils.incomeCategories else FormatUtils.expenseCategories
+    val availableCats = remember(categories, type) {
+        val dbMatching = categories.filter { it.type == type }
+        val defaults = CategoryAnalyticsEngine.defaultCategories().filter { it.type == type }
+        val seen = dbMatching.map { it.name.trim().lowercase(Locale.ROOT) }.toMutableSet()
+        val combined = dbMatching.toMutableList()
+        defaults.forEach { def ->
+            val key = def.name.trim().lowercase(Locale.ROOT)
+            if (key !in seen) {
+                seen += key
+                combined += def
+            }
+        }
+        combined
     }
-    var category by remember(initial) {
+    var category by rememberSaveable(keyId) {
         val initType = initial?.type ?: "income"
         val cats = if (initType == "income") FormatUtils.incomeCategories else FormatUtils.expenseCategories
         mutableStateOf(initial?.category?.takeIf { it.isNotBlank() } ?: cats.first())
     }
-    var method by remember(initial) {
+    var method by rememberSaveable(keyId) {
         mutableStateOf(FormatUtils.normalizePaymentMethod(initial?.method ?: "M-Pesa"))
     }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -1345,471 +1514,501 @@ fun PendingTransactionEditorSheet(
         else -> 0.0
     }
     val computedRemaining = (parsedTotal - computedPaid).coerceAtLeast(0.0)
+    val hasUnsavedInput = description.isNotBlank() || details.isNotBlank() || amountText.isNotBlank() || party.isNotBlank() || phoneNumber.isNotBlank() || location.isNotBlank()
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+    Dialog(
+        onDismissRequest = {
+            if (!hasUnsavedInput) onDismiss()
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = !hasUnsavedInput,
+            dismissOnClickOutside = !hasUnsavedInput,
+            usePlatformDefaultWidth = false
+        )
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+            border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .widthIn(max = 345.dp)
+                .heightIn(max = 465.dp)
+                .testTag("pending_editor_small_pop_dialog")
         ) {
-            Text(
-                text = if (initial == null) {
-                    tr(language, "Muamala Mpya Unaosubiri", "New Pending Transaction")
-                } else {
-                    tr(language, "Hariri Muamala Unaosubiri", "Edit Pending Transaction")
-                },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-
-            OneUiSegmentedTabs(
-                options = listOf(
-                    tr(language, "Nalipwa (Mapato)", "Money In (Income)"),
-                    tr(language, "Nalipa (Matumizi)", "Money Out (Expense)")
-                ),
-                selectedIndex = if (type == "income") 0 else 1,
-                onSelect = { idx ->
-                    val nextType = if (idx == 0) "income" else "expense"
-                    if (type != nextType) {
-                        type = nextType
-                        val cats = if (nextType == "income") FormatUtils.incomeCategories else FormatUtils.expenseCategories
-                        if (category !in cats) {
-                            category = cats.first()
-                        }
-                    }
-                },
-                testTags = listOf("pending_type_income", "pending_type_expense")
-            )
-
-            OutlinedTextField(
-                value = description,
-                onValueChange = { newVal ->
-                    description = newVal
-                    errorText = null
-                    val slash = AutoAccountingEngine.parseSlashTag(newVal)
-                    if (slash.hasSlashTag) {
-                        when (slash.detectedBucket) {
-                            AutoBucket.MONEY_IN -> {
-                                type = "income"
-                                category = slash.suggestedCategory ?: FormatUtils.incomeCategories.first()
-                            }
-                            AutoBucket.HOUSEHOLD_BILL -> {
-                                type = "expense"
-                                category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                            }
-                            AutoBucket.SAVINGS -> {
-                                type = "expense"
-                                category = "Akiba"
-                            }
-                            AutoBucket.BILL, AutoBucket.EXPENSE -> {
-                                type = "expense"
-                                slash.suggestedCategory?.let { category = it }
-                            }
-                            else -> Unit
-                        }
-                    }
-                },
-                label = { Text(tr(language, "Kichwa cha Muamala *", "Transaction Title *")) },
-                placeholder = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                // Compact Small-Size Pop-View Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        if (type == "income") {
-                            tr(language, "Mfano: Malipo ya oda / deni la mteja", "e.g. Client order / invoice receivable")
+                        text = if (initial == null) {
+                            tr(language, "Muamala Unaosubiri", "Pending Transaction")
                         } else {
-                            tr(language, "Mfano: Malipo ya vifaa au fundi", "e.g. Stock order payment or contractor fee")
-                        }
+                            tr(language, "Hariri Unaosubiri", "Edit Pending")
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
                     )
-                },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("pending_title_input")
-            )
-
-            // Contact Details Section: Jina, Namba ya Simu, Eneo
-            Text(
-                text = tr(language, "Taarifa za Mhusika (Jina, Simu & Eneo)", "Contact Details (Name, Phone & Location)"),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            OutlinedTextField(
-                value = party,
-                onValueChange = { party = it },
-                label = { Text(tr(language, "Jina la Mhusika / Mteja", "Full Name / Client")) },
-                leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("pending_party_input")
-            )
-
-            RecognizedNameSuggestionsBar(
-                query = party,
-                knownParties = knownParties,
-                language = language,
-                onSelectParty = { selected -> party = selected.name }
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = phoneNumber,
-                    onValueChange = { phoneNumber = it },
-                    label = { Text(tr(language, "Namba ya Simu", "Phone Number")) },
-                    placeholder = { Text("07XX XXX XXX") },
-                    leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("pending_phone_input")
-                )
-                OutlinedTextField(
-                    value = location,
-                    onValueChange = { location = it },
-                    label = { Text(tr(language, "Eneo / Mahali", "Location")) },
-                    placeholder = { Text(tr(language, "Mfano: Kariakoo", "e.g. Kariakoo")) },
-                    leadingIcon = { Icon(Icons.Rounded.LocationOn, contentDescription = null) },
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("pending_location_input")
-                )
-            }
-
-            // Amount & Expected Date
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it.filter { c -> c.isDigit() || c == '.' }; errorText = null },
-                    label = { Text(tr(language, "Jumla ya Kiasi ($currency) *", "Total Amount ($currency) *")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("pending_amount_input")
-                )
-                OutlinedTextField(
-                    value = expectedDate,
-                    onValueChange = { expectedDate = it },
-                    label = { Text(tr(language, "Tarehe Tarajiwa", "Expected Date")) },
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("pending_date_input")
-                )
-            }
-
-            // Payment Status Section: Hajalipa / Amelipa Nusu / Kalipa Chote
-            Text(
-                text = tr(language, "Hali ya Malipo", "Payment Status"),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            OneUiSegmentedTabs(
-                options = listOf(
-                    if (type == "income") tr(language, "Hajanilipa", "Unpaid") else tr(language, "Sijalipa", "Unpaid"),
-                    if (type == "income") tr(language, "Nimelipwa Nusu", "Partial") else tr(language, "Nimelipa Nusu", "Partial"),
-                    tr(language, "Kamili Chote", "Paid Full")
-                ),
-                selectedIndex = paymentMode,
-                onSelect = { idx ->
-                    paymentMode = idx
-                    errorText = null
-                    if (idx == 0) {
-                        paidAmountText = ""
-                    } else if (idx == 2 && parsedTotal > 0.0) {
-                        paidAmountText = FormatUtils.formatEditableAmount(parsedTotal, currency)
-                    }
-                },
-                testTags = listOf("pending_pay_unpaid", "pending_pay_partial", "pending_pay_full")
-            )
-
-            if (paymentMode == 1) {
-                OutlinedTextField(
-                    value = paidAmountText,
-                    onValueChange = {
-                        paidAmountText = it.filter { c -> c.isDigit() || c == '.' }
-                        errorText = null
-                    },
-                    label = {
-                        Text(
-                            if (type == "income") {
-                                tr(language, "Kiasi Nilicholipwa Sasa ($currency) *", "Partial Amount Received ($currency) *")
-                            } else {
-                                tr(language, "Kiasi Nilicholipa Sasa ($currency) *", "Partial Amount Paid ($currency) *")
-                            }
-                        )
-                    },
-                    placeholder = { Text(tr(language, "Andika kiasi chochote kilicholipwa", "Enter any partial amount paid")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("pending_paid_amount_input")
-                )
-
-                if (parsedTotal > 0.0) {
-                    Row(
+                    IconButton(
+                        onClick = onDismiss,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .size(30.dp)
+                            .testTag("close_pending_editor_btn")
                     ) {
-                        listOf(
-                            Triple(0.25, "25%", "editor_pending_quick_25"),
-                            Triple(0.50, tr(language, "50% (Nusu)", "50% (Half)"), "editor_pending_quick_50"),
-                            Triple(0.75, "75%", "editor_pending_quick_75")
-                        ).forEach { (ratio, label, tag) ->
-                            val quickVal = (parsedTotal * ratio).roundToLong().toDouble()
-                            FilterChip(
-                                selected = kotlin.math.abs(parsedPartialPaid - quickVal) < 0.5,
-                                onClick = {
-                                    paidAmountText = FormatUtils.formatEditableAmount(quickVal, currency)
-                                    errorText = null
-                                },
-                                shape = CircleShape,
-                                label = { Text("$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}", maxLines = 1) },
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag(tag)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            modifier = Modifier.size(17.dp)
+                        )
                     }
                 }
-            }
 
-            if (parsedTotal > 0.0) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = when (paymentMode) {
-                        2 -> colors.incomeSoft
-                        1 -> colors.warningSoft
-                        else -> MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                // Scrollable Small Pop-View Body
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("pending_balance_preview")
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
+                    OneUiSegmentedTabs(
+                        options = listOf(
+                            tr(language, "Kuingia (Income)", "Money In"),
+                            tr(language, "Kulipa (Matumizi)", "Money Out")
+                        ),
+                        selectedIndex = if (type == "income") 0 else 1,
+                        onSelect = { idx ->
+                            val nextType = if (idx == 0) "income" else "expense"
+                            if (type != nextType) {
+                                type = nextType
+                                val nextNames = categories
+                                    .filter { it.type == nextType }
+                                    .map { it.name }
+                                    .ifEmpty {
+                                        if (nextType == "income") FormatUtils.incomeCategories else FormatUtils.expenseCategories
+                                    }
+                                if (nextNames.none { it.equals(category, ignoreCase = true) }) {
+                                    category = nextNames.first()
+                                }
+                            }
+                        },
+                        testTags = listOf("pending_type_income", "pending_type_expense")
+                    )
+
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { newVal ->
+                            description = newVal
+                            errorText = null
+                            val slash = AutoAccountingEngine.parseSlashTag(newVal)
+                            if (slash.hasSlashTag) {
+                                when (slash.detectedBucket) {
+                                    AutoBucket.MONEY_IN -> {
+                                        type = "income"
+                                        category = slash.suggestedCategory ?: FormatUtils.incomeCategories.first()
+                                    }
+                                    AutoBucket.HOUSEHOLD_BILL -> {
+                                        type = "expense"
+                                        category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                    }
+                                    AutoBucket.SAVINGS -> {
+                                        type = "expense"
+                                        category = "Akiba"
+                                    }
+                                    AutoBucket.BILL, AutoBucket.EXPENSE -> {
+                                        type = "expense"
+                                        slash.suggestedCategory?.let { category = it }
+                                    }
+                                    else -> Unit
+                                }
+                            }
+                        },
+                        label = { Text(tr(language, "Kichwa cha Muamala *", "Transaction Title *"), style = MaterialTheme.typography.labelSmall) },
+                        placeholder = {
+                            Text(
+                                if (type == "income") {
+                                    tr(language, "Mf. Malipo ya oda / deni", "e.g. Client order / invoice")
+                                } else {
+                                    tr(language, "Mf. Malipo ya vifaa", "e.g. Stock order payment")
+                                },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pending_title_input")
+                    )
+
+                    // Amount & Expected Date
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = amountText,
+                            onValueChange = { amountText = it.filter { c -> c.isDigit() || c == '.' }; errorText = null },
+                            label = { Text(tr(language, "Kiasi ($currency) *", "Amount ($currency) *"), style = MaterialTheme.typography.labelSmall) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .testTag("pending_amount_input")
+                        )
+                        OutlinedTextField(
+                            value = expectedDate,
+                            onValueChange = { expectedDate = it },
+                            label = { Text(tr(language, "Tarehe Tarajiwa", "Expected Date"), style = MaterialTheme.typography.labelSmall) },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .testTag("pending_date_input")
+                        )
+                    }
+
+                    // Pop-List Category Selector placed prominently right below Amount & Date
+                    CompactCategoryPickerField(
+                        label = tr(language, "Kundi (${availableCats.size})", "Category (${availableCats.size})"),
+                        categories = availableCats,
+                        selectedCategoryName = category,
+                        language = language,
+                        onSelectCategory = { category = it },
+                        onOpenCategoryManager = if (onOpenCategoryManager != null) {
+                            { onOpenCategoryManager(type) }
+                        } else {
+                            null
+                        },
+                        newCategoryButtonTestTag = "pending_editor_new_category_chip",
+                        popGridButtonTestTag = "pending_editor_category_pop_grid_btn"
+                    )
+
+                    OutlinedTextField(
+                        value = party,
+                        onValueChange = { party = it },
+                        label = { Text(tr(language, "Jina la Mhusika / Mteja", "Full Name / Client"), style = MaterialTheme.typography.labelSmall) },
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pending_party_input")
+                    )
+
+                    RecognizedNameSuggestionsBar(
+                        query = party,
+                        knownParties = knownParties,
+                        language = language,
+                        onSelectParty = { selected -> party = selected.name }
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = phoneNumber,
+                            onValueChange = { phoneNumber = it },
+                            label = { Text(tr(language, "Namba ya Simu", "Phone"), style = MaterialTheme.typography.labelSmall) },
+                            placeholder = { Text("07XX...", style = MaterialTheme.typography.bodySmall) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("pending_phone_input")
+                        )
+                        OutlinedTextField(
+                            value = location,
+                            onValueChange = { location = it },
+                            label = { Text(tr(language, "Eneo / Mahali", "Location"), style = MaterialTheme.typography.labelSmall) },
+                            placeholder = { Text(tr(language, "Kariakoo", "Location"), style = MaterialTheme.typography.bodySmall) },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("pending_location_input")
+                        )
+                    }
+
+                    OneUiSegmentedTabs(
+                        options = listOf(
+                            if (type == "income") tr(language, "Hajanilipa", "Unpaid") else tr(language, "Sijalipa", "Unpaid"),
+                            if (type == "income") tr(language, "Nusu", "Partial") else tr(language, "Nusu", "Partial"),
+                            tr(language, "Kamili", "Full")
+                        ),
+                        selectedIndex = paymentMode,
+                        onSelect = { idx ->
+                            paymentMode = idx
+                            errorText = null
+                            if (idx == 0) {
+                                paidAmountText = ""
+                            } else if (idx == 2 && parsedTotal > 0.0) {
+                                paidAmountText = FormatUtils.formatEditableAmount(parsedTotal, currency)
+                            }
+                        },
+                        testTags = listOf("pending_pay_unpaid", "pending_pay_partial", "pending_pay_full")
+                    )
+
+                    if (paymentMode == 1) {
+                        OutlinedTextField(
+                            value = paidAmountText,
+                            onValueChange = {
+                                paidAmountText = it.filter { c -> c.isDigit() || c == '.' }
+                                errorText = null
+                            },
+                            label = {
                                 Text(
-                                    text = if (type == "income") tr(language, "Nimelipwa", "Received") else tr(language, "Nimelipa", "Paid"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    if (type == "income") {
+                                        tr(language, "Nilicholipwa Sasa ($currency) *", "Received Now ($currency) *")
+                                    } else {
+                                        tr(language, "Nilicholipa Sasa ($currency) *", "Paid Now ($currency) *")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall
                                 )
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pending_paid_amount_input")
+                        )
+
+                        if (parsedTotal > 0.0) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    Triple(0.25, "25%", "editor_pending_quick_25"),
+                                    Triple(0.50, tr(language, "50% (Nusu)", "50% (Half)"), "editor_pending_quick_50"),
+                                    Triple(0.75, "75%", "editor_pending_quick_75")
+                                ).forEach { (ratio, label, tag) ->
+                                    val quickVal = (parsedTotal * ratio).roundToLong().toDouble()
+                                    FilterChip(
+                                        selected = kotlin.math.abs(parsedPartialPaid - quickVal) < 0.5,
+                                        onClick = {
+                                            paidAmountText = FormatUtils.formatEditableAmount(quickVal, currency)
+                                            errorText = null
+                                        },
+                                        shape = CircleShape,
+                                        label = {
+                                            Text(
+                                                "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .height(32.dp)
+                                            .testTag(tag)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (parsedTotal > 0.0) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = when (paymentMode) {
+                                2 -> colors.incomeSoft
+                                1 -> colors.warningSoft
+                                else -> MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pending_balance_preview")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = FormatUtils.formatMoney(computedPaid, currency),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    text = (if (type == "income") tr(language, "Nimelipwa: ", "Received: ") else tr(language, "Nimelipa: ", "Paid: ")) +
+                                        FormatUtils.formatCompactMoney(computedPaid, currency),
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.income
                                 )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = tr(language, "Bado Kiasi Gani", "Remaining Balance"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = if (computedRemaining <= 0.005) {
-                                        tr(language, "0 · Kamili Chote", "0 · Paid Full")
+                                    text = tr(language, "Bado: ", "Rem: ") + if (computedRemaining <= 0.005) {
+                                        tr(language, "0 (Kamili)", "0 (Full)")
                                     } else {
-                                        FormatUtils.formatMoney(computedRemaining, currency)
+                                        FormatUtils.formatCompactMoney(computedRemaining, currency)
                                     },
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (computedRemaining <= 0.005) colors.income else colors.expense
                                 )
                             }
                         }
-                        if (computedPaid > 0.005) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    }
+
+                    OutlinedTextField(
+                        value = details,
+                        onValueChange = { details = it },
+                        label = { Text(tr(language, "Maelezo ya Muamala (Hiari)", "Transaction Details / Notes"), style = MaterialTheme.typography.labelSmall) },
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pending_details_input")
+                    )
+
+                    // Compact Payment Method Strip
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FormatUtils.paymentMethods.forEach { m ->
+                            val selectedMethod = FormatUtils.samePaymentMethod(method, m)
+                            Surface(
+                                onClick = { method = m },
+                                shape = CircleShape,
+                                color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
+                                border = BorderStroke(
+                                    0.8.dp,
+                                    if (selectedMethod) MaterialTheme.colorScheme.secondary else colors.cardBorder
+                                ),
+                                modifier = Modifier.height(28.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = colors.income,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = tr(
-                                        language,
-                                        "Mfumo utatambua na kusawazisha kiasi hiki kiotomatiki kwenye Dashibodi, Salio & PDF.",
-                                        "System will auto-recognize and sync this paid amount to Dashboard, Balance & PDF."
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.income,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = FormatUtils.localizedMethod(m, language),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selectedMethod) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selectedMethod) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
-                }
-            }
 
-            // Dedicated Transaction Details / Maelezo field
-            OutlinedTextField(
-                value = details,
-                onValueChange = { details = it },
-                label = { Text(tr(language, "Maelezo ya Muamala (Kwa Nini Unasubiri)", "Transaction Details / Notes")) },
-                placeholder = {
-                    Text(
-                        tr(
-                            language,
-                            "Andika maelezo kamili: makubaliano, bidhaa, risiti au ahadi ya kulipa...",
-                            "Write full details: agreement, items, receipt or payment promise..."
+                    if (errorText != null) {
+                        Text(
+                            text = errorText!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall
                         )
-                    )
-                },
-                minLines = 3,
-                maxLines = 6,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("pending_details_input")
-            )
-
-            Text(
-                text = tr(language, "Kundi", "Category"),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                availableCategories.forEach { cat ->
-                    FilterChip(
-                        selected = category.equals(cat, ignoreCase = true),
-                        onClick = { category = cat },
-                        shape = CircleShape,
-                        label = { Text(FormatUtils.localizedCategory(cat, language)) }
-                    )
-                }
-            }
-
-            Text(
-                text = tr(language, "Mfumo wa Malipo", "Payment Method"),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FormatUtils.paymentMethods.forEach { m ->
-                    FilterChip(
-                        selected = FormatUtils.samePaymentMethod(method, m),
-                        onClick = { method = m },
-                        shape = CircleShape,
-                        label = { Text(FormatUtils.localizedMethod(m, language)) }
-                    )
-                }
-            }
-
-            if (errorText != null) {
-                Text(
-                    text = errorText!!,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            Button(
-                onClick = {
-                    val amt = amountText.toDoubleOrNull() ?: 0.0
-                    if (description.isBlank() || amt <= 0.0) {
-                        errorText = tr(
-                            language,
-                            "Jaza kichwa cha muamala na jumla ya kiasi sahihi.",
-                            "Enter a transaction title and a valid total amount."
-                        )
-                        return@Button
                     }
-                    val finalPaid = when (paymentMode) {
-                        2 -> amt
-                        1 -> {
-                            val partial = paidAmountText.toDoubleOrNull() ?: 0.0
-                            if (!partial.isFinite() || partial <= 0.0) {
+                }
+
+                // Compact Sticky Footer Actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .testTag("cancel_pending_txn_btn")
+                    ) {
+                        Text(tr(language, "Ghairi", "Cancel"), style = MaterialTheme.typography.labelLarge)
+                    }
+                    Button(
+                        onClick = {
+                            val amt = amountText.toDoubleOrNull() ?: 0.0
+                            if (description.isBlank() || amt <= 0.0) {
                                 errorText = tr(
                                     language,
-                                    "Weka kiasi kilicholipwa zaidi ya 0.",
-                                    "Enter a paid amount greater than 0."
+                                    "Jaza kichwa cha muamala na jumla ya kiasi sahihi.",
+                                    "Enter a transaction title and a valid total amount."
                                 )
                                 return@Button
                             }
-                            partial.coerceAtMost(amt)
-                        }
-                        else -> 0.0
-                    }
-                    val base = initial ?: PendingTransactionEntity(
-                        id = "",
-                        description = description.trim()
-                    )
-                    val cleanDesc = AutoAccountingEngine.stripSlashTag(description).ifBlank { description.trim() }
-                    val cleanParty = AutoAccountingEngine.stripSlashTag(party).ifBlank { party.trim() }
-                    onSave(
-                        base.copy(
-                            type = type,
-                            description = cleanDesc,
-                            details = details.trim(),
-                            party = cleanParty,
-                            phoneNumber = phoneNumber.trim(),
-                            location = location.trim(),
-                            category = category,
-                            amount = amt,
-                            paidAmount = finalPaid,
-                            method = method,
-                            expectedDate = expectedDate.ifBlank { FormatUtils.todayIso() }
+                            val finalPaid = when (paymentMode) {
+                                2 -> amt
+                                1 -> {
+                                    val partial = paidAmountText.toDoubleOrNull() ?: 0.0
+                                    if (!partial.isFinite() || partial <= 0.0) {
+                                        errorText = tr(
+                                            language,
+                                            "Weka kiasi kilicholipwa zaidi ya 0.",
+                                            "Enter a paid amount greater than 0."
+                                        )
+                                        return@Button
+                                    }
+                                    partial.coerceAtMost(amt)
+                                }
+                                else -> 0.0
+                            }
+                            val base = initial ?: PendingTransactionEntity(
+                                id = "",
+                                description = description.trim()
+                            )
+                            val cleanDesc = AutoAccountingEngine.stripSlashTag(description).ifBlank { description.trim() }
+                            val cleanParty = AutoAccountingEngine.stripSlashTag(party).ifBlank { party.trim() }
+                            onSave(
+                                base.copy(
+                                    type = type,
+                                    description = cleanDesc,
+                                    details = details.trim(),
+                                    party = cleanParty,
+                                    phoneNumber = phoneNumber.trim(),
+                                    location = location.trim(),
+                                    category = category,
+                                    amount = amt,
+                                    paidAmount = finalPaid,
+                                    method = method,
+                                    expectedDate = expectedDate.ifBlank { FormatUtils.todayIso() }
+                                )
+                            )
+                        },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(40.dp)
+                            .testTag("save_pending_txn_btn")
+                    ) {
+                        Text(
+                            tr(language, "Hifadhi Inayosubiri", "Save Pending"),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    )
-                },
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("save_pending_txn_btn")
-            ) {
-                Text(tr(language, "Hifadhi Malipo Yanayosubiri", "Save Pending Payment"))
+                    }
+                }
             }
-
-            Spacer(Modifier.height(24.dp))
         }
     }
 }

@@ -114,8 +114,10 @@ data class DashboardMetrics(
     val pendingReceivables: Double = 0.0,
     val pendingPayables: Double = 0.0,
     val pendingPaidSynced: Double = 0.0,
+    val pendingIncomingTotal: Double = 0.0,
     val pendingIncomingReceived: Double = 0.0,
     val pendingIncomingCount: Int = 0,
+    val pendingIncomingItems: List<PendingTransactionEntity> = emptyList(),
     val pendingOutgoingPaid: Double = 0.0,
     val pendingOutgoingCount: Int = 0,
     val totalSavings: Double = 0.0,
@@ -452,12 +454,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
         val pendingInList = pendings.filter { it.isIncome }
         val pendingOutList = pendings.filter { !it.isIncome }
-        val pendingReceivables = pendingInList
+        val openPendingInItems = pendingInList
             .filter { !it.isFullyPaid }
-            .sumOf { it.remainingAmount }
+            .sortedBy { it.expectedDate }
+        val pendingReceivables = openPendingInItems.sumOf { it.remainingAmount }
         val pendingPayables = pendingOutList
             .filter { !it.isFullyPaid }
             .sumOf { it.remainingAmount }
+        val pendingIncomingTotal = pendingInList.sumOf { kotlin.math.max(it.amount, 0.0) }
         val pendingIncomingReceived = pendingInList.sumOf { it.effectivePaidAmount }
         val pendingOutgoingPaid = pendingOutList.sumOf { it.effectivePaidAmount }
         val pendingPaidSynced = pendingIncomingReceived + pendingOutgoingPaid
@@ -476,8 +480,10 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             pendingReceivables = pendingReceivables,
             pendingPayables = pendingPayables,
             pendingPaidSynced = pendingPaidSynced,
+            pendingIncomingTotal = pendingIncomingTotal,
             pendingIncomingReceived = pendingIncomingReceived,
-            pendingIncomingCount = pendingInList.count { !it.isFullyPaid },
+            pendingIncomingCount = openPendingInItems.size,
+            pendingIncomingItems = openPendingInItems,
             pendingOutgoingPaid = pendingOutgoingPaid,
             pendingOutgoingCount = pendingOutList.count { !it.isFullyPaid },
             totalSavings = totalVaultSavings,
@@ -2145,6 +2151,27 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     "Kundi limeondolewa na miamala imehamishwa salama.",
                     "Category removed and transactions reassigned safely."
                 )
+            )
+        }
+    }
+
+    fun restoreDefaultCategories() {
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.IO) { repository.restoreDefaultCategories() }
+            emitNotice(
+                if (count > 0) {
+                    tr(
+                        language.value,
+                        "Makundi $count ya msingi yamerudishwa kwenye mfumo.",
+                        "$count default categories restored."
+                    )
+                } else {
+                    tr(
+                        language.value,
+                        "Makundi yote ya msingi tayari yapo kwenye mfumo.",
+                        "All default categories are already present."
+                    )
+                }
             )
         }
     }

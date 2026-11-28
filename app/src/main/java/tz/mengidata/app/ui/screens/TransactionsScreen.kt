@@ -10,6 +10,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TableChart
@@ -60,7 +63,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -69,6 +74,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +84,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
@@ -93,6 +101,7 @@ import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.CategoryAnalyticsCard
 import tz.mengidata.app.ui.components.CategoryManagerSheet
+import tz.mengidata.app.ui.components.CompactCategoryPickerField
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.MengiCard
@@ -108,13 +117,15 @@ import tz.mengidata.app.ui.components.PendingTransactionDetailPopup
 import tz.mengidata.app.ui.components.PendingTransactionsSummaryCard
 import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
+import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.accessibleCategoryAccent
 import tz.mengidata.app.ui.components.bucketVisualColors
 import tz.mengidata.app.ui.components.categoryIconForKey
+import tz.mengidata.app.ui.components.categoryIconForName
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TransactionsScreen(
     transactions: List<TransactionEntity>,
@@ -127,6 +138,7 @@ fun TransactionsScreen(
     openEditorTrigger: Int,
     initialTabRequestTrigger: Int = 0,
     initialTabRequest: String = "list",
+    initialPendingFilterRequest: String = "all",
     onSelectPeriod: (PeriodFilter) -> Unit,
     onSaveTransaction: (TransactionEntity) -> Unit,
     onDuplicateTransaction: (TransactionEntity) -> Unit = {},
@@ -138,6 +150,7 @@ fun TransactionsScreen(
     onDeletePendingTransaction: (String) -> Unit = {},
     onSaveCategory: (TransactionCategoryEntity, previousName: String?) -> Unit,
     onDeleteCategory: (String) -> Unit,
+    onRestoreDefaultCategories: () -> Unit = {},
     onExportStatementPdf: (PeriodFilter) -> Unit = {},
     onExportTransactionsCsv: () -> Unit,
     onExportCategoryAnalyticsCsv: (PeriodFilter) -> Unit
@@ -145,6 +158,8 @@ fun TransactionsScreen(
     var search by remember { mutableStateOf("") }
     var pendingSearch by remember { mutableStateOf("") }
     var pendingFilter by remember { mutableStateOf("all") } // "all" | "income" | "expense" | "unpaid" | "partial" | "full" | "overdue"
+    var pendingCategoryFilter by remember { mutableStateOf<String?>(null) }
+    var showPendingCategoryPop by remember { mutableStateOf(false) }
     var typeFilter by remember { mutableStateOf("all") }
     var categoryFilter by remember { mutableStateOf<String?>(null) }
     var showCategoryStrip by remember { mutableStateOf(false) }
@@ -152,6 +167,9 @@ fun TransactionsScreen(
     LaunchedEffect(initialTabRequestTrigger) {
         if (initialTabRequestTrigger > 0) {
             activeTab = initialTabRequest
+            if (initialTabRequest == "pending") {
+                pendingFilter = initialPendingFilterRequest
+            }
         }
     }
     var editingTxn by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -165,7 +183,7 @@ fun TransactionsScreen(
     var pendingDeleteTxnId by remember { mutableStateOf<String?>(null) }
     var pendingDeleteWaitingId by remember { mutableStateOf<String?>(null) }
 
-    val filteredPending = remember(pendingTransactions, pendingSearch, pendingFilter, language) {
+    val filteredPending = remember(pendingTransactions, pendingSearch, pendingFilter, pendingCategoryFilter, language) {
         val q = pendingSearch.trim().lowercase()
         pendingTransactions.filter { item ->
             val filterOk = when (pendingFilter) {
@@ -177,6 +195,8 @@ fun TransactionsScreen(
                 "overdue" -> item.isOverdue
                 else -> true
             }
+            val catOk = pendingCategoryFilter == null ||
+                item.category.trim().equals(pendingCategoryFilter, ignoreCase = true)
             val queryOk = q.isEmpty() ||
                 item.description.lowercase().contains(q) ||
                 item.details.lowercase().contains(q) ||
@@ -186,7 +206,7 @@ fun TransactionsScreen(
                 item.category.lowercase().contains(q) ||
                 FormatUtils.localizedCategory(item.category, language).lowercase().contains(q) ||
                 item.expectedDate.contains(q)
-            filterOk && queryOk
+            filterOk && catOk && queryOk
         }
     }
 
@@ -246,6 +266,9 @@ fun TransactionsScreen(
     val totalIn = remember(filtered) { filtered.filter { it.isIncome }.sumOf { it.amount } }
     val totalOut = remember(filtered) { filtered.filter { !it.isIncome }.sumOf { it.amount } }
     val netFiltered = totalIn - totalOut
+    val openPendingIncoming = remember(pendingTransactions) {
+        pendingTransactions.filter { it.isIncome && !it.isFullyPaid }.sortedBy { it.expectedDate }
+    }
     val colors = LocalMengiColors.current
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -430,6 +453,78 @@ fun TransactionsScreen(
                                     modifier = Modifier.testTag("pending_filter_$key")
                                 )
                             }
+
+                            // Pop-List Category Filter Pill on Pending Transactions Tab
+                            FilterChip(
+                                selected = showPendingCategoryPop || pendingCategoryFilter != null,
+                                onClick = { showPendingCategoryPop = true },
+                                shape = CircleShape,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Category,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = if (pendingCategoryFilter != null) {
+                                            FormatUtils.localizedCategory(pendingCategoryFilter!!, language) + " ▾"
+                                        } else {
+                                            tr(language, "Makundi ▾", "Categories ▾")
+                                        },
+                                        maxLines = 1
+                                    )
+                                },
+                                modifier = Modifier.testTag("pending_category_pop_filter_btn")
+                            )
+
+                            if (pendingCategoryFilter != null) {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { pendingCategoryFilter = null },
+                                    shape = CircleShape,
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = FormatUtils.localizedCategory(pendingCategoryFilter!!, language),
+                                            maxLines = 1
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        if (showPendingCategoryPop) {
+                            val pendingFilterCats = remember(categories, pendingFilter) {
+                                when (pendingFilter) {
+                                    "income" -> categories.filter { it.isIncome }
+                                    "expense" -> categories.filter { !it.isIncome }
+                                    else -> categories
+                                }.ifEmpty { CategoryAnalyticsEngine.defaultCategories() }
+                            }
+                            tz.mengidata.app.ui.components.CompactCategoryGridPopDialog(
+                                title = tr(language, "Chuja Inayosubiri kwa Kundi", "Filter Pending by Category"),
+                                categories = pendingFilterCats,
+                                selectedCategoryName = pendingCategoryFilter ?: "",
+                                language = language,
+                                onSelectCategory = { picked ->
+                                    pendingCategoryFilter = if (pendingCategoryFilter.equals(picked, ignoreCase = true)) null else picked
+                                    showPendingCategoryPop = false
+                                },
+                                onOpenCategoryManager = {
+                                    showPendingCategoryPop = false
+                                    categoryManagerInitialType = if (pendingFilter == "expense") "expense" else "income"
+                                    showCategoryManager = true
+                                },
+                                onDismiss = { showPendingCategoryPop = false }
+                            )
                         }
                     }
                 }
@@ -548,6 +643,119 @@ fun TransactionsScreen(
                     }
                 }
 
+                // Clear, Readable Pending Incoming (Income) Banner directly on Ledger tab
+                if (openPendingIncoming.isNotEmpty() && (typeFilter == "all" || typeFilter == "income")) {
+                    item(key = "ledger_pending_income_banner") {
+                        val pendingInRemaining = remember(openPendingIncoming) {
+                            openPendingIncoming.sumOf { it.remainingAmount }
+                        }
+                        val pendingInReceived = remember(pendingTransactions) {
+                            pendingTransactions.filter { it.isIncome }.sumOf { it.effectivePaidAmount }
+                        }
+                        MengiCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("ledger_pending_income_card"),
+                            onClick = {
+                                pendingFilter = "income"
+                                activeTab = "pending"
+                            },
+                            contentPadding = 16.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(colors.incomeSoft),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Schedule,
+                                            contentDescription = null,
+                                            tint = colors.income,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = tr(language, "Inayosubiri Kuingia · MAPATO", "Pending Incoming · INCOME"),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colors.income
+                                        )
+                                        Text(
+                                            text = tr(
+                                                language,
+                                                "Imepokea ${FormatUtils.formatMoney(pendingInReceived, currency)} · Bado ${FormatUtils.formatMoney(pendingInRemaining, currency)}",
+                                                "Received ${FormatUtils.formatMoney(pendingInReceived, currency)} · Left ${FormatUtils.formatMoney(pendingInRemaining, currency)}"
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                StatusPill(
+                                    text = tr(language, "${openPendingIncoming.size} Mapato", "${openPendingIncoming.size} Income"),
+                                    containerColor = colors.incomeSoft,
+                                    contentColor = colors.income
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                openPendingIncoming.take(2).forEach { item ->
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                Text(
+                                                    text = item.party.trim().ifBlank { item.description.trim() },
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = tr(
+                                                        language,
+                                                        "Bado kuingia ${FormatUtils.formatMoney(item.remainingAmount, currency)} · ${FormatUtils.friendlyDateLabel(item.expectedDate, language)}",
+                                                        "Remaining ${FormatUtils.formatMoney(item.remainingAmount, currency)} · ${FormatUtils.friendlyDateLabel(item.expectedDate, language)}"
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(
+                                                text = "+" + FormatUtils.formatMoney(item.amount, currency),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = colors.income
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item(key = "search_filters") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
@@ -599,16 +807,18 @@ fun TransactionsScreen(
                                 )
                             }
 
-                            // Compact toggle pill for Category filtering
+                            // Compact Pop-View toggle pill for Category filtering
                             Surface(
-                                onClick = { showCategoryStrip = !showCategoryStrip },
+                                onClick = { showCategoryStrip = true },
                                 shape = CircleShape,
                                 color = if (showCategoryStrip || categoryFilter != null) {
                                     MaterialTheme.colorScheme.secondaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerLow
                                 },
-                                modifier = Modifier.heightIn(min = 38.dp)
+                                modifier = Modifier
+                                    .heightIn(min = 38.dp)
+                                    .testTag("txn_category_pop_filter_btn")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -616,16 +826,16 @@ fun TransactionsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.FilterList,
+                                        imageVector = Icons.Rounded.Category,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = if (categoryFilter != null) {
-                                            FormatUtils.localizedCategory(categoryFilter!!, language)
+                                            FormatUtils.localizedCategory(categoryFilter!!, language) + " ▾"
                                         } else {
-                                            tr(language, "Kundi", "Category")
+                                            tr(language, "Kundi ▾", "Category ▾")
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
@@ -634,57 +844,63 @@ fun TransactionsScreen(
                                     )
                                 }
                             }
-                        }
 
-                        AnimatedVisibility(visible = showCategoryStrip || categoryFilter != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (categoryFilter != null) {
-                                    Surface(
-                                        onClick = { categoryFilter = null },
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .heightIn(min = 34.dp)
-                                            .testTag("clear_category_filter_chip")
+                            if (categoryFilter != null) {
+                                Surface(
+                                    onClick = { categoryFilter = null },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .heightIn(min = 34.dp)
+                                        .testTag("clear_category_filter_chip")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                text = FormatUtils.localizedCategory(categoryFilter!!, language),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                maxLines = 1
-                                            )
-                                            Icon(
-                                                Icons.Rounded.Close,
-                                                contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
-                                                tint = MaterialTheme.colorScheme.onPrimary,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                                usedCategoryNames.forEach { catName ->
-                                    val selected = categoryFilter.equals(catName, ignoreCase = true)
-                                    if (!selected) {
-                                        LedgerSolidFilterPill(
-                                            label = FormatUtils.localizedCategory(catName, language),
-                                            selected = false,
-                                            onClick = { categoryFilter = catName }
+                                        Text(
+                                            text = FormatUtils.localizedCategory(categoryFilter!!, language),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            maxLines = 1
+                                        )
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
                                 }
                             }
+                        }
+
+                        if (showCategoryStrip) {
+                            val filterCategories = remember(categories, typeFilter) {
+                                when (typeFilter) {
+                                    "income" -> categories.filter { it.isIncome }
+                                    "expense", "bill" -> categories.filter { !it.isIncome }
+                                    else -> categories
+                                }.ifEmpty { categories }
+                            }
+                            tz.mengidata.app.ui.components.CompactCategoryGridPopDialog(
+                                title = tr(language, "Chuja Miamala kwa Kundi", "Filter Transactions by Category"),
+                                categories = filterCategories,
+                                selectedCategoryName = categoryFilter ?: "",
+                                language = language,
+                                onSelectCategory = { picked ->
+                                    categoryFilter = if (categoryFilter.equals(picked, ignoreCase = true)) null else picked
+                                    showCategoryStrip = false
+                                },
+                                onOpenCategoryManager = {
+                                    showCategoryStrip = false
+                                    categoryManagerInitialType = if (typeFilter == "income") "income" else "expense"
+                                    showCategoryManager = true
+                                },
+                                onDismiss = { showCategoryStrip = false }
+                            )
                         }
                     }
                 }
@@ -842,8 +1058,13 @@ fun TransactionsScreen(
         PendingTransactionEditorSheet(
             initial = editingPending,
             knownParties = knownParties,
+            categories = categories,
             currency = currency,
             language = language,
+            onOpenCategoryManager = { activeType ->
+                categoryManagerInitialType = activeType
+                showCategoryManager = true
+            },
             onDismiss = {
                 showPendingEditor = false
                 editingPending = null
@@ -910,7 +1131,8 @@ fun TransactionsScreen(
             language = language,
             onDismiss = { showCategoryManager = false },
             onSaveCategory = onSaveCategory,
-            onDeleteCategory = onDeleteCategory
+            onDeleteCategory = onDeleteCategory,
+            onRestoreDefaults = onRestoreDefaultCategories
         )
     }
 
@@ -1093,6 +1315,7 @@ private fun LedgerTransactionRow(
                         isHousehold -> Icons.Rounded.Home
                         isSavings -> Icons.Rounded.Savings
                         categoryMeta != null -> categoryIconForKey(categoryMeta.iconKey)
+                        txn.category.isNotBlank() -> categoryIconForName(txn.category)
                         txn.isIncome -> Icons.Rounded.ArrowDownward
                         else -> Icons.Rounded.ArrowUpward
                     },
@@ -1103,17 +1326,17 @@ private fun LedgerTransactionRow(
             }
         }
 
-        // Center: Structured 3-Tier Data Hierarchy (Title -> Party/Category -> Bucket + Method Badges)
+        // Center: Structured 3-Tier Data Hierarchy (Title -> Party/Category -> FlowRow Badges)
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
                 text = txn.description.ifBlank { localizedCat },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (partyAndCat.isNotBlank()) {
@@ -1121,13 +1344,13 @@ private fun LedgerTransactionRow(
                     text = partyAndCat,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Surface(
                     shape = CircleShape,
@@ -1137,23 +1360,23 @@ private fun LedgerTransactionRow(
                         text = bucket.label(language),
                         style = MaterialTheme.typography.labelSmall,
                         color = bColors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
                 if (txn.source == "pending") {
                     Surface(
                         shape = CircleShape,
-                        color = colors.warningSoft
+                        color = if (txn.isIncome) colors.incomeSoft else colors.warningSoft
                     ) {
                         Text(
-                            text = tr(language, "Inayosubiri · Auto", "Pending · Auto"),
+                            text = if (txn.isIncome) {
+                                tr(language, "Mapato · Inayosubiri Kuingia", "Income · Pending In")
+                            } else {
+                                tr(language, "Matumizi · Inayosubiri Kulipa", "Expense · Pending Out")
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = colors.warning,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            color = if (txn.isIncome) colors.income else colors.warning,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }
@@ -1167,8 +1390,6 @@ private fun LedgerTransactionRow(
                             text = localizedMethod,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }
@@ -1263,7 +1484,7 @@ private fun LedgerTransactionRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun TransactionEditorSheet(
     initial: TransactionEntity?,
@@ -1276,576 +1497,670 @@ private fun TransactionEditorSheet(
     onSave: (TransactionEntity) -> Unit,
     onSavePending: (PendingTransactionEntity) -> Unit = {}
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = LocalMengiColors.current
     val learnedHouseholdNames = remember(knownParties) {
         PartyDirectoryEngine.householdNames(knownParties)
     }
-    var type by remember(initial) { mutableStateOf(initial?.type ?: "income") }
-    var isHouseholdSelected by remember(initial) {
+    val keyId = initial?.id ?: "new_txn"
+    var type by rememberSaveable(keyId) { mutableStateOf(initial?.type ?: "income") }
+    var isHouseholdSelected by rememberSaveable(keyId) {
         mutableStateOf(initial?.let { AutoAccountingEngine.isHouseholdTransaction(it) } ?: false)
     }
-    var isPendingEntry by remember(initial) { mutableStateOf(false) }
-    var partialPaidText by remember(initial) { mutableStateOf("") }
-    var expectedDate by remember(initial) { mutableStateOf(FormatUtils.todayIso()) }
-    var description by remember(initial) { mutableStateOf(initial?.description ?: "") }
-    var amountText by remember(initial, currency) {
+    var isPendingEntry by rememberSaveable(keyId) { mutableStateOf(false) }
+    var partialPaidText by rememberSaveable(keyId) { mutableStateOf("") }
+    var expectedDate by rememberSaveable(keyId) { mutableStateOf(FormatUtils.todayIso()) }
+    var description by rememberSaveable(keyId) { mutableStateOf(initial?.description ?: "") }
+    var amountText by rememberSaveable(keyId, currency) {
         mutableStateOf(if (initial != null && initial.amount > 0) FormatUtils.formatEditableAmount(initial.amount, currency) else "")
     }
-    var party by remember(initial) { mutableStateOf(initial?.party ?: "") }
+    var party by rememberSaveable(keyId) { mutableStateOf(initial?.party ?: "") }
 
     val availableCats = remember(categories, type) {
         val matching = categories.filter { it.type == type }
-        if (matching.isNotEmpty()) matching else CategoryAnalyticsEngine.defaultCategories().filter { it.type == type }
+        val defaults = CategoryAnalyticsEngine.defaultCategories().filter { it.type == type }
+        val seen = matching.map { it.name.trim().lowercase() }.toMutableSet()
+        val combined = matching.toMutableList()
+        defaults.forEach { def ->
+            val key = def.name.trim().lowercase()
+            if (key !in seen) {
+                seen += key
+                combined += def
+            }
+        }
+        combined
     }
 
-    var category by remember(initial) {
+    var category by rememberSaveable(keyId) {
         mutableStateOf(
             initial?.category?.takeIf { it.isNotBlank() }
                 ?: availableCats.firstOrNull()?.name
                 ?: FormatUtils.incomeCategories.first()
         )
     }
-    var method by remember(initial) {
+    var method by rememberSaveable(keyId) {
         mutableStateOf(
             FormatUtils.normalizePaymentMethod(initial?.method ?: FormatUtils.paymentMethods.first())
         )
     }
-    var date by remember(initial) { mutableStateOf(initial?.date ?: FormatUtils.todayIso()) }
-    var reference by remember(initial) { mutableStateOf(initial?.reference ?: "") }
-    var notes by remember(initial) { mutableStateOf(initial?.notes ?: "") }
+    var date by rememberSaveable(keyId) { mutableStateOf(initial?.date ?: FormatUtils.todayIso()) }
+    var reference by rememberSaveable(keyId) { mutableStateOf(initial?.reference ?: "") }
+    var notes by rememberSaveable(keyId) { mutableStateOf(initial?.notes ?: "") }
     var errorText by remember { mutableStateOf<String?>(null) }
+    val hasUnsavedInput = description.isNotBlank() || amountText.isNotBlank() || party.isNotBlank() || notes.isNotBlank() || reference.isNotBlank()
+    val detected = remember(description, category, party, type, isHouseholdSelected, learnedHouseholdNames) {
+        AutoAccountingEngine.classifyText(
+            description = description,
+            category = if (isHouseholdSelected) AutoAccountingEngine.HOUSEHOLD_CATEGORY else category,
+            party = party,
+            explicitType = type,
+            learnedHouseholdNames = learnedHouseholdNames
+        )
+    }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+    // Small-Size Pop-View Dialog for Adding / Editing Transactions
+    Dialog(
+        onDismissRequest = {
+            if (!hasUnsavedInput) onDismiss()
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = !hasUnsavedInput,
+            dismissOnClickOutside = !hasUnsavedInput,
+            usePlatformDefaultWidth = false
+        )
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp,
+            border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .widthIn(max = 345.dp)
+                .heightIn(max = 465.dp)
+                .testTag("txn_editor_small_pop_dialog")
         ) {
-            Text(
-                text = if (initial == null) {
-                    tr(language, "Muamala Mpya", "New Transaction")
-                } else {
-                    tr(language, "Hariri Muamala", "Edit Transaction")
-                },
-                style = MaterialTheme.typography.headlineMedium
-            )
-
-            OneUiSegmentedTabs(
-                options = listOf(
-                    tr(language, "Mapato", "Income"),
-                    tr(language, "Matumizi", "Expense"),
-                    tr(language, "Nyumbani", "Household")
-                ),
-                selectedIndex = when {
-                    isHouseholdSelected -> 2
-                    type == "income" -> 0
-                    else -> 1
-                },
-                onSelect = { idx ->
-                    when (idx) {
-                        0 -> {
-                            isHouseholdSelected = false
-                            type = "income"
-                            val incomeNames = categories.filter { it.isIncome }.map { it.name }.ifEmpty { FormatUtils.incomeCategories }
-                            if (category !in incomeNames) category = incomeNames.first()
-                        }
-                        1 -> {
-                            isHouseholdSelected = false
-                            type = "expense"
-                            val expenseNames = categories.filter { !it.isIncome }.map { it.name }.ifEmpty { FormatUtils.expenseCategories }
-                            if (category !in expenseNames || category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
-                                category = expenseNames.first()
-                            }
-                        }
-                        else -> {
-                            isHouseholdSelected = true
-                            type = "expense"
-                            category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                            if (description.isBlank()) {
-                                description = tr(language, "Bili ya Nyumbani", "Household Bill")
-                            }
-                        }
-                    }
-                },
-                testTags = listOf("txn_type_income", "txn_type_expense", "txn_type_household")
-            )
-
-            if (initial == null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                // Compact Small-Size Pop-View Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilterChip(
-                        selected = !isPendingEntry,
-                        onClick = { isPendingEntry = false },
-                        shape = CircleShape,
-                        label = { Text(tr(language, "Imekamilika (Ledger)", "Completed (Ledger)")) },
-                        modifier = Modifier.weight(1f).testTag("txn_status_completed")
-                    )
-                    FilterChip(
-                        selected = isPendingEntry,
-                        onClick = { isPendingEntry = true },
-                        shape = CircleShape,
-                        label = { Text(tr(language, "Inasubiri (Pending)", "Pending (Waiting)")) },
-                        modifier = Modifier.weight(1f).testTag("txn_status_pending")
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = description,
-                onValueChange = { newVal ->
-                    description = newVal
-                    errorText = null
-                    val slash = AutoAccountingEngine.parseSlashTag(newVal)
-                    val classified = AutoAccountingEngine.classifyText(
-                        description = newVal,
-                        party = party,
-                        learnedHouseholdNames = learnedHouseholdNames
-                    )
-                    if (initial == null && (slash.isPendingTag || classified.isPending)) {
-                        isPendingEntry = true
-                        if (slash.pendingTypeHint != null) {
-                            type = slash.pendingTypeHint
-                            isHouseholdSelected = false
-                        } else if (classified.suggestedTxnType == "income") {
-                            type = "income"
-                            isHouseholdSelected = false
-                        }
-                    }
-                    when {
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.HOUSEHOLD_BILL -> {
-                            isHouseholdSelected = true
-                            type = "expense"
-                            category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        }
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.MONEY_IN -> {
-                            isHouseholdSelected = false
-                            type = "income"
-                            category = if (slash.isInvoiceTag) "Malipo ya ankara" else "Mauzo ya bidhaa"
-                        }
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.SAVINGS -> {
-                            isHouseholdSelected = false
-                            type = "expense"
-                            category = "Akiba"
-                        }
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.BILL -> {
-                            isHouseholdSelected = false
-                            type = "expense"
-                            category = "Bili"
-                        }
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.EXPENSE -> {
-                            isHouseholdSelected = false
-                            type = "expense"
-                        }
-                        AutoAccountingEngine.isHouseholdText(newVal) -> {
-                            isHouseholdSelected = true
-                            type = "expense"
-                            category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        }
-                    }
-                },
-                label = { Text(tr(language, "Maelezo *", "Description *")) },
-                placeholder = {
                     Text(
-                        tr(
-                            language,
-                            "Mfano: Jina/household, Jina/saving, au maelezo ya kawaida",
-                            "e.g. Name/household, Name/saving, or any description"
-                        )
+                        text = if (initial == null) {
+                            tr(language, "Ongeza Muamala", "Add Transaction")
+                        } else {
+                            tr(language, "Hariri Muamala", "Edit Transaction")
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
                     )
-                },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("txn_description_input")
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' }; errorText = null },
-                    label = { Text(tr(language, "Kiasi ($currency) *", "Amount ($currency) *")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("txn_amount_input")
-                )
-                OutlinedTextField(
-                    value = date,
-                    onValueChange = { date = it },
-                    label = { Text(tr(language, "Tarehe", "Date")) },
-                    singleLine = true,
-                    shape = OneUiFieldShape,
-                    colors = oneUiTextFieldColors(),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            OutlinedTextField(
-                value = party,
-                onValueChange = { newVal ->
-                    party = newVal
-                    val slash = AutoAccountingEngine.parseSlashTag(newVal)
-                    when {
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.HOUSEHOLD_BILL -> {
-                            isHouseholdSelected = true
-                            type = "expense"
-                            category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        }
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.MONEY_IN -> {
-                            isHouseholdSelected = false
-                            type = "income"
-                            category = if (slash.isInvoiceTag) "Malipo ya ankara" else "Mauzo ya bidhaa"
-                        }
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.SAVINGS -> {
-                            isHouseholdSelected = false
-                            type = "expense"
-                            category = "Akiba"
-                        }
-                        slash.hasSlashTag && slash.detectedBucket == AutoBucket.BILL -> {
-                            isHouseholdSelected = false
-                            type = "expense"
-                            category = "Bili"
-                        }
-                        AutoAccountingEngine.isHouseholdParty(newVal, learnedHouseholdNames) -> {
-                            isHouseholdSelected = true
-                            type = "expense"
-                            category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        }
-                    }
-                },
-                label = { Text(tr(language, "Jina Lolote la Mhusika (hiari)", "Any Contact or Name (optional)")) },
-                placeholder = {
-                    Text(
-                        tr(
-                            language,
-                            "Jina lolote au Jina/household, Jina/invoice, Jina/rentsaving",
-                            "Any name or Name/household, Name/invoice, Name/rentsaving"
-                        )
-                    )
-                },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("txn_party_input")
-            )
-
-            // Universal Name Recognition Bar (real saved names across Transactions, Bills, Savings & Invoices)
-            RecognizedNameSuggestionsBar(
-                query = party,
-                knownParties = knownParties,
-                language = language,
-                onSelectParty = { selected ->
-                    party = selected.name
-                    if (selected.role == PartyRole.HOUSEHOLD) {
-                        isHouseholdSelected = true
-                        type = "expense"
-                        category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        if (description.isBlank()) {
-                            description = tr(language, "Bili ya Nyumbani", "Household Bill")
-                        }
-                    }
-                }
-            )
-
-            // Live Auto-Recognition Strip (Household vs Personal Expense vs Savings)
-            val detected = remember(description, category, party, type, isHouseholdSelected, learnedHouseholdNames) {
-                AutoAccountingEngine.classifyText(
-                    description = description,
-                    category = if (isHouseholdSelected) AutoAccountingEngine.HOUSEHOLD_CATEGORY else category,
-                    party = party,
-                    explicitType = type,
-                    learnedHouseholdNames = learnedHouseholdNames
-                )
-            }
-            if (isHouseholdSelected || description.isNotBlank() || party.isNotBlank()) {
-                val dColors = bucketVisualColors(detected.bucket)
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = dColors.softBg,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .testTag("close_txn_editor_btn")
                     ) {
-                        Text(
-                            text = "${tr(language, "Mfumo umetambua:", "System detected:")} ${detected.bucket.label(language)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = dColors.ink
-                        )
-                        Text(
-                            text = detected.reason(language),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = dColors.ink
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = tr(language, "Kundi la Biashara", "Business Category"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                AssistChip(
-                    onClick = { onOpenCategoryManager(type) },
-                    shape = CircleShape,
-                    label = { Text(tr(language, "+ Kundi Jipya", "+ New Category")) },
-                    leadingIcon = { Icon(Icons.Rounded.Category, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    modifier = Modifier.testTag("editor_new_category_chip")
-                )
-            }
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                availableCats.forEach { cat ->
-                    val accent = accessibleCategoryAccent(cat.colorHex)
-                    FilterChip(
-                        selected = category.equals(cat.name, ignoreCase = true),
-                        onClick = { category = cat.name },
-                        shape = CircleShape,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = categoryIconForKey(cat.iconKey),
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(16.dp)
-                            )
+                // Scrollable Small Pop-View Body
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    OneUiSegmentedTabs(
+                        options = listOf(
+                            tr(language, "Mapato", "Income"),
+                            tr(language, "Matumizi", "Expense"),
+                            tr(language, "Nyumbani", "Household")
+                        ),
+                        selectedIndex = when {
+                            isHouseholdSelected -> 2
+                            type == "income" -> 0
+                            else -> 1
                         },
-                        label = { Text(FormatUtils.localizedCategory(cat.name, language)) }
-                    )
-                }
-            }
-
-            Text(
-                text = tr(language, "Mfumo wa Malipo (${FormatUtils.paymentMethods.size})", "Payment Method (${FormatUtils.paymentMethods.size})"),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FormatUtils.paymentMethods.forEach { m ->
-                    FilterChip(
-                        selected = FormatUtils.samePaymentMethod(method, m),
-                        onClick = { method = m },
-                        shape = CircleShape,
-                        label = { Text(FormatUtils.localizedMethod(m, language)) }
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = reference,
-                onValueChange = { reference = it },
-                label = { Text(tr(language, "Kumbukumbu / Risiti", "Reference")) },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text(tr(language, "Maelezo ya ziada", "Notes")) },
-                minLines = 2,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            AnimatedVisibility(visible = isPendingEntry && initial == null) {
-                val totalVal = amountText.toDoubleOrNull() ?: 0.0
-                val partialVal = (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, totalVal.coerceAtLeast(0.0))
-                val remainVal = (totalVal - partialVal).coerceAtLeast(0.0)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = partialPaidText,
-                        onValueChange = { partialPaidText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = {
-                            Text(
-                                if (type == "income") {
-                                    tr(language, "Kiasi Nilichopokea Hadi Sasa (hiari)", "Amount Received So Far (optional)")
-                                } else {
-                                    tr(language, "Kiasi Nilicholipa Hadi Sasa (hiari)", "Amount Paid So Far (optional)")
+                        onSelect = { idx ->
+                            when (idx) {
+                                0 -> {
+                                    isHouseholdSelected = false
+                                    type = "income"
+                                    val incomeNames = categories.filter { it.isIncome }.map { it.name }.ifEmpty { FormatUtils.incomeCategories }
+                                    if (category !in incomeNames) category = incomeNames.first()
                                 }
+                                1 -> {
+                                    isHouseholdSelected = false
+                                    type = "expense"
+                                    val expenseNames = categories.filter { !it.isIncome }.map { it.name }.ifEmpty { FormatUtils.expenseCategories }
+                                    if (category !in expenseNames || category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
+                                        category = expenseNames.first()
+                                    }
+                                }
+                                else -> {
+                                    isHouseholdSelected = true
+                                    type = "expense"
+                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                    if (description.isBlank()) {
+                                        description = tr(language, "Bili ya Nyumbani", "Household Bill")
+                                    }
+                                }
+                            }
+                        },
+                        testTags = listOf("txn_type_income", "txn_type_expense", "txn_type_household")
+                    )
+
+                    if (initial == null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = !isPendingEntry,
+                                onClick = { isPendingEntry = false },
+                                shape = CircleShape,
+                                label = {
+                                    Text(
+                                        text = tr(language, "Imekamilika", "Completed"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(32.dp)
+                                    .testTag("txn_status_completed")
+                            )
+                            FilterChip(
+                                selected = isPendingEntry,
+                                onClick = { isPendingEntry = true },
+                                shape = CircleShape,
+                                label = {
+                                    Text(
+                                        text = if (type == "income") {
+                                            tr(language, "Inasubiri (Income)", "Pending (Income)")
+                                        } else {
+                                            tr(language, "Inasubiri (Pending)", "Pending")
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(32.dp)
+                                    .testTag("txn_status_pending")
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { newVal ->
+                            description = newVal
+                            errorText = null
+                            val incomeNames = categories.filter { it.isIncome }.map { it.name }.ifEmpty { FormatUtils.incomeCategories }
+                            val slash = AutoAccountingEngine.parseSlashTag(newVal)
+                            val classified = AutoAccountingEngine.classifyText(
+                                description = newVal,
+                                party = party,
+                                learnedHouseholdNames = learnedHouseholdNames
+                            )
+                            if (initial == null && (slash.isPendingTag || classified.isPending)) {
+                                isPendingEntry = true
+                                val resolvedPendingType = slash.pendingTypeHint ?: classified.suggestedTxnType
+                                if (resolvedPendingType == "income") {
+                                    type = "income"
+                                    isHouseholdSelected = false
+                                    if (category !in incomeNames) {
+                                        category = classified.suggestedCategory.takeIf { it in incomeNames } ?: incomeNames.first()
+                                    }
+                                } else if (resolvedPendingType == "expense") {
+                                    type = "expense"
+                                    isHouseholdSelected = false
+                                }
+                            }
+                            when {
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.HOUSEHOLD_BILL -> {
+                                    isHouseholdSelected = true
+                                    type = "expense"
+                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                }
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.MONEY_IN -> {
+                                    isHouseholdSelected = false
+                                    type = "income"
+                                    category = if (slash.isInvoiceTag) "Malipo ya ankara" else "Mauzo ya bidhaa"
+                                }
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.SAVINGS -> {
+                                    isHouseholdSelected = false
+                                    type = "expense"
+                                    category = "Akiba"
+                                }
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.BILL -> {
+                                    isHouseholdSelected = false
+                                    type = "expense"
+                                    category = "Bili"
+                                }
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.EXPENSE -> {
+                                    isHouseholdSelected = false
+                                    type = "expense"
+                                }
+                                AutoAccountingEngine.isHouseholdText(newVal) -> {
+                                    isHouseholdSelected = true
+                                    type = "expense"
+                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                }
+                            }
+                        },
+                        label = { Text(tr(language, "Maelezo *", "Description *"), style = MaterialTheme.typography.labelSmall) },
+                        placeholder = {
+                            Text(
+                                tr(language, "Mf. Mauzo au Jina/household", "e.g. Sales or Name/household"),
+                                style = MaterialTheme.typography.bodySmall
                             )
                         },
-                        placeholder = { Text("0") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = MaterialTheme.typography.bodyMedium,
                         singleLine = true,
                         shape = OneUiFieldShape,
                         colors = oneUiTextFieldColors(),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("txn_pending_partial_input")
+                            .testTag("txn_description_input")
                     )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = partialPaidText.isBlank() || (partialPaidText.toDoubleOrNull() ?: 0.0) <= 0.0,
-                            onClick = { partialPaidText = "" },
-                            shape = CircleShape,
-                            label = { Text(tr(language, "Bado Kabisa (0)", "Not Yet (0)")) }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = amountText,
+                            onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' }; errorText = null },
+                            label = { Text(tr(language, "Kiasi ($currency) *", "Amount ($currency) *"), style = MaterialTheme.typography.labelSmall) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .testTag("txn_amount_input")
                         )
-                        if (totalVal > 0.0) {
-                            val halfVal = totalVal * 0.5
-                            FilterChip(
-                                selected = kotlin.math.abs((partialPaidText.toDoubleOrNull() ?: 0.0) - halfVal) < 0.01,
-                                onClick = { partialPaidText = FormatUtils.formatEditableAmount(halfVal, currency) },
-                                shape = CircleShape,
-                                label = { Text(tr(language, "Nusu (50%)", "Half (50%)")) }
-                            )
-                        }
+                        OutlinedTextField(
+                            value = date,
+                            onValueChange = { date = it },
+                            label = { Text(tr(language, "Tarehe", "Date"), style = MaterialTheme.typography.labelSmall) },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier.weight(0.9f)
+                        )
                     }
+
+                    // Pop-List Category Selector placed prominently right below Amount & Date
+                    CompactCategoryPickerField(
+                        label = tr(language, "Kundi la Biashara (${availableCats.size})", "Business Category (${availableCats.size})"),
+                        categories = availableCats,
+                        selectedCategoryName = category,
+                        language = language,
+                        onSelectCategory = { picked ->
+                            category = picked
+                            isHouseholdSelected = picked.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)
+                        },
+                        onOpenCategoryManager = { onOpenCategoryManager(type) },
+                        newCategoryButtonTestTag = "editor_new_category_chip",
+                        popGridButtonTestTag = "txn_editor_category_pop_grid_btn"
+                    )
+
                     OutlinedTextField(
-                        value = expectedDate,
-                        onValueChange = { expectedDate = it },
-                        label = { Text(tr(language, "Tarehe Tarajiwa", "Expected Date")) },
+                        value = party,
+                        onValueChange = { newVal ->
+                            party = newVal
+                            val incomeNames = categories.filter { it.isIncome }.map { it.name }.ifEmpty { FormatUtils.incomeCategories }
+                            val slash = AutoAccountingEngine.parseSlashTag(newVal)
+                            val classified = AutoAccountingEngine.classifyText(
+                                description = description,
+                                party = newVal,
+                                learnedHouseholdNames = learnedHouseholdNames
+                            )
+                            if (initial == null && (slash.isPendingTag || classified.isPending)) {
+                                isPendingEntry = true
+                                val resolvedPendingType = slash.pendingTypeHint ?: classified.suggestedTxnType
+                                if (resolvedPendingType == "income") {
+                                    type = "income"
+                                    isHouseholdSelected = false
+                                    if (category !in incomeNames) {
+                                        category = classified.suggestedCategory.takeIf { it in incomeNames } ?: incomeNames.first()
+                                    }
+                                } else if (resolvedPendingType == "expense") {
+                                    type = "expense"
+                                    isHouseholdSelected = false
+                                }
+                            }
+                            when {
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.HOUSEHOLD_BILL -> {
+                                    isHouseholdSelected = true
+                                    type = "expense"
+                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                }
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.MONEY_IN -> {
+                                    isHouseholdSelected = false
+                                    type = "income"
+                                    category = if (slash.isInvoiceTag) "Malipo ya ankara" else "Mauzo ya bidhaa"
+                                }
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.SAVINGS -> {
+                                    isHouseholdSelected = false
+                                    type = "expense"
+                                    category = "Akiba"
+                                }
+                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.BILL -> {
+                                    isHouseholdSelected = false
+                                    type = "expense"
+                                    category = "Bili"
+                                }
+                                AutoAccountingEngine.isHouseholdParty(newVal, learnedHouseholdNames) -> {
+                                    isHouseholdSelected = true
+                                    type = "expense"
+                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                }
+                            }
+                        },
+                        label = { Text(tr(language, "Jina la Mhusika (hiari)", "Contact / Name (optional)"), style = MaterialTheme.typography.labelSmall) },
+                        textStyle = MaterialTheme.typography.bodyMedium,
                         singleLine = true,
                         shape = OneUiFieldShape,
                         colors = oneUiTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("txn_party_input")
                     )
-                    if (totalVal > 0.0) {
+
+                    RecognizedNameSuggestionsBar(
+                        query = party,
+                        knownParties = knownParties,
+                        language = language,
+                        onSelectParty = { selected ->
+                            party = selected.name
+                            if (selected.role == PartyRole.HOUSEHOLD) {
+                                isHouseholdSelected = true
+                                type = "expense"
+                                category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                if (description.isBlank()) {
+                                    description = tr(language, "Bili ya Nyumbani", "Household Bill")
+                                }
+                            }
+                        }
+                    )
+
+                    val detected = remember(description, category, party, type, isHouseholdSelected, learnedHouseholdNames) {
+                        AutoAccountingEngine.classifyText(
+                            description = description,
+                            category = if (isHouseholdSelected) AutoAccountingEngine.HOUSEHOLD_CATEGORY else category,
+                            party = party,
+                            explicitType = type,
+                            learnedHouseholdNames = learnedHouseholdNames
+                        )
+                    }
+                    if (isHouseholdSelected || description.isNotBlank() || party.isNotBlank()) {
+                        val dColors = bucketVisualColors(detected.bucket)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = dColors.softBg,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "${tr(language, "Mfumo umetambua:", "System detected:")} ${detected.bucket.label(language)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = dColors.ink,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    // Compact Payment Method Strip
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FormatUtils.paymentMethods.forEach { m ->
+                            val selectedMethod = FormatUtils.samePaymentMethod(method, m)
+                            Surface(
+                                onClick = { method = m },
+                                shape = CircleShape,
+                                color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
+                                border = BorderStroke(
+                                    0.8.dp,
+                                    if (selectedMethod) MaterialTheme.colorScheme.secondary else colors.cardBorder
+                                ),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = FormatUtils.localizedMethod(m, language),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selectedMethod) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selectedMethod) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Compact side-by-side Reference & Notes row
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = reference,
+                            onValueChange = { reference = it },
+                            label = { Text(tr(language, "Risiti / Ref", "Reference"), style = MaterialTheme.typography.labelSmall) },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier.weight(0.95f)
+                        )
+                        OutlinedTextField(
+                            value = notes,
+                            onValueChange = { notes = it },
+                            label = { Text(tr(language, "Maelezo ya ziada", "Extra notes"), style = MaterialTheme.typography.labelSmall) },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier.weight(1.05f)
+                        )
+                    }
+
+                    AnimatedVisibility(visible = isPendingEntry && initial == null) {
+                        val totalVal = amountText.toDoubleOrNull() ?: 0.0
+                        val partialVal = (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, totalVal.coerceAtLeast(0.0))
+                        val remainVal = (totalVal - partialVal).coerceAtLeast(0.0)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = partialPaidText,
+                                    onValueChange = { partialPaidText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                    label = {
+                                        Text(
+                                            if (type == "income") {
+                                                tr(language, "Nilichopokea Sasa", "Received So Far")
+                                            } else {
+                                                tr(language, "Nilicholipa Sasa", "Paid So Far")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    },
+                                    placeholder = { Text("0") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                    singleLine = true,
+                                    shape = OneUiFieldShape,
+                                    colors = oneUiTextFieldColors(),
+                                    modifier = Modifier
+                                        .weight(1.1f)
+                                        .testTag("txn_pending_partial_input")
+                                )
+                                OutlinedTextField(
+                                    value = expectedDate,
+                                    onValueChange = { expectedDate = it },
+                                    label = { Text(tr(language, "Tarehe Tarajiwa", "Expected Date"), style = MaterialTheme.typography.labelSmall) },
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                    singleLine = true,
+                                    shape = OneUiFieldShape,
+                                    colors = oneUiTextFieldColors(),
+                                    modifier = Modifier.weight(0.9f)
+                                )
+                            }
+                            if (totalVal > 0.0) {
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} · Bado ${FormatUtils.formatCompactMoney(remainVal, currency)}",
+                                        "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} · Remaining ${FormatUtils.formatCompactMoney(remainVal, currency)}"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
+                    if (errorText != null) {
                         Text(
-                            text = tr(
-                                language,
-                                "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} itaingizwa kwenye mfumo · Bado ${FormatUtils.formatCompactMoney(remainVal, currency)}.",
-                                "Auto-Sync: ${FormatUtils.formatCompactMoney(partialVal, currency)} synced across system · Remaining ${FormatUtils.formatCompactMoney(remainVal, currency)}."
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            text = errorText!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+
+                // Compact Sticky Footer Actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .testTag("cancel_transaction_btn")
+                    ) {
+                        Text(tr(language, "Ghairi", "Cancel"), style = MaterialTheme.typography.labelLarge)
+                    }
+                    Button(
+                        onClick = {
+                            val amount = amountText.toDoubleOrNull() ?: 0.0
+                            if ((description.isBlank() && party.isBlank()) || amount <= 0.0) {
+                                errorText = tr(
+                                    language,
+                                    "Tafadhali jaza maelezo na kiasi sahihi.",
+                                    "Please enter a description and valid amount."
+                                )
+                                return@Button
+                            }
+                            val descSlash = AutoAccountingEngine.parseSlashTag(description)
+                            val partySlash = AutoAccountingEngine.parseSlashTag(party)
+                            val cleanParty = AutoAccountingEngine.stripSlashTag(party).ifBlank {
+                                if (descSlash.hasSlashTag) descSlash.cleanName else ""
+                            }
+                            val cleanDesc = AutoAccountingEngine.stripSlashTag(description).ifBlank {
+                                descSlash.suggestedSavingsGoalTitle
+                                    ?: partySlash.suggestedSavingsGoalTitle
+                                    ?: detected.bucket.label(language)
+                            }
+                            val isHousehold = isHouseholdSelected || (type == "expense" && (
+                                AutoAccountingEngine.isHouseholdParty(party, learnedHouseholdNames) ||
+                                    AutoAccountingEngine.isHouseholdText("$description $category")
+                                ))
+                            val isSavings = !isHousehold && type == "expense" && (
+                                category.equals("Akiba", ignoreCase = true) ||
+                                    category.equals("Savings", ignoreCase = true) ||
+                                    detected.bucket == AutoBucket.SAVINGS
+                                )
+                            val resolvedSource = when {
+                                isHousehold -> AutoAccountingEngine.HOUSEHOLD_SOURCE
+                                isSavings -> "savings"
+                                initial?.source == AutoAccountingEngine.HOUSEHOLD_SOURCE -> "manual"
+                                else -> initial?.source ?: "manual"
+                            }
+                            val resolvedCategory = when {
+                                isHousehold -> AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                isSavings -> "Akiba"
+                                else -> category
+                            }
+                            if (isPendingEntry && initial == null) {
+                                val partialPaid = (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, amount)
+                                onSavePending(
+                                    PendingTransactionEntity(
+                                        id = "",
+                                        type = if (isHousehold) "expense" else type,
+                                        description = cleanDesc,
+                                        details = notes.trim(),
+                                        party = cleanParty,
+                                        category = resolvedCategory,
+                                        amount = amount,
+                                        paidAmount = partialPaid,
+                                        method = method,
+                                        expectedDate = expectedDate.ifBlank { date.ifBlank { FormatUtils.todayIso() } }
+                                    )
+                                )
+                            } else {
+                                onSave(
+                                    (initial ?: TransactionEntity(id = "", type = type, date = date, description = cleanDesc)).copy(
+                                        type = type,
+                                        date = date.ifBlank { FormatUtils.todayIso() },
+                                        description = cleanDesc,
+                                        party = cleanParty,
+                                        category = resolvedCategory,
+                                        amount = amount,
+                                        method = method,
+                                        reference = reference.trim(),
+                                        notes = notes.trim(),
+                                        source = resolvedSource
+                                    )
+                                )
+                            }
+                        },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(40.dp)
+                            .testTag("save_transaction_btn")
+                    ) {
+                        Text(
+                            text = if (isPendingEntry && initial == null) {
+                                tr(language, "Hifadhi Inayosubiri", "Save Pending")
+                            } else {
+                                tr(language, "Hifadhi Muamala", "Save Transaction")
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
-
-            if (errorText != null) {
-                Text(
-                    text = errorText!!,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            Button(
-                onClick = {
-                    val amount = amountText.toDoubleOrNull() ?: 0.0
-                    if (description.isBlank() || amount <= 0.0) {
-                        errorText = tr(
-                            language,
-                            "Tafadhali jaza maelezo na kiasi sahihi.",
-                            "Please enter a description and valid amount."
-                        )
-                        return@Button
-                    }
-                    val descSlash = AutoAccountingEngine.parseSlashTag(description)
-                    val partySlash = AutoAccountingEngine.parseSlashTag(party)
-                    val cleanParty = AutoAccountingEngine.stripSlashTag(party).ifBlank {
-                        if (descSlash.hasSlashTag) descSlash.cleanName else ""
-                    }
-                    val cleanDesc = AutoAccountingEngine.stripSlashTag(description).ifBlank {
-                        descSlash.suggestedSavingsGoalTitle
-                            ?: partySlash.suggestedSavingsGoalTitle
-                            ?: detected.bucket.label(language)
-                    }
-                    val isHousehold = isHouseholdSelected || (type == "expense" && (
-                        AutoAccountingEngine.isHouseholdParty(party, learnedHouseholdNames) ||
-                            AutoAccountingEngine.isHouseholdText("$description $category")
-                        ))
-                    val isSavings = !isHousehold && type == "expense" && (
-                        category.equals("Akiba", ignoreCase = true) ||
-                            category.equals("Savings", ignoreCase = true) ||
-                            detected.bucket == AutoBucket.SAVINGS
-                        )
-                    val resolvedSource = when {
-                        isHousehold -> AutoAccountingEngine.HOUSEHOLD_SOURCE
-                        isSavings -> "savings"
-                        initial?.source == AutoAccountingEngine.HOUSEHOLD_SOURCE -> "manual"
-                        else -> initial?.source ?: "manual"
-                    }
-                    val resolvedCategory = when {
-                        isHousehold -> AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                        isSavings -> "Akiba"
-                        else -> category
-                    }
-                    if (isPendingEntry && initial == null) {
-                        val partialPaid = (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, amount)
-                        onSavePending(
-                            PendingTransactionEntity(
-                                id = "",
-                                type = if (isHousehold) "expense" else type,
-                                description = cleanDesc,
-                                details = notes.trim(),
-                                party = cleanParty,
-                                category = resolvedCategory,
-                                amount = amount,
-                                paidAmount = partialPaid,
-                                method = method,
-                                expectedDate = expectedDate.ifBlank { date.ifBlank { FormatUtils.todayIso() } }
-                            )
-                        )
-                    } else {
-                        onSave(
-                            (initial ?: TransactionEntity(id = "", type = type, date = date, description = cleanDesc)).copy(
-                                type = type,
-                                date = date.ifBlank { FormatUtils.todayIso() },
-                                description = cleanDesc,
-                                party = cleanParty,
-                                category = resolvedCategory,
-                                amount = amount,
-                                method = method,
-                                reference = reference.trim(),
-                                notes = notes.trim(),
-                                source = resolvedSource
-                            )
-                        )
-                    }
-                },
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("save_transaction_btn")
-            ) {
-                Text(
-                    if (isPendingEntry && initial == null) {
-                        tr(language, "Hifadhi Kama Inayosubiri", "Save as Pending")
-                    } else {
-                        tr(language, "Hifadhi Muamala", "Save Transaction")
-                    }
-                )
-            }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }
