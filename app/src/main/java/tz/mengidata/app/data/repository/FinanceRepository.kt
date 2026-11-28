@@ -36,6 +36,7 @@ import tz.mengidata.app.data.db.SavingsGoalEntity
 import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.data.db.TransactionEntity
+import tz.mengidata.app.data.export.ColorExcelReportBundle
 import tz.mengidata.app.data.export.ColorReportExporter
 import tz.mengidata.app.data.prefs.AppPreferences
 import tz.mengidata.app.i18n.AppLanguage
@@ -44,6 +45,7 @@ import tz.mengidata.app.i18n.PeriodFilter
 import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.max
 
 class FinanceRepository(
@@ -90,6 +92,10 @@ class FinanceRepository(
 
     fun savePdfToPublicDocuments(filename: String, pdfBytes: ByteArray): Uri? {
         return storageVault.savePdfToPublicDocuments(filename, pdfBytes)
+    }
+
+    fun saveReportToPublicDocuments(filename: String, mimeType: String, bytes: ByteArray): Uri? {
+        return storageVault.saveReportToPublicDocuments(filename, mimeType, bytes)
     }
 
     suspend fun listSavedPublicInvoicePdfs(): List<SavedPublicPdf> = withContext(Dispatchers.IO) {
@@ -318,6 +324,16 @@ class FinanceRepository(
             ) {
                 val newTxnId = syncInvoiceTransactionLocked(inv.copy(linkedTxnId = null))
                 invoiceDao.upsertInvoice(inv.copy(linkedTxnId = newTxnId))
+                repaired++
+            }
+        }
+
+        pendingTxnDao.getAll().forEach { pending ->
+            if (pending.effectivePaidAmount > 0.005 &&
+                (pending.linkedTxnId.isNullOrBlank() || pending.linkedTxnId !in existingTxnIds)
+            ) {
+                val newTxnId = syncPendingTransactionLocked(pending.copy(linkedTxnId = null))
+                pendingTxnDao.upsert(pending.copy(linkedTxnId = newTxnId))
                 repaired++
             }
         }
@@ -1554,6 +1570,7 @@ class FinanceRepository(
                 put("paidAmount", p.paidAmount)
                 put("method", p.method)
                 put("expectedDate", p.expectedDate)
+                put("linkedTxnId", p.linkedTxnId)
                 put("createdAt", p.createdAt)
             })
         }
@@ -1768,6 +1785,7 @@ class FinanceRepository(
                             paidAmount = o.optDouble("paidAmount", 0.0),
                             method = o.optString("method", "M-Pesa"),
                             expectedDate = o.optString("expectedDate", FormatUtils.todayIso()),
+                            linkedTxnId = o.optString("linkedTxnId").takeIf { it.isNotBlank() && it != "null" },
                             createdAt = o.optString("createdAt", FormatUtils.nowIsoTimestamp())
                         )
                     }
@@ -1859,7 +1877,20 @@ class FinanceRepository(
         }.getOrDefault(false)
     }
 
-    // --- Color-Coded & Separated Reports (Excel .xls + Separated CSVs) ---
+    // --- Color-Coded & Separated Reports (Genuine Excel .xlsx + Separated CSVs) ---
+
+    suspend fun exportColorExcelBundle(language: AppLanguage): ColorExcelReportBundle = withContext(Dispatchers.IO) {
+        ColorReportExporter.buildColorExcelReportBundle(
+            settings = settingsDao.getSettings() ?: BusinessSettingsEntity(),
+            transactions = txnDao.getAll(),
+            bills = billDao.getAll(),
+            invoices = invoiceDao.getAllWithItems(),
+            savingsGoals = savingsDao.getGoals(),
+            savingsLogs = savingsDao.getAllLogs(),
+            pendingTransactions = pendingTxnDao.getAll(),
+            language = language
+        )
+    }
 
     suspend fun exportColorExcelReport(language: AppLanguage): String = withContext(Dispatchers.IO) {
         ColorReportExporter.buildColorExcelXml(
@@ -1929,22 +1960,32 @@ class FinanceRepository(
 
     suspend fun savePendingTransaction(item: PendingTransactionEntity): PendingTransactionEntity =
         withContext(Dispatchers.IO) {
-            val cleanAmount = max(item.amount, 0.0)
-            val cleanPaid = item.paidAmount.coerceIn(0.0, cleanAmount)
-            val resolved = item.copy(
-                id = item.id.ifBlank { "ptx_${UUID.randomUUID().toString().take(12)}" },
-                party = item.party.trim(),
-                phoneNumber = item.phoneNumber.trim(),
-                location = item.location.trim(),
-                details = item.details.trim(),
-                amount = cleanAmount,
-                paidAmount = cleanPaid,
-                expectedDate = item.expectedDate.ifBlank { FormatUtils.todayIso() },
-                createdAt = item.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
-            )
-            pendingTxnDao.upsert(resolved)
+            val saved = db.withTransaction {
+                val cleanAmount = if (item.amount.isFinite()) max(item.amount, 0.0) else 0.0
+                val rawPaid = if (item.paidAmount.isFinite()) item.paidAmount else 0.0
+                val cleanPaid = rawPaid.coerceIn(0.0, cleanAmount)
+                val cleanType = if (item.type == "income") "income" else "expense"
+                val base = item.copy(
+                    id = item.id.ifBlank { "ptx_${UUID.randomUUID().toString().take(12)}" },
+                    type = cleanType,
+                    description = item.description.trim(),
+                    party = item.party.trim(),
+                    phoneNumber = item.phoneNumber.trim(),
+                    location = item.location.trim(),
+                    details = item.details.trim(),
+                    amount = cleanAmount,
+                    paidAmount = cleanPaid,
+                    method = item.method.ifBlank { "M-Pesa" },
+                    expectedDate = item.expectedDate.ifBlank { FormatUtils.todayIso() },
+                    createdAt = item.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
+                )
+                val linkedTxnId = syncPendingTransactionLocked(base)
+                val resolved = base.copy(linkedTxnId = linkedTxnId)
+                pendingTxnDao.upsert(resolved)
+                resolved
+            }
             scheduleAutoBackup()
-            resolved
+            saved
         }
 
     suspend fun recordPendingPayment(
@@ -1952,16 +1993,20 @@ class FinanceRepository(
         addedAmount: Double,
         markFull: Boolean = false
     ): PendingTransactionEntity? = withContext(Dispatchers.IO) {
+        if (!markFull && (!addedAmount.isFinite() || addedAmount <= 0.0)) return@withContext null
         val updated = db.withTransaction {
             val existing = pendingTxnDao.getById(id) ?: return@withTransaction null
+            val cleanTotal = if (existing.amount.isFinite()) max(existing.amount, 0.0) else 0.0
             val nextPaid = if (markFull) {
-                max(existing.amount, 0.0)
+                cleanTotal
             } else {
-                (existing.effectivePaidAmount + max(addedAmount, 0.0)).coerceIn(0.0, max(existing.amount, 0.0))
+                (existing.effectivePaidAmount + max(addedAmount, 0.0)).coerceIn(0.0, cleanTotal)
             }
-            val next = existing.copy(paidAmount = nextPaid)
-            pendingTxnDao.upsert(next)
-            next
+            val nextBase = existing.copy(paidAmount = nextPaid)
+            val linkedTxnId = syncPendingTransactionLocked(nextBase)
+            val finalPending = nextBase.copy(linkedTxnId = linkedTxnId)
+            pendingTxnDao.upsert(finalPending)
+            finalPending
         }
         if (updated != null) {
             scheduleAutoBackup()
@@ -1969,26 +2014,48 @@ class FinanceRepository(
         updated
     }
 
+    private suspend fun syncPendingTransactionLocked(pending: PendingTransactionEntity): String? {
+        val paidAmt = pending.effectivePaidAmount
+        if (paidAmt <= 0.005) {
+            pending.linkedTxnId?.takeIf { it.isNotBlank() }?.let { txnDao.deleteById(it) }
+            return null
+        }
+        val txnId = pending.linkedTxnId?.takeIf { it.isNotBlank() }
+            ?: "txn_ptx_${pending.id.removePrefix("ptx_")}"
+        val existingTxn = txnDao.getById(txnId)
+        val amountChanged = existingTxn == null || abs(existingTxn.amount - paidAmt) > 0.005
+        val txnDate = if (amountChanged) {
+            FormatUtils.todayIso()
+        } else {
+            existingTxn?.date?.ifBlank { FormatUtils.todayIso() } ?: FormatUtils.todayIso()
+        }
+        val currency = settingsDao.getSettings()?.currency?.ifBlank { "TZS" } ?: "TZS"
+        val mirrored = AutoAccountingEngine.buildPendingSyncTransaction(
+            pending = pending,
+            txnId = txnId,
+            txnDate = txnDate,
+            currency = currency,
+            completedToLedger = false,
+            existingCreatedAt = existingTxn?.createdAt ?: ""
+        )
+        txnDao.upsert(mirrored)
+        return txnId
+    }
+
     suspend fun completePendingTransaction(id: String): TransactionEntity? = withContext(Dispatchers.IO) {
         val posted = db.withTransaction {
             val pending = pendingTxnDao.getById(id) ?: return@withTransaction null
-            val combinedNotes = buildList {
-                if (pending.phoneNumber.isNotBlank()) add("Simu: ${pending.phoneNumber.trim()}")
-                if (pending.location.isNotBlank()) add("Eneo: ${pending.location.trim()}")
-                if (pending.details.isNotBlank()) add(pending.details.trim())
-            }.joinToString(" • ")
-            val ledgerTxn = TransactionEntity(
-                id = "tx_${UUID.randomUUID().toString().take(12)}",
-                type = pending.type,
-                date = FormatUtils.todayIso(),
-                description = pending.description,
-                party = pending.party,
-                category = pending.category,
-                amount = pending.amount,
-                method = pending.method,
-                notes = combinedNotes,
-                source = "manual",
-                createdAt = FormatUtils.nowIsoTimestamp()
+            val txnId = pending.linkedTxnId?.takeIf { it.isNotBlank() }
+                ?: "tx_${UUID.randomUUID().toString().take(12)}"
+            val existingTxn = txnDao.getById(txnId)
+            val currency = settingsDao.getSettings()?.currency?.ifBlank { "TZS" } ?: "TZS"
+            val ledgerTxn = AutoAccountingEngine.buildPendingSyncTransaction(
+                pending = pending,
+                txnId = txnId,
+                txnDate = FormatUtils.todayIso(),
+                currency = currency,
+                completedToLedger = true,
+                existingCreatedAt = existingTxn?.createdAt ?: ""
             )
             txnDao.upsert(ledgerTxn)
             pendingTxnDao.deleteById(id)
@@ -2001,10 +2068,21 @@ class FinanceRepository(
     }
 
     suspend fun deletePendingTransaction(id: String): Boolean = withContext(Dispatchers.IO) {
-        val existing = pendingTxnDao.getById(id) ?: return@withContext false
-        pendingTxnDao.deleteById(existing.id)
-        scheduleAutoBackup()
-        true
+        val deleted = db.withTransaction {
+            val existing = pendingTxnDao.getById(id) ?: return@withTransaction false
+            existing.linkedTxnId?.takeIf { it.isNotBlank() }?.let { txnId ->
+                txnDao.getById(txnId)?.let { linkedTxn ->
+                    archiveTransactionLocked(linkedTxn)
+                }
+                txnDao.deleteById(txnId)
+            }
+            pendingTxnDao.deleteById(existing.id)
+            true
+        }
+        if (deleted) {
+            scheduleAutoBackup()
+        }
+        deleted
     }
 
     companion object {

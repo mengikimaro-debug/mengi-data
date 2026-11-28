@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DeletedRecordEntity::class,
         PendingTransactionEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class MengiDatabase : RoomDatabase() {
@@ -225,6 +225,12 @@ abstract class MengiDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `pending_transactions` ADD COLUMN `linkedTxnId` TEXT")
+            }
+        }
+
         @Volatile
         private var INSTANCE: MengiDatabase? = null
 
@@ -235,7 +241,7 @@ abstract class MengiDatabase : RoomDatabase() {
                     MengiDatabase::class.java,
                     DB_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)

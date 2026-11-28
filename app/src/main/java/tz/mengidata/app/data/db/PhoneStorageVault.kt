@@ -139,6 +139,8 @@ class PhoneStorageVault(private val context: Context) {
 
     private fun publicInvoicesDirDirect(): File = File(publicMengidataRootDir(), PUBLIC_INVOICES_SUBFOLDER)
 
+    private fun publicReportsDirDirect(): File = File(publicMengidataRootDir(), PUBLIC_REPORTS_SUBFOLDER)
+
     private fun uriCachePrefs() =
         context.applicationContext.getSharedPreferences(URI_CACHE_PREFS, Context.MODE_PRIVATE)
 
@@ -513,6 +515,41 @@ class PhoneStorageVault(private val context: Context) {
                 fileName = safeName,
                 mimeType = "application/pdf",
                 bytes = pdfBytes
+            )
+        }.getOrNull()
+    }
+
+    fun saveReportToPublicDocuments(filename: String, mimeType: String, bytes: ByteArray): Uri? {
+        if (bytes.isEmpty()) return null
+        val safeName = filename.ifBlank { "VaultLedger_Report.xlsx" }
+
+        if (hasAllFilesAccess()) {
+            val directUri = runCatching {
+                val dir = publicReportsDirDirect().apply { if (!exists()) mkdirs() }
+                val target = File(dir, safeName)
+                if (writeFileAtomicallySafe(target, bytes)) {
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(target.absolutePath),
+                        arrayOf(mimeType),
+                        null
+                    )
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target)
+                } else {
+                    null
+                }
+            }.getOrNull()
+            if (directUri != null) return directUri
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val relPath = "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER/$PUBLIC_REPORTS_SUBFOLDER"
+        return runCatching {
+            writePublicDocumentsFileReturningUri(
+                relativePath = relPath,
+                fileName = safeName,
+                mimeType = mimeType,
+                bytes = bytes
             )
         }.getOrNull()
     }
@@ -1084,6 +1121,7 @@ class PhoneStorageVault(private val context: Context) {
         private const val PUBLIC_SECONDARY_FOLDER = "VaultLedger"
         private const val PUBLIC_HISTORY_SUBFOLDER = "History"
         private const val PUBLIC_INVOICES_SUBFOLDER = "Ankara"
+        private const val PUBLIC_REPORTS_SUBFOLDER = "Ripoti"
         private const val PUBLIC_BACKUP_FILE = "Mengidata_Database_Backup.json"
         private const val PUBLIC_BACKUP_FILE_FALLBACK = "Mengidata_Database_AutoBackup.json"
         private const val PUBLIC_SECONDARY_BACKUP_FILE = "VaultLedger_AutoBackup.json"

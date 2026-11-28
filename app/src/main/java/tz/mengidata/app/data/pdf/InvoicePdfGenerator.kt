@@ -11,14 +11,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
-import android.os.Bundle
-import android.os.CancellationSignal
-import android.os.ParcelFileDescriptor
-import android.print.PageRange
-import android.print.PrintAttributes
-import android.print.PrintDocumentAdapter
-import android.print.PrintDocumentInfo
-import android.print.PrintManager
 import tz.mengidata.app.data.db.BusinessSettingsEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
 import tz.mengidata.app.i18n.AppLanguage
@@ -26,7 +18,6 @@ import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.security.CopyrightVault
 import java.io.ByteArrayOutputStream
-import java.io.FileOutputStream
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -1154,44 +1145,11 @@ object InvoicePdfGenerator {
     }
 
     fun printInvoicePdf(context: Context, title: String, pdfBytes: ByteArray): Boolean {
-        val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return false
-        printManager.print(
-            title,
-            object : PrintDocumentAdapter() {
-                override fun onLayout(
-                    oldAttributes: PrintAttributes?,
-                    newAttributes: PrintAttributes,
-                    cancellationSignal: CancellationSignal?,
-                    callback: LayoutResultCallback,
-                    extras: Bundle?
-                ) {
-                    if (cancellationSignal?.isCanceled == true) {
-                        callback.onLayoutCancelled()
-                        return
-                    }
-                    val info = PrintDocumentInfo.Builder("$title.pdf")
-                        .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-                        .build()
-                    callback.onLayoutFinished(info, true)
-                }
-
-                override fun onWrite(
-                    pages: Array<out PageRange>?,
-                    destination: ParcelFileDescriptor,
-                    cancellationSignal: CancellationSignal?,
-                    callback: WriteResultCallback
-                ) {
-                    try {
-                        FileOutputStream(destination.fileDescriptor).use { it.write(pdfBytes) }
-                        callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-                    } catch (e: Exception) {
-                        callback.onWriteFailed(e.message)
-                    }
-                }
-            },
-            null
+        return PdfPrintHelper.printPdfBytes(
+            context = context,
+            jobTitle = title,
+            pdfBytes = pdfBytes
         )
-        return true
     }
 
     private fun formatQty(qty: Double): String =

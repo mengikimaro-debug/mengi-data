@@ -1,5 +1,6 @@
 package tz.mengidata.app.data.pdf
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -22,12 +23,11 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.security.CopyrightVault
 import java.io.ByteArrayOutputStream
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Top category insight extracted for the Statement Portfolio cover page.
+ * Top category insight extracted for the Statement Summary section.
  */
 data class StatementCategoryHighlight(
     val categoryName: String,
@@ -37,8 +37,8 @@ data class StatementCategoryHighlight(
 )
 
 /**
- * Pure deterministic analytics snapshot powering the bespoke Swiss Private-Bank
- * Architectural Financial Statement PDF. Kept pure-Kotlin for fast JVM unit testing.
+ * Pure deterministic analytics snapshot powering the bespoke Private-Bank
+ * Executive Financial Statement PDF. Kept pure-Kotlin for fast JVM unit testing.
  */
 data class StatementAnalyticsSnapshot(
     val periodTransactions: List<TransactionEntity>,
@@ -69,18 +69,19 @@ data class StatementAnalyticsSnapshot(
 )
 
 /**
- * Generates a signature Swiss Private-Bank / Architectural Dossier Financial Statement PDF.
- * Distinctly styled on warm alabaster drafting paper with a full-height Obsidian-Indigo &
- * Matte Bronze spine, asymmetric Split Editorial Masthead, Net Position Monolith,
- * Cashflow Proportion Bar, 2x2 Pillar Matrix, Obligations Vault, and Typographic Ledger.
- * Zero-Green palette strictly enforced across every surface, indicator, and accent.
+ * Generates a Private-Bank / Executive Ledger Financial Statement PDF:
+ * - Clean Editorial Masthead & Dossier Metadata at the TOP (strictly NO money totals at top)
+ * - Itemized Chronological / Period Ledger Table in the BODY
+ * - Complete Financial Totals ("Jumla"), 4-Bucket Breakdown, Grand Closing Net Monolith,
+ *   Cashflow Proportion Bar, Obligations Vault & Verified Signatory Seal at the BOTTOM.
+ * Zero-Green Matte palette strictly enforced across every surface, indicator, and accent.
  */
 object FinancialStatementPdfGenerator {
 
     private const val PAGE_WIDTH = 595
     private const val PAGE_HEIGHT = 842
     private const val SPINE_WIDTH = 10f
-    private const val SPINE_TRIM = 2f
+    private const val SPINE_TRIM = 2.2f
     private const val MARGIN_LEFT = 34f
     private const val MARGIN_RIGHT = 32f
     private const val CONTENT_WIDTH = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT
@@ -148,27 +149,37 @@ object FinancialStatementPdfGenerator {
             !it.isIncome && !AutoAccountingEngine.isHouseholdTransaction(it) && !AutoAccountingEngine.isSavingsTransaction(it)
         }
 
-        val incomeTotal = incomeTxns.sumOf { it.amount }
-        val personalTotal = personalTxns.sumOf { it.amount }
-        val householdTotal = householdTxns.sumOf { it.amount }
-        val savingsTotal = savingsTxns.sumOf { it.amount }
-        val totalOutflow = personalTotal + householdTotal + savingsTotal
-        val totalFlowVolume = incomeTotal + totalOutflow
-        val netBalance = incomeTotal - totalOutflow
-        val marginPct = if (incomeTotal > 0.005) ((netBalance / incomeTotal) * 100.0) else null
+        fun safeFinite(v: Double): Double = if (v.isFinite()) v else 0.0
+
+        val incomeTotal = safeFinite(incomeTxns.sumOf { safeFinite(it.amount) })
+        val personalTotal = safeFinite(personalTxns.sumOf { safeFinite(it.amount) })
+        val householdTotal = safeFinite(householdTxns.sumOf { safeFinite(it.amount) })
+        val savingsTotal = safeFinite(savingsTxns.sumOf { safeFinite(it.amount) })
+        val totalOutflow = safeFinite(personalTotal + householdTotal + savingsTotal)
+        val totalFlowVolume = safeFinite(incomeTotal + totalOutflow)
+        val netBalance = safeFinite(incomeTotal - totalOutflow)
+        val marginPct = if (incomeTotal > 0.005) {
+            val raw = (netBalance / incomeTotal) * 100.0
+            if (raw.isFinite()) raw else null
+        } else null
 
         fun sharePct(part: Double): Int {
-            if (totalFlowVolume <= 0.005 || part <= 0.0) return 0
-            return ((part / totalFlowVolume) * 100.0).roundToInt().coerceIn(0, 100)
+            if (totalFlowVolume <= 0.005 || part <= 0.0 || !part.isFinite()) return 0
+            val ratio = (part / totalFlowVolume) * 100.0
+            return if (ratio.isFinite()) ratio.roundToInt().coerceIn(0, 100) else 0
         }
 
         val unpaidBills = bills.filter { !it.paid }
-        val openInvoices = invoices.filter { !it.isDraft && it.balance > 0.005 }
-        val totalVault = savingsGoals.sumOf { it.currentAmount }
+        val openInvoices = invoices.filter { !it.isDraft && safeFinite(it.balance) > 0.005 }
+        val totalVault = safeFinite(savingsGoals.sumOf { safeFinite(it.currentAmount) })
         val avgCompletion = if (savingsGoals.isEmpty()) {
             0
         } else {
-            (savingsGoals.map { it.progressRatio }.average() * 100.0).roundToInt().coerceIn(0, 100)
+            val avg = savingsGoals.map {
+                val r = it.progressRatio.toDouble()
+                if (r.isFinite()) r.coerceIn(0.0, 1.0) else 0.0
+            }.average() * 100.0
+            if (avg.isFinite()) avg.roundToInt().coerceIn(0, 100) else 0
         }
 
         val topCats = periodTxns
@@ -177,7 +188,7 @@ object FinancialStatementPdfGenerator {
                 StatementCategoryHighlight(
                     categoryName = key.second,
                     isIncome = key.first,
-                    amount = list.sumOf { it.amount },
+                    amount = safeFinite(list.sumOf { safeFinite(it.amount) }),
                     count = list.size
                 )
             }
@@ -202,9 +213,9 @@ object FinancialStatementPdfGenerator {
             personalFlowSharePct = sharePct(personalTotal),
             householdFlowSharePct = sharePct(householdTotal),
             savingsFlowSharePct = sharePct(savingsTotal),
-            unpaidBillsAmount = unpaidBills.sumOf { it.amount },
+            unpaidBillsAmount = safeFinite(unpaidBills.sumOf { safeFinite(it.amount) }),
             unpaidBillsCount = unpaidBills.size,
-            receivablesAmount = openInvoices.sumOf { it.balance },
+            receivablesAmount = safeFinite(openInvoices.sumOf { safeFinite(it.balance) }),
             openInvoicesCount = openInvoices.size,
             totalSavingsVault = totalVault,
             savingsGoalsCount = savingsGoals.size,
@@ -223,870 +234,901 @@ object FinancialStatementPdfGenerator {
         language: AppLanguage
     ): ByteArray {
         val doc = PdfDocument()
-        val pal = StatementPalette()
-        val currency = settings.currency.ifBlank { "TZS" }
-        val today = FormatUtils.todayIso()
-        val businessName = settings.businessName.ifBlank { "VaultLedger" }
-        val periodLabel = if (language == AppLanguage.EN) period.labelEn else period.labelSw
-        val snapshot = computeSnapshot(transactions, bills, invoices, savingsGoals, period)
+        try {
+            val pal = StatementPalette()
+            val currency = settings.currency.ifBlank { "TZS" }
+            val today = FormatUtils.todayIso()
+            val businessName = settings.businessName.ifBlank { "VaultLedger" }
+            val periodLabel = if (language == AppLanguage.EN) period.labelEn else period.labelSw
+            val snapshot = computeSnapshot(transactions, bills, invoices, savingsGoals, period)
+            val statementRef = "VL-${today.replace("-", "")}-${period.name.take(3)}"
 
-        // Core Vector Paints
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val warmBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 0.85f
-            color = pal.borderWarm
-        }
-        val stoneBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 0.9f
-            color = pal.borderStone
-        }
-        val bronzeBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 0.9f
-            color = pal.bronze
-        }
-        val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.hairlineWarm
-            strokeWidth = 0.8f
-        }
-
-        // Editorial Typography Paints
-        val heroSerifTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.inkPrimary
-            textSize = 23.5f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-        }
-        val trackedEyebrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.inkSecondary
-            textSize = 7.4f
-            letterSpacing = 0.14f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val businessPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.inkPrimary
-            textSize = 11f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.inkPrimary
-            textSize = 9.0f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        }
-        val bodyBoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.inkPrimary
-            textSize = 9.2f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.inkSecondary
-            textSize = 8.2f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        }
-        val smallMutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.inkMuted
-            textSize = 7.5f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        }
-        val rightBoldPaint = Paint(bodyBoldPaint).apply {
-            textAlign = Paint.Align.RIGHT
-        }
-
-        var pageNumber = 1
-        var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
-        var canvas = page.canvas
-
-        fun drawPaperAndArchitecturalSpine(c: Canvas) {
-            // Warm architectural alabaster paper canvas
-            fillPaint.color = pal.paperAlabaster
-            c.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), PAGE_HEIGHT.toFloat(), fillPaint)
-
-            // Subtle architectural corner grid watermark (top-right)
-            val wmRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = pal.bronze
-                alpha = 20
+            // Core Vector Paints
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val warmBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 0.85f
+                color = pal.borderWarm
+            }
+            val stoneBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 0.9f
+                color = pal.borderStone
             }
-            c.drawCircle(PAGE_WIDTH - 24f, 16f, 64f, wmRing)
-            c.drawCircle(PAGE_WIDTH - 24f, 16f, 92f, wmRing)
+            val bronzeBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 0.9f
+                color = pal.bronze
+            }
+            val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.hairlineWarm
+                strokeWidth = 0.8f
+            }
 
-            // Full-height Obsidian-Indigo + Warm Bronze left binding spine
-            fillPaint.color = pal.obsidian
-            c.drawRect(0f, 0f, SPINE_WIDTH, PAGE_HEIGHT.toFloat(), fillPaint)
-            fillPaint.color = pal.bronze
-            c.drawRect(SPINE_WIDTH, 0f, SPINE_WIDTH + SPINE_TRIM, PAGE_HEIGHT.toFloat(), fillPaint)
-        }
-
-        fun drawSoftElevation(c: Canvas, rect: RectF, radius: Float) {
-            val shadow1 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(12, 20, 29, 40) }
-            val shadow2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(6, 20, 29, 40) }
-            c.drawRoundRect(
-                RectF(rect.left + 0.8f, rect.top + 2.5f, rect.right + 0.8f, rect.bottom + 3.8f),
-                radius + 1f,
-                radius + 1f,
-                shadow2
-            )
-            c.drawRoundRect(
-                RectF(rect.left + 0.4f, rect.top + 1.2f, rect.right + 0.4f, rect.bottom + 2.0f),
-                radius,
-                radius,
-                shadow1
-            )
-        }
-
-        fun drawFooter(c: Canvas, pNum: Int) {
-            val ruleY = PAGE_HEIGHT - 40f
-            fillPaint.color = pal.borderWarm
-            c.drawRect(MARGIN_LEFT, ruleY, CONTENT_RIGHT, ruleY + 0.8f, fillPaint)
-            fillPaint.color = pal.bronze
-            c.drawRect(MARGIN_LEFT, ruleY - 0.5f, MARGIN_LEFT + 44f, ruleY + 1.4f, fillPaint)
-
-            val footerLeft = "$businessName  ·  ${CopyrightVault.pdfFooterBrand(language)}"
-            c.drawText(
-                truncateText(footerLeft, CONTENT_WIDTH - 88f, smallMutedPaint),
-                MARGIN_LEFT,
-                PAGE_HEIGHT - 22f,
-                smallMutedPaint
-            )
-
-            // Editorial Folio Badge
-            val folioLabel = "${tr(language, "FOLIO", "FOLIO")} ${String.format(Locale.US, "%02d", pNum)}"
-            val folioTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = pal.cardIvory
+            // Editorial Typography Paints
+            val heroSerifTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.inkPrimary
+                textSize = 24f
+                typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            }
+            val trackedEyebrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.inkSecondary
                 textSize = 7.4f
-                letterSpacing = 0.08f
-                textAlign = Paint.Align.CENTER
+                letterSpacing = 0.14f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
-            val folioW = max(56f, folioTextPaint.measureText(folioLabel) + 18f)
-            val folioRect = RectF(CONTENT_RIGHT - folioW, PAGE_HEIGHT - 32f, CONTENT_RIGHT, PAGE_HEIGHT - 16f)
-            fillPaint.color = pal.obsidian
-            c.drawRoundRect(folioRect, 4f, 4f, fillPaint)
-            c.drawText(folioLabel, folioRect.centerX(), folioRect.centerY() + 2.6f, folioTextPaint)
-        }
-
-        fun drawLedgerColumnHeaders(c: Canvas, yTop: Float): Float {
-            val headerRect = RectF(MARGIN_LEFT, yTop, CONTENT_RIGHT, yTop + 25f)
-            val topRounded = Path().apply {
-                addRoundRect(headerRect, floatArrayOf(8f, 8f, 8f, 8f, 0f, 0f, 0f, 0f), Path.Direction.CW)
-            }
-            fillPaint.color = pal.stoneMuted
-            c.drawPath(topRounded, fillPaint)
-            // Architectural Obsidian bottom baseline + Bronze notch
-            fillPaint.color = pal.obsidian
-            c.drawRect(MARGIN_LEFT, yTop + 23.4f, CONTENT_RIGHT, yTop + 25f, fillPaint)
-            fillPaint.color = pal.bronze
-            c.drawRect(MARGIN_LEFT, yTop + 23.0f, MARGIN_LEFT + 52f, yTop + 25.2f, fillPaint)
-
-            val th = Paint(trackedEyebrowPaint).apply {
+            val businessPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = pal.inkPrimary
-                textSize = 7.3f
-                letterSpacing = 0.09f
+                textSize = 11.4f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
-            val thRight = Paint(th).apply { textAlign = Paint.Align.RIGHT }
-            val textY = yTop + 15.8f
-            c.drawText(tr(language, "TAREHE", "DATE"), MARGIN_LEFT + 12f, textY, th)
-            c.drawText(tr(language, "MAELEZO & MHUSIKA", "ENTRY & COUNTERPARTY"), MARGIN_LEFT + 88f, textY, th)
-            c.drawText(tr(language, "AINA · NJIA", "BUCKET · METHOD"), MARGIN_LEFT + 314f, textY, th)
-            c.drawText(tr(language, "KIASI ($currency)", "AMOUNT ($currency)"), CONTENT_RIGHT - 12f, textY, thRight)
-            return yTop + 25f
-        }
-
-        fun startContinuationPage(): Float {
-            drawFooter(canvas, pageNumber)
-            doc.finishPage(page)
-            pageNumber++
-            page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
-            canvas = page.canvas
-            drawPaperAndArchitecturalSpine(canvas)
-
-            // Crisp Editorial Running Masthead
-            val runTitle = Paint(heroSerifTitlePaint).apply { textSize = 13.5f }
-            val runMeta = Paint(trackedEyebrowPaint).apply {
-                color = pal.bronze
+            val bodyBoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.inkPrimary
+                textSize = 9.2f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.inkSecondary
+                textSize = 8.2f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            }
+            val smallMutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.inkMuted
                 textSize = 7.5f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            }
+            val rightBoldPaint = Paint(bodyBoldPaint).apply {
                 textAlign = Paint.Align.RIGHT
             }
-            canvas.drawText(
-                tr(language, "Taarifa ya Fedha", "Financial Statement"),
-                MARGIN_LEFT,
-                32f,
-                runTitle
-            )
-            canvas.drawText(
-                "${businessName.uppercase(Locale.ROOT)}  ·  $periodLabel",
-                CONTENT_RIGHT,
-                31f,
-                runMeta
-            )
-            fillPaint.color = pal.bronze
-            canvas.drawRect(MARGIN_LEFT, 40f, MARGIN_LEFT + 40f, 41.8f, fillPaint)
-            fillPaint.color = pal.borderWarm
-            canvas.drawRect(MARGIN_LEFT + 44f, 40.5f, CONTENT_RIGHT, 41.3f, fillPaint)
 
-            return drawLedgerColumnHeaders(canvas, 54f)
-        }
+            var pageNumber = 1
+            var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+            var canvas = page.canvas
 
-        // ==================== PAGE 1 CANVAS & SPINE ====================
-        drawPaperAndArchitecturalSpine(canvas)
+            fun drawPaperAndArchitecturalSpine(c: Canvas) {
+                fillPaint.color = pal.paperAlabaster
+                c.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), PAGE_HEIGHT.toFloat(), fillPaint)
 
-        // ==================== 1. ASYMMETRIC SPLIT EDITORIAL MASTHEAD ====================
-        val mastTop = 26f
-        val leftMastW = CONTENT_WIDTH * 0.56f
-        val monolithLeft = MARGIN_LEFT + leftMastW + 14f
-        val monolithW = CONTENT_RIGHT - monolithLeft
-
-        // Left Masthead: Folio Dossier Tag + Serif Hero Title + Identity + Metadata Chips
-        val eyebrowText = "${tr(language, "JALADA LA FEDHA", "FINANCIAL DOSSIER")}  ·  ${period.name}"
-        val eyebrowBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.bronzeLight
-            textSize = 6.9f
-            letterSpacing = 0.13f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val ebW = eyebrowBadgePaint.measureText(eyebrowText) + 18f
-        val ebRect = RectF(MARGIN_LEFT, mastTop, MARGIN_LEFT + ebW, mastTop + 16f)
-        fillPaint.color = pal.obsidian
-        canvas.drawRoundRect(ebRect, 4f, 4f, fillPaint)
-        canvas.drawText(eyebrowText, ebRect.left + 9f, ebRect.centerY() + 2.4f, eyebrowBadgePaint)
-
-        val heroTitle = tr(language, "Taarifa ya Fedha", "Financial Statement")
-        canvas.drawText(heroTitle, MARGIN_LEFT, mastTop + 44f, heroSerifTitlePaint)
-        fillPaint.color = pal.bronze
-        canvas.drawRoundRect(
-            RectF(MARGIN_LEFT, mastTop + 50f, MARGIN_LEFT + 54f, mastTop + 52.6f),
-            1.3f,
-            1.3f,
-            fillPaint
-        )
-
-        canvas.drawText(truncateText(businessName, leftMastW, businessPaint), MARGIN_LEFT, mastTop + 71f, businessPaint)
-        val contactParts = buildList {
-            if (settings.ownerName.isNotBlank()) add(settings.ownerName.trim())
-            if (settings.phone.isNotBlank()) add(settings.phone.trim())
-            if (settings.tin.isNotBlank()) add("TIN ${settings.tin.trim()}")
-        }.joinToString("  ·  ")
-        if (contactParts.isNotBlank()) {
-            canvas.drawText(truncateText(contactParts, leftMastW, mutedPaint), MARGIN_LEFT, mastTop + 85f, mutedPaint)
-        } else if (settings.email.isNotBlank()) {
-            canvas.drawText(truncateText(settings.email.trim(), leftMastW, mutedPaint), MARGIN_LEFT, mastTop + 85f, mutedPaint)
-        }
-
-        // Metadata Pill Chips (Period & Generation Date)
-        val chipPaint = Paint(bodyBoldPaint).apply {
-            textSize = 7.7f
-            color = pal.inkPrimary
-        }
-        val chip1Text = "${tr(language, "Kipindi", "Period")}: $periodLabel"
-        val chip2Text = "${tr(language, "Tarehe", "Issued")}: $today"
-        val chip1W = chipPaint.measureText(chip1Text) + 16f
-        val chip2W = chipPaint.measureText(chip2Text) + 16f
-        val chipY = mastTop + 97f
-        val chip1Rect = RectF(MARGIN_LEFT, chipY, MARGIN_LEFT + chip1W, chipY + 18f)
-        fillPaint.color = pal.stoneMuted
-        canvas.drawRoundRect(chip1Rect, 5f, 5f, fillPaint)
-        canvas.drawRoundRect(chip1Rect, 5f, 5f, stoneBorderPaint)
-        canvas.drawText(chip1Text, chip1Rect.left + 8f, chip1Rect.centerY() + 2.6f, chipPaint)
-
-        val chip2Rect = RectF(chip1Rect.right + 7f, chipY, chip1Rect.right + 7f + chip2W, chipY + 18f)
-        if (chip2Rect.right <= MARGIN_LEFT + leftMastW + 4f) {
-            fillPaint.color = pal.stoneMuted
-            canvas.drawRoundRect(chip2Rect, 5f, 5f, fillPaint)
-            canvas.drawRoundRect(chip2Rect, 5f, 5f, stoneBorderPaint)
-            canvas.drawText(chip2Text, chip2Rect.left + 8f, chip2Rect.centerY() + 2.6f, chipPaint)
-        }
-
-        // Right Masthead: Dark Obsidian-Indigo "Net Position Monolith"
-        val monolithRect = RectF(monolithLeft, mastTop, CONTENT_RIGHT, mastTop + 118f)
-        drawSoftElevation(canvas, monolithRect, 12f)
-        fillPaint.color = pal.obsidian
-        canvas.drawRoundRect(monolithRect, 12f, 12f, fillPaint)
-
-        // Subtle geometric quarter-arc & Bronze top trim clipped inside Monolith
-        canvas.save()
-        canvas.clipRect(monolithRect)
-        val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.bronze
-            alpha = 36
-            style = Paint.Style.STROKE
-            strokeWidth = 1.2f
-        }
-        canvas.drawCircle(monolithRect.right - 10f, monolithRect.top + 8f, 44f, arcPaint)
-        canvas.drawCircle(monolithRect.right - 10f, monolithRect.top + 8f, 64f, arcPaint)
-        fillPaint.color = pal.bronze
-        canvas.drawRect(monolithRect.left, monolithRect.top, monolithRect.right, monolithRect.top + 3f, fillPaint)
-        canvas.restore()
-
-        val monoEyebrow = Paint(trackedEyebrowPaint).apply {
-            color = pal.bronzeLight
-            textSize = 7.0f
-            letterSpacing = 0.13f
-        }
-        canvas.drawText(
-            tr(language, "SALIO HALISI LA KIPINDI", "PERIOD NET POSITION"),
-            monolithRect.left + 15f,
-            monolithRect.top + 22f,
-            monoEyebrow
-        )
-
-        val netFormatted = FormatUtils.formatMoney(snapshot.netBalance, currency)
-        val netHeroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.cardIvory
-            textSize = fitTextSize(netFormatted, monolithW - 30f, 17.5f, 10.5f)
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        canvas.drawText(netFormatted, monolithRect.left + 15f, monolithRect.top + 49f, netHeroPaint)
-
-        // Monolith internal divider
-        fillPaint.color = pal.obsidianLine
-        canvas.drawRect(monolithRect.left + 15f, monolithRect.top + 63f, monolithRect.right - 15f, monolithRect.top + 64f, fillPaint)
-
-        // Bottom split micro-metrics inside Monolith
-        val monoLbl = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.monoLabelMuted
-            textSize = 7.0f
-            letterSpacing = 0.08f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val monoVal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.cardIvory
-            textSize = 10.2f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val marginStr = snapshot.netMarginPercent?.let {
-            val sign = if (it >= 0.0) "+" else ""
-            String.format(Locale.US, "%s%.1f%%", sign, it)
-        } ?: "—"
-
-        canvas.drawText(tr(language, "KIWANGO CHA SALIO", "NET MARGIN"), monolithRect.left + 15f, monolithRect.top + 81f, monoLbl)
-        canvas.drawText(marginStr, monolithRect.left + 15f, monolithRect.top + 98f, monoVal)
-
-        val midX = monolithRect.left + monolithW * 0.52f
-        canvas.drawText(tr(language, "MIAMALA", "ENTRIES"), midX, monolithRect.top + 81f, monoLbl)
-        canvas.drawText("${snapshot.periodTransactions.size}", midX, monolithRect.top + 98f, monoVal)
-
-        // Status pill in Monolith bottom-right
-        val isSurplus = snapshot.netBalance >= 0.0
-        val statusText = when {
-            snapshot.periodTransactions.isEmpty() -> tr(language, "TUPU", "EMPTY")
-            isSurplus -> tr(language, "SALIO ZURI", "SURPLUS")
-            else -> tr(language, "NAKISI", "DEFICIT")
-        }
-        val statusBg = if (isSurplus) pal.surplusBg else pal.deficitBg
-        val statusTextColor = if (isSurplus) pal.surplusText else pal.deficitText
-        val stPaint = Paint(monoLbl).apply {
-            color = statusTextColor
-            textSize = 6.8f
-            textAlign = Paint.Align.CENTER
-        }
-        val stW = max(50f, stPaint.measureText(statusText) + 12f)
-        val stRect = RectF(monolithRect.right - 13f - stW, monolithRect.top + 85f, monolithRect.right - 13f, monolithRect.top + 101f)
-        fillPaint.color = statusBg
-        canvas.drawRoundRect(stRect, 5f, 5f, fillPaint)
-        canvas.drawText(statusText, stRect.centerX(), stRect.centerY() + 2.4f, stPaint)
-
-        // ==================== 2. CASHFLOW ARCHITECTURE & ALLOCATION RIBBON ====================
-        var y = mastTop + 132f
-        val allocRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + 74f)
-        drawSoftElevation(canvas, allocRect, 10f)
-        fillPaint.color = pal.cardIvory
-        canvas.drawRoundRect(allocRect, 10f, 10f, fillPaint)
-        canvas.drawRoundRect(allocRect, 10f, 10f, warmBorderPaint)
-
-        canvas.drawText(
-            tr(language, "MGAWANYO WA MTIRIRIKO WA FEDHA", "CASHFLOW ARCHITECTURE & ALLOCATION"),
-            allocRect.left + 14f,
-            allocRect.top + 18f,
-            trackedEyebrowPaint
-        )
-        val flowRightPaint = Paint(bodyBoldPaint).apply {
-            textSize = 8.2f
-            textAlign = Paint.Align.RIGHT
-            color = pal.inkSecondary
-        }
-        canvas.drawText(
-            "${tr(language, "Mzunguko Jumla", "Total Flow")}: ${FormatUtils.formatMoney(snapshot.totalFlowVolume, currency)}",
-            allocRect.right - 14f,
-            allocRect.top + 18f,
-            flowRightPaint
-        )
-
-        // Precision Proportional Stacked Bar
-        val barLeft = allocRect.left + 14f
-        val barRight = allocRect.right - 14f
-        val barWidth = barRight - barLeft
-        val barTop = allocRect.top + 27f
-        val barBottom = barTop + 10.5f
-
-        data class FlowSegment(
-            val label: String,
-            val amount: Double,
-            val pct: Int,
-            val color: Int
-        )
-
-        val segments = listOf(
-            FlowSegment(tr(language, "Mapato", "Money In"), snapshot.incomeTotal, snapshot.incomeFlowSharePct, pal.income),
-            FlowSegment(tr(language, "Matumizi", "Expenses"), snapshot.personalExpenseTotal, snapshot.personalFlowSharePct, pal.personal),
-            FlowSegment(tr(language, "Nyumbani", "Household"), snapshot.householdTotal, snapshot.householdFlowSharePct, pal.household),
-            FlowSegment(tr(language, "Akiba", "Savings"), snapshot.savingsTotal, snapshot.savingsFlowSharePct, pal.savings)
-        )
-
-        val activeSegments = segments.filter { it.amount > 0.005 }
-        if (activeSegments.isEmpty() || snapshot.totalFlowVolume <= 0.005) {
-            fillPaint.color = pal.stoneMuted
-            canvas.drawRoundRect(RectF(barLeft, barTop, barRight, barBottom), 5f, 5f, fillPaint)
-        } else {
-            val segGap = 2.5f
-            val usableW = barWidth - segGap * (activeSegments.size - 1)
-            var curX = barLeft
-            activeSegments.forEachIndexed { idx, seg ->
-                val rawW = ((seg.amount / snapshot.totalFlowVolume) * usableW).toFloat()
-                val segW = if (idx == activeSegments.lastIndex) (barRight - curX).coerceAtLeast(4f) else rawW.coerceAtLeast(6f)
-                val segRect = RectF(curX, barTop, (curX + segW).coerceAtMost(barRight), barBottom)
-                fillPaint.color = seg.color
-                val r = 4.5f
-                val radii = when {
-                    activeSegments.size == 1 -> floatArrayOf(r, r, r, r, r, r, r, r)
-                    idx == 0 -> floatArrayOf(r, r, 1.5f, 1.5f, 1.5f, 1.5f, r, r)
-                    idx == activeSegments.lastIndex -> floatArrayOf(1.5f, 1.5f, r, r, r, r, 1.5f, 1.5f)
-                    else -> floatArrayOf(1.5f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f)
+                // Subtle geometric architectural corner arcs
+                val wmRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = pal.bronze
+                    alpha = 20
+                    style = Paint.Style.STROKE
+                    strokeWidth = 0.9f
                 }
-                val segPath = Path().apply { addRoundRect(segRect, radii, Path.Direction.CW) }
-                canvas.drawPath(segPath, fillPaint)
-                curX = segRect.right + segGap
+                c.drawCircle(PAGE_WIDTH - 24f, 16f, 64f, wmRing)
+                c.drawCircle(PAGE_WIDTH - 24f, 16f, 92f, wmRing)
+
+                // Full-height Obsidian-Indigo + Champagne Bronze left binding spine
+                fillPaint.color = pal.obsidian
+                c.drawRect(0f, 0f, SPINE_WIDTH, PAGE_HEIGHT.toFloat(), fillPaint)
+                fillPaint.color = pal.bronze
+                c.drawRect(SPINE_WIDTH, 0f, SPINE_WIDTH + SPINE_TRIM, PAGE_HEIGHT.toFloat(), fillPaint)
             }
-        }
 
-        // 4-Column Architectural Legend Strip under Stacked Bar
-        val legColW = barWidth / 4f
-        val legLblPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.inkSecondary
-            textSize = 7.4f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val legValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.inkPrimary
-            textSize = 8.4f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        segments.forEachIndexed { idx, seg ->
-            val lx = barLeft + idx * legColW
-            fillPaint.color = seg.color
-            canvas.drawRoundRect(RectF(lx, allocRect.top + 46f, lx + 3.5f, allocRect.top + 64f), 1.5f, 1.5f, fillPaint)
-            canvas.drawText("${seg.label} (${seg.pct}%)", lx + 8f, allocRect.top + 53f, legLblPaint)
-            canvas.drawText(
-                truncateText(FormatUtils.formatCompactMoney(seg.amount, currency), legColW - 12f, legValPaint),
-                lx + 8f,
-                allocRect.top + 64.5f,
-                legValPaint
-            )
-        }
+            fun drawSoftElevation(c: Canvas, rect: RectF, radius: Float) {
+                val shadow1 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(12, 20, 29, 40) }
+                val shadow2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(6, 20, 29, 40) }
+                c.drawRoundRect(
+                    RectF(rect.left + 0.8f, rect.top + 2.4f, rect.right + 0.8f, rect.bottom + 3.6f),
+                    radius + 1f,
+                    radius + 1f,
+                    shadow2
+                )
+                c.drawRoundRect(
+                    RectF(rect.left + 0.4f, rect.top + 1.1f, rect.right + 0.4f, rect.bottom + 1.9f),
+                    radius,
+                    radius,
+                    shadow1
+                )
+            }
 
-        // ==================== 3. 2x2 PILLAR MATRIX + OBLIGATIONS & VAULT PANEL ====================
-        y = allocRect.bottom + 12f
-        val gridLeftW = CONTENT_WIDTH * 0.64f
-        val pillarGap = 9f
-        val pillarW = (gridLeftW - pillarGap) / 2f
-        val pillarH = 66f
-        val matrixTotalH = pillarH * 2f + pillarGap
+            fun drawFooter(c: Canvas, pNum: Int) {
+                val ruleY = PAGE_HEIGHT - 40f
+                fillPaint.color = pal.borderWarm
+                c.drawRect(MARGIN_LEFT, ruleY, CONTENT_RIGHT, ruleY + 0.8f, fillPaint)
+                fillPaint.color = pal.bronze
+                c.drawRect(MARGIN_LEFT, ruleY - 0.5f, MARGIN_LEFT + 44f, ruleY + 1.4f, fillPaint)
 
-        data class PillarSpec(
-            val title: String,
-            val amount: Double,
-            val count: Int,
-            val sharePct: Int,
-            val accentColor: Int,
-            val softColor: Int
-        )
+                val footerLeft = "$businessName  ·  ${CopyrightVault.pdfFooterBrand(language)}"
+                c.drawText(
+                    truncateText(footerLeft, CONTENT_WIDTH - 88f, smallMutedPaint),
+                    MARGIN_LEFT,
+                    PAGE_HEIGHT - 22f,
+                    smallMutedPaint
+                )
 
-        val pillars = listOf(
-            PillarSpec(
-                tr(language, "MAPATO YALIYOINGIA", "TOTAL INCOME"),
-                snapshot.incomeTotal,
-                snapshot.incomeCount,
-                snapshot.incomeFlowSharePct,
-                pal.income,
-                pal.incomeSoft
-            ),
-            PillarSpec(
-                tr(language, "MATUMIZI BINAFSI", "PERSONAL EXPENSES"),
-                snapshot.personalExpenseTotal,
-                snapshot.personalCount,
-                snapshot.personalFlowSharePct,
-                pal.personal,
-                pal.personalSoft
-            ),
-            PillarSpec(
-                tr(language, "BILI ZA NYUMBANI", "HOUSEHOLD BILLS"),
-                snapshot.householdTotal,
-                snapshot.householdCount,
-                snapshot.householdFlowSharePct,
-                pal.household,
-                pal.householdSoft
-            ),
-            PillarSpec(
-                tr(language, "AKIBA ILIYOWEKWA", "SAVINGS ALLOCATED"),
-                snapshot.savingsTotal,
-                snapshot.savingsCount,
-                snapshot.savingsFlowSharePct,
-                pal.savings,
-                pal.savingsSoft
-            )
-        )
+                val folioLabel = "${tr(language, "FOLIO", "FOLIO")} ${String.format(Locale.US, "%02d", pNum)}"
+                val folioTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = pal.cardIvory
+                    textSize = 7.4f
+                    letterSpacing = 0.08f
+                    textAlign = Paint.Align.CENTER
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                }
+                val folioW = max(56f, folioTextPaint.measureText(folioLabel) + 18f)
+                val folioRect = RectF(CONTENT_RIGHT - folioW, PAGE_HEIGHT - 32f, CONTENT_RIGHT, PAGE_HEIGHT - 16f)
+                fillPaint.color = pal.obsidian
+                c.drawRoundRect(folioRect, 4f, 4f, fillPaint)
+                c.drawText(folioLabel, folioRect.centerX(), folioRect.centerY() + 2.6f, folioTextPaint)
+            }
 
-        pillars.forEachIndexed { idx, p ->
-            val col = idx % 2
-            val row = idx / 2
-            val pLeft = MARGIN_LEFT + col * (pillarW + pillarGap)
-            val pTop = y + row * (pillarH + pillarGap)
-            val pRect = RectF(pLeft, pTop, pLeft + pillarW, pTop + pillarH)
+            fun drawLedgerColumnHeaders(c: Canvas, yTop: Float): Float {
+                val headerRect = RectF(MARGIN_LEFT, yTop, CONTENT_RIGHT, yTop + 26f)
+                val topRounded = Path().apply {
+                    addRoundRect(headerRect, floatArrayOf(8f, 8f, 8f, 8f, 0f, 0f, 0f, 0f), Path.Direction.CW)
+                }
+                fillPaint.color = pal.stoneMuted
+                c.drawPath(topRounded, fillPaint)
+                // Architectural Obsidian bottom baseline + Bronze notch
+                fillPaint.color = pal.obsidian
+                c.drawRect(MARGIN_LEFT, yTop + 24.3f, CONTENT_RIGHT, yTop + 26f, fillPaint)
+                fillPaint.color = pal.bronze
+                c.drawRect(MARGIN_LEFT, yTop + 23.8f, MARGIN_LEFT + 54f, yTop + 26.2f, fillPaint)
 
-            drawSoftElevation(canvas, pRect, 9f)
-            fillPaint.color = pal.cardIvory
-            canvas.drawRoundRect(pRect, 9f, 9f, fillPaint)
-            canvas.drawRoundRect(pRect, 9f, 9f, warmBorderPaint)
+                val th = Paint(trackedEyebrowPaint).apply {
+                    color = pal.inkPrimary
+                    textSize = 7.3f
+                    letterSpacing = 0.09f
+                }
+                val thRight = Paint(th).apply { textAlign = Paint.Align.RIGHT }
+                val textY = yTop + 16.4f
+                c.drawText(tr(language, "TAREHE", "DATE"), MARGIN_LEFT + 12f, textY, th)
+                c.drawText(tr(language, "MAELEZO & MHUSIKA", "ENTRY & COUNTERPARTY"), MARGIN_LEFT + 88f, textY, th)
+                c.drawText(tr(language, "AINA · NJIA", "BUCKET · METHOD"), MARGIN_LEFT + 314f, textY, th)
+                c.drawText(tr(language, "KIASI ($currency)", "AMOUNT ($currency)"), CONTENT_RIGHT - 12f, textY, thRight)
+                return yTop + 26f
+            }
 
-            // Left vertical architectural color notch
-            fillPaint.color = p.accentColor
-            canvas.drawRoundRect(RectF(pRect.left, pRect.top + 10f, pRect.left + 3.5f, pRect.bottom - 10f), 2f, 2f, fillPaint)
+            fun startNewPageWithMasthead(subtitle: String, withLedgerHeaders: Boolean): Float {
+                drawFooter(canvas, pageNumber)
+                doc.finishPage(page)
+                pageNumber++
+                page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+                canvas = page.canvas
+                drawPaperAndArchitecturalSpine(canvas)
 
-            // Subtle right soft dot badge
-            fillPaint.color = p.softColor
-            canvas.drawCircle(pRect.right - 16f, pRect.top + 16f, 6.5f, fillPaint)
-            fillPaint.color = p.accentColor
-            canvas.drawCircle(pRect.right - 16f, pRect.top + 16f, 2.5f, fillPaint)
+                val runTitle = Paint(heroSerifTitlePaint).apply { textSize = 13.5f }
+                val runMeta = Paint(trackedEyebrowPaint).apply {
+                    color = pal.bronze
+                    textSize = 7.5f
+                    textAlign = Paint.Align.RIGHT
+                }
+                canvas.drawText(subtitle, MARGIN_LEFT, 32f, runTitle)
+                canvas.drawText(
+                    "${businessName.uppercase(Locale.ROOT)}  ·  $periodLabel",
+                    CONTENT_RIGHT,
+                    31f,
+                    runMeta
+                )
+                fillPaint.color = pal.bronze
+                canvas.drawRect(MARGIN_LEFT, 40f, MARGIN_LEFT + 44f, 41.8f, fillPaint)
+                fillPaint.color = pal.borderWarm
+                canvas.drawRect(MARGIN_LEFT + 48f, 40.5f, CONTENT_RIGHT, 41.3f, fillPaint)
 
-            val pTitlePaint = Paint(trackedEyebrowPaint).apply {
-                color = pal.inkSecondary
+                return if (withLedgerHeaders) drawLedgerColumnHeaders(canvas, 54f) else 56f
+            }
+
+            // ==================== PAGE 1 CANVAS & SPINE ====================
+            drawPaperAndArchitecturalSpine(canvas)
+
+            // ==================== 1. CLEAN EXECUTIVE LETTERHEAD (NO TOTALS AT TOP!) ====================
+            val mastTop = 26f
+            val leftMastW = CONTENT_WIDTH * 0.58f
+            val metaLeft = MARGIN_LEFT + leftMastW + 14f
+            val metaW = CONTENT_RIGHT - metaLeft
+
+            // Left Masthead: Executive Eyebrow + Serif Title + Bronze Rule + Business Identity
+            val eyebrowText = "${tr(language, "TAARIFA RASMI YA FEDHA", "STATEMENT OF ACCOUNT")}  ·  ${period.name}"
+            val eyebrowBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.bronzeLight
                 textSize = 6.9f
-                letterSpacing = 0.08f
-            }
-            val pAmountText = FormatUtils.formatMoney(p.amount, currency)
-            val pValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = p.accentColor
-                textSize = fitTextSize(pAmountText, pillarW - 26f, 12.2f, 8.6f)
+                letterSpacing = 0.13f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
-            val pSubPaint = Paint(smallMutedPaint).apply { textSize = 7.4f }
+            val ebW = eyebrowBadgePaint.measureText(eyebrowText) + 18f
+            val ebRect = RectF(MARGIN_LEFT, mastTop, MARGIN_LEFT + ebW, mastTop + 16f)
+            fillPaint.color = pal.obsidian
+            canvas.drawRoundRect(ebRect, 4f, 4f, fillPaint)
+            canvas.drawText(eyebrowText, ebRect.left + 9f, ebRect.centerY() + 2.4f, eyebrowBadgePaint)
 
-            canvas.drawText(truncateText(p.title, pillarW - 38f, pTitlePaint), pRect.left + 12f, pRect.top + 19f, pTitlePaint)
-            canvas.drawText(pAmountText, pRect.left + 12f, pRect.top + 40f, pValPaint)
-            val metaTxt = "${p.count} ${tr(language, "miamala", "entries")}  ·  ${p.sharePct}% ${tr(language, "mzunguko", "flow")}"
-            canvas.drawText(truncateText(metaTxt, pillarW - 20f, pSubPaint), pRect.left + 12f, pRect.top + 55.5f, pSubPaint)
-        }
-
-        // Right Column: Obligations & Vault Reserve Architectural Dossier Card
-        val vaultLeft = MARGIN_LEFT + gridLeftW + 10f
-        val vaultW = CONTENT_RIGHT - vaultLeft
-        val vaultRect = RectF(vaultLeft, y, CONTENT_RIGHT, y + matrixTotalH)
-        fillPaint.color = pal.stoneWarm
-        canvas.drawRoundRect(vaultRect, 10f, 10f, fillPaint)
-        canvas.drawRoundRect(vaultRect, 10f, 10f, stoneBorderPaint)
-
-        // Top bronze header bar inside Vault Dossier Card
-        val vaultHeaderRect = RectF(vaultRect.left, vaultRect.top, vaultRect.right, vaultRect.top + 23f)
-        val vaultHeaderPath = Path().apply {
-            addRoundRect(vaultHeaderRect, floatArrayOf(10f, 10f, 10f, 10f, 0f, 0f, 0f, 0f), Path.Direction.CW)
-        }
-        fillPaint.color = pal.bronzeSoft
-        canvas.drawPath(vaultHeaderPath, fillPaint)
-        fillPaint.color = pal.bronze
-        canvas.drawRect(vaultRect.left, vaultRect.top + 22f, vaultRect.right, vaultRect.top + 23.2f, fillPaint)
-
-        val vaultHdrPaint = Paint(trackedEyebrowPaint).apply {
-            color = pal.vaultHeaderInk
-            textSize = 7.0f
-            letterSpacing = 0.10f
-        }
-        canvas.drawText(
-            tr(language, "MADAI & AKIBA KUU", "OBLIGATIONS & VAULT"),
-            vaultRect.left + 12f,
-            vaultRect.top + 15f,
-            vaultHdrPaint
-        )
-
-        val vaultSlotH = (matrixTotalH - 24f) / 3f
-        val vRows = listOf(
-            Triple(
-                tr(language, "Madai ya Ankara", "Receivables"),
-                FormatUtils.formatCompactMoney(snapshot.receivablesAmount, currency),
-                "${snapshot.openInvoicesCount} ${tr(language, "ankara wazi", "open invoices")}"
-            ),
-            Triple(
-                tr(language, "Bili Zinazodaiwa", "Unpaid Bills"),
-                FormatUtils.formatCompactMoney(snapshot.unpaidBillsAmount, currency),
-                "${snapshot.unpaidBillsCount} ${tr(language, "bili hazijalipwa", "bills pending")}"
-            ),
-            Triple(
-                tr(language, "Mfuko wa Akiba", "Savings Vault"),
-                FormatUtils.formatCompactMoney(snapshot.totalSavingsVault, currency),
-                "${snapshot.savingsGoalsCount} ${tr(language, "malengo", "goals")} · ${snapshot.averageGoalCompletionPct}%"
+            val heroTitle = tr(language, "Taarifa ya Fedha", "Financial Statement")
+            canvas.drawText(heroTitle, MARGIN_LEFT, mastTop + 44f, heroSerifTitlePaint)
+            fillPaint.color = pal.bronze
+            canvas.drawRoundRect(
+                RectF(MARGIN_LEFT, mastTop + 50f, MARGIN_LEFT + 58f, mastTop + 52.6f),
+                1.3f,
+                1.3f,
+                fillPaint
             )
-        )
-        vRows.forEachIndexed { idx, (lbl, amt, sub) ->
-            val slotTop = vaultRect.top + 24f + idx * vaultSlotH
-            val vLblP = Paint(smallMutedPaint).apply {
-                color = pal.inkSecondary
+
+            canvas.drawText(truncateText(businessName, leftMastW, businessPaint), MARGIN_LEFT, mastTop + 72f, businessPaint)
+
+            val identityLine1 = buildList {
+                if (settings.ownerName.isNotBlank()) add(settings.ownerName.trim())
+                if (settings.phone.isNotBlank()) add(settings.phone.trim())
+            }.joinToString("  ·  ")
+            if (identityLine1.isNotBlank()) {
+                canvas.drawText(truncateText(identityLine1, leftMastW, mutedPaint), MARGIN_LEFT, mastTop + 86f, mutedPaint)
+            }
+
+            val identityLine2 = buildList {
+                if (settings.email.isNotBlank()) add(settings.email.trim())
+                if (settings.tin.isNotBlank()) add("TIN ${settings.tin.trim()}")
+                if (settings.address.isNotBlank()) add(settings.address.trim())
+            }.joinToString("  ·  ")
+            if (identityLine2.isNotBlank()) {
+                canvas.drawText(truncateText(identityLine2, leftMastW, smallMutedPaint), MARGIN_LEFT, mastTop + 99f, smallMutedPaint)
+            }
+
+            // Right Masthead: Clean Ivory Dossier Metadata Card (Strictly Non-Monetary!)
+            val metaCardH = 104f
+            val metaRect = RectF(metaLeft, mastTop, CONTENT_RIGHT, mastTop + metaCardH)
+            drawSoftElevation(canvas, metaRect, 10f)
+            fillPaint.color = pal.cardIvory
+            canvas.drawRoundRect(metaRect, 10f, 10f, fillPaint)
+            canvas.drawRoundRect(metaRect, 10f, 10f, warmBorderPaint)
+
+            canvas.save()
+            canvas.clipRect(metaRect)
+            fillPaint.color = pal.obsidian
+            canvas.drawRect(metaRect.left, metaRect.top, metaRect.right, metaRect.top + 3.2f, fillPaint)
+            fillPaint.color = pal.bronze
+            canvas.drawRect(metaRect.left, metaRect.top, metaRect.left + metaW * 0.45f, metaRect.top + 3.2f, fillPaint)
+            canvas.restore()
+
+            val metaHdrP = Paint(trackedEyebrowPaint).apply {
+                color = pal.bronze
+                textSize = 6.8f
+                letterSpacing = 0.11f
+            }
+            canvas.drawText(
+                tr(language, "TAARIFA ZA JALADA", "DOCUMENT DOSSIER"),
+                metaRect.left + 13f,
+                metaRect.top + 18f,
+                metaHdrP
+            )
+
+            val metaLblP = Paint(smallMutedPaint).apply {
+                color = pal.inkMuted
                 textSize = 7.4f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
-            val vAmtP = Paint(bodyBoldPaint).apply {
-                color = if (idx == 1 && snapshot.unpaidBillsAmount > 0.0) pal.personal else pal.inkPrimary
-                textSize = fitTextSize(amt, vaultW - 24f, 10.6f, 8.2f)
+            val metaValP = Paint(bodyBoldPaint).apply {
+                color = pal.inkPrimary
+                textSize = 8.1f
+                textAlign = Paint.Align.RIGHT
             }
-            canvas.drawText(lbl, vaultRect.left + 12f, slotTop + 12f, vLblP)
-            canvas.drawText(amt, vaultRect.left + 12f, slotTop + 25f, vAmtP)
-            canvas.drawText(truncateText(sub, vaultW - 24f, smallMutedPaint), vaultRect.left + 12f, slotTop + 34.5f, smallMutedPaint)
-            if (idx < vRows.lastIndex) {
-                canvas.drawLine(
-                    vaultRect.left + 12f,
-                    slotTop + vaultSlotH,
-                    vaultRect.right - 12f,
-                    slotTop + vaultSlotH,
-                    hairlinePaint
-                )
-            }
-        }
-
-        y = vaultRect.bottom + 12f
-
-        // ==================== 4. TOP CATEGORIES INLINE STRIP ====================
-        if (snapshot.topCategories.isNotEmpty()) {
-            val stripRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + 32f)
-            fillPaint.color = pal.ivoryTint
-            canvas.drawRoundRect(stripRect, 8f, 8f, fillPaint)
-            canvas.drawRoundRect(stripRect, 8f, 8f, warmBorderPaint)
-
-            val stripTitle = tr(language, "MAKUNDI KUU:", "TOP ACTIVITY:")
-            val sTitleP = Paint(trackedEyebrowPaint).apply {
-                color = pal.bronze
-                textSize = 7.0f
-            }
-            canvas.drawText(stripTitle, stripRect.left + 12f, stripRect.centerY() + 2.4f, sTitleP)
-
-            var sx = stripRect.left + 12f + sTitleP.measureText(stripTitle) + 12f
-            val availablePerChip = ((stripRect.right - 12f) - sx) / snapshot.topCategories.size
-            val catNameP = Paint(bodyBoldPaint).apply { textSize = 7.8f }
-            val catAmtP = Paint(mutedPaint).apply { textSize = 7.6f }
-
-            snapshot.topCategories.forEach { cat ->
-                val dotColor = if (cat.isIncome) pal.income else pal.personal
-                fillPaint.color = dotColor
-                canvas.drawCircle(sx + 3f, stripRect.centerY(), 2.8f, fillPaint)
-                val locCat = FormatUtils.localizedCategory(cat.categoryName, language)
-                val catText = "$locCat · ${FormatUtils.formatCompactMoney(cat.amount, currency)}"
-                canvas.drawText(
-                    truncateText(catText, (availablePerChip - 16f).coerceAtLeast(60f), catNameP),
-                    sx + 9f,
-                    stripRect.centerY() + 2.6f,
-                    if (cat.isIncome) catNameP else catAmtP
-                )
-                sx += availablePerChip
-            }
-            y = stripRect.bottom + 14f
-        } else {
-            y += 2f
-        }
-
-        // ==================== 5. EDITORIAL SWISS LEDGER CHRONICLE ====================
-        canvas.drawText(
-            tr(language, "DAFTARI LA MIAMALA KWA KIPINDI", "PERIOD LEDGER CHRONICLE"),
-            MARGIN_LEFT,
-            y,
-            trackedEyebrowPaint
-        )
-        val countRightP = Paint(smallMutedPaint).apply {
-            textAlign = Paint.Align.RIGHT
-            color = pal.inkSecondary
-        }
-        canvas.drawText(
-            "${snapshot.periodTransactions.size} ${tr(language, "miamala iliyohakikiwa", "verified entries")}",
-            CONTENT_RIGHT,
-            y,
-            countRightP
-        )
-        y += 8f
-
-        var tableBlockTop = y
-        y = drawLedgerColumnHeaders(canvas, y)
-
-        if (snapshot.periodTransactions.isEmpty()) {
-            val emptyRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + 44f)
-            val emptyPath = Path().apply {
-                addRoundRect(emptyRect, floatArrayOf(0f, 0f, 0f, 0f, 8f, 8f, 8f, 8f), Path.Direction.CW)
-            }
-            fillPaint.color = pal.cardIvory
-            canvas.drawPath(emptyPath, fillPaint)
-            canvas.drawRoundRect(RectF(MARGIN_LEFT, tableBlockTop, CONTENT_RIGHT, emptyRect.bottom), 8f, 8f, warmBorderPaint)
-            canvas.drawText(
-                tr(language, "Hakuna miamala iliyorekodiwa katika kipindi hiki.", "No transactions recorded during this period."),
-                MARGIN_LEFT + 14f,
-                y + 25f,
-                mutedPaint
+            val metaRows = listOf(
+                tr(language, "Kipindi", "Period") to periodLabel,
+                tr(language, "Imetolewa", "Issued") to today,
+                tr(language, "Sarafu", "Currency") to currency,
+                tr(language, "Miamala", "Entries") to "${snapshot.periodTransactions.size}",
+                tr(language, "Kumbukumbu", "Ref No.") to statementRef
             )
-            y = emptyRect.bottom + 14f
-        } else {
-            val rowH = 33f
-            snapshot.periodTransactions.forEachIndexed { idx, txn ->
-                if (y + rowH > PAGE_HEIGHT - 58f) {
-                    canvas.drawRoundRect(RectF(MARGIN_LEFT, tableBlockTop, CONTENT_RIGHT, y), 8f, 8f, warmBorderPaint)
-                    y = startContinuationPage()
-                    tableBlockTop = y - 25f
+            metaRows.forEachIndexed { idx, (lbl, valStr) ->
+                val ry = metaRect.top + 33f + idx * 14.5f
+                canvas.drawText(lbl, metaRect.left + 13f, ry, metaLblP)
+                canvas.drawText(truncateText(valStr, metaW - 78f, metaValP), metaRect.right - 13f, ry, metaValP)
+                if (idx < metaRows.lastIndex) {
+                    canvas.drawLine(metaRect.left + 13f, ry + 3.8f, metaRect.right - 13f, ry + 3.8f, hairlinePaint)
                 }
+            }
 
-                val bucket = AutoAccountingEngine.classifyTransaction(txn)
-                val (accentColor, softBg) = when {
-                    txn.isIncome -> pal.income to pal.incomeSoft
-                    bucket == AutoBucket.HOUSEHOLD_BILL -> pal.household to pal.householdSoft
-                    bucket == AutoBucket.SAVINGS -> pal.savings to pal.savingsSoft
-                    else -> pal.personal to pal.personalSoft
+            // Subtle Architectural Masthead Rule
+            var y = mastTop + metaCardH + 14f
+            fillPaint.color = pal.obsidian
+            canvas.drawRect(MARGIN_LEFT, y, MARGIN_LEFT + 54f, y + 1.8f, fillPaint)
+            fillPaint.color = pal.bronze
+            canvas.drawRect(MARGIN_LEFT + 54f, y, MARGIN_LEFT + 104f, y + 1.8f, fillPaint)
+            fillPaint.color = pal.borderWarm
+            canvas.drawRect(MARGIN_LEFT + 104f, y + 0.5f, CONTENT_RIGHT, y + 1.3f, fillPaint)
+            y += 16f
+
+            // ==================== 2. ITEMIZED TRANSACTION LEDGER (BODY FIRST) ====================
+            canvas.drawText(
+                tr(language, "DAFTARI LA MIAMALA KWA KIPINDI", "ITEMIZED TRANSACTION LEDGER"),
+                MARGIN_LEFT,
+                y,
+                trackedEyebrowPaint
+            )
+            val countRightP = Paint(smallMutedPaint).apply {
+                textAlign = Paint.Align.RIGHT
+                color = pal.inkSecondary
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            canvas.drawText(
+                "${snapshot.periodTransactions.size} ${tr(language, "miamala iliyohakikiwa", "verified entries")}",
+                CONTENT_RIGHT,
+                y,
+                countRightP
+            )
+            y += 9f
+
+            var tableBlockTop = y
+            y = drawLedgerColumnHeaders(canvas, y)
+
+            if (snapshot.periodTransactions.isEmpty()) {
+                val emptyRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + 48f)
+                val emptyPath = Path().apply {
+                    addRoundRect(emptyRect, floatArrayOf(0f, 0f, 0f, 0f, 8f, 8f, 8f, 8f), Path.Direction.CW)
                 }
-
-                val isLastRow = idx == snapshot.periodTransactions.lastIndex
-                val rowRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + rowH)
-                fillPaint.color = if (idx % 2 == 1) pal.ivoryTint else pal.cardIvory
-                if (isLastRow) {
-                    val lastPath = Path().apply {
-                        addRoundRect(rowRect, floatArrayOf(0f, 0f, 0f, 0f, 8f, 8f, 8f, 8f), Path.Direction.CW)
+                fillPaint.color = pal.cardIvory
+                canvas.drawPath(emptyPath, fillPaint)
+                canvas.drawRoundRect(RectF(MARGIN_LEFT, tableBlockTop, CONTENT_RIGHT, emptyRect.bottom), 8f, 8f, warmBorderPaint)
+                canvas.drawText(
+                    tr(language, "Hakuna miamala iliyorekodiwa katika kipindi hiki.", "No transactions recorded during this period."),
+                    MARGIN_LEFT + 14f,
+                    y + 27f,
+                    mutedPaint
+                )
+                y = emptyRect.bottom + 18f
+            } else {
+                val rowH = 34f
+                snapshot.periodTransactions.forEachIndexed { idx, txn ->
+                    if (y + rowH > PAGE_HEIGHT - 56f) {
+                        canvas.drawRoundRect(RectF(MARGIN_LEFT, tableBlockTop, CONTENT_RIGHT, y), 8f, 8f, warmBorderPaint)
+                        y = startNewPageWithMasthead(
+                            subtitle = tr(language, "Taarifa ya Fedha", "Financial Statement"),
+                            withLedgerHeaders = true
+                        )
+                        tableBlockTop = y - 26f
                     }
-                    canvas.drawPath(lastPath, fillPaint)
-                } else {
-                    canvas.drawRect(rowRect, fillPaint)
+
+                    val bucket = AutoAccountingEngine.classifyTransaction(txn)
+                    val (accentColor, softBg) = when {
+                        txn.isIncome -> pal.income to pal.incomeSoft
+                        bucket == AutoBucket.HOUSEHOLD_BILL -> pal.household to pal.householdSoft
+                        bucket == AutoBucket.SAVINGS -> pal.savings to pal.savingsSoft
+                        else -> pal.personal to pal.personalSoft
+                    }
+
+                    val isLastRow = idx == snapshot.periodTransactions.lastIndex
+                    val rowRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + rowH)
+                    fillPaint.color = if (idx % 2 == 1) pal.ivoryTint else pal.cardIvory
+                    if (isLastRow) {
+                        val lastPath = Path().apply {
+                            addRoundRect(rowRect, floatArrayOf(0f, 0f, 0f, 0f, 8f, 8f, 8f, 8f), Path.Direction.CW)
+                        }
+                        canvas.drawPath(lastPath, fillPaint)
+                    } else {
+                        canvas.drawRect(rowRect, fillPaint)
+                    }
+
+                    // Bucket color indicator dot + Date
+                    fillPaint.color = accentColor
+                    canvas.drawCircle(MARGIN_LEFT + 14f, y + 13.5f, 3.0f, fillPaint)
+                    val dateP = Paint(smallMutedPaint).apply {
+                        color = pal.inkSecondary
+                        textSize = 8.0f
+                    }
+                    canvas.drawText(txn.date.take(10), MARGIN_LEFT + 22f, y + 16f, dateP)
+
+                    // Entry Title + Sub-caption (Party · Category)
+                    val descMain = txn.description.ifBlank { FormatUtils.localizedCategory(txn.category, language) }
+                    canvas.drawText(
+                        truncateText(descMain, 214f, bodyBoldPaint),
+                        MARGIN_LEFT + 88f,
+                        y + 14.2f,
+                        bodyBoldPaint
+                    )
+
+                    val subParts = listOf(
+                        txn.party.trim(),
+                        FormatUtils.localizedCategory(txn.category, language)
+                    ).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+                    canvas.drawText(
+                        truncateText(subParts.ifBlank { "—" }, 214f, smallMutedPaint),
+                        MARGIN_LEFT + 88f,
+                        y + 25.8f,
+                        smallMutedPaint
+                    )
+
+                    // Soft Bucket Pill + Payment Method sub-caption
+                    val bucketLbl = truncateText(bucket.label(language), 104f, smallMutedPaint)
+                    val pillTxtP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = accentColor
+                        textSize = 7.1f
+                        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    }
+                    val pillW = (pillTxtP.measureText(bucketLbl) + 12f).coerceAtMost(116f)
+                    val pillRect = RectF(MARGIN_LEFT + 314f, y + 5.8f, MARGIN_LEFT + 314f + pillW, y + 18.8f)
+                    fillPaint.color = softBg
+                    canvas.drawRoundRect(pillRect, 4f, 4f, fillPaint)
+                    canvas.drawText(truncateText(bucketLbl, pillW - 10f, pillTxtP), pillRect.left + 6f, pillRect.centerY() + 2.3f, pillTxtP)
+
+                    val methodLabel = FormatUtils.localizedMethod(txn.method, language)
+                    canvas.drawText(
+                        truncateText(methodLabel, 110f, smallMutedPaint),
+                        MARGIN_LEFT + 314f,
+                        y + 28f,
+                        smallMutedPaint
+                    )
+
+                    // Tabular Right-Aligned Amount
+                    val amtPaint = Paint(rightBoldPaint).apply {
+                        color = accentColor
+                        textSize = 9.2f
+                    }
+                    val sign = if (txn.isIncome) "+" else "-"
+                    val amtStr = "$sign${FormatUtils.formatMoney(txn.amount, currency)}"
+                    canvas.drawText(
+                        truncateText(amtStr, 118f, amtPaint),
+                        CONTENT_RIGHT - 12f,
+                        y + 19.2f,
+                        amtPaint
+                    )
+
+                    if (!isLastRow) {
+                        canvas.drawLine(MARGIN_LEFT + 12f, y + rowH, CONTENT_RIGHT - 12f, y + rowH, hairlinePaint)
+                    }
+                    y += rowH
                 }
 
-                // Bucket color indicator dot + Date
-                fillPaint.color = accentColor
-                canvas.drawCircle(MARGIN_LEFT + 14f, y + 13f, 3.0f, fillPaint)
-                val dateP = Paint(smallMutedPaint).apply {
-                    color = pal.inkSecondary
-                    textSize = 8.0f
-                }
-                canvas.drawText(txn.date.take(10), MARGIN_LEFT + 22f, y + 15.5f, dateP)
+                // Frame completed ledger table
+                canvas.drawRoundRect(RectF(MARGIN_LEFT, tableBlockTop, CONTENT_RIGHT, y), 8f, 8f, warmBorderPaint)
+                y += 18f
+            }
 
-                // Entry Title + Sub-caption (Party · Category)
-                val descMain = txn.description.ifBlank { FormatUtils.localizedCategory(txn.category, language) }
-                canvas.drawText(
-                    truncateText(descMain, 214f, bodyBoldPaint),
-                    MARGIN_LEFT + 88f,
-                    y + 13.8f,
-                    bodyBoldPaint
+            // ==================== 3. BOTTOM TOTALS & EXECUTIVE FINANCIAL SUMMARY ====================
+            // All monetary totals, breakdown cards, net monolith & cashflow shares live exclusively at the BOTTOM.
+            val grandSummaryCoreH = 262f
+            if (y + grandSummaryCoreH > PAGE_HEIGHT - 52f) {
+                y = startNewPageWithMasthead(
+                    subtitle = tr(language, "Muhtasari wa Jumla ya Fedha", "Closing Totals & Summary"),
+                    withLedgerHeaders = false
                 )
+            }
 
-                val subParts = listOf(
-                    txn.party.trim(),
-                    FormatUtils.localizedCategory(txn.category, language)
-                ).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-                canvas.drawText(
-                    truncateText(subParts.ifBlank { "—" }, 214f, smallMutedPaint),
-                    MARGIN_LEFT + 88f,
-                    y + 25.2f,
-                    smallMutedPaint
-                )
+            // Section Divider & Eyebrow
+            fillPaint.color = pal.bronze
+            canvas.drawRect(MARGIN_LEFT, y, MARGIN_LEFT + 36f, y + 2f, fillPaint)
+            canvas.drawText(
+                tr(language, "MUHTASARI WA JUMLA NA HESABU KUU", "STATEMENT TOTALS & FINANCIAL SUMMARY"),
+                MARGIN_LEFT + 44f,
+                y + 3.2f,
+                trackedEyebrowPaint
+            )
+            y += 14f
 
-                // Soft Bucket Pill + Payment Method sub-caption
-                val bucketLbl = truncateText(bucket.label(language), 104f, smallMutedPaint)
-                val pillTxtP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = accentColor
-                    textSize = 7.1f
+            // A. Grand Closing Totals Monolith (Dark Obsidian + Bronze Accent)
+            val monoRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + 98f)
+            drawSoftElevation(canvas, monoRect, 11f)
+            fillPaint.color = pal.obsidian
+            canvas.drawRoundRect(monoRect, 11f, 11f, fillPaint)
+
+            canvas.save()
+            canvas.clipRect(monoRect)
+            val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.bronze
+                alpha = 34
+                style = Paint.Style.STROKE
+                strokeWidth = 1.2f
+            }
+            canvas.drawCircle(monoRect.right - 12f, monoRect.top + 10f, 46f, arcPaint)
+            canvas.drawCircle(monoRect.right - 12f, monoRect.top + 10f, 68f, arcPaint)
+            fillPaint.color = pal.bronze
+            canvas.drawRect(monoRect.left, monoRect.top, monoRect.right, monoRect.top + 3.2f, fillPaint)
+            canvas.restore()
+
+            val monoLbl = Paint(trackedEyebrowPaint).apply {
+                color = pal.bronzeLight
+                textSize = 6.9f
+                letterSpacing = 0.11f
+            }
+            val monoSubLbl = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.monoLabelMuted
+                textSize = 7.2f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val colW3 = CONTENT_WIDTH / 3f
+
+            val inflowStr = "+${FormatUtils.formatMoney(snapshot.incomeTotal, currency)}"
+            val outflowStr = "-${FormatUtils.formatMoney(snapshot.totalOutflow, currency)}"
+            val netFormatted = FormatUtils.formatMoney(snapshot.netBalance, currency)
+
+            val topCols = listOf(
+                Triple(tr(language, "JUMLA YA MAPATO", "TOTAL INFLOWS"), inflowStr, Color.parseColor("#B9D3EE")),
+                Triple(tr(language, "JUMLA YA MATOKEO", "TOTAL OUTFLOWS"), outflowStr, Color.parseColor("#E6C6C6")),
+                Triple(tr(language, "SALIO HALISI (JUMLA KUU)", "NET CLOSING BALANCE"), netFormatted, pal.cardIvory)
+            )
+            topCols.forEachIndexed { idx, (lbl, valStr, valColor) ->
+                val cx = monoRect.left + 16f + idx * colW3
+                canvas.drawText(lbl, cx, monoRect.top + 22f, monoLbl)
+                val valP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = valColor
+                    textSize = fitTextSize(valStr, colW3 - 24f, if (idx == 2) 15.5f else 13.0f, 9.0f)
                     typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 }
-                val pillW = (pillTxtP.measureText(bucketLbl) + 12f).coerceAtMost(116f)
-                val pillRect = RectF(MARGIN_LEFT + 314f, y + 5.5f, MARGIN_LEFT + 314f + pillW, y + 18.5f)
-                fillPaint.color = softBg
-                canvas.drawRoundRect(pillRect, 4f, 4f, fillPaint)
-                canvas.drawText(truncateText(bucketLbl, pillW - 10f, pillTxtP), pillRect.left + 6f, pillRect.centerY() + 2.3f, pillTxtP)
-
-                val methodLabel = FormatUtils.localizedMethod(txn.method, language)
-                canvas.drawText(
-                    truncateText(methodLabel, 110f, smallMutedPaint),
-                    MARGIN_LEFT + 314f,
-                    y + 27.5f,
-                    smallMutedPaint
-                )
-
-                // Tabular Right-Aligned Amount
-                val amtPaint = Paint(rightBoldPaint).apply {
-                    color = accentColor
-                    textSize = 9.2f
-                }
-                val sign = if (txn.isIncome) "+" else "-"
-                val amtStr = "$sign${FormatUtils.formatMoney(txn.amount, currency)}"
-                canvas.drawText(
-                    truncateText(amtStr, 118f, amtPaint),
-                    CONTENT_RIGHT - 12f,
-                    y + 18.8f,
-                    amtPaint
-                )
-
-                if (!isLastRow) {
-                    canvas.drawLine(MARGIN_LEFT + 12f, y + rowH, CONTENT_RIGHT - 12f, y + rowH, hairlinePaint)
-                }
-                y += rowH
+                canvas.drawText(valStr, cx, monoRect.top + 45f, valP)
             }
 
-            // Frame the completed ledger container
-            canvas.drawRoundRect(RectF(MARGIN_LEFT, tableBlockTop, CONTENT_RIGHT, y), 8f, 8f, warmBorderPaint)
-            y += 10f
-        }
+            // Internal Obsidian Hairline
+            fillPaint.color = pal.obsidianLine
+            canvas.drawRect(monoRect.left + 16f, monoRect.top + 59f, monoRect.right - 16f, monoRect.top + 60f, fillPaint)
 
-        // ==================== 6. CLOSING LEDGER TOTALS BAR & EXECUTIVE ATTESTATION ====================
-        if (y + 102f > PAGE_HEIGHT - 48f) {
-            drawFooter(canvas, pageNumber)
-            doc.finishPage(page)
-            pageNumber++
-            page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
-            canvas = page.canvas
-            drawPaperAndArchitecturalSpine(canvas)
+            val monoMetaVal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.cardIvory
+                textSize = 9.4f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val marginStr = snapshot.netMarginPercent?.let {
+                val sign = if (it >= 0.0) "+" else ""
+                String.format(Locale.US, "%s%.1f%%", sign, it)
+            } ?: "—"
 
-            val runTitle = Paint(heroSerifTitlePaint).apply { textSize = 13.5f }
-            canvas.drawText(tr(language, "Muhtasari wa Mwisho", "Closing Summary"), MARGIN_LEFT, 32f, runTitle)
+            canvas.drawText(
+                "${tr(language, "KIWANGO CHA SALIO", "NET MARGIN")}: $marginStr",
+                monoRect.left + 16f,
+                monoRect.top + 80f,
+                monoMetaVal
+            )
+            canvas.drawText(
+                "${tr(language, "MZUNGUKO JUMLA", "TOTAL VOLUME")}: ${FormatUtils.formatCompactMoney(snapshot.totalFlowVolume, currency)}",
+                monoRect.left + colW3 + 16f,
+                monoRect.top + 80f,
+                monoSubLbl
+            )
+
+            // Surplus / Deficit badge
+            val isSurplus = snapshot.netBalance >= 0.0
+            val statusText = when {
+                snapshot.periodTransactions.isEmpty() -> tr(language, "HAKUNA MIAMALA", "NO ACTIVITY")
+                isSurplus -> tr(language, "SALIO ZURI · SURPLUS", "VERIFIED SURPLUS")
+                else -> tr(language, "NAKISI · DEFICIT", "NET DEFICIT")
+            }
+            val statusBg = if (isSurplus) pal.surplusBg else pal.deficitBg
+            val statusTextColor = if (isSurplus) pal.surplusText else pal.deficitText
+            val stPaint = Paint(monoLbl).apply {
+                color = statusTextColor
+                textSize = 6.9f
+                textAlign = Paint.Align.CENTER
+            }
+            val stW = max(78f, stPaint.measureText(statusText) + 18f)
+            val stRect = RectF(monoRect.right - 16f - stW, monoRect.top + 69f, monoRect.right - 16f, monoRect.top + 87f)
+            fillPaint.color = statusBg
+            canvas.drawRoundRect(stRect, 5f, 5f, fillPaint)
+            canvas.drawText(statusText, stRect.centerX(), stRect.centerY() + 2.4f, stPaint)
+
+            y = monoRect.bottom + 12f
+
+            // B. 2x2 Bucket Totals Grid + Obligations & Reserve Vault (At Bottom!)
+            val gridLeftW = CONTENT_WIDTH * 0.64f
+            val pillarGap = 9f
+            val pillarW = (gridLeftW - pillarGap) / 2f
+            val pillarH = 62f
+            val matrixTotalH = pillarH * 2f + pillarGap
+
+            data class PillarSpec(
+                val title: String,
+                val amount: Double,
+                val count: Int,
+                val sharePct: Int,
+                val accentColor: Int,
+                val softColor: Int
+            )
+
+            val pillars = listOf(
+                PillarSpec(
+                    tr(language, "MAPATO YALIYOINGIA", "TOTAL INCOME"),
+                    snapshot.incomeTotal,
+                    snapshot.incomeCount,
+                    snapshot.incomeFlowSharePct,
+                    pal.income,
+                    pal.incomeSoft
+                ),
+                PillarSpec(
+                    tr(language, "MATUMIZI BINAFSI", "PERSONAL EXPENSES"),
+                    snapshot.personalExpenseTotal,
+                    snapshot.personalCount,
+                    snapshot.personalFlowSharePct,
+                    pal.personal,
+                    pal.personalSoft
+                ),
+                PillarSpec(
+                    tr(language, "BILI ZA NYUMBANI", "HOUSEHOLD BILLS"),
+                    snapshot.householdTotal,
+                    snapshot.householdCount,
+                    snapshot.householdFlowSharePct,
+                    pal.household,
+                    pal.householdSoft
+                ),
+                PillarSpec(
+                    tr(language, "AKIBA ILIYOWEKWA", "SAVINGS ALLOCATED"),
+                    snapshot.savingsTotal,
+                    snapshot.savingsCount,
+                    snapshot.savingsFlowSharePct,
+                    pal.savings,
+                    pal.savingsSoft
+                )
+            )
+
+            pillars.forEachIndexed { idx, p ->
+                val col = idx % 2
+                val row = idx / 2
+                val pLeft = MARGIN_LEFT + col * (pillarW + pillarGap)
+                val pTop = y + row * (pillarH + pillarGap)
+                val pRect = RectF(pLeft, pTop, pLeft + pillarW, pTop + pillarH)
+
+                drawSoftElevation(canvas, pRect, 9f)
+                fillPaint.color = pal.cardIvory
+                canvas.drawRoundRect(pRect, 9f, 9f, fillPaint)
+                canvas.drawRoundRect(pRect, 9f, 9f, warmBorderPaint)
+
+                fillPaint.color = p.accentColor
+                canvas.drawRoundRect(RectF(pRect.left, pRect.top + 10f, pRect.left + 3.5f, pRect.bottom - 10f), 2f, 2f, fillPaint)
+
+                fillPaint.color = p.softColor
+                canvas.drawCircle(pRect.right - 15f, pRect.top + 15f, 6.0f, fillPaint)
+                fillPaint.color = p.accentColor
+                canvas.drawCircle(pRect.right - 15f, pRect.top + 15f, 2.4f, fillPaint)
+
+                val pTitlePaint = Paint(trackedEyebrowPaint).apply {
+                    color = pal.inkSecondary
+                    textSize = 6.8f
+                    letterSpacing = 0.08f
+                }
+                val pAmountText = FormatUtils.formatMoney(p.amount, currency)
+                val pValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = p.accentColor
+                    textSize = fitTextSize(pAmountText, pillarW - 26f, 11.8f, 8.4f)
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                }
+                val pSubPaint = Paint(smallMutedPaint).apply { textSize = 7.3f }
+
+                canvas.drawText(truncateText(p.title, pillarW - 36f, pTitlePaint), pRect.left + 12f, pRect.top + 18f, pTitlePaint)
+                canvas.drawText(pAmountText, pRect.left + 12f, pRect.top + 38f, pValPaint)
+                val metaTxt = "${p.count} ${tr(language, "miamala", "entries")}  ·  ${p.sharePct}% ${tr(language, "mzunguko", "flow")}"
+                canvas.drawText(truncateText(metaTxt, pillarW - 20f, pSubPaint), pRect.left + 12f, pRect.top + 52.5f, pSubPaint)
+            }
+
+            // Right Column: Obligations & Reserve Vault Card
+            val vaultLeft = MARGIN_LEFT + gridLeftW + 10f
+            val vaultW = CONTENT_RIGHT - vaultLeft
+            val vaultRect = RectF(vaultLeft, y, CONTENT_RIGHT, y + matrixTotalH)
+            fillPaint.color = pal.stoneWarm
+            canvas.drawRoundRect(vaultRect, 10f, 10f, fillPaint)
+            canvas.drawRoundRect(vaultRect, 10f, 10f, stoneBorderPaint)
+
+            val vaultHeaderRect = RectF(vaultRect.left, vaultRect.top, vaultRect.right, vaultRect.top + 22f)
+            val vaultHeaderPath = Path().apply {
+                addRoundRect(vaultHeaderRect, floatArrayOf(10f, 10f, 10f, 10f, 0f, 0f, 0f, 0f), Path.Direction.CW)
+            }
+            fillPaint.color = pal.bronzeSoft
+            canvas.drawPath(vaultHeaderPath, fillPaint)
             fillPaint.color = pal.bronze
-            canvas.drawRect(MARGIN_LEFT, 40f, MARGIN_LEFT + 44f, 41.8f, fillPaint)
-            y = 56f
-        }
+            canvas.drawRect(vaultRect.left, vaultRect.top + 21f, vaultRect.right, vaultRect.top + 22.2f, fillPaint)
 
-        // Dark Obsidian Ledger Summary Strip
-        val closeRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + 36f)
-        fillPaint.color = pal.obsidian
-        canvas.drawRoundRect(closeRect, 8f, 8f, fillPaint)
-        fillPaint.color = pal.bronze
-        canvas.drawRect(closeRect.left + 12f, closeRect.top, closeRect.left + 68f, closeRect.top + 2f, fillPaint)
+            val vaultHdrPaint = Paint(trackedEyebrowPaint).apply {
+                color = pal.vaultHeaderInk
+                textSize = 6.9f
+                letterSpacing = 0.10f
+            }
+            canvas.drawText(
+                tr(language, "MADAI & AKIBA KUU", "OBLIGATIONS & VAULT"),
+                vaultRect.left + 12f,
+                vaultRect.top + 14.5f,
+                vaultHdrPaint
+            )
 
-        val sumColW = CONTENT_WIDTH / 3f
-        val sumLbl = Paint(trackedEyebrowPaint).apply {
-            color = pal.bronzeLight
-            textSize = 6.7f
-            letterSpacing = 0.09f
-        }
-        val sumVal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pal.cardIvory
-            textSize = 9.4f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val summaryCols = listOf(
-            tr(language, "JUMLA YA MAPATO", "TOTAL INFLOWS") to "+${FormatUtils.formatMoney(snapshot.incomeTotal, currency)}",
-            tr(language, "JUMLA YA MATOKEO", "TOTAL OUTFLOWS") to "-${FormatUtils.formatMoney(snapshot.totalOutflow, currency)}",
-            tr(language, "SALIO HALISI", "NET BALANCE") to FormatUtils.formatMoney(snapshot.netBalance, currency)
-        )
-        summaryCols.forEachIndexed { idx, (lbl, valStr) ->
-            val cx = closeRect.left + 14f + idx * sumColW
-            canvas.drawText(lbl, cx, closeRect.top + 13.5f, sumLbl)
-            canvas.drawText(truncateText(valStr, sumColW - 20f, sumVal), cx, closeRect.top + 27.5f, sumVal)
-        }
-        y = closeRect.bottom + 14f
+            val vaultSlotH = (matrixTotalH - 23f) / 3f
+            val vRows = listOf(
+                Triple(
+                    tr(language, "Madai ya Ankara", "Receivables"),
+                    FormatUtils.formatCompactMoney(snapshot.receivablesAmount, currency),
+                    "${snapshot.openInvoicesCount} ${tr(language, "ankara wazi", "open invoices")}"
+                ),
+                Triple(
+                    tr(language, "Bili Zinazodaiwa", "Unpaid Bills"),
+                    FormatUtils.formatCompactMoney(snapshot.unpaidBillsAmount, currency),
+                    "${snapshot.unpaidBillsCount} ${tr(language, "bili hazijalipwa", "bills pending")}"
+                ),
+                Triple(
+                    tr(language, "Mfuko wa Akiba", "Savings Vault"),
+                    FormatUtils.formatCompactMoney(snapshot.totalSavingsVault, currency),
+                    "${snapshot.savingsGoalsCount} ${tr(language, "malengo", "goals")} · ${snapshot.averageGoalCompletionPct}%"
+                )
+            )
+            vRows.forEachIndexed { idx, (lbl, amt, sub) ->
+                val slotTop = vaultRect.top + 23f + idx * vaultSlotH
+                val vLblP = Paint(smallMutedPaint).apply {
+                    color = pal.inkSecondary
+                    textSize = 7.3f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                }
+                val vAmtP = Paint(bodyBoldPaint).apply {
+                    color = if (idx == 1 && snapshot.unpaidBillsAmount > 0.0) pal.personal else pal.inkPrimary
+                    textSize = fitTextSize(amt, vaultW - 24f, 10.4f, 8.2f)
+                }
+                canvas.drawText(lbl, vaultRect.left + 12f, slotTop + 11.5f, vLblP)
+                canvas.drawText(amt, vaultRect.left + 12f, slotTop + 23.5f, vAmtP)
+                canvas.drawText(truncateText(sub, vaultW - 24f, smallMutedPaint), vaultRect.left + 12f, slotTop + 32.8f, smallMutedPaint)
+                if (idx < vRows.lastIndex) {
+                    canvas.drawLine(
+                        vaultRect.left + 12f,
+                        slotTop + vaultSlotH,
+                        vaultRect.right - 12f,
+                        slotTop + vaultSlotH,
+                        hairlinePaint
+                    )
+                }
+            }
+            y = vaultRect.bottom + 12f
 
-        // Attestation Signature & Portfolio Seal Row
-        if (y + 52f <= PAGE_HEIGHT - 44f) {
+            // C. Cashflow Allocation Proportion Ribbon (Bottom Analytics)
+            if (y + 74f > PAGE_HEIGHT - 50f) {
+                y = startNewPageWithMasthead(
+                    subtitle = tr(language, "Mgawanyo wa Fedha & Uthibitisho", "Allocation & Attestation"),
+                    withLedgerHeaders = false
+                )
+            }
+
+            val allocRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + 68f)
+            drawSoftElevation(canvas, allocRect, 10f)
+            fillPaint.color = pal.cardIvory
+            canvas.drawRoundRect(allocRect, 10f, 10f, fillPaint)
+            canvas.drawRoundRect(allocRect, 10f, 10f, warmBorderPaint)
+
+            canvas.drawText(
+                tr(language, "MGAWANYO WA MTIRIRIKO WA FEDHA", "CASHFLOW ALLOCATION RATIO"),
+                allocRect.left + 14f,
+                allocRect.top + 17f,
+                trackedEyebrowPaint
+            )
+
+            val barLeft = allocRect.left + 14f
+            val barRight = allocRect.right - 14f
+            val barWidth = barRight - barLeft
+            val barTop = allocRect.top + 25f
+            val barBottom = barTop + 9.5f
+
+            data class FlowSegment(
+                val label: String,
+                val amount: Double,
+                val pct: Int,
+                val color: Int
+            )
+
+            val segments = listOf(
+                FlowSegment(tr(language, "Mapato", "Money In"), snapshot.incomeTotal, snapshot.incomeFlowSharePct, pal.income),
+                FlowSegment(tr(language, "Matumizi", "Expenses"), snapshot.personalExpenseTotal, snapshot.personalFlowSharePct, pal.personal),
+                FlowSegment(tr(language, "Nyumbani", "Household"), snapshot.householdTotal, snapshot.householdFlowSharePct, pal.household),
+                FlowSegment(tr(language, "Akiba", "Savings"), snapshot.savingsTotal, snapshot.savingsFlowSharePct, pal.savings)
+            )
+
+            val activeSegments = segments.filter { it.amount > 0.005 }
+            if (activeSegments.isEmpty() || snapshot.totalFlowVolume <= 0.005) {
+                fillPaint.color = pal.stoneMuted
+                canvas.drawRoundRect(RectF(barLeft, barTop, barRight, barBottom), 4.5f, 4.5f, fillPaint)
+            } else {
+                val segGap = 2.5f
+                val usableW = (barWidth - segGap * (activeSegments.size - 1)).coerceAtLeast(16f)
+                var curX = barLeft
+                activeSegments.forEachIndexed { idx, seg ->
+                    if (curX >= barRight - 2f) return@forEachIndexed
+                    val rawW = ((seg.amount / snapshot.totalFlowVolume) * usableW).toFloat()
+                    val segW = if (idx == activeSegments.lastIndex) {
+                        (barRight - curX).coerceAtLeast(2f)
+                    } else {
+                        rawW.coerceAtLeast(4f).coerceAtMost((barRight - curX - segGap).coerceAtLeast(2f))
+                    }
+                    val segRight = (curX + segW).coerceIn(curX + 1.5f, barRight)
+                    val segRect = RectF(curX, barTop, segRight, barBottom)
+                    fillPaint.color = seg.color
+                    val r = 4.2f
+                    val radii = when {
+                        activeSegments.size == 1 -> floatArrayOf(r, r, r, r, r, r, r, r)
+                        idx == 0 -> floatArrayOf(r, r, 1.5f, 1.5f, 1.5f, 1.5f, r, r)
+                        idx == activeSegments.lastIndex -> floatArrayOf(1.5f, 1.5f, r, r, r, r, 1.5f, 1.5f)
+                        else -> floatArrayOf(1.5f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f)
+                    }
+                    val segPath = Path().apply { addRoundRect(segRect, radii, Path.Direction.CW) }
+                    canvas.drawPath(segPath, fillPaint)
+                    curX = segRect.right + segGap
+                }
+            }
+
+            val legColW = barWidth / 4f
+            val legLblPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.inkSecondary
+                textSize = 7.3f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val legValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = pal.inkPrimary
+                textSize = 8.2f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            segments.forEachIndexed { idx, seg ->
+                val lx = barLeft + idx * legColW
+                fillPaint.color = seg.color
+                canvas.drawRoundRect(RectF(lx, allocRect.top + 42f, lx + 3.5f, allocRect.top + 59f), 1.5f, 1.5f, fillPaint)
+                canvas.drawText("${seg.label} (${seg.pct}%)", lx + 8f, allocRect.top + 48.5f, legLblPaint)
+                canvas.drawText(
+                    truncateText(FormatUtils.formatCompactMoney(seg.amount, currency), legColW - 12f, legValPaint),
+                    lx + 8f,
+                    allocRect.top + 59.5f,
+                    legValPaint
+                )
+            }
+            y = allocRect.bottom + 10f
+
+            // D. Top Activity Strip (if categories exist)
+            if (snapshot.topCategories.isNotEmpty()) {
+                if (y + 38f > PAGE_HEIGHT - 50f) {
+                    y = startNewPageWithMasthead(
+                        subtitle = tr(language, "Makundi Kuu & Uthibitisho", "Top Categories & Attestation"),
+                        withLedgerHeaders = false
+                    )
+                }
+                val stripRect = RectF(MARGIN_LEFT, y, CONTENT_RIGHT, y + 30f)
+                fillPaint.color = pal.ivoryTint
+                canvas.drawRoundRect(stripRect, 8f, 8f, fillPaint)
+                canvas.drawRoundRect(stripRect, 8f, 8f, warmBorderPaint)
+
+                val stripTitle = tr(language, "MAKUNDI KUU:", "TOP ACTIVITY:")
+                val sTitleP = Paint(trackedEyebrowPaint).apply {
+                    color = pal.bronze
+                    textSize = 6.9f
+                }
+                canvas.drawText(stripTitle, stripRect.left + 12f, stripRect.centerY() + 2.4f, sTitleP)
+
+                var sx = stripRect.left + 12f + sTitleP.measureText(stripTitle) + 12f
+                val availablePerChip = ((stripRect.right - 12f) - sx) / snapshot.topCategories.size
+                val catNameP = Paint(bodyBoldPaint).apply { textSize = 7.7f }
+                val catAmtP = Paint(mutedPaint).apply { textSize = 7.5f }
+
+                snapshot.topCategories.forEach { cat ->
+                    val dotColor = if (cat.isIncome) pal.income else pal.personal
+                    fillPaint.color = dotColor
+                    canvas.drawCircle(sx + 3f, stripRect.centerY(), 2.8f, fillPaint)
+                    val locCat = FormatUtils.localizedCategory(cat.categoryName, language)
+                    val catText = "$locCat · ${FormatUtils.formatCompactMoney(cat.amount, currency)}"
+                    canvas.drawText(
+                        truncateText(catText, (availablePerChip - 16f).coerceAtLeast(60f), catNameP),
+                        sx + 9f,
+                        stripRect.centerY() + 2.5f,
+                        if (cat.isIncome) catNameP else catAmtP
+                    )
+                    sx += availablePerChip
+                }
+                y = stripRect.bottom + 12f
+            }
+
+            // E. Executive Signatory & Verified Copyright Seal
+            if (y + 52f > PAGE_HEIGHT - 46f) {
+                y = startNewPageWithMasthead(
+                    subtitle = tr(language, "Uthibitisho Rasmi", "Official Attestation"),
+                    withLedgerHeaders = false
+                )
+            }
             val dashedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = pal.borderStone
                 style = Paint.Style.STROKE
                 strokeWidth = 1f
                 pathEffect = DashPathEffect(floatArrayOf(4f, 3f), 0f)
             }
-            val sigY = y + 24f
+            val sigY = y + 22f
             canvas.drawLine(MARGIN_LEFT, sigY, MARGIN_LEFT + 195f, sigY, dashedPaint)
             val signer = settings.ownerName.ifBlank { businessName }
             canvas.drawText(truncateText(signer, 195f, bodyBoldPaint), MARGIN_LEFT, sigY + 12.5f, bodyBoldPaint)
@@ -1097,8 +1139,7 @@ object FinancialStatementPdfGenerator {
                 smallMutedPaint
             )
 
-            // Right Rectangular Architectural Seal Stamp
-            val sealBox = RectF(CONTENT_RIGHT - 200f, y + 2f, CONTENT_RIGHT, y + 46f)
+            val sealBox = RectF(CONTENT_RIGHT - 204f, y, CONTENT_RIGHT, y + 44f)
             fillPaint.color = pal.stoneWarm
             canvas.drawRoundRect(sealBox, 6f, 6f, fillPaint)
             canvas.drawRoundRect(sealBox, 6f, 6f, bronzeBorderPaint)
@@ -1107,35 +1148,44 @@ object FinancialStatementPdfGenerator {
 
             val sealHdr = Paint(trackedEyebrowPaint).apply {
                 color = pal.sealHeaderInk
-                textSize = 6.8f
+                textSize = 6.7f
                 letterSpacing = 0.11f
             }
             val sealCode = Paint(bodyBoldPaint).apply {
                 color = pal.inkPrimary
-                textSize = 8.2f
+                textSize = 8.1f
             }
             canvas.drawText(
                 tr(language, "MUHURI WA MFUMO · 0% UPOTEVU", "VERIFIED DOSSIER · 0% LOSS"),
                 sealBox.left + 16f,
-                sealBox.top + 18f,
+                sealBox.top + 17f,
                 sealHdr
             )
             canvas.drawText(
                 "REG ${CopyrightVault.REGISTRATION_CODE}  ·  ${period.name}",
                 sealBox.left + 16f,
-                sealBox.top + 33f,
+                sealBox.top + 32f,
                 sealCode
             )
-        }
 
-        drawFooter(canvas, pageNumber)
-        doc.finishPage(page)
+            drawFooter(canvas, pageNumber)
+            doc.finishPage(page)
 
-        return ByteArrayOutputStream().use { baos ->
-            doc.writeTo(baos)
-            doc.close()
-            baos.toByteArray()
+            return ByteArrayOutputStream().use { baos ->
+                doc.writeTo(baos)
+                baos.toByteArray()
+            }
+        } finally {
+            runCatching { doc.close() }
         }
+    }
+
+    fun printStatementPdf(context: Context, title: String, pdfBytes: ByteArray): Boolean {
+        return PdfPrintHelper.printPdfBytes(
+            context = context,
+            jobTitle = title,
+            pdfBytes = pdfBytes
+        )
     }
 
     private fun fitTextSize(text: String, maxWidth: Float, maxSize: Float, minSize: Float): Float {
@@ -1152,10 +1202,16 @@ object FinancialStatementPdfGenerator {
     }
 
     private fun truncateText(text: String, maxWidth: Float, paint: Paint): String {
-        if (maxWidth <= 0f || paint.measureText(text) <= maxWidth) return text
+        if (text.isEmpty() || maxWidth <= 0f || paint.measureText(text) <= maxWidth) return text
         var end = text.length
         while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
             end--
+            if (end > 1 && Character.isHighSurrogate(text[end - 1])) {
+                end--
+            }
+        }
+        if (end > 0 && Character.isHighSurrogate(text[end - 1])) {
+            end = (end - 1).coerceAtLeast(1)
         }
         return text.substring(0, end) + "…"
     }

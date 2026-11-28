@@ -2,6 +2,7 @@ package tz.mengidata.app.data.accounting
 
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
+import tz.mengidata.app.data.db.PendingTransactionEntity
 import tz.mengidata.app.data.db.SavingsGoalEntity
 import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.data.db.TransactionEntity
@@ -146,6 +147,9 @@ data class ZeroLossLedgerSummary(
     val highBillIds: Set<String> = emptySet(),
     val highBillAlertSw: String = "",
     val highBillAlertEn: String = "",
+    val pendingPaidSynced: Double = 0.0,
+    val pendingRemainingReceivable: Double = 0.0,
+    val pendingRemainingPayable: Double = 0.0,
     val totalRecordsCount: Int = 0,
     val missingSyncCount: Int = 0
 ) {
@@ -683,17 +687,25 @@ object AutoAccountingEngine {
         invoices: List<InvoiceWithItems>,
         savingsGoals: List<SavingsGoalEntity>,
         savingsLogs: List<SavingsLogEntity>,
-        currency: String = "TZS"
+        currency: String = "TZS",
+        pendingTransactions: List<PendingTransactionEntity> = emptyList()
     ): ZeroLossLedgerSummary {
         val today = FormatUtils.todayIso()
         val txnIds = transactions.map { it.id }.toSet()
 
-        // Verify zero-loss sync integrity for paid bills & paid invoices
+        // Verify zero-loss sync integrity for paid bills, paid invoices & paid/partial pending transactions
         val missingBillLinks = bills.count { it.paid && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds) }
         val missingInvoiceLinks = invoices.count {
             !it.isDraft && it.invoice.amountPaid > 0.005 &&
                 (it.invoice.linkedTxnId.isNullOrBlank() || it.invoice.linkedTxnId !in txnIds)
         }
+        val missingPendingLinks = pendingTransactions.count {
+            it.effectivePaidAmount > 0.005 &&
+                (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds)
+        }
+        val pendingPaidSynced = pendingTransactions.sumOf { it.effectivePaidAmount }
+        val pendingRemainingReceivable = pendingTransactions.filter { it.isIncome && !it.isFullyPaid }.sumOf { it.remainingAmount }
+        val pendingRemainingPayable = pendingTransactions.filter { !it.isIncome && !it.isFullyPaid }.sumOf { it.remainingAmount }
 
         val operatingIncome = transactions
             .filter { it.isIncome && it.source != "savings" }
@@ -810,8 +822,11 @@ object AutoAccountingEngine {
             highBillIds = highBillIds,
             highBillAlertSw = highBillAlertSw,
             highBillAlertEn = highBillAlertEn,
-            totalRecordsCount = transactions.size + bills.size + invoices.size + savingsLogs.size,
-            missingSyncCount = missingBillLinks + missingInvoiceLinks
+            pendingPaidSynced = pendingPaidSynced,
+            pendingRemainingReceivable = pendingRemainingReceivable,
+            pendingRemainingPayable = pendingRemainingPayable,
+            totalRecordsCount = transactions.size + bills.size + invoices.size + savingsLogs.size + pendingTransactions.size,
+            missingSyncCount = missingBillLinks + missingInvoiceLinks + missingPendingLinks
         )
     }
 
@@ -845,5 +860,79 @@ object AutoAccountingEngine {
         text.contains("matengenezo") || text.contains("repair") || text.contains("garage") -> "Matengenezo"
         text.contains("matangazo") || text.contains("ads") || text.contains("marketing") -> "Masoko & matangazo"
         else -> "Matumizi mengine"
+    }
+
+    /**
+     * Builds the mirrored [TransactionEntity] for a partially paid, fully paid, or completed
+     * [PendingTransactionEntity] so every shilling recognized updates Dashboard, Balance,
+     * Category Analytics, Business Health, and Statement PDFs identically.
+     */
+    fun buildPendingSyncTransaction(
+        pending: PendingTransactionEntity,
+        txnId: String,
+        txnDate: String,
+        currency: String = "TZS",
+        completedToLedger: Boolean = false,
+        existingCreatedAt: String = ""
+    ): TransactionEntity {
+        val cleanTotal = if (pending.amount.isFinite()) max(pending.amount, 0.0) else 0.0
+        val cleanAmount = if (completedToLedger) cleanTotal else pending.effectivePaidAmount
+        val cleanType = if (pending.type == "income") "income" else "expense"
+        val isHousehold = cleanType == "expense" &&
+            isHouseholdText("${pending.description} ${pending.category} ${pending.party}")
+        val isSavings = cleanType == "expense" && !isHousehold &&
+            (pending.category.equals("Akiba", ignoreCase = true) ||
+                pending.category.equals("Savings", ignoreCase = true))
+
+        val resolvedSource = when {
+            isHousehold -> HOUSEHOLD_SOURCE
+            isSavings -> "savings"
+            completedToLedger -> "manual"
+            else -> "pending"
+        }
+        val resolvedCategory = when {
+            isHousehold -> HOUSEHOLD_CATEGORY
+            isSavings -> "Akiba"
+            pending.category.isNotBlank() -> pending.category.trim()
+            cleanType == "income" -> "Mapato mengine"
+            else -> "Matumizi mengine"
+        }
+
+        val cur = currency.ifBlank { "TZS" }
+        val syncSummary = if (!completedToLedger) {
+            if (pending.isFullyPaid) {
+                "Malipo kamili kutoka Miamala Inayosubiri"
+            } else {
+                "Malipo ya sehemu (${FormatUtils.formatCompactMoney(cleanAmount, cur)} / ${FormatUtils.formatCompactMoney(cleanTotal, cur)} · Bado: ${FormatUtils.formatCompactMoney(pending.remainingAmount, cur)})"
+            }
+        } else {
+            ""
+        }
+        val combinedNotes = buildList {
+            if (syncSummary.isNotBlank()) add(syncSummary)
+            if (pending.phoneNumber.isNotBlank()) add("Simu: ${pending.phoneNumber.trim()}")
+            if (pending.location.isNotBlank()) add("Eneo: ${pending.location.trim()}")
+            if (pending.details.isNotBlank()) add(pending.details.trim())
+        }.joinToString(" • ")
+
+        return TransactionEntity(
+            id = txnId,
+            type = cleanType,
+            date = txnDate.ifBlank { FormatUtils.todayIso() },
+            description = pending.description.trim(),
+            party = pending.party.trim(),
+            category = resolvedCategory,
+            amount = cleanAmount,
+            method = pending.method.ifBlank { "M-Pesa" },
+            reference = when {
+                completedToLedger -> ""
+                pending.isFullyPaid -> "FULL"
+                else -> "PARTIAL"
+            },
+            notes = combinedNotes,
+            source = resolvedSource,
+            linkedId = if (completedToLedger) null else pending.id,
+            createdAt = existingCreatedAt.ifBlank { FormatUtils.nowIsoTimestamp() }
+        )
     }
 }

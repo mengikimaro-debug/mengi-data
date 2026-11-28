@@ -254,19 +254,23 @@ data class PendingTransactionEntity(
     val paidAmount: Double = 0.0,
     val method: String = "M-Pesa",
     val expectedDate: String = FormatUtils.todayIso(),
+    val linkedTxnId: String? = null,
     val createdAt: String = FormatUtils.nowIsoTimestamp()
 ) {
     val isIncome: Boolean get() = type == "income"
     val isOverdue: Boolean get() = !isFullyPaid && FormatUtils.isOverdue(expectedDate)
 
+    private val safeTotalAmount: Double
+        get() = if (amount.isFinite()) max(amount, 0.0) else 0.0
+
     val effectivePaidAmount: Double
-        get() = paidAmount.coerceIn(0.0, max(amount, 0.0))
+        get() = (if (paidAmount.isFinite()) paidAmount else 0.0).coerceIn(0.0, safeTotalAmount)
 
     val remainingAmount: Double
-        get() = max(amount - effectivePaidAmount, 0.0)
+        get() = max(safeTotalAmount - effectivePaidAmount, 0.0)
 
     val isFullyPaid: Boolean
-        get() = amount > 0.0 && remainingAmount <= 0.005
+        get() = safeTotalAmount > 0.0 && remainingAmount <= 0.005
 
     val isPartiallyPaid: Boolean
         get() = effectivePaidAmount > 0.005 && remainingAmount > 0.005
@@ -275,7 +279,7 @@ data class PendingTransactionEntity(
         get() = effectivePaidAmount <= 0.005
 
     val paymentProgressRatio: Float
-        get() = if (amount <= 0.0) 0f else (effectivePaidAmount / amount).toFloat().coerceIn(0f, 1f)
+        get() = if (safeTotalAmount <= 0.0) 0f else (effectivePaidAmount / safeTotalAmount).toFloat().coerceIn(0f, 1f)
 }
 
 

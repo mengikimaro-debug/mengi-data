@@ -125,15 +125,16 @@ object FormatUtils {
     }
 
     fun formatMoney(amount: Double, currency: String = "TZS"): String {
+        val safeAmount = if (amount.isFinite()) amount else 0.0
         val cur = currency.trim().ifBlank { "TZS" }.uppercase(Locale.ROOT)
         if (cur == "TZS") {
-            val rounded = amount.roundToLong()
+            val rounded = safeAmount.roundToLong()
             val prefix = if (rounded < 0) "-" else ""
             val formatted = numberFormatLocal.get()?.format(abs(rounded)) ?: abs(rounded).toString()
             return "$prefix$cur $formatted"
         }
-        val absVal = abs(amount)
-        val prefix = if (amount < -0.004) "-" else ""
+        val absVal = abs(safeAmount)
+        val prefix = if (safeAmount < -0.004) "-" else ""
         val hasDecimals = abs(absVal - absVal.roundToLong()) > 0.004
         val formatted = if (hasDecimals) {
             decimalFormatLocal.get()?.format(absVal) ?: String.format(Locale.US, "%.2f", absVal)
@@ -145,14 +146,15 @@ object FormatUtils {
     }
 
     fun formatCompactMoney(amount: Double, currency: String = "TZS"): String {
+        val safeAmount = if (amount.isFinite()) amount else 0.0
         val cur = currency.trim().ifBlank { "TZS" }.uppercase(Locale.ROOT)
-        val absVal = abs(amount)
-        val sign = if (amount < -0.004) "-" else ""
+        val absVal = abs(safeAmount)
+        val sign = if (safeAmount < -0.004) "-" else ""
         return when {
             absVal >= 1_000_000_000 -> String.format(Locale.US, "%s%s %.1fB", sign, cur, absVal / 1_000_000_000.0)
             absVal >= 1_000_000 -> String.format(Locale.US, "%s%s %.1fM", sign, cur, absVal / 1_000_000.0)
             absVal >= 10_000 -> String.format(Locale.US, "%s%s %.0fK", sign, cur, absVal / 1_000.0)
-            else -> formatMoney(amount, cur)
+            else -> formatMoney(safeAmount, cur)
         }
     }
 

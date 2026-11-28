@@ -882,8 +882,8 @@ fun SettingsScreen(
                             Text(
                                 text = tr(
                                     language,
-                                    "Pakua Ripoti ya Excel (.xls — Kurasa 5)",
-                                    "Export Excel Report (.xls — 5 Tabs)"
+                                    "Fungua & Pakua Ripoti ya Excel (.xlsx — Kurasa 6)",
+                                    "View & Export Excel Report (.xlsx — 6 Tabs)"
                                 ),
                                 textAlign = TextAlign.Center,
                                 maxLines = 2

@@ -544,9 +544,17 @@ fun DashboardScreen(
                                 icon = Icons.Rounded.Description,
                                 iconBg = colors.warningSoft,
                                 iconTint = colors.warning,
-                                label = tr(language, "Madai ya Ankara", "Receivables"),
-                                value = FormatUtils.formatCompactMoney(metrics.receivablesBalance, currency),
-                                caption = tr(language, "Salio linalodaiwa", "Unpaid invoices"),
+                                label = tr(language, "Madai & Inayosubiri", "Receivables"),
+                                value = FormatUtils.formatCompactMoney(metrics.receivablesBalance + metrics.pendingReceivables, currency),
+                                caption = if (metrics.pendingReceivables > 0.005) {
+                                    tr(
+                                        language,
+                                        "Inayosubiri: ${FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency)}",
+                                        "Pending due: ${FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency)}"
+                                    )
+                                } else {
+                                    tr(language, "Salio linalodaiwa", "Unpaid invoices")
+                                },
                                 onClick = onOpenInvoices
                             )
                             DashboardKpiTile(
@@ -555,11 +563,17 @@ fun DashboardScreen(
                                 iconBg = colors.expenseSoft,
                                 iconTint = colors.expense,
                                 label = tr(language, "Bili Zinazodaiwa", "Unpaid Bills"),
-                                value = FormatUtils.formatCompactMoney(metrics.unpaidBillsTotal, currency),
-                                caption = if (metrics.overdueBillsCount > 0) {
-                                    tr(language, "${metrics.overdueBillsCount} zimechelewa", "${metrics.overdueBillsCount} overdue")
-                                } else {
-                                    tr(language, "Hakuna zilizochelewa", "All on schedule")
+                                value = FormatUtils.formatCompactMoney(metrics.unpaidBillsTotal + metrics.pendingPayables, currency),
+                                caption = when {
+                                    metrics.overdueBillsCount > 0 ->
+                                        tr(language, "${metrics.overdueBillsCount} zimechelewa", "${metrics.overdueBillsCount} overdue")
+                                    metrics.pendingPayables > 0.005 ->
+                                        tr(
+                                            language,
+                                            "Inayosubiri: ${FormatUtils.formatCompactMoney(metrics.pendingPayables, currency)}",
+                                            "Pending out: ${FormatUtils.formatCompactMoney(metrics.pendingPayables, currency)}"
+                                        )
+                                    else -> tr(language, "Hakuna zilizochelewa", "All on schedule")
                                 },
                                 onClick = onOpenBills
                             )

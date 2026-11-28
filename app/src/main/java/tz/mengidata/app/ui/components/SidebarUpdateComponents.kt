@@ -735,8 +735,8 @@ fun UpdateScreen(
             val displayNotesVersion = activeInfo?.takeIf { it.releaseNotes.isNotBlank() }?.version ?: BuildConfig.VERSION_NAME
             val displayNotesBody = activeInfo?.releaseNotes?.trim()?.takeIf { it.isNotBlank() } ?: tr(
                 language,
-                "• Ulinzi wa Biometric (AndroidX Biometric): Thibitisha kwa Alama ya Kidole au Uso kulinda data za fedha.\n• Staili Mpya ya Statements za Fedha (Editorial Dossier PDF) zenye mtiririko wa fedha na muhtasari wa salio.\n• Hatimiliki & Ulinzi wa Nakala (Anti-Clone), Anti-Screenshot (FLAG_SECURE) na muonekano tulivu wa Zero-Green Matte.",
-                "• AndroidX Biometric Authentication: Protect financial access with Fingerprint, Face, or Device Lock.\n• Redesigned Financial Statements (Editorial Dossier PDF) with cashflow breakdown & clean typography.\n• Copyright & Anti-Clone Guard, FLAG_SECURE screen privacy & Zero-Green Matte Light/Dark palette."
+                "• Malipo ya Nusu & Kamili Kiotomatiki: Kila kiasi kinacholipwa kwenye miamala inayosubiri hutambuliwa na kuunganishwa moja kwa moja kwenye mfumo mzima.\n• Ripoti Kuu ya Excel (.xlsx) Yenye Muonekano Mpya: Kurasa 6 zilizopangwa kwa uwazi (Muhtasari, Miamala, Bili, Akiba, Nyumbani, Zinazosubiri).\n• Taarifa za PDF (Jumla Chini) & Mfumo Ulioboreshwa wa Print, Ulinzi wa Biometric (AndroidX) na Hatimiliki (Anti-Clone).",
+                "• Automatic Partial & Full Payment Sync: Partial or full payments on pending items are instantly recognized across balances, PDF statements & Excel.\n• Executive Excel Workbook (.xlsx) Redesign: 6 cleanly styled sheets (Summary, Transactions, Bills, Savings, Household, Pending) with full in-app viewer.\n• Premium Bottom-Totals Statement PDF, Fixed Android Print Pipeline, Biometric App Lock & Anti-Clone Copyright Guard."
             )
             item {
                 MengiCard(contentPadding = 20.dp) {

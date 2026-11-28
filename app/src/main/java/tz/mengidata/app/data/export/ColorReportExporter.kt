@@ -6,6 +6,7 @@ import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.BusinessSettingsEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
+import tz.mengidata.app.data.db.PendingTransactionEntity
 import tz.mengidata.app.data.db.SavingsGoalEntity
 import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.data.db.TransactionCategoryEntity
@@ -17,18 +18,552 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.security.CopyrightVault
 import java.util.Locale
 
+data class ExcelExecutiveSummary(
+    val businessName: String,
+    val ownerName: String,
+    val currency: String,
+    val date: String,
+    val totalMoneyIn: Double,
+    val totalDirectExpenses: Double,
+    val totalBillsPaid: Double,
+    val totalBillsUnpaid: Double,
+    val totalHouseholdBills: Double,
+    val netSavingsBalance: Double,
+    val pendingRemaining: Double,
+    val pendingCount: Int,
+    val verifiedCashBalance: Double,
+    val totalNetWorthWithSavings: Double,
+    val totalRecordsCount: Int,
+    val isTodayBillHigh: Boolean,
+    val highBillAlertText: String,
+    val copyrightNotice: String,
+    val copyrightCode: String
+)
+
+data class ColorExcelReportBundle(
+    val filename: String,
+    val mimeType: String,
+    val xlsxBytes: ByteArray,
+    val sheets: List<ExcelSheetModel>,
+    val summary: ExcelExecutiveSummary
+)
+
 /**
  * Generates:
- * 1. Color-coded multi-sheet Excel SpreadsheetML (.xls) with REAL colored rows/cells
- *    and strictly separated tabs: Muhtasari_Auto, Miamala_Transactions, Bili_Bills, Akiba_Savings.
- * 2. Strictly separated CSV files (Transactions-only, Bills-only, Savings-only, and Master Separated CSV)
+ * 1. Genuine OpenXML Excel Workbook (.xlsx) with 6 color-coded worksheets and real cell fills/formats:
+ *    Summary, Transactions, Bills, Savings, Household_Bills, Pending_Transactions.
+ * 2. Legacy SpreadsheetML (.xls) XML builder kept for backward compatibility.
+ * 3. Strictly separated CSV files (Transactions-only, Bills-only, Savings-only, and Master Separated CSV)
  *    with explicit color indicator codes, auto-classification buckets, high-bill-today alerts, and running balances.
  */
 object ColorReportExporter {
 
     private const val UTF8_BOM = "\uFEFF"
 
-    // --- 1. Color-Coded Excel Spreadsheet (.xls SpreadsheetML XML) ---
+    // --- 1. Genuine Color-Coded Excel Workbook (.xlsx OpenXML ZIP) ---
+
+    fun buildColorExcelReportBundle(
+        settings: BusinessSettingsEntity,
+        transactions: List<TransactionEntity>,
+        bills: List<BillEntity>,
+        invoices: List<InvoiceWithItems>,
+        savingsGoals: List<SavingsGoalEntity>,
+        savingsLogs: List<SavingsLogEntity>,
+        pendingTransactions: List<PendingTransactionEntity> = emptyList(),
+        language: AppLanguage
+    ): ColorExcelReportBundle {
+        val currency = settings.currency.ifBlank { "TZS" }
+        val today = FormatUtils.todayIso()
+        val bizName = settings.businessName.ifBlank { "VaultLedger" }
+        val ownerName = settings.ownerName.trim()
+        val summary = AutoAccountingEngine.computeZeroLossSummary(
+            transactions = transactions,
+            bills = bills,
+            invoices = invoices,
+            savingsGoals = savingsGoals,
+            savingsLogs = savingsLogs,
+            currency = currency
+        )
+
+        val pureTransactions = transactions
+            .filter { it.source != "bill" && it.source != "savings" && !AutoAccountingEngine.isHouseholdTransaction(it) }
+            .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
+        val householdTransactions = transactions
+            .filter { AutoAccountingEngine.isHouseholdTransaction(it) }
+            .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
+        val goalsMap = savingsGoals.associateBy { it.id }
+
+        val pendingRemaining = pendingTransactions.sumOf { it.remainingAmount }
+        val pendingOpenCount = pendingTransactions.count { !it.isFullyPaid }
+        val highBillAlertText = if (summary.isTodayBillHigh) {
+            tr(language, summary.highBillAlertSw, summary.highBillAlertEn)
+        } else {
+            ""
+        }
+
+        val executiveSummary = ExcelExecutiveSummary(
+            businessName = bizName,
+            ownerName = ownerName,
+            currency = currency,
+            date = today,
+            totalMoneyIn = summary.totalMoneyIn,
+            totalDirectExpenses = summary.totalDirectExpenses,
+            totalBillsPaid = summary.totalBillsPaid,
+            totalBillsUnpaid = summary.totalBillsUnpaid,
+            totalHouseholdBills = summary.totalHouseholdBills,
+            netSavingsBalance = summary.netSavingsBalance,
+            pendingRemaining = pendingRemaining,
+            pendingCount = pendingOpenCount,
+            verifiedCashBalance = summary.verifiedCashBalance,
+            totalNetWorthWithSavings = summary.totalNetWorthWithSavings,
+            totalRecordsCount = summary.totalRecordsCount,
+            isTodayBillHigh = summary.isTodayBillHigh,
+            highBillAlertText = highBillAlertText,
+            copyrightNotice = CopyrightVault.shortNotice(language),
+            copyrightCode = CopyrightVault.REGISTRATION_CODE
+        )
+
+        fun row(vararg cells: ExcelCellModel, isHeader: Boolean = false, heightPt: Int? = null) =
+            ExcelRowModel(cells.toList(), isHeaderRow = isHeader, rowHeightPt = heightPt)
+
+        fun moneyCell(amount: Double, style: ExcelCellStyle): ExcelCellModel =
+            ExcelCellModel.number(amount, FormatUtils.formatMoney(amount, currency), style)
+
+        fun bannerRow(text: String, style: ExcelCellStyle, colCount: Int): ExcelRowModel {
+            val cells = List(colCount) { idx ->
+                ExcelCellModel.text(if (idx == 0) text else "", style)
+            }
+            return ExcelRowModel(cells, isHeaderRow = false)
+        }
+
+        fun buildSheet(
+            name: String,
+            titleBanner: String,
+            subtitleBanner: String,
+            colCount: Int,
+            bodyRows: List<ExcelRowModel>,
+            freezeDataHeader: Boolean,
+            accentHex: Long
+        ): ExcelSheetModel {
+            val lastCol = XlsxWorkbookWriter.columnLetters((colCount - 1).coerceAtLeast(0))
+            val allRows = buildList {
+                add(bannerRow(titleBanner, ExcelCellStyle.TITLE, colCount))
+                add(bannerRow(subtitleBanner, ExcelCellStyle.SUBTITLE, colCount))
+                add(ExcelRowModel(emptyList()))
+                addAll(bodyRows)
+            }
+            return ExcelSheetModel(
+                name = name,
+                rows = allRows,
+                freezeFirstRow = false,
+                freezeRowsCount = if (freezeDataHeader) 4 else 0,
+                mergedRanges = listOf("A1:${lastCol}1", "A2:${lastCol}2"),
+                subtitle = subtitleBanner,
+                accentHex = accentHex
+            )
+        }
+
+        fun zebra(rowIndex: Int): ExcelCellStyle =
+            if (rowIndex % 2 == 0) ExcelCellStyle.DEFAULT else ExcelCellStyle.ZEBRA_ALT
+
+        // ==================== SHEET 1: EXECUTIVE SUMMARY & COLOR GUIDE ====================
+        val summaryBody = mutableListOf<ExcelRowModel>()
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "VIPIMO VYA HESABU (0% UPOTEVU)", "ZERO-LOSS FINANCIAL POSITION"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "KIFUNGU / RANGI", "CLASSIFICATION"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text("${tr(language, "KIASI", "AMOUNT")} ($currency)", ExcelCellStyle.HEADER),
+            isHeader = true
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "Jumla ya Pesa Kuingia (Mapato na Ankara)", "Total Money In (Income & Invoices)"), ExcelCellStyle.DEFAULT),
+            ExcelCellModel.text(tr(language, "PESA KUINGIA", "MONEY IN"), ExcelCellStyle.MONEY_IN),
+            moneyCell(summary.totalMoneyIn, ExcelCellStyle.MONEY_IN_NUM)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "Matumizi Binafsi ya Moja kwa Moja", "Personal Direct Expenses"), ExcelCellStyle.ZEBRA_ALT),
+            ExcelCellModel.text(tr(language, "MATUMIZI BINAFSI", "PERSONAL EXPENSE"), ExcelCellStyle.EXPENSE),
+            moneyCell(summary.totalDirectExpenses, ExcelCellStyle.EXPENSE_NUM)
+        )
+        val billTextSt = if (summary.isTodayBillHigh) ExcelCellStyle.HIGH_BILL else ExcelCellStyle.BILL
+        val billNumSt = if (summary.isTodayBillHigh) ExcelCellStyle.HIGH_BILL_NUM else ExcelCellStyle.BILL_NUM
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "Bili Zilizolipwa", "Paid Bills"), ExcelCellStyle.DEFAULT),
+            ExcelCellModel.text(tr(language, "BILI ZILIZOLIPWA", "BILLS PAID"), billTextSt),
+            moneyCell(summary.totalBillsPaid, billNumSt)
+        )
+        val unpaidTextSt = if (summary.totalBillsUnpaid > 0) ExcelCellStyle.HIGH_BILL else ExcelCellStyle.BILL
+        val unpaidNumSt = if (summary.totalBillsUnpaid > 0) ExcelCellStyle.HIGH_BILL_NUM else ExcelCellStyle.BILL_NUM
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "Bili Zinazodaiwa (Bado Kulipwa)", "Unpaid Bills Pending"), ExcelCellStyle.ZEBRA_ALT),
+            ExcelCellModel.text(tr(language, "BILI ZINAZODAIWA", "BILLS UNPAID"), unpaidTextSt),
+            moneyCell(summary.totalBillsUnpaid, unpaidNumSt)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "Bili ya Nyumbani (Imetenganishwa)", "Household Bill (Separated)"), ExcelCellStyle.DEFAULT),
+            ExcelCellModel.text(tr(language, "BILI YA NYUMBANI", "HOUSEHOLD BILL"), ExcelCellStyle.HOUSEHOLD),
+            moneyCell(summary.totalHouseholdBills, ExcelCellStyle.HOUSEHOLD_NUM)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "Jumla ya Akiba Iliyopo", "Current Savings Balance"), ExcelCellStyle.ZEBRA_ALT),
+            ExcelCellModel.text(tr(language, "AKIBA", "SAVINGS"), ExcelCellStyle.SAVINGS),
+            moneyCell(summary.netSavingsBalance, ExcelCellStyle.SAVINGS_NUM)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "Miamala Inayosubiri (Bado Kukamilika)", "Pending Transactions Remaining"), ExcelCellStyle.DEFAULT),
+            ExcelCellModel.text("$pendingOpenCount ${tr(language, "bado", "pending")}", ExcelCellStyle.HIGH_BILL),
+            moneyCell(pendingRemaining, ExcelCellStyle.HIGH_BILL_NUM)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "SALIO HALISI LA FEDHA", "VERIFIED CASH BALANCE"), ExcelCellStyle.TOTAL),
+            ExcelCellModel.text(tr(language, "0% UPOTEVU", "0% LOSS VERIFIED"), ExcelCellStyle.TOTAL),
+            moneyCell(summary.verifiedCashBalance, ExcelCellStyle.TOTAL_NUM)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "JUMLA YA MALI YOTE (SALIO + AKIBA)", "TOTAL NET WORTH (CASH + SAVINGS)"), ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("${summary.totalRecordsCount} ${tr(language, "rekodi", "records")}", ExcelCellStyle.TOTAL),
+            moneyCell(summary.totalNetWorthWithSavings, ExcelCellStyle.TOTAL_NUM)
+        )
+        summaryBody += ExcelRowModel(emptyList())
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "MWONGOZO WA RANGI ZA RIPOTI", "WORKBOOK COLOR GUIDE"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "MAANA YAKE", "CATEGORY MEANING"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "RANGI YA MFUMO", "PALETTE TONE"), ExcelCellStyle.HEADER),
+            isHeader = true
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "BLUU YA SLATE", "SLATE BLUE"), ExcelCellStyle.MONEY_IN),
+            ExcelCellModel.text(tr(language, "Pesa Kuingia / Mapato / Malipo ya Ankara", "Money In / Income / Invoice Payments"), ExcelCellStyle.DEFAULT),
+            ExcelCellModel.text("Matte Slate (#1F4268)", ExcelCellStyle.SUBTLE)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "ZAMBARAU TULIVU", "SOFT PLUM"), ExcelCellStyle.HIGH_BILL),
+            ExcelCellModel.text(tr(language, "Tahadhari: Bili Kubwa / Imechelewa / Inasubiri", "Alert: High / Overdue / Pending Item"), ExcelCellStyle.ZEBRA_ALT),
+            ExcelCellModel.text("Matte Plum (#4A3D63)", ExcelCellStyle.SUBTLE)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "KAHAWIA TULIVU", "WARM STONE"), ExcelCellStyle.BILL),
+            ExcelCellModel.text(tr(language, "Bili ya Kawaida (Ukurasa wa Bili)", "Regular Bill (Separated Bills Tab)"), ExcelCellStyle.DEFAULT),
+            ExcelCellModel.text("Warm Bronze (#5B432A)", ExcelCellStyle.SUBTLE)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "UDONGO TULIVU", "ROSEWOOD CLAY"), ExcelCellStyle.EXPENSE),
+            ExcelCellModel.text(tr(language, "Matumizi Binafsi (Pesa Kutoka)", "Personal Expenses (Money Out)"), ExcelCellStyle.ZEBRA_ALT),
+            ExcelCellModel.text("Muted Rosewood (#6D3C3C)", ExcelCellStyle.SUBTLE)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "ZAMBARAU YA INDIGO", "INDIGO PLUM"), ExcelCellStyle.SAVINGS),
+            ExcelCellModel.text(tr(language, "Akiba (Malengo na Mihamala ya Akiba)", "Savings Goals & Deposits"), ExcelCellStyle.DEFAULT),
+            ExcelCellModel.text("Indigo Plum (#483E69)", ExcelCellStyle.SUBTLE)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "BLUU YA FJORD", "FJORD SLATE"), ExcelCellStyle.HOUSEHOLD),
+            ExcelCellModel.text(tr(language, "Bili ya Nyumbani (Imetenganishwa)", "Household Bill (Separated)"), ExcelCellStyle.ZEBRA_ALT),
+            ExcelCellModel.text("Fjord Blue (#2F4964)", ExcelCellStyle.SUBTLE)
+        )
+        summaryBody += row(
+            ExcelCellModel.text(tr(language, "HATIMILIKI YA MFUMO", "COPYRIGHT SEAL"), ExcelCellStyle.TOTAL),
+            ExcelCellModel.text(CopyrightVault.shortNotice(language), ExcelCellStyle.TOTAL),
+            ExcelCellModel.text(CopyrightVault.REGISTRATION_CODE, ExcelCellStyle.TOTAL)
+        )
+
+        val ownerPart = if (ownerName.isNotBlank()) " · $ownerName" else ""
+        val summarySheet = buildSheet(
+            name = tr(language, "Muhtasari", "Summary"),
+            titleBanner = "$bizName — ${tr(language, "Ripoti Kuu ya Fedha (0% Upotevu)", "Executive Financial Report (0% Loss)")}",
+            subtitleBanner = "${tr(language, "Tarehe", "Date")}: $today  ·  ${tr(language, "Sarafu", "Currency")}: $currency$ownerPart  ·  ${summary.totalRecordsCount} ${tr(language, "rekodi", "records")}",
+            colCount = 3,
+            bodyRows = summaryBody,
+            freezeDataHeader = false,
+            accentHex = 0xFF1F4268L
+        )
+
+        // ==================== SHEET 2: TRANSACTIONS ONLY ====================
+        val txnBody = mutableListOf<ExcelRowModel>()
+        txnBody += row(
+            ExcelCellModel.text(tr(language, "Tarehe", "Date"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Uchambuzi", "Auto Class"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Maelezo", "Description"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Mhusika", "Party"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Kundi", "Category"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Pesa Kuingia (+)", "Money In (+)"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Pesa Kutoka (-)", "Money Out (-)"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Salio Linaloendelea", "Running Balance"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Njia", "Method"), ExcelCellStyle.HEADER),
+            isHeader = true
+        )
+        var runningBalance = 0.0
+        pureTransactions.forEachIndexed { idx, t ->
+            val z = zebra(idx)
+            val isIn = t.isIncome
+            val inAmt = if (isIn) t.amount else 0.0
+            val outAmt = if (!isIn) t.amount else 0.0
+            runningBalance += (inAmt - outAmt)
+            val bucket = if (isIn) AutoBucket.MONEY_IN else AutoBucket.EXPENSE
+            val textSt = if (isIn) ExcelCellStyle.MONEY_IN else ExcelCellStyle.EXPENSE
+            val numSt = if (isIn) ExcelCellStyle.MONEY_IN_NUM else ExcelCellStyle.EXPENSE_NUM
+            val balSt = if (runningBalance >= 0) ExcelCellStyle.MONEY_IN_NUM else ExcelCellStyle.EXPENSE_NUM
+            txnBody += row(
+                ExcelCellModel.text(t.date, z),
+                ExcelCellModel.text(bucket.label(language), textSt),
+                ExcelCellModel.text(t.description, z),
+                ExcelCellModel.text(t.party.ifBlank { "-" }, z),
+                ExcelCellModel.text(FormatUtils.localizedCategory(t.category, language), z),
+                moneyCell(inAmt, if (inAmt > 0) ExcelCellStyle.MONEY_IN_NUM else numSt.let { z }),
+                moneyCell(outAmt, if (outAmt > 0) ExcelCellStyle.EXPENSE_NUM else z),
+                moneyCell(runningBalance, balSt),
+                ExcelCellModel.text(FormatUtils.localizedMethod(t.method, language), z)
+            )
+        }
+        txnBody += row(
+            ExcelCellModel.text(tr(language, "JUMLA MIAMALA", "TRANSACTIONS TOTAL"), ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("${pureTransactions.size} ${tr(language, "rekodi", "entries")}", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("", ExcelCellStyle.TOTAL),
+            moneyCell(pureTransactions.filter { it.isIncome }.sumOf { it.amount }, ExcelCellStyle.TOTAL_NUM),
+            moneyCell(pureTransactions.filter { !it.isIncome }.sumOf { it.amount }, ExcelCellStyle.TOTAL_NUM),
+            moneyCell(runningBalance, ExcelCellStyle.TOTAL_NUM),
+            ExcelCellModel.text(tr(language, "Imetenganishwa na Bili", "Separated from Bills"), ExcelCellStyle.TOTAL)
+        )
+        val txnSheet = buildSheet(
+            name = tr(language, "Miamala", "Transactions"),
+            titleBanner = "$bizName — ${tr(language, "Daftari la Miamala ya Kazi", "Operating Transactions Ledger")}",
+            subtitleBanner = "${tr(language, "Mapato & Matumizi Binafsi (Imetenganishwa na Bili)", "Direct Income & Personal Expenses (Separated from Bills)")}  ·  ${pureTransactions.size} ${tr(language, "miamala", "records")}",
+            colCount = 9,
+            bodyRows = txnBody,
+            freezeDataHeader = true,
+            accentHex = 0xFF24476EL
+        )
+
+        // ==================== SHEET 3: BILLS ONLY ====================
+        val billBody = mutableListOf<ExcelRowModel>()
+        billBody += row(
+            ExcelCellModel.text(tr(language, "Jina la Bili", "Bill Name"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Kundi", "Category"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Mlipwaji", "Payee"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Tarehe ya Mwisho", "Due Date"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Tarehe ya Kulipwa", "Paid Date"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Hali", "Status"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Kiasi", "Amount"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Njia", "Method"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Tahadhari", "Alert"), ExcelCellStyle.HEADER),
+            isHeader = true
+        )
+        bills.sortedWith(compareByDescending<BillEntity> { it.dueDate }.thenByDescending { it.createdAt }).forEachIndexed { idx, b ->
+            val z = zebra(idx)
+            val isHighToday = b.id in summary.highBillIds ||
+                ((b.dueDate == today || b.paidDate == today) && summary.isTodayBillHigh)
+            val isAlert = isHighToday || b.isOverdue
+            val textSt = if (isAlert) ExcelCellStyle.HIGH_BILL else ExcelCellStyle.BILL
+            val numSt = if (isAlert) ExcelCellStyle.HIGH_BILL_NUM else ExcelCellStyle.BILL_NUM
+            val alertLabel = when {
+                isHighToday -> tr(language, "Bili Kubwa Leo", "High Bill Today")
+                b.isOverdue -> tr(language, "Imechelewa!", "Overdue!")
+                else -> tr(language, "Kawaida", "Normal")
+            }
+            val statusText = when {
+                b.paid -> tr(language, "Imelipwa", "Paid")
+                b.isOverdue -> tr(language, "Imechelewa", "Overdue")
+                else -> tr(language, "Inadaiwa", "Unpaid")
+            }
+            billBody += row(
+                ExcelCellModel.text(b.name, z),
+                ExcelCellModel.text(FormatUtils.localizedCategory(b.category, language), z),
+                ExcelCellModel.text(b.payee.ifBlank { "-" }, z),
+                ExcelCellModel.text(b.dueDate, z),
+                ExcelCellModel.text(b.paidDate.ifBlank { "-" }, z),
+                ExcelCellModel.text(statusText, textSt),
+                moneyCell(b.amount, numSt),
+                ExcelCellModel.text(FormatUtils.localizedMethod(b.method, language), z),
+                ExcelCellModel.text(alertLabel, textSt)
+            )
+        }
+        billBody += row(
+            ExcelCellModel.text(tr(language, "JUMLA BILI ZOTE", "ALL BILLS TOTAL"), ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("${bills.size} ${tr(language, "bili", "bills")}", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text(tr(language, "Jumla", "Total"), ExcelCellStyle.TOTAL),
+            moneyCell(bills.sumOf { it.amount }, ExcelCellStyle.TOTAL_NUM),
+            ExcelCellModel.text("", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text(
+                if (summary.isTodayBillHigh) tr(language, "TAHADHARI LEO", "HIGH TODAY") else tr(language, "HALI SAWA", "NORMAL"),
+                if (summary.isTodayBillHigh) ExcelCellStyle.HIGH_BILL else ExcelCellStyle.TOTAL
+            )
+        )
+        val billSheet = buildSheet(
+            name = tr(language, "Bili", "Bills"),
+            titleBanner = "$bizName — ${tr(language, "Orodha ya Bili Zilizolipwa na Zinazodaiwa", "Bills & Recurring Obligations Register")}",
+            subtitleBanner = "${tr(language, "Imetenganishwa na Miamala ya Kawaida", "Strictly separated from operating transactions")}  ·  ${bills.size} ${tr(language, "bili", "bills")}",
+            colCount = 9,
+            bodyRows = billBody,
+            freezeDataHeader = true,
+            accentHex = 0xFF8C6A43L
+        )
+
+        // ==================== SHEET 4: SAVINGS ONLY ====================
+        val savingsBody = mutableListOf<ExcelRowModel>()
+        savingsBody += row(
+            ExcelCellModel.text(tr(language, "Tarehe", "Date"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Lengo la Akiba", "Savings Goal"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Aina", "Action"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Kiasi", "Amount"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Maelezo", "Note"), ExcelCellStyle.HEADER),
+            isHeader = true
+        )
+        savingsLogs.sortedWith(compareByDescending<SavingsLogEntity> { it.date }.thenByDescending { it.createdAt }).forEachIndexed { idx, log ->
+            val z = zebra(idx)
+            val goalName = goalsMap[log.savingsId]?.title ?: tr(language, "Akiba", "Savings")
+            val isDeposit = log.type == "deposit"
+            val actionLabel = if (isDeposit) tr(language, "Weka Akiba (+)", "Deposit (+)") else tr(language, "Toa Akiba (-)", "Withdraw (-)")
+            val actStyle = if (isDeposit) ExcelCellStyle.SAVINGS else ExcelCellStyle.EXPENSE
+            val amtStyle = if (isDeposit) ExcelCellStyle.SAVINGS_NUM else ExcelCellStyle.EXPENSE_NUM
+            savingsBody += row(
+                ExcelCellModel.text(log.date, z),
+                ExcelCellModel.text(goalName, z),
+                ExcelCellModel.text(actionLabel, actStyle),
+                moneyCell(log.amount, amtStyle),
+                ExcelCellModel.text(log.note.ifBlank { "-" }, z)
+            )
+        }
+        savingsBody += row(
+            ExcelCellModel.text(tr(language, "JUMLA YA AKIBA ILIYOPO", "TOTAL SAVINGS BALANCE"), ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("${savingsGoals.size} ${tr(language, "malengo", "goals")}", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("", ExcelCellStyle.TOTAL),
+            moneyCell(summary.netSavingsBalance, ExcelCellStyle.TOTAL_NUM),
+            ExcelCellModel.text(tr(language, "Akiba Kuu Salama", "Verified Savings Reserve"), ExcelCellStyle.TOTAL)
+        )
+        val savingsSheet = buildSheet(
+            name = tr(language, "Akiba", "Savings"),
+            titleBanner = "$bizName — ${tr(language, "Mfuko na Malengo ya Akiba", "Savings & Reserve Fund Ledger")}",
+            subtitleBanner = "${savingsGoals.size} ${tr(language, "malengo ya akiba", "savings goals")}  ·  ${savingsLogs.size} ${tr(language, "miamala", "entries")}",
+            colCount = 5,
+            bodyRows = savingsBody,
+            freezeDataHeader = true,
+            accentHex = 0xFF4E446BL
+        )
+
+        // ==================== SHEET 5: HOUSEHOLD BILLS ====================
+        val householdBody = mutableListOf<ExcelRowModel>()
+        householdBody += row(
+            ExcelCellModel.text(tr(language, "Tarehe", "Date"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Maelezo", "Description"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Mpokeaji (Nyumbani)", "Recipient (Home)"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Kiasi", "Amount"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Njia", "Method"), ExcelCellStyle.HEADER),
+            isHeader = true
+        )
+        householdTransactions.forEachIndexed { idx, t ->
+            val z = zebra(idx)
+            householdBody += row(
+                ExcelCellModel.text(t.date, z),
+                ExcelCellModel.text(t.description, z),
+                ExcelCellModel.text(t.party.ifBlank { tr(language, "Nyumbani", "Household") }, ExcelCellStyle.HOUSEHOLD),
+                moneyCell(t.amount, ExcelCellStyle.HOUSEHOLD_NUM),
+                ExcelCellModel.text(FormatUtils.localizedMethod(t.method, language), z)
+            )
+        }
+        householdBody += row(
+            ExcelCellModel.text(tr(language, "JUMLA YA BILI YA NYUMBANI", "TOTAL HOUSEHOLD BILLS"), ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("${householdTransactions.size} ${tr(language, "rekodi", "entries")}", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text(tr(language, "Nyumbani", "Household"), ExcelCellStyle.TOTAL),
+            moneyCell(summary.totalHouseholdBills, ExcelCellStyle.TOTAL_NUM),
+            ExcelCellModel.text(tr(language, "Imekatwa kwenye mfumo", "Deducted cleanly"), ExcelCellStyle.TOTAL)
+        )
+        val householdSheet = buildSheet(
+            name = tr(language, "Bili_Nyumbani", "Household_Bills"),
+            titleBanner = "$bizName — ${tr(language, "Bili na Matumizi ya Nyumbani", "Household & Family Allocation Ledger")}",
+            subtitleBanner = "${tr(language, "Imetenganishwa na matumizi ya kazi", "Separated from daily business costs")}  ·  ${householdTransactions.size} ${tr(language, "rekodi", "records")}",
+            colCount = 5,
+            bodyRows = householdBody,
+            freezeDataHeader = true,
+            accentHex = 0xFF3A526EL
+        )
+
+        // ==================== SHEET 6: PENDING TRANSACTIONS ====================
+        val pendingBody = mutableListOf<ExcelRowModel>()
+        pendingBody += row(
+            ExcelCellModel.text(tr(language, "Tarehe Tarajiwa", "Expected Date"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Aina", "Type"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Maelezo", "Description"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Mhusika", "Party"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Jumla ya Kiasi", "Total Amount"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Imelipwa (Auto-Sync)", "Paid (Auto-Synced)"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Baki", "Remaining"), ExcelCellStyle.HEADER),
+            ExcelCellModel.text(tr(language, "Hali", "Status"), ExcelCellStyle.HEADER),
+            isHeader = true
+        )
+        pendingTransactions.sortedBy { it.expectedDate }.forEachIndexed { idx, p ->
+            val z = zebra(idx)
+            val isIn = p.type == "income"
+            val textSt = when {
+                p.isPartiallyPaid -> ExcelCellStyle.HIGH_BILL
+                isIn -> ExcelCellStyle.MONEY_IN
+                else -> ExcelCellStyle.EXPENSE
+            }
+            val numSt = when {
+                p.isPartiallyPaid -> ExcelCellStyle.HIGH_BILL_NUM
+                isIn -> ExcelCellStyle.MONEY_IN_NUM
+                else -> ExcelCellStyle.EXPENSE_NUM
+            }
+            val statusStr = when {
+                p.isFullyPaid -> tr(language, "Imekamilika (100%)", "Fully Paid (100%)")
+                p.isPartiallyPaid -> tr(language, "Imelipwa Nusu", "Partially Paid")
+                else -> tr(language, "Inasubiri Malipo", "Awaiting Payment")
+            }
+            pendingBody += row(
+                ExcelCellModel.text(p.expectedDate, z),
+                ExcelCellModel.text(if (isIn) tr(language, "Mapato", "Income") else tr(language, "Matumizi", "Expense"), textSt),
+                ExcelCellModel.text(p.description, z),
+                ExcelCellModel.text(p.party.ifBlank { "-" }, z),
+                moneyCell(p.amount, z.let { if (isIn) ExcelCellStyle.MONEY_IN_NUM else ExcelCellStyle.EXPENSE_NUM }),
+                moneyCell(p.effectivePaidAmount, numSt),
+                moneyCell(p.remainingAmount, if (p.remainingAmount > 0.005) ExcelCellStyle.HIGH_BILL_NUM else ExcelCellStyle.MONEY_IN_NUM),
+                ExcelCellModel.text(statusStr, textSt)
+            )
+        }
+        pendingBody += row(
+            ExcelCellModel.text(tr(language, "JUMLA ZINAZOSUBIRI", "PENDING TOTALS"), ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("${pendingTransactions.size} ${tr(language, "rekodi", "entries")}", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("", ExcelCellStyle.TOTAL),
+            ExcelCellModel.text("", ExcelCellStyle.TOTAL),
+            moneyCell(pendingTransactions.sumOf { it.amount }, ExcelCellStyle.TOTAL_NUM),
+            moneyCell(pendingTransactions.sumOf { it.effectivePaidAmount }, ExcelCellStyle.TOTAL_NUM),
+            moneyCell(pendingRemaining, ExcelCellStyle.TOTAL_NUM),
+            ExcelCellModel.text(tr(language, "Inajumuisha Nusu Malipo", "Includes Partial Auto-Sync"), ExcelCellStyle.TOTAL)
+        )
+        val pendingSheet = buildSheet(
+            name = tr(language, "Zinazosubiri", "Pending"),
+            titleBanner = "$bizName — ${tr(language, "Miamala Inayosubiri & Malipo ya Nusu", "Pending Receivables, Payables & Partial Payments")}",
+            subtitleBanner = "$pendingOpenCount ${tr(language, "bado haijakamilika", "open pending items")}  ·  ${tr(language, "Salio linalosubiriwa", "Open balance")}: ${FormatUtils.formatMoney(pendingRemaining, currency)}",
+            colCount = 8,
+            bodyRows = pendingBody,
+            freezeDataHeader = true,
+            accentHex = 0xFF5D4C7AL
+        )
+
+        val sheets = listOf(
+            summarySheet,
+            txnSheet,
+            billSheet,
+            savingsSheet,
+            householdSheet,
+            pendingSheet
+        )
+
+        val bytes = XlsxWorkbookWriter.writeWorkbookBytes(sheets)
+        val filename = "VaultLedger_Ripoti_Excel_$today.xlsx"
+        return ColorExcelReportBundle(
+            filename = filename,
+            mimeType = XlsxWorkbookWriter.MIME_XLSX,
+            xlsxBytes = bytes,
+            sheets = sheets,
+            summary = executiveSummary
+        )
+    }
+
+    // --- 1B. Legacy Color-Coded Excel Spreadsheet (.xls SpreadsheetML XML) ---
 
     fun buildColorExcelXml(
         settings: BusinessSettingsEntity,

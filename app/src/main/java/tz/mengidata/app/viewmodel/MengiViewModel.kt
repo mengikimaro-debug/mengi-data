@@ -1,6 +1,7 @@
 package tz.mengidata.app.viewmodel
 
 import android.app.Application
+import android.content.ClipData
 import android.content.Intent
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
@@ -62,8 +63,10 @@ import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.ThemeMode
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.ui.components.ExcelReportPreviewState
 import tz.mengidata.app.ui.components.MonthlyChartPoint
 import tz.mengidata.app.ui.components.MonthlyTrendPoint
+import tz.mengidata.app.ui.components.StatementPdfPreviewState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -108,6 +111,9 @@ data class DashboardMetrics(
     val receivablesBalance: Double = 0.0,
     val unpaidBillsTotal: Double = 0.0,
     val overdueBillsCount: Int = 0,
+    val pendingReceivables: Double = 0.0,
+    val pendingPayables: Double = 0.0,
+    val pendingPaidSynced: Double = 0.0,
     val totalSavings: Double = 0.0,
     val totalSavingsTarget: Double = 0.0,
     val chartPoints: List<MonthlyChartPoint> = emptyList(),
@@ -305,11 +311,32 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     private val _exportRequests = MutableSharedFlow<PendingFileExport>(extraBufferCapacity = 2)
     val exportRequests: SharedFlow<PendingFileExport> = _exportRequests.asSharedFlow()
 
+    private val _statementPdfPreview = MutableStateFlow<StatementPdfPreviewState?>(null)
+    val statementPdfPreview: StateFlow<StatementPdfPreviewState?> = _statementPdfPreview.asStateFlow()
+
+    private val _excelReportPreview = MutableStateFlow<ExcelReportPreviewState?>(null)
+    val excelReportPreview: StateFlow<ExcelReportPreviewState?> = _excelReportPreview.asStateFlow()
+
+    @Volatile
+    private var lastPendingExport: PendingFileExport? = null
+
+    fun consumePendingExportFallback(): PendingFileExport? {
+        val current = lastPendingExport
+        lastPendingExport = null
+        return current
+    }
+
+    private suspend fun requestSafExport(export: PendingFileExport) {
+        lastPendingExport = export
+        _exportRequests.emit(export)
+    }
+
     val dashboardMetrics: StateFlow<DashboardMetrics> = combine(
         transactions,
         invoices,
         bills,
         savingsGoals,
+        pendingTransactions,
         selectedPeriod,
         language
     ) { values ->
@@ -321,8 +348,10 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val bls = values[2] as List<BillEntity>
         @Suppress("UNCHECKED_CAST")
         val goals = values[3] as List<SavingsGoalEntity>
-        val period = values[4] as PeriodFilter
-        val lang = values[5] as AppLanguage
+        @Suppress("UNCHECKED_CAST")
+        val pendings = values[4] as List<PendingTransactionEntity>
+        val period = values[5] as PeriodFilter
+        val lang = values[6] as AppLanguage
         val recentLimit = devicePerformance.value.recentItemsLimit
 
         val today = FormatUtils.todayIso()
@@ -417,6 +446,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+        val pendingReceivables = pendings
+            .filter { it.isIncome && !it.isFullyPaid }
+            .sumOf { it.remainingAmount }
+        val pendingPayables = pendings
+            .filter { !it.isIncome && !it.isFullyPaid }
+            .sumOf { it.remainingAmount }
+        val pendingPaidSynced = pendings.sumOf { it.effectivePaidAmount }
+
         DashboardMetrics(
             periodIncome = income,
             periodExpense = personalExpense,
@@ -428,6 +465,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             receivablesBalance = receivables,
             unpaidBillsTotal = unpaidBillsTotal,
             overdueBillsCount = overdueBillsCount,
+            pendingReceivables = pendingReceivables,
+            pendingPayables = pendingPayables,
+            pendingPaidSynced = pendingPaidSynced,
             totalSavings = totalVaultSavings,
             totalSavingsTarget = totalSavingsTarget,
             chartPoints = chart,
@@ -446,6 +486,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         invoices,
         savingsGoals,
         savingsLogs,
+        pendingTransactions,
         settings
     ) { values ->
         @Suppress("UNCHECKED_CAST")
@@ -458,13 +499,16 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val goals = values[3] as List<SavingsGoalEntity>
         @Suppress("UNCHECKED_CAST")
         val logs = values[4] as List<SavingsLogEntity>
-        val s = values[5] as BusinessSettingsEntity
+        @Suppress("UNCHECKED_CAST")
+        val pendings = values[5] as List<PendingTransactionEntity>
+        val s = values[6] as BusinessSettingsEntity
         AutoAccountingEngine.computeZeroLossSummary(
             transactions = txns,
             bills = bls,
             invoices = invs,
             savingsGoals = goals,
             savingsLogs = logs,
+            pendingTransactions = pendings,
             currency = s.currency.ifBlank { "TZS" }
         )
     }
@@ -1121,7 +1165,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 generated
             }
             refreshSavedPublicPdfs()
-            _exportRequests.emit(
+            requestSafExport(
                 PendingFileExport(
                     filename = filename,
                     mimeType = "application/pdf",
@@ -1131,21 +1175,29 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun printInvoicePdf(invoiceWithItems: InvoiceWithItems) {
+    fun printInvoicePdf(context: android.content.Context, invoiceWithItems: InvoiceWithItems) {
         viewModelScope.launch {
             val lang = language.value
             val currentSettings = settings.value
             val bytes = withContext(Dispatchers.IO) {
-                InvoicePdfGenerator.generatePdfBytes(invoiceWithItems, currentSettings, lang)
+                runCatching {
+                    InvoicePdfGenerator.generatePdfBytes(invoiceWithItems, currentSettings, lang)
+                }.getOrNull()
+            }
+            if (bytes == null || bytes.isEmpty()) {
+                emitNotice(tr(lang, "Imeshindwa kuandaa Ankara ya kuchapisha.", "Failed to prepare Invoice PDF for printing."))
+                return@launch
             }
             val titlePrefix = if (lang == AppLanguage.EN) "Invoice" else "Ankara"
-            val ok = InvoicePdfGenerator.printInvoicePdf(
-                getApplication(),
-                "$titlePrefix ${invoiceWithItems.invoice.number}",
-                bytes
-            )
+            val ok = runCatching {
+                InvoicePdfGenerator.printInvoicePdf(
+                    context = context,
+                    title = "$titlePrefix ${invoiceWithItems.invoice.number}",
+                    pdfBytes = bytes
+                )
+            }.getOrDefault(false)
             if (!ok) {
-                emitNotice(tr(lang, "Chapishaji haupatikani.", "Print service unavailable."))
+                emitNotice(tr(lang, "Chapishaji haupatikani kwenye kifaa hiki.", "Print service is unavailable on this device."))
             }
         }
     }
@@ -1361,10 +1413,181 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun openStatementPdfPreview(period: PeriodFilter = selectedPeriod.value) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val lang = language.value
+            val currentSettings = settings.value
+            val currentTxns = transactions.value
+            val currentBills = bills.value
+            val currentInvoices = invoices.value
+            val currentGoals = savingsGoals.value
+
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val pdfBytes = FinancialStatementPdfGenerator.generateStatementPdfBytes(
+                        settings = currentSettings,
+                        transactions = currentTxns,
+                        bills = currentBills,
+                        invoices = currentInvoices,
+                        savingsGoals = currentGoals,
+                        period = period,
+                        language = lang
+                    )
+                    require(pdfBytes.isNotEmpty()) { "Generated statement PDF is empty." }
+
+                    val prefix = tr(lang, "Mengidata_Taarifa_Fedha", "Mengidata_Financial_Statement")
+                    val filename = "${prefix}_${period.name.lowercase()}_${FormatUtils.todayIso()}.pdf"
+
+                    val dir = File(app.cacheDir, "shared_pdfs").apply { if (!exists()) mkdirs() }
+                    val cachedFile = File(dir, filename)
+                    cachedFile.writeBytes(pdfBytes)
+
+                    runCatching { repository.savePdfToPublicDocuments(filename, pdfBytes) }
+
+                    val entryCount = FinancialStatementPdfGenerator.computeSnapshot(
+                        transactions = currentTxns,
+                        bills = currentBills,
+                        invoices = currentInvoices,
+                        savingsGoals = currentGoals,
+                        period = period
+                    ).periodTransactions.size
+
+                    StatementPdfPreviewState(
+                        filename = filename,
+                        period = period,
+                        pdfBytes = pdfBytes,
+                        cachedFile = cachedFile,
+                        entryCount = entryCount,
+                        fileSizeKb = ((pdfBytes.size + 1023) / 1024).coerceAtLeast(1)
+                    )
+                }
+            }
+
+            result.onSuccess { preview ->
+                refreshSavedPublicPdfs()
+                _statementPdfPreview.value = preview
+            }.onFailure { err ->
+                emitNotice(
+                    tr(
+                        lang,
+                        "Imeshindwa kuandaa Taarifa PDF: ${err.localizedMessage ?: "hitilafu ya mfumo"}.",
+                        "Failed to prepare Statement PDF: ${err.localizedMessage ?: "system error"}."
+                    )
+                )
+            }
+        }
+    }
+
+    fun dismissStatementPdfPreview() {
+        _statementPdfPreview.value = null
+    }
+
+    fun savePreviewStatementPdfToDevice(preview: StatementPdfPreviewState) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { repository.savePdfToPublicDocuments(preview.filename, preview.pdfBytes) }
+            }
+            refreshSavedPublicPdfs()
+            requestSafExport(
+                PendingFileExport(
+                    filename = preview.filename,
+                    mimeType = "application/pdf",
+                    bytes = preview.pdfBytes
+                )
+            )
+        }
+    }
+
+    fun printPreviewStatementPdf(context: android.content.Context, preview: StatementPdfPreviewState) {
+        val lang = language.value
+        val ok = runCatching {
+            FinancialStatementPdfGenerator.printStatementPdf(
+                context = context,
+                title = "${settings.value.businessName.ifBlank { "VaultLedger" }} · ${tr(lang, "Taarifa ya Fedha", "Financial Statement")}",
+                pdfBytes = preview.pdfBytes
+            )
+        }.getOrDefault(false)
+        if (!ok) {
+            emitNotice(tr(lang, "Chapishaji haupatikani.", "Print service unavailable."))
+        }
+    }
+
+    fun buildOpenPreviewStatementIntent(preview: StatementPdfPreviewState): Intent? {
+        return buildViewPdfFileIntent(preview.filename, preview.pdfBytes)
+    }
+
+    fun buildSharePreviewStatementIntent(preview: StatementPdfPreviewState): Intent? {
+        val app = getApplication<Application>()
+        val lang = language.value
+        val periodName = if (lang == AppLanguage.EN) preview.period.labelEn else preview.period.labelSw
+        return buildSharePdfFileIntent(
+            app = app,
+            filename = preview.filename,
+            pdfBytes = preview.pdfBytes,
+            subject = "${settings.value.businessName.ifBlank { "VaultLedger" }} · ${tr(lang, "Taarifa ya Fedha", "Financial Statement")}",
+            bodyText = tr(
+                lang,
+                "Taarifa ya fedha ya PDF ($periodName) kutoka ${settings.value.businessName.ifBlank { "VaultLedger" }}.",
+                "Financial statement PDF ($periodName) from ${settings.value.businessName.ifBlank { "VaultLedger" }}."
+            )
+        )
+    }
+
     fun exportFinancialStatementPdf(period: PeriodFilter = selectedPeriod.value) {
         viewModelScope.launch {
             val lang = language.value
-            val pdfBytes = FinancialStatementPdfGenerator.generateStatementPdfBytes(
+            val currentSettings = settings.value
+            val currentTxns = transactions.value
+            val currentBills = bills.value
+            val currentInvoices = invoices.value
+            val currentGoals = savingsGoals.value
+            val prefix = tr(lang, "Mengidata_Taarifa_Fedha", "Mengidata_Financial_Statement")
+            val filename = "${prefix}_${period.name.lowercase()}_${FormatUtils.todayIso()}.pdf"
+
+            val generated = withContext(Dispatchers.IO) {
+                runCatching {
+                    val pdfBytes = FinancialStatementPdfGenerator.generateStatementPdfBytes(
+                        settings = currentSettings,
+                        transactions = currentTxns,
+                        bills = currentBills,
+                        invoices = currentInvoices,
+                        savingsGoals = currentGoals,
+                        period = period,
+                        language = lang
+                    )
+                    require(pdfBytes.isNotEmpty()) { "Generated statement PDF is empty." }
+                    runCatching { repository.savePdfToPublicDocuments(filename, pdfBytes) }
+                    pdfBytes
+                }
+            }
+
+            generated.onSuccess { pdfBytes ->
+                refreshSavedPublicPdfs()
+                requestSafExport(
+                    PendingFileExport(
+                        filename = filename,
+                        mimeType = "application/pdf",
+                        bytes = pdfBytes
+                    )
+                )
+            }.onFailure { err ->
+                emitNotice(
+                    tr(
+                        lang,
+                        "Imeshindwa kuunda Taarifa PDF: ${err.localizedMessage ?: "hitilafu ya mfumo"}.",
+                        "Failed to generate Statement PDF: ${err.localizedMessage ?: "system error"}."
+                    )
+                )
+            }
+        }
+    }
+
+    fun buildShareStatementPdfIntent(period: PeriodFilter = selectedPeriod.value): Intent? {
+        val app = getApplication<Application>()
+        val lang = language.value
+        val pdfBytes = runCatching {
+            FinancialStatementPdfGenerator.generateStatementPdfBytes(
                 settings = settings.value,
                 transactions = transactions.value,
                 bills = bills.value,
@@ -1373,29 +1596,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 period = period,
                 language = lang
             )
-            val prefix = tr(lang, "Mengidata_Taarifa_Fedha", "Mengidata_Financial_Statement")
-            _exportRequests.emit(
-                PendingFileExport(
-                    filename = "${prefix}_${period.name.lowercase()}_${FormatUtils.todayIso()}.pdf",
-                    mimeType = "application/pdf",
-                    bytes = pdfBytes
-                )
-            )
-        }
-    }
-
-    fun buildShareStatementPdfIntent(period: PeriodFilter = selectedPeriod.value): Intent? {
-        val app = getApplication<Application>()
-        val lang = language.value
-        val pdfBytes = FinancialStatementPdfGenerator.generateStatementPdfBytes(
-            settings = settings.value,
-            transactions = transactions.value,
-            bills = bills.value,
-            invoices = invoices.value,
-            savingsGoals = savingsGoals.value,
-            period = period,
-            language = lang
-        )
+        }.getOrNull() ?: return null
         val prefix = tr(lang, "Mengidata_Taarifa_Fedha", "Mengidata_Financial_Statement")
         val filename = "${prefix}_${period.name.lowercase()}_${FormatUtils.todayIso()}.pdf"
         return buildSharePdfFileIntent(
@@ -1414,7 +1615,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun buildViewInvoicePdfIntent(invoiceWithItems: InvoiceWithItems): Intent? {
         val app = getApplication<Application>()
         val lang = language.value
-        val pdfBytes = InvoicePdfGenerator.generatePdfBytes(invoiceWithItems, settings.value, lang)
+        val pdfBytes = runCatching {
+            InvoicePdfGenerator.generatePdfBytes(invoiceWithItems, settings.value, lang)
+        }.getOrNull() ?: return null
         val safeNumber = invoiceWithItems.invoice.number.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val filePrefix = if (lang == AppLanguage.EN) "Invoice" else "Ankara"
         val filename = "${filePrefix}_$safeNumber.pdf"
@@ -1424,6 +1627,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun buildViewPdfFileIntent(filename: String, pdfBytes: ByteArray): Intent? {
+        if (pdfBytes.isEmpty()) return null
         val app = getApplication<Application>()
         val safeName = if (filename.endsWith(".pdf", ignoreCase = true)) filename else "$filename.pdf"
         return runCatching {
@@ -1433,8 +1637,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
             Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/pdf")
+                clipData = ClipData.newRawUri("PDF", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY)
             }
         }.getOrNull()
     }
@@ -1445,6 +1649,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { repository.savePdfToPublicDocuments(filename, pdfBytes) }
             }
             refreshSavedPublicPdfs()
+        }
+    }
+
+    fun savePublicReportMirror(filename: String, mimeType: String, bytes: ByteArray) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { repository.saveReportToPublicDocuments(filename, mimeType, bytes) }
+            }
         }
     }
 
@@ -1470,8 +1682,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val uri = resolvePublicPdfUri(app, pdf) ?: return null
         return Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/pdf")
+            clipData = ClipData.newRawUri("PDF", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
 
@@ -1482,6 +1694,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, pdf.displayName)
+            clipData = ClipData.newRawUri("PDF", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
@@ -1505,20 +1718,24 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         pdfBytes: ByteArray,
         subject: String,
         bodyText: String
-    ): Intent? = runCatching {
-        val dir = File(app.cacheDir, "shared_pdfs").apply { if (!exists()) mkdirs() }
-        val safeName = if (filename.endsWith(".pdf", ignoreCase = true)) filename else "$filename.pdf"
-        val file = File(dir, safeName)
-        file.writeBytes(pdfBytes)
-        val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
-        Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, subject)
-            putExtra(Intent.EXTRA_TEXT, bodyText)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-    }.getOrNull()
+    ): Intent? {
+        if (pdfBytes.isEmpty()) return null
+        return runCatching {
+            val dir = File(app.cacheDir, "shared_pdfs").apply { if (!exists()) mkdirs() }
+            val safeName = if (filename.endsWith(".pdf", ignoreCase = true)) filename else "$filename.pdf"
+            val file = File(dir, safeName)
+            file.writeBytes(pdfBytes)
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+            Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, bodyText)
+                clipData = ClipData.newRawUri("PDF", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }.getOrNull()
+    }
 
     // --- Savings (Akiba) ---
 
@@ -1633,8 +1850,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportBackupJson() {
         viewModelScope.launch {
-            val json = repository.exportBackupJson()
-            _exportRequests.emit(
+            val json = withContext(Dispatchers.IO) { repository.exportBackupJson() }
+            requestSafExport(
                 PendingFileExport(
                     filename = "Mengidata_Backup_${FormatUtils.todayIso()}.json",
                     mimeType = "application/json",
@@ -1646,21 +1863,122 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportColorExcelReport() {
         viewModelScope.launch {
-            val xml = repository.exportColorExcelReport(language.value)
-            _exportRequests.emit(
+            val app = getApplication<Application>()
+            val lang = language.value
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bundle = repository.exportColorExcelBundle(lang)
+                    require(bundle.xlsxBytes.isNotEmpty()) { "Generated Excel workbook is empty." }
+                    val dir = File(app.cacheDir, "shared_reports").apply { if (!exists()) mkdirs() }
+                    val cachedFile = File(dir, bundle.filename)
+                    cachedFile.writeBytes(bundle.xlsxBytes)
+                    runCatching {
+                        repository.saveReportToPublicDocuments(
+                            bundle.filename,
+                            bundle.mimeType,
+                            bundle.xlsxBytes
+                        )
+                    }
+                    ExcelReportPreviewState(
+                        filename = bundle.filename,
+                        mimeType = bundle.mimeType,
+                        xlsxBytes = bundle.xlsxBytes,
+                        cachedFile = cachedFile,
+                        sheets = bundle.sheets,
+                        fileSizeKb = ((bundle.xlsxBytes.size + 1023) / 1024).coerceAtLeast(1),
+                        executiveSummary = bundle.summary
+                    )
+                }
+            }
+            result.onSuccess { preview ->
+                _excelReportPreview.value = preview
+            }.onFailure { err ->
+                emitNotice(
+                    tr(
+                        lang,
+                        "Imeshindwa kuunda ripoti ya Excel: ${err.localizedMessage ?: "hitilafu"}.",
+                        "Failed to generate Excel report: ${err.localizedMessage ?: "error"}."
+                    )
+                )
+            }
+        }
+    }
+
+    fun dismissExcelReportPreview() {
+        _excelReportPreview.value = null
+    }
+
+    fun savePreviewExcelReportToDevice(preview: ExcelReportPreviewState) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    repository.saveReportToPublicDocuments(preview.filename, preview.mimeType, preview.xlsxBytes)
+                }
+            }
+            requestSafExport(
                 PendingFileExport(
-                    filename = "Mengidata_Ripoti_Rangi_${FormatUtils.todayIso()}.xls",
-                    mimeType = "application/vnd.ms-excel",
-                    bytes = xml.toByteArray(Charsets.UTF_8)
+                    filename = preview.filename,
+                    mimeType = preview.mimeType,
+                    bytes = preview.xlsxBytes
                 )
             )
         }
     }
 
+    fun buildOpenPreviewExcelIntent(preview: ExcelReportPreviewState): Intent? {
+        if (preview.xlsxBytes.isEmpty()) return null
+        val app = getApplication<Application>()
+        return runCatching {
+            val dir = File(app.cacheDir, "shared_reports").apply { if (!exists()) mkdirs() }
+            val file = File(dir, preview.filename)
+            if (!file.exists() || file.length() == 0L) {
+                file.writeBytes(preview.xlsxBytes)
+            }
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, preview.mimeType)
+                clipData = ClipData.newRawUri("Excel", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }.getOrNull()
+    }
+
+    fun buildSharePreviewExcelIntent(preview: ExcelReportPreviewState): Intent? {
+        if (preview.xlsxBytes.isEmpty()) return null
+        val app = getApplication<Application>()
+        val lang = language.value
+        return runCatching {
+            val dir = File(app.cacheDir, "shared_reports").apply { if (!exists()) mkdirs() }
+            val file = File(dir, preview.filename)
+            if (!file.exists() || file.length() == 0L) {
+                file.writeBytes(preview.xlsxBytes)
+            }
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+            Intent(Intent.ACTION_SEND).apply {
+                type = preview.mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(
+                    Intent.EXTRA_SUBJECT,
+                    "${settings.value.businessName.ifBlank { "VaultLedger" }} · ${tr(lang, "Ripoti ya Excel", "Excel Financial Report")}"
+                )
+                putExtra(
+                    Intent.EXTRA_TEXT,
+                    tr(
+                        lang,
+                        "Ripoti ya Excel (.xlsx) yenye kurasa 6 kutoka ${settings.value.businessName.ifBlank { "VaultLedger" }}.",
+                        "Color-coded 6-tab Excel (.xlsx) report from ${settings.value.businessName.ifBlank { "VaultLedger" }}."
+                    )
+                )
+                clipData = ClipData.newRawUri("Excel", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }.getOrNull()
+    }
+
     fun exportTransactionsCsv() {
         viewModelScope.launch {
-            val csv = repository.exportTransactionsCsv(language.value)
-            _exportRequests.emit(
+            val csv = withContext(Dispatchers.IO) { repository.exportTransactionsCsv(language.value) }
+            requestSafExport(
                 PendingFileExport(
                     filename = "Mengidata_Miamala_Pekee_${FormatUtils.todayIso()}.csv",
                     mimeType = "text/csv",
@@ -1672,8 +1990,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportBillsCsv() {
         viewModelScope.launch {
-            val csv = repository.exportBillsCsv(language.value)
-            _exportRequests.emit(
+            val csv = withContext(Dispatchers.IO) { repository.exportBillsCsv(language.value) }
+            requestSafExport(
                 PendingFileExport(
                     filename = "Mengidata_Bili_Pekee_${FormatUtils.todayIso()}.csv",
                     mimeType = "text/csv",
@@ -1685,8 +2003,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportSavingsCsv() {
         viewModelScope.launch {
-            val csv = repository.exportSavingsCsv(language.value)
-            _exportRequests.emit(
+            val csv = withContext(Dispatchers.IO) { repository.exportSavingsCsv(language.value) }
+            requestSafExport(
                 PendingFileExport(
                     filename = "Mengidata_Akiba_Pekee_${FormatUtils.todayIso()}.csv",
                     mimeType = "text/csv",
@@ -1698,8 +2016,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportMasterSeparatedCsv() {
         viewModelScope.launch {
-            val csv = repository.exportMasterSeparatedCsv(language.value)
-            _exportRequests.emit(
+            val csv = withContext(Dispatchers.IO) { repository.exportMasterSeparatedCsv(language.value) }
+            requestSafExport(
                 PendingFileExport(
                     filename = "Mengidata_Ripoti_Tenganishwa_${FormatUtils.todayIso()}.csv",
                     mimeType = "text/csv",
@@ -1711,8 +2029,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportCategoryAnalyticsCsv(period: PeriodFilter = selectedPeriod.value) {
         viewModelScope.launch {
-            val csv = repository.exportCategoryAnalyticsCsv(period, language.value)
-            _exportRequests.emit(
+            val csv = withContext(Dispatchers.IO) { repository.exportCategoryAnalyticsCsv(period, language.value) }
+            requestSafExport(
                 PendingFileExport(
                     filename = "Mengidata_Uchambuzi_Makundi_${FormatUtils.todayIso()}.csv",
                     mimeType = "text/csv",
@@ -2294,26 +2612,85 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun savePendingTransaction(item: PendingTransactionEntity) {
         viewModelScope.launch {
             val saved = repository.savePendingTransaction(item)
+            refreshStorageStatus()
+            val cur = settings.value.currency.ifBlank { "TZS" }
+            val lang = language.value
             EveningReminderScheduler.scheduleDailyEveningReminder(getApplication())
             notificationManager.notifyPendingTransactionSaved(
                 item = saved,
-                currency = settings.value.currency.ifBlank { "TZS" },
-                language = language.value
+                currency = cur,
+                language = lang
             )
+            if (saved.effectivePaidAmount > 0.005) {
+                val paidStr = FormatUtils.formatMoney(saved.effectivePaidAmount, cur)
+                val msg = if (saved.isFullyPaid) {
+                    tr(
+                        lang,
+                        "Malipo kamili ($paidStr) yametambuliwa na kuingizwa kiotomatiki kwenye mfumo mzima!",
+                        "Full payment ($paidStr) automatically recognized and synced across the system!"
+                    )
+                } else {
+                    val leftStr = FormatUtils.formatMoney(saved.remainingAmount, cur)
+                    tr(
+                        lang,
+                        "Kiasi cha $paidStr kimetambuliwa na kuingizwa kiotomatiki kwenye mfumo! Bado $leftStr.",
+                        "Partial amount ($paidStr) automatically synced to system! Remaining $leftStr."
+                    )
+                }
+                emitNotice(msg)
+            } else {
+                emitNotice(
+                    tr(
+                        lang,
+                        "Muamala unaosubiri umehifadhiwa.",
+                        "Pending transaction saved."
+                    )
+                )
+            }
         }
     }
 
     fun recordPendingPayment(id: String, addedAmount: Double, markFull: Boolean = false) {
         viewModelScope.launch {
+            val existingBefore = pendingTransactions.value.firstOrNull { it.id == id }
             val updated = repository.recordPendingPayment(id, addedAmount, markFull) ?: return@launch
+            refreshStorageStatus()
             val cur = settings.value.currency.ifBlank { "TZS" }
             val lang = language.value
+            val paidNow = if (markFull) {
+                (updated.effectivePaidAmount - (existingBefore?.effectivePaidAmount ?: 0.0)).coerceAtLeast(0.0)
+            } else {
+                addedAmount.coerceAtLeast(0.0)
+            }
+            if (!updated.isIncome && paidNow >= prefs.largeBillThreshold.value) {
+                triggerLargeBillWarning(
+                    billName = updated.description,
+                    amount = paidNow,
+                    category = updated.category
+                )
+            }
             EveningReminderScheduler.scheduleDailyEveningReminder(getApplication())
             notificationManager.notifyPendingTransactionSaved(
                 item = updated,
                 currency = cur,
                 language = lang
             )
+            val totalPaidStr = FormatUtils.formatMoney(updated.effectivePaidAmount, cur)
+            val msg = if (updated.isFullyPaid) {
+                tr(
+                    lang,
+                    "Malipo yamekamilika ($totalPaidStr) na yamesawazishwa kiotomatiki kwenye mfumo mzima!",
+                    "Paid in full ($totalPaidStr) and automatically synced across the system!"
+                )
+            } else {
+                val leftStr = FormatUtils.formatMoney(updated.remainingAmount, cur)
+                tr(
+                    lang,
+                    "Kiasi cha ${FormatUtils.formatMoney(paidNow, cur)} kimetambuliwa na mfumo (Jumla: $totalPaidStr • Bado: $leftStr).",
+                    "Payment of ${FormatUtils.formatMoney(paidNow, cur)} auto-synced to system (Total: $totalPaidStr • Left: $leftStr)."
+                )
+            }
+            emitNotice(msg)
         }
     }
 
@@ -2462,6 +2839,28 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 language.value,
                 "Hakuna programu ya kufungua PDF kwenye simu hii — unaweza kutuma au kuchapisha.",
                 "No PDF viewer app found — you can share or print instead."
+            )
+        )
+    }
+
+    fun notifyExcelSaved(onOpenExcel: () -> Unit) {
+        emitNotice(
+            message = tr(
+                language.value,
+                "Ripoti ya Excel (.xlsx) imehifadhiwa! Gusa kufungua.",
+                "Excel report (.xlsx) saved! Tap to open."
+            ),
+            undoLabel = tr(language.value, "Fungua Excel", "Open Excel"),
+            onUndo = onOpenExcel
+        )
+    }
+
+    fun notifyNoExcelViewer() {
+        emitNotice(
+            tr(
+                language.value,
+                "Hakuna Excel/Google Sheets kwenye kifaa hiki — tumia 'Tuma Excel' au tazama hapa ndani.",
+                "No Excel/Sheets app installed — view tabs inside the app or tap Share Excel."
             )
         )
     }
@@ -2687,6 +3086,24 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun notifyFileError() {
         emitNotice(tr(language.value, "Imeshindwa kuhifadhi faili.", "Failed to save file."))
+    }
+
+    fun notifySafPickerUnavailable(savedToDocuments: Boolean = false, filename: String = "") {
+        emitNotice(
+            if (savedToDocuments && filename.isNotBlank()) {
+                tr(
+                    language.value,
+                    "Kiteuzi cha faili hakipatikani — $filename imehifadhiwa kwenye Documents/Mengidata.",
+                    "System file picker unavailable — $filename saved to Documents/Mengidata."
+                )
+            } else {
+                tr(
+                    language.value,
+                    "Kiteuzi cha kuhifadhi faili hakipatikani kwenye kifaa hiki.",
+                    "System file picker is unavailable on this device."
+                )
+            }
+        )
     }
 
     private fun emitNotice(message: String, undoLabel: String? = null, onUndo: (() -> Unit)? = null) {

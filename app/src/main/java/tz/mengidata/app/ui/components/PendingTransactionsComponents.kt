@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
@@ -65,12 +66,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import tz.mengidata.app.data.accounting.AutoAccountingEngine
+import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.PartySummary
 import tz.mengidata.app.data.db.PendingTransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import kotlin.math.roundToLong
 
 /**
  * Matte Android 17 summary card for Pending Transactions inside the Ledger bar,
@@ -165,7 +169,7 @@ fun PendingTransactionsSummaryCard(
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Text(
-                        text = tr(language, "Amelipa Tayari", "Paid So Far"),
+                        text = tr(language, "Imelipwa (Auto-Mfumo)", "Auto-Synced Paid"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.income,
                         maxLines = 1,
@@ -184,7 +188,7 @@ fun PendingTransactionsSummaryCard(
             }
         }
 
-        if (partialCount > 0 || fullPaidCount > 0) {
+        if (partialCount > 0 || fullPaidCount > 0 || totalAlreadyPaid > 0.005) {
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
@@ -193,16 +197,23 @@ fun PendingTransactionsSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (totalAlreadyPaid > 0.005) {
+                    StatusPill(
+                        text = tr(language, "Mfumo Unatambua Kiotomatiki", "Auto-Synced to System"),
+                        containerColor = colors.incomeSoft,
+                        contentColor = colors.income
+                    )
+                }
                 if (partialCount > 0) {
                     StatusPill(
-                        text = tr(language, "$partialCount Amelipa Nusu", "$partialCount Partial"),
+                        text = tr(language, "$partialCount Malipo Nusu", "$partialCount Partial"),
                         containerColor = colors.warningSoft,
                         contentColor = colors.warning
                     )
                 }
                 if (fullPaidCount > 0) {
                     StatusPill(
-                        text = tr(language, "$fullPaidCount Kalipa Chote", "$fullPaidCount Paid Full"),
+                        text = tr(language, "$fullPaidCount Kamili Chote", "$fullPaidCount Paid Full"),
                         containerColor = colors.incomeSoft,
                         contentColor = colors.income
                     )
@@ -282,9 +293,9 @@ private fun PendingConversationListRow(
         else -> colors.expense
     }
     val statusLabel = when {
-        item.isFullyPaid -> tr(language, "Kalipa Chote", "Paid Full")
-        item.isPartiallyPaid -> tr(language, "Amelipa Nusu", "Partial")
-        else -> tr(language, "Hajalipa", "Unpaid")
+        item.isFullyPaid -> if (item.isIncome) tr(language, "Amelipa Chote", "Received Full") else tr(language, "Nimelipa Chote", "Paid Full")
+        item.isPartiallyPaid -> if (item.isIncome) tr(language, "Nimelipwa Nusu", "Paid Partial") else tr(language, "Nimelipa Nusu", "Paid Partial")
+        else -> if (item.isIncome) tr(language, "Hajanilipa", "Unpaid") else tr(language, "Sijalipa", "Unpaid")
     }
 
     val primaryTitle = item.party.trim().ifBlank { item.description.trim() }
@@ -393,10 +404,10 @@ private fun PendingConversationListRow(
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Text(
-                        text = FormatUtils.formatCompactMoney(item.amount, currency),
+                        text = (if (item.isIncome) "+" else "-") + FormatUtils.formatCompactMoney(item.amount, currency),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.ExtraBold,
-                        color = statusFg,
+                        color = if (item.isIncome) colors.income else statusFg,
                         maxLines = 1
                     )
                 }
@@ -423,6 +434,25 @@ private fun PendingConversationListRow(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 maxLines = 1
                             )
+                        }
+                        if (item.effectivePaidAmount > 0.005) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.incomeSoft
+                            ) {
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "✓ ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}",
+                                        "✓ ${FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency)}"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.income,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    maxLines = 1
+                                )
+                            }
                         }
                         if (item.isPartiallyPaid) {
                             Text(
@@ -497,9 +527,9 @@ fun PendingTransactionDetailPopup(
         else -> colors.expense
     }
     val statusLabel = when {
-        item.isFullyPaid -> tr(language, "Kalipa Kiasi Chote", "Paid in Full")
-        item.isPartiallyPaid -> tr(language, "Amelipa Nusu", "Paid Partial")
-        else -> tr(language, "Hajalipa Bado", "Unpaid")
+        item.isFullyPaid -> if (item.isIncome) tr(language, "Amelipa Kiasi Chote", "Received in Full") else tr(language, "Nimelipa Kiasi Chote", "Paid in Full")
+        item.isPartiallyPaid -> if (item.isIncome) tr(language, "Nimelipwa Nusu", "Paid Partial") else tr(language, "Nimelipa Nusu", "Paid Partial")
+        else -> if (item.isIncome) tr(language, "Hajanilipa Bado", "Unpaid") else tr(language, "Sijalipa Bado", "Unpaid")
     }
     val hasContactInfo = item.party.isNotBlank() || item.phoneNumber.isNotBlank() || item.location.isNotBlank()
 
@@ -632,7 +662,7 @@ fun PendingTransactionDetailPopup(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = tr(language, "Amelipa", "Paid"),
+                                    text = if (item.isIncome) tr(language, "Nimelipwa", "Received") else tr(language, "Nimelipa", "Paid"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.income
                                 )
@@ -681,6 +711,29 @@ fun PendingTransactionDetailPopup(
                                         .fillMaxHeight()
                                         .clip(CircleShape)
                                         .background(if (item.isFullyPaid) colors.income else colors.warning)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            StatusPill(
+                                text = if (item.isIncome) {
+                                    tr(language, "Mapato · Nalipwa", "Income · Receiving")
+                                } else {
+                                    tr(language, "Matumizi · Nalipa", "Expense · Paying")
+                                },
+                                containerColor = if (item.isIncome) colors.incomeSoft else colors.expenseSoft,
+                                contentColor = if (item.isIncome) colors.income else colors.expense
+                            )
+                            if (item.effectivePaidAmount > 0.005) {
+                                StatusPill(
+                                    text = tr(language, "✓ Imetambuliwa", "✓ Auto-Synced"),
+                                    containerColor = colors.incomeSoft,
+                                    contentColor = colors.income
                                 )
                             }
                         }
@@ -828,7 +881,7 @@ fun PendingTransactionDetailPopup(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = tr(language, "Lipa Nusu", "Pay"),
+                                text = tr(language, "Ongeza Malipo", "Pay Part"),
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -852,9 +905,9 @@ fun PendingTransactionDetailPopup(
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = if (item.isFullyPaid) {
-                                tr(language, "Hamishia Ledger", "Post to Ledger")
+                                tr(language, "Hamishia Ledger", "Move to Ledger")
                             } else {
-                                tr(language, "→ Ledger", "→ Ledger")
+                                tr(language, "Malizia Chote", "Finish Full")
                             },
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -1006,13 +1059,21 @@ fun PendingPaymentUpdateSheet(
                     addedPaymentText = it.filter { c -> c.isDigit() || c == '.' }
                     errorText = null
                 },
-                label = { Text(tr(language, "Kiasi Anacholipa Sasa (Amelipa Nusu)", "Partial Payment Amount Now")) },
+                label = {
+                    Text(
+                        if (item.isIncome) {
+                            tr(language, "Kiasi Nilicholipwa Sasa ($currency)", "Amount Received Now ($currency)")
+                        } else {
+                            tr(language, "Kiasi Nilicholipa Sasa ($currency)", "Amount Paid Now ($currency)")
+                        }
+                    )
+                },
                 placeholder = {
                     Text(
                         tr(
                             language,
-                            "Mfano: ${(item.remainingAmount / 2.0).toLong()}",
-                            "e.g. ${(item.remainingAmount / 2.0).toLong()}"
+                            "Mfano: ${(item.remainingAmount / 2.0).roundToLong()}",
+                            "e.g. ${(item.remainingAmount / 2.0).roundToLong()}"
                         )
                     )
                 },
@@ -1025,27 +1086,74 @@ fun PendingPaymentUpdateSheet(
                     .testTag("pending_partial_payment_input")
             )
 
+            if (item.remainingAmount > 0.01) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        Triple(0.25, "25%", "pending_quick_25"),
+                        Triple(0.50, tr(language, "50% (Nusu)", "50% (Half)"), "pending_quick_50"),
+                        Triple(0.75, "75%", "pending_quick_75")
+                    ).forEach { (ratio, label, tag) ->
+                        val quickVal = (item.remainingAmount * ratio).roundToLong().toDouble()
+                        FilterChip(
+                            selected = addedAmount > 0.0 && kotlin.math.abs(addedAmount - quickVal) < 0.5,
+                            onClick = {
+                                addedPaymentText = FormatUtils.formatEditableAmount(quickVal, currency)
+                                errorText = null
+                            },
+                            shape = CircleShape,
+                            label = {
+                                Text(
+                                    text = "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
+                                    maxLines = 1
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag(tag)
+                        )
+                    }
+                }
+            }
+
             if (addedAmount > 0.0) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = if (projectedRemaining <= 0.005) colors.incomeSoft else colors.warningSoft,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = if (projectedRemaining <= 0.005) {
-                            tr(language, "Baada ya malipo haya: Kalipa Kiasi Chote (Bado 0)", "After this payment: Paid in Full (Remaining 0)")
-                        } else {
-                            tr(
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = if (projectedRemaining <= 0.005) {
+                                tr(language, "Baada ya malipo haya: Kamili Kiasi Chote (Bado 0)", "After this payment: Paid in Full (Remaining 0)")
+                            } else {
+                                tr(
+                                    language,
+                                    "Jumla itakuwa imelipwa ${FormatUtils.formatMoney(projectedPaid, currency)} • Bado ${FormatUtils.formatMoney(projectedRemaining, currency)}",
+                                    "Total paid will be ${FormatUtils.formatMoney(projectedPaid, currency)} • Remaining ${FormatUtils.formatMoney(projectedRemaining, currency)}"
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (projectedRemaining <= 0.005) colors.income else colors.warning
+                        )
+                        Text(
+                            text = tr(
                                 language,
-                                "Jumla atakuwa amelipa ${FormatUtils.formatMoney(projectedPaid, currency)} • Bado ${FormatUtils.formatMoney(projectedRemaining, currency)}",
-                                "Total paid will be ${FormatUtils.formatMoney(projectedPaid, currency)} • Remaining ${FormatUtils.formatMoney(projectedRemaining, currency)}"
-                            )
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (projectedRemaining <= 0.005) colors.income else colors.warning,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                    )
+                                "Mfumo wote (Dashibodi, Salio, Takwimu & PDF) utatambua kiasi hiki kiotomatiki.",
+                                "The entire system (Dashboard, Balance, Analytics & PDF) will auto-recognize this amount."
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.income
+                        )
+                    }
                 }
             }
 
@@ -1071,7 +1179,7 @@ fun PendingPaymentUpdateSheet(
                     .height(50.dp)
                     .testTag("confirm_partial_payment_btn")
             ) {
-                Text(tr(language, "Hifadhi Malipo ya Nusu", "Save Partial Payment"))
+                Text(tr(language, "Hifadhi & Sawazisha Kiasi Hiki", "Save & Auto-Sync Amount"))
             }
 
             FilledTonalButton(
@@ -1087,7 +1195,7 @@ fun PendingPaymentUpdateSheet(
                 Text(
                     text = tr(
                         language,
-                        "Kalipa Kiasi Chote (${FormatUtils.formatCompactMoney(item.amount, currency)})",
+                        "Kamilisha Kiasi Chote (${FormatUtils.formatCompactMoney(item.amount, currency)})",
                         "Mark Paid in Full (${FormatUtils.formatCompactMoney(item.amount, currency)})"
                     ),
                     fontWeight = FontWeight.Bold
@@ -1118,6 +1226,7 @@ fun PendingTransactionEditorSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = LocalMengiColors.current
+    var type by remember(initial) { mutableStateOf(initial?.type ?: "income") }
     var description by remember(initial) { mutableStateOf(initial?.description ?: "") }
     var details by remember(initial) { mutableStateOf(initial?.details ?: "") }
     var amountText by remember(initial, currency) {
@@ -1130,7 +1239,7 @@ fun PendingTransactionEditorSheet(
     var phoneNumber by remember(initial) { mutableStateOf(initial?.phoneNumber ?: "") }
     var location by remember(initial) { mutableStateOf(initial?.location ?: "") }
 
-    // 0 = Hajalipa (Unpaid), 1 = Amelipa Nusu (Partial), 2 = Kalipa Chote (Full)
+    // 0 = Hajalipa (Unpaid), 1 = Amelipa Nusu / Kiasi (Partial / Any), 2 = Kamili Chote (Full)
     var paymentMode by remember(initial) {
         mutableIntStateOf(
             when {
@@ -1151,15 +1260,18 @@ fun PendingTransactionEditorSheet(
         )
     }
 
+    val availableCategories = remember(type) {
+        if (type == "income") FormatUtils.incomeCategories else FormatUtils.expenseCategories
+    }
     var category by remember(initial) {
-        mutableStateOf(initial?.category?.takeIf { it.isNotBlank() } ?: FormatUtils.expenseCategories.first())
+        val initType = initial?.type ?: "income"
+        val cats = if (initType == "income") FormatUtils.incomeCategories else FormatUtils.expenseCategories
+        mutableStateOf(initial?.category?.takeIf { it.isNotBlank() } ?: cats.first())
     }
     var method by remember(initial) {
         mutableStateOf(FormatUtils.normalizePaymentMethod(initial?.method ?: "M-Pesa"))
     }
     var errorText by remember { mutableStateOf<String?>(null) }
-
-    val availableCategories = FormatUtils.expenseCategories
 
     val parsedTotal = amountText.toDoubleOrNull() ?: 0.0
     val parsedPartialPaid = paidAmountText.toDoubleOrNull() ?: 0.0
@@ -1185,25 +1297,69 @@ fun PendingTransactionEditorSheet(
         ) {
             Text(
                 text = if (initial == null) {
-                    tr(language, "Malipo Mapya Yanayosubiri", "New Pending Payment")
+                    tr(language, "Muamala Mpya Unaosubiri", "New Pending Transaction")
                 } else {
-                    tr(language, "Hariri Malipo Yanayosubiri", "Edit Pending Payment")
+                    tr(language, "Hariri Muamala Unaosubiri", "Edit Pending Transaction")
                 },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
 
+            OneUiSegmentedTabs(
+                options = listOf(
+                    tr(language, "Nalipwa (Mapato)", "Money In (Income)"),
+                    tr(language, "Nalipa (Matumizi)", "Money Out (Expense)")
+                ),
+                selectedIndex = if (type == "income") 0 else 1,
+                onSelect = { idx ->
+                    val nextType = if (idx == 0) "income" else "expense"
+                    if (type != nextType) {
+                        type = nextType
+                        val cats = if (nextType == "income") FormatUtils.incomeCategories else FormatUtils.expenseCategories
+                        if (category !in cats) {
+                            category = cats.first()
+                        }
+                    }
+                },
+                testTags = listOf("pending_type_income", "pending_type_expense")
+            )
+
             OutlinedTextField(
                 value = description,
-                onValueChange = { description = it; errorText = null },
-                label = { Text(tr(language, "Kichwa cha Malipo *", "Payment Title *")) },
+                onValueChange = { newVal ->
+                    description = newVal
+                    errorText = null
+                    val slash = AutoAccountingEngine.parseSlashTag(newVal)
+                    if (slash.hasSlashTag) {
+                        when (slash.detectedBucket) {
+                            AutoBucket.MONEY_IN -> {
+                                type = "income"
+                                category = slash.suggestedCategory ?: FormatUtils.incomeCategories.first()
+                            }
+                            AutoBucket.HOUSEHOLD_BILL -> {
+                                type = "expense"
+                                category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                            }
+                            AutoBucket.SAVINGS -> {
+                                type = "expense"
+                                category = "Akiba"
+                            }
+                            AutoBucket.BILL, AutoBucket.EXPENSE -> {
+                                type = "expense"
+                                slash.suggestedCategory?.let { category = it }
+                            }
+                            else -> Unit
+                        }
+                    }
+                },
+                label = { Text(tr(language, "Kichwa cha Muamala *", "Transaction Title *")) },
                 placeholder = {
                     Text(
-                        tr(
-                            language,
-                            "Mfano: Malipo ya oda ya vifaa au fundi",
-                            "e.g. Stock order payment or contractor fee"
-                        )
+                        if (type == "income") {
+                            tr(language, "Mfano: Malipo ya oda / deni la mteja", "e.g. Client order / invoice receivable")
+                        } else {
+                            tr(language, "Mfano: Malipo ya vifaa au fundi", "e.g. Stock order payment or contractor fee")
+                        }
                     )
                 },
                 singleLine = true,
@@ -1309,9 +1465,9 @@ fun PendingTransactionEditorSheet(
 
             OneUiSegmentedTabs(
                 options = listOf(
-                    tr(language, "Hajalipa", "Unpaid"),
-                    tr(language, "Amelipa Nusu", "Partial"),
-                    tr(language, "Kalipa Chote", "Paid Full")
+                    if (type == "income") tr(language, "Hajanilipa", "Unpaid") else tr(language, "Sijalipa", "Unpaid"),
+                    if (type == "income") tr(language, "Nimelipwa Nusu", "Partial") else tr(language, "Nimelipa Nusu", "Partial"),
+                    tr(language, "Kamili Chote", "Paid Full")
                 ),
                 selectedIndex = paymentMode,
                 onSelect = { idx ->
@@ -1333,8 +1489,16 @@ fun PendingTransactionEditorSheet(
                         paidAmountText = it.filter { c -> c.isDigit() || c == '.' }
                         errorText = null
                     },
-                    label = { Text(tr(language, "Kiasi Alicholipa ($currency) *", "Amount Paid So Far ($currency) *")) },
-                    placeholder = { Text(tr(language, "Andika kiasi alicholipa nusu", "Enter partial amount paid")) },
+                    label = {
+                        Text(
+                            if (type == "income") {
+                                tr(language, "Kiasi Nilicholipwa Sasa ($currency) *", "Partial Amount Received ($currency) *")
+                            } else {
+                                tr(language, "Kiasi Nilicholipa Sasa ($currency) *", "Partial Amount Paid ($currency) *")
+                            }
+                        )
+                    },
+                    placeholder = { Text(tr(language, "Andika kiasi chochote kilicholipwa", "Enter any partial amount paid")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     shape = OneUiFieldShape,
@@ -1343,6 +1507,35 @@ fun PendingTransactionEditorSheet(
                         .fillMaxWidth()
                         .testTag("pending_paid_amount_input")
                 )
+
+                if (parsedTotal > 0.0) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple(0.25, "25%", "editor_pending_quick_25"),
+                            Triple(0.50, tr(language, "50% (Nusu)", "50% (Half)"), "editor_pending_quick_50"),
+                            Triple(0.75, "75%", "editor_pending_quick_75")
+                        ).forEach { (ratio, label, tag) ->
+                            val quickVal = (parsedTotal * ratio).roundToLong().toDouble()
+                            FilterChip(
+                                selected = kotlin.math.abs(parsedPartialPaid - quickVal) < 0.5,
+                                onClick = {
+                                    paidAmountText = FormatUtils.formatEditableAmount(quickVal, currency)
+                                    errorText = null
+                                },
+                                shape = CircleShape,
+                                label = { Text("$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}", maxLines = 1) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag(tag)
+                            )
+                        }
+                    }
+                }
             }
 
             if (parsedTotal > 0.0) {
@@ -1358,40 +1551,68 @@ fun PendingTransactionEditorSheet(
                         .fillMaxWidth()
                         .testTag("pending_balance_preview")
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column {
-                            Text(
-                                text = tr(language, "Amelipa", "Paid"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = FormatUtils.formatMoney(computedPaid, currency),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.income
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = if (type == "income") tr(language, "Nimelipwa", "Received") else tr(language, "Nimelipa", "Paid"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = FormatUtils.formatMoney(computedPaid, currency),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.income
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = tr(language, "Bado Kiasi Gani", "Remaining Balance"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (computedRemaining <= 0.005) {
+                                        tr(language, "0 · Kamili Chote", "0 · Paid Full")
+                                    } else {
+                                        FormatUtils.formatMoney(computedRemaining, currency)
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (computedRemaining <= 0.005) colors.income else colors.expense
+                                )
+                            }
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = tr(language, "Bado Kiasi Gani", "Remaining Balance"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = if (computedRemaining <= 0.005) {
-                                    tr(language, "0 · Kalipa Chote", "0 · Paid Full")
-                                } else {
-                                    FormatUtils.formatMoney(computedRemaining, currency)
-                                },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (computedRemaining <= 0.005) colors.income else colors.expense
-                            )
+                        if (computedPaid > 0.005) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = colors.income,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Mfumo utatambua na kusawazisha kiasi hiki kiotomatiki kwenye Dashibodi, Salio & PDF.",
+                                        "System will auto-recognize and sync this paid amount to Dashboard, Balance & PDF."
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.income,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
@@ -1481,15 +1702,15 @@ fun PendingTransactionEditorSheet(
                         2 -> amt
                         1 -> {
                             val partial = paidAmountText.toDoubleOrNull() ?: 0.0
-                            if (partial <= 0.0 || partial >= amt) {
+                            if (!partial.isFinite() || partial <= 0.0) {
                                 errorText = tr(
                                     language,
-                                    "Kwa 'Amelipa Nusu', weka kiasi zaidi ya 0 na chini ya jumla (${FormatUtils.formatCompactMoney(amt, currency)}).",
-                                    "For Partial payment, enter an amount greater than 0 and less than the total."
+                                    "Weka kiasi kilicholipwa zaidi ya 0.",
+                                    "Enter a paid amount greater than 0."
                                 )
                                 return@Button
                             }
-                            partial
+                            partial.coerceAtMost(amt)
                         }
                         else -> 0.0
                     }
@@ -1497,12 +1718,14 @@ fun PendingTransactionEditorSheet(
                         id = "",
                         description = description.trim()
                     )
+                    val cleanDesc = AutoAccountingEngine.stripSlashTag(description).ifBlank { description.trim() }
+                    val cleanParty = AutoAccountingEngine.stripSlashTag(party).ifBlank { party.trim() }
                     onSave(
                         base.copy(
-                            type = "expense",
-                            description = description.trim(),
+                            type = type,
+                            description = cleanDesc,
                             details = details.trim(),
-                            party = party.trim(),
+                            party = cleanParty,
                             phoneNumber = phoneNumber.trim(),
                             location = location.trim(),
                             category = category,

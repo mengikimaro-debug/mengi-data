@@ -135,4 +135,57 @@ class FinancialStatementSnapshotTest {
         assertEquals("Huduma", snap.topCategories.first().categoryName)
         assertTrue(snap.topCategories.first().isIncome)
     }
+
+    @Test
+    fun nonFiniteAmountsDoNotThrowAndSanitizeSnapshot() {
+        val today = FormatUtils.todayIso()
+        val txns = listOf(
+            TransactionEntity(
+                id = "t_nan",
+                type = "income",
+                date = today,
+                description = "Corrupt Income",
+                category = "Huduma",
+                amount = Double.NaN
+            ),
+            TransactionEntity(
+                id = "t_inf",
+                type = "expense",
+                date = today,
+                description = "Corrupt Expense",
+                category = "Matumizi",
+                amount = Double.POSITIVE_INFINITY
+            ),
+            TransactionEntity(
+                id = "t_ok",
+                type = "income",
+                date = today,
+                description = "Valid Sale",
+                category = "Mauzo",
+                amount = 50_000.0
+            )
+        )
+        val bills = listOf(
+            BillEntity(id = "b_nan", name = "Bad Bill", amount = Double.NaN, paid = false)
+        )
+        val goals = listOf(
+            SavingsGoalEntity(id = "g_inf", title = "Bad Goal", targetAmount = 0.0, currentAmount = Double.POSITIVE_INFINITY)
+        )
+
+        val snap = FinancialStatementPdfGenerator.computeSnapshot(
+            transactions = txns,
+            bills = bills,
+            invoices = emptyList(),
+            savingsGoals = goals,
+            period = PeriodFilter.ALL
+        )
+
+        assertEquals(50_000.0, snap.incomeTotal, 0.001)
+        assertEquals(0.0, snap.totalOutflow, 0.001)
+        assertTrue(snap.unpaidBillsAmount.isFinite())
+        assertTrue(snap.totalSavingsVault.isFinite())
+        assertEquals("TZS 0", FormatUtils.formatMoney(Double.NaN, "TZS"))
+        assertEquals("TZS 0", FormatUtils.formatMoney(Double.POSITIVE_INFINITY, "TZS"))
+        assertEquals("TZS 0", FormatUtils.formatCompactMoney(Double.NaN, "TZS"))
+    }
 }

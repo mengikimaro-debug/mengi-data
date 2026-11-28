@@ -430,7 +430,10 @@ fun InvoicesScreen(
             onMarkUnpaid = { onMarkUnpaid(fresh.invoice.id) },
             onOpenPdf = { onOpenPdf(fresh) },
             onExportPdf = { onExportPdf(fresh) },
-            onPrintPdf = { onPrintPdf(fresh) },
+            onPrintPdf = {
+                viewingInvoice = null
+                onPrintPdf(fresh)
+            },
             onDelete = {
                 viewingInvoice = null
                 pendingDeleteId = fresh.invoice.id
@@ -768,7 +771,7 @@ private fun InvoiceDetailSheet(
                         OutlinedButton(
                             onClick = onSharePdf,
                             shape = CircleShape,
-                            modifier = Modifier.weight(1f).height(46.dp).testTag("share_invoice_pdf_btn")
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("share_invoice_pdf_btn")
                         ) {
                             Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.size(5.dp))
@@ -777,7 +780,7 @@ private fun InvoiceDetailSheet(
                         OutlinedButton(
                             onClick = onPrintPdf,
                             shape = CircleShape,
-                            modifier = Modifier.weight(1f).height(46.dp).testTag("print_invoice_pdf_btn")
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("print_invoice_pdf_btn")
                         ) {
                             Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.size(5.dp))

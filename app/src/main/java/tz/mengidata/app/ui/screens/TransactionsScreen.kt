@@ -404,8 +404,8 @@ fun TransactionsScreen(
                             listOf(
                                 "all" to tr(language, "Zote (${pendingTransactions.size})", "All (${pendingTransactions.size})"),
                                 "unpaid" to tr(language, "Hajalipa ($pUnpaidCount)", "Unpaid ($pUnpaidCount)"),
-                                "partial" to tr(language, "Amelipa Nusu ($pPartialCount)", "Partial ($pPartialCount)"),
-                                "full" to tr(language, "Kalipa Chote ($pFullCount)", "Paid Full ($pFullCount)"),
+                                "partial" to tr(language, "Nusu / Kiasi ($pPartialCount)", "Partial ($pPartialCount)"),
+                                "full" to tr(language, "Kamili Chote ($pFullCount)", "Paid Full ($pFullCount)"),
                                 "overdue" to tr(language, "Zimechelewa ($pOverdueCount)", "Overdue ($pOverdueCount)")
                             ).forEach { (key, label) ->
                                 FilterChip(
@@ -1122,6 +1122,22 @@ private fun LedgerTransactionRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
+                }
+                if (txn.source == "pending") {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.warningSoft
+                    ) {
+                        Text(
+                            text = tr(language, "Inayosubiri · Auto", "Pending · Auto"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.warning,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
                 }
                 if (localizedMethod.isNotBlank()) {
                     Surface(

@@ -112,6 +112,7 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AboutAppSheet
 import tz.mengidata.app.ui.components.AutoAccountingSheet
+import tz.mengidata.app.ui.components.ExcelReportPreviewDialog
 import tz.mengidata.app.ui.components.GlobalSearchSheet
 import tz.mengidata.app.ui.components.MengiSidebarSheet
 import tz.mengidata.app.ui.components.OneUiFloatingNavBar
@@ -119,6 +120,7 @@ import tz.mengidata.app.ui.components.OneUiNavTab
 import tz.mengidata.app.ui.components.PartyDirectorySheet
 import tz.mengidata.app.ui.components.PinLockScreen
 import tz.mengidata.app.ui.components.RecoveryVaultSheet
+import tz.mengidata.app.ui.components.StatementPdfPreviewDialog
 import tz.mengidata.app.ui.components.UpdateScreen
 import tz.mengidata.app.ui.navigation.BillsRoute
 import tz.mengidata.app.ui.navigation.DashboardRoute
@@ -182,6 +184,8 @@ fun MengiApp(viewModel: MengiViewModel) {
     var biometricLockError by remember(isAppUnlocked, biometricLockEnabled) { mutableStateOf<String?>(null) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val devicePerformance by viewModel.devicePerformance.collectAsStateWithLifecycle()
+    val statementPdfPreview by viewModel.statementPdfPreview.collectAsStateWithLifecycle()
+    val excelReportPreview by viewModel.excelReportPreview.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -658,7 +662,7 @@ fun MengiApp(viewModel: MengiViewModel) {
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = CreateDocumentWithMimeContract()
     ) { uri: Uri? ->
-        val export = pendingExport
+        val export = pendingExport ?: viewModel.consumePendingExportFallback()
         pendingExport = null
         if (uri != null && export != null) {
             scope.launch {
@@ -666,19 +670,35 @@ fun MengiApp(viewModel: MengiViewModel) {
                     writeBytesToUri(context, uri, export.bytes)
                 }
                 if (saved) {
-                    if (export.mimeType == "application/pdf") {
-                        viewModel.savePublicPdfMirror(export.filename, export.bytes)
-                        viewModel.notifyPdfSaved {
-                            openPdfSafely(
-                                context = context,
-                                safUri = uri,
-                                filename = export.filename,
-                                pdfBytes = export.bytes,
-                                viewModel = viewModel
-                            )
+                    when {
+                        export.mimeType == "application/pdf" -> {
+                            viewModel.savePublicPdfMirror(export.filename, export.bytes)
+                            viewModel.notifyPdfSaved {
+                                openPdfSafely(
+                                    context = context,
+                                    safUri = uri,
+                                    filename = export.filename,
+                                    pdfBytes = export.bytes,
+                                    viewModel = viewModel
+                                )
+                            }
                         }
-                    } else {
-                        viewModel.notifyFileSaved()
+                        export.mimeType.contains("spreadsheet") || export.mimeType.contains("excel") -> {
+                            viewModel.savePublicReportMirror(export.filename, export.mimeType, export.bytes)
+                            viewModel.notifyExcelSaved {
+                                openSafFileSafely(
+                                    context = context,
+                                    safUri = uri,
+                                    mimeType = export.mimeType,
+                                    onNoViewer = { viewModel.notifyNoExcelViewer() },
+                                    suppressAutoLock = { viewModel.suppressAutoLockTemporarily(45_000L) }
+                                )
+                            }
+                        }
+                        else -> {
+                            viewModel.savePublicReportMirror(export.filename, export.mimeType, export.bytes)
+                            viewModel.notifyFileSaved()
+                        }
                     }
                 } else {
                     viewModel.notifyFileError()
@@ -733,7 +753,19 @@ fun MengiApp(viewModel: MengiViewModel) {
         viewModel.exportRequests.collect { export ->
             viewModel.suppressAutoLockTemporarily(45_000L)
             pendingExport = export
-            createDocumentLauncher.launch(export)
+            runCatching {
+                createDocumentLauncher.launch(export)
+            }.onFailure {
+                pendingExport = null
+                viewModel.consumePendingExportFallback()
+                if (export.mimeType == "application/pdf") {
+                    viewModel.savePublicPdfMirror(export.filename, export.bytes)
+                    viewModel.notifySafPickerUnavailable(savedToDocuments = true, filename = export.filename)
+                } else {
+                    viewModel.savePublicReportMirror(export.filename, export.mimeType, export.bytes)
+                    viewModel.notifySafPickerUnavailable(savedToDocuments = true, filename = export.filename)
+                }
+            }
         }
     }
 
@@ -1122,7 +1154,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onOpenPartyDirectory = { showPartyDirectory = true },
                                             onOpenRecoveryVault = { showGlobalRecoveryVault = true },
                                             onSyncPhoneStorage = viewModel::syncDatabaseToPhoneStorage,
-                                            onExportStatementPdf = { viewModel.exportFinancialStatementPdf(selectedPeriod) },
+                                            onExportStatementPdf = { viewModel.openStatementPdfPreview(selectedPeriod) },
                                             onQuickAddTransaction = {
                                                 quickAddTxnTrigger++
                                                 navigateTopLevel(TransactionsRoute)
@@ -1168,7 +1200,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onDeletePendingTransaction = viewModel::deletePendingTransaction,
                                             onSaveCategory = viewModel::saveCategory,
                                             onDeleteCategory = { viewModel.deleteCategory(it) },
-                                            onExportStatementPdf = viewModel::exportFinancialStatementPdf,
+                                            onExportStatementPdf = viewModel::openStatementPdfPreview,
                                             onExportTransactionsCsv = viewModel::exportTransactionsCsv,
                                             onExportCategoryAnalyticsCsv = viewModel::exportCategoryAnalyticsCsv
                                         )
@@ -1200,11 +1232,15 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             },
                                             onShareInvoicePdf = { inv ->
                                                 scope.launch {
+                                                    viewModel.suppressAutoLockTemporarily(45_000L)
                                                     val pdfIntent = withContext(Dispatchers.IO) {
                                                         viewModel.buildShareInvoicePdfIntent(inv)
                                                     }
                                                     if (pdfIntent != null) {
-                                                        runCatching { context.startActivity(Intent.createChooser(pdfIntent, null)) }
+                                                        val chooser = Intent.createChooser(pdfIntent, null).apply {
+                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                        }
+                                                        runCatching { context.startActivity(chooser) }
                                                     } else {
                                                         viewModel.exportInvoicePdf(inv)
                                                     }
@@ -1214,12 +1250,16 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onDeleteInvoice = viewModel::deleteInvoice,
                                             onOpenPdf = { inv ->
                                                 scope.launch {
+                                                    viewModel.suppressAutoLockTemporarily(45_000L)
                                                     val viewIntent = withContext(Dispatchers.IO) {
                                                         viewModel.buildViewInvoicePdfIntent(inv)
                                                     }
                                                     if (viewIntent != null) {
+                                                        val chooser = Intent.createChooser(viewIntent, null).apply {
+                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                        }
                                                         val opened = runCatching {
-                                                            context.startActivity(Intent.createChooser(viewIntent, null))
+                                                            context.startActivity(chooser)
                                                         }.isSuccess
                                                         if (!opened) viewModel.notifyNoPdfViewer()
                                                     } else {
@@ -1228,16 +1268,20 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 }
                                             },
                                             onExportPdf = viewModel::exportInvoicePdf,
-                                            onPrintPdf = viewModel::printInvoicePdf,
+                                            onPrintPdf = { inv -> viewModel.printInvoicePdf(context, inv) },
                                             savedPublicPdfs = savedPublicPdfs,
                                             storageManagerGranted = phonePermissions.storageManagerGranted,
                                             onRequestManageStoragePermission = requestManageStoragePermission,
                                             onRefreshSavedPublicPdfs = viewModel::refreshSavedPublicPdfs,
                                             onOpenSavedPublicPdf = { pdf ->
+                                                viewModel.suppressAutoLockTemporarily(45_000L)
                                                 val viewIntent = viewModel.buildViewSavedPublicPdfIntent(pdf)
                                                 if (viewIntent != null) {
+                                                    val chooser = Intent.createChooser(viewIntent, null).apply {
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
                                                     val opened = runCatching {
-                                                        context.startActivity(Intent.createChooser(viewIntent, null))
+                                                        context.startActivity(chooser)
                                                     }.isSuccess
                                                     if (!opened) viewModel.notifyNoPdfViewer()
                                                 } else {
@@ -1245,9 +1289,13 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 }
                                             },
                                             onShareSavedPublicPdf = { pdf ->
+                                                viewModel.suppressAutoLockTemporarily(45_000L)
                                                 val shareIntent = viewModel.buildShareSavedPublicPdfIntent(pdf)
                                                 if (shareIntent != null) {
-                                                    runCatching { context.startActivity(Intent.createChooser(shareIntent, null)) }
+                                                    val chooser = Intent.createChooser(shareIntent, null).apply {
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    runCatching { context.startActivity(chooser) }
                                                 }
                                             },
                                             onDeleteSavedPublicPdf = viewModel::deleteSavedPublicPdf
@@ -1520,6 +1568,81 @@ fun MengiApp(viewModel: MengiViewModel) {
                 onDismiss = { showBusinessProfileSheet = false }
             )
         }
+
+        statementPdfPreview?.let { preview ->
+            StatementPdfPreviewDialog(
+                preview = preview,
+                language = language,
+                onSaveToDevice = {
+                    viewModel.savePreviewStatementPdfToDevice(preview)
+                },
+                onOpenExternal = {
+                    openPdfSafely(
+                        context = context,
+                        safUri = Uri.EMPTY,
+                        filename = preview.filename,
+                        pdfBytes = preview.pdfBytes,
+                        viewModel = viewModel
+                    )
+                },
+                onSharePdf = {
+                    viewModel.suppressAutoLockTemporarily(45_000L)
+                    val shareIntent = viewModel.buildSharePreviewStatementIntent(preview)
+                    if (shareIntent != null) {
+                        val chooser = Intent.createChooser(shareIntent, null).apply {
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val shared = runCatching { context.startActivity(chooser) }.isSuccess
+                        if (!shared) viewModel.notifyNoPdfViewer()
+                    } else {
+                        viewModel.notifyFileError()
+                    }
+                },
+                onPrintPdf = {
+                    viewModel.suppressAutoLockTemporarily(45_000L)
+                    viewModel.dismissStatementPdfPreview()
+                    viewModel.printPreviewStatementPdf(context, preview)
+                },
+                onDismiss = viewModel::dismissStatementPdfPreview
+            )
+        }
+
+        excelReportPreview?.let { preview ->
+            ExcelReportPreviewDialog(
+                preview = preview,
+                language = language,
+                onSaveToDevice = {
+                    viewModel.savePreviewExcelReportToDevice(preview)
+                },
+                onOpenExternal = {
+                    viewModel.suppressAutoLockTemporarily(45_000L)
+                    val openIntent = viewModel.buildOpenPreviewExcelIntent(preview)
+                    if (openIntent != null) {
+                        val chooser = Intent.createChooser(openIntent, null).apply {
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val opened = runCatching { context.startActivity(chooser) }.isSuccess
+                        if (!opened) viewModel.notifyNoExcelViewer()
+                    } else {
+                        viewModel.notifyNoExcelViewer()
+                    }
+                },
+                onShareExcel = {
+                    viewModel.suppressAutoLockTemporarily(45_000L)
+                    val shareIntent = viewModel.buildSharePreviewExcelIntent(preview)
+                    if (shareIntent != null) {
+                        val chooser = Intent.createChooser(shareIntent, null).apply {
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val shared = runCatching { context.startActivity(chooser) }.isSuccess
+                        if (!shared) viewModel.notifyNoExcelViewer()
+                    } else {
+                        viewModel.notifyFileError()
+                    }
+                },
+                onDismiss = viewModel::dismissExcelReportPreview
+            )
+        }
         }
     }
 }
@@ -1545,25 +1668,60 @@ private fun openPdfSafely(
     pdfBytes: ByteArray,
     viewModel: MengiViewModel
 ) {
+    viewModel.suppressAutoLockTemporarily(45_000L)
     // 1. Prefer FileProvider URI with guaranteed application/pdf MIME & read permission
     val fileProviderIntent = viewModel.buildViewPdfFileIntent(filename, pdfBytes)
     if (fileProviderIntent != null) {
         val opened = runCatching {
-            context.startActivity(Intent.createChooser(fileProviderIntent, null))
+            val chooser = Intent.createChooser(fileProviderIntent, null).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(chooser)
         }.isSuccess
         if (opened) return
     }
-    // 2. Fallback to the SAF URI directly with explicit application/pdf MIME
-    val safIntent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(safUri, "application/pdf")
+    // 2. Fallback to the SAF URI directly with explicit application/pdf MIME (when provided)
+    if (safUri != Uri.EMPTY) {
+        val safIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(safUri, "application/pdf")
+            clipData = ClipData.newRawUri("PDF", safUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val openedSaf = runCatching {
+            val chooser = Intent.createChooser(safIntent, null).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(chooser)
+        }.isSuccess
+        if (openedSaf) return
+    }
+    viewModel.notifyNoPdfViewer()
+}
+
+private fun openSafFileSafely(
+    context: Context,
+    safUri: Uri,
+    mimeType: String,
+    onNoViewer: () -> Unit,
+    suppressAutoLock: () -> Unit
+) {
+    if (safUri == Uri.EMPTY) {
+        onNoViewer()
+        return
+    }
+    suppressAutoLock()
+    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(safUri, mimeType)
+        clipData = ClipData.newRawUri("Report", safUri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    val openedSaf = runCatching {
-        context.startActivity(Intent.createChooser(safIntent, null))
+    val opened = runCatching {
+        val chooser = Intent.createChooser(viewIntent, null).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(chooser)
     }.isSuccess
-    if (!openedSaf) {
-        viewModel.notifyNoPdfViewer()
-    }
+    if (!opened) onNoViewer()
 }
 
 private fun writeBytesToUri(context: Context, uri: Uri, bytes: ByteArray): Boolean {
