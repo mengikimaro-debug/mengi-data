@@ -43,7 +43,7 @@ sealed interface BillLedgerEntry {
         override val party: String get() = bill.payee
         override val category: String get() = bill.category
         override val method: String get() = bill.method
-        override val amount: Double get() = bill.amount
+        override val amount: Double get() = FinancialMathEngine.safeMoney(bill.amount)
         override val sortTimestamp: String get() = bill.createdAt.ifBlank { dayIso }
         override val isPaid: Boolean get() = bill.paid
         override val isOverdue: Boolean get() = bill.isOverdue
@@ -60,7 +60,7 @@ sealed interface BillLedgerEntry {
         override val party: String get() = txn.party
         override val category: String get() = txn.category
         override val method: String get() = txn.method
-        override val amount: Double get() = txn.amount
+        override val amount: Double get() = FinancialMathEngine.safeMoney(txn.amount)
         override val sortTimestamp: String get() = txn.createdAt.ifBlank { dayIso }
         override val isPaid: Boolean get() = true
         override val isOverdue: Boolean get() = false
@@ -79,7 +79,7 @@ data class DailyBillGroup(
     val totalCount: Int get() = entries.size
     val isHigherThanOtherOnDay: Boolean get() = dayTotal > otherCategoryDayTotal + 0.005 && otherCategoryDayTotal > 0.005
     val isLowerThanOtherOnDay: Boolean get() = otherCategoryDayTotal > dayTotal + 0.005 && dayTotal > 0.005
-    val dayDifference: Double get() = abs(dayTotal - otherCategoryDayTotal)
+    val dayDifference: Double get() = abs(FinancialMathEngine.subtractMoney(dayTotal, otherCategoryDayTotal))
 }
 
 data class BillsComparisonSummary(
@@ -112,7 +112,7 @@ data class BillsComparisonSummary(
     val personalDailyGroups: List<DailyBillGroup> = emptyList(),
     val dueNowCount: Int = 0
 ) {
-    val combinedTotal: Double get() = householdTotal + personalTotal
+    val combinedTotal: Double get() = FinancialMathEngine.addMoney(householdTotal, personalTotal)
 
     fun dailyGroupsFor(tab: BillCategoryTab): List<DailyBillGroup> =
         if (tab == BillCategoryTab.HOUSEHOLD) householdDailyGroups else personalDailyGroups
@@ -209,8 +209,8 @@ object BillsComparisonEngine {
         val householdByDay = householdEntries.groupBy { it.dayIso }
         val personalByDay = personalEntries.groupBy { it.dayIso }
 
-        val householdDayTotals = householdByDay.mapValues { (_, list) -> list.sumOf { it.amount } }
-        val personalDayTotals = personalByDay.mapValues { (_, list) -> list.sumOf { it.amount } }
+        val householdDayTotals = householdByDay.mapValues { (_, list) -> FinancialMathEngine.sumMoneyOf(list) { it.amount } }
+        val personalDayTotals = personalByDay.mapValues { (_, list) -> FinancialMathEngine.sumMoneyOf(list) { it.amount } }
 
         val householdDailyGroups = buildDailyGroups(
             grouped = householdByDay,
@@ -221,18 +221,22 @@ object BillsComparisonEngine {
             otherDayTotals = householdDayTotals
         )
 
-        val householdTotal = householdEntries.sumOf { it.amount }
-        val personalTotal = personalEntries.sumOf { it.amount }
+        val householdTotal = FinancialMathEngine.sumMoneyOf(householdEntries) { it.amount }
+        val personalTotal = FinancialMathEngine.sumMoneyOf(personalEntries) { it.amount }
         val householdTodayTotal = householdDayTotals[todayIso] ?: 0.0
         val personalTodayTotal = personalDayTotals[todayIso] ?: 0.0
 
         val householdDaysCount = householdDailyGroups.size
         val personalDaysCount = personalDailyGroups.size
-        val householdDailyAvg = if (householdDaysCount > 0) householdTotal / householdDaysCount else 0.0
-        val personalDailyAvg = if (personalDaysCount > 0) personalTotal / personalDaysCount else 0.0
+        val householdDailyAvg = if (householdDaysCount > 0) {
+            FinancialMathEngine.divideMoney(householdTotal, householdDaysCount.toDouble())
+        } else 0.0
+        val personalDailyAvg = if (personalDaysCount > 0) {
+            FinancialMathEngine.divideMoney(personalTotal, personalDaysCount.toDouble())
+        } else 0.0
 
-        val combined = householdTotal + personalTotal
-        val householdShare = if (combined > 0.005) (householdTotal / combined).toFloat().coerceIn(0f, 1f) else 0.5f
+        val combined = FinancialMathEngine.addMoney(householdTotal, personalTotal)
+        val householdShare = if (combined > 0.005) FinancialMathEngine.ratioOf(householdTotal, combined) else 0.5f
         val personalShare = if (combined > 0.005) (1f - householdShare).coerceIn(0f, 1f) else 0.5f
 
         val higherOverall = comparePair(householdTotal, personalTotal)
@@ -263,9 +267,9 @@ object BillsComparisonEngine {
             householdShare = householdShare,
             personalShare = personalShare,
             higherOverall = higherOverall,
-            overallDifference = abs(householdTotal - personalTotal),
+            overallDifference = abs(FinancialMathEngine.subtractMoney(householdTotal, personalTotal)),
             higherToday = higherToday,
-            todayDifference = abs(householdTodayTotal - personalTodayTotal),
+            todayDifference = abs(FinancialMathEngine.subtractMoney(householdTodayTotal, personalTodayTotal)),
             householdDailyGroups = householdDailyGroups,
             personalDailyGroups = personalDailyGroups,
             dueNowCount = dueNowCount
@@ -306,7 +310,7 @@ object BillsComparisonEngine {
                 DailyBillGroup(
                     dayIso = group.dayIso,
                     entries = filteredEntries,
-                    dayTotal = filteredEntries.sumOf { it.amount },
+                    dayTotal = FinancialMathEngine.sumMoneyOf(filteredEntries) { it.amount },
                     otherCategoryDayTotal = group.otherCategoryDayTotal,
                     billCount = filteredEntries.count { !it.isAutoFromLedger },
                     autoTxnCount = filteredEntries.count { it.isAutoFromLedger }
@@ -330,7 +334,7 @@ object BillsComparisonEngine {
                 DailyBillGroup(
                     dayIso = dayIso,
                     entries = ordered,
-                    dayTotal = ordered.sumOf { it.amount },
+                    dayTotal = FinancialMathEngine.sumMoneyOf(ordered) { it.amount },
                     otherCategoryDayTotal = otherDayTotals[dayIso] ?: 0.0,
                     billCount = ordered.count { !it.isAutoFromLedger },
                     autoTxnCount = ordered.count { it.isAutoFromLedger }

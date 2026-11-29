@@ -512,11 +512,19 @@ fun UpdateCenterCard(
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Text(
-                                            text = tr(
-                                                language,
-                                                "Ruhusu usakinishaji wa programu kwa VaultLedger ili kuendelea na v${state.info.version}.",
-                                                "Allow 'Install unknown apps' for VaultLedger to install v${state.info.version}."
-                                            ),
+                                            text = if (state.isApkDownloaded) {
+                                                tr(
+                                                    language,
+                                                    "Toleo v${state.info.version} limeshapakuliwa kiotomatiki! Ruhusu usakinishaji kwa VaultLedger ili kukamilisha.",
+                                                    "Version v${state.info.version} is already downloaded! Allow 'Install unknown apps' for VaultLedger to finish."
+                                                )
+                                            } else {
+                                                tr(
+                                                    language,
+                                                    "Ruhusu usakinishaji wa programu kwa VaultLedger ili kuendelea na v${state.info.version}.",
+                                                    "Allow 'Install unknown apps' for VaultLedger to install v${state.info.version}."
+                                                )
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = VaultTextPrimary
                                         )
@@ -815,8 +823,8 @@ fun UpdateCenterCard(
                             Text(
                                 text = tr(
                                     language,
-                                    "• PDF Statement Otomatiki & Rangi za Mistari (Horizontal Row Colors): Kila mstari wa ulalo kwenye PDF Statement sasa una rangi yake ya mandharinyuma kulingana na aina ya muamala (Mapato / Income, Bili Kubwa / High Bill, Bili ya Kawaida, Bili ya Nyumbani, Akiba & Matumizi), na mfumo unatambua kiotomatiki miamala iliyolipwa tayari, iliyolipwa nusu, au inayosubiri kuingia.\n• Dashibodi Safi & Mfumo wa Pop-View Small Size / Pop-List: Dashibodi imeboreshwa (kuondoa Pending Income kwenye bar), na fomu zote za kuongeza taarifa (Bili, Miamala, Miamala Inayosubiri, Akiba, Ankara, Ingizo la Haraka & Ongeza Kundi) pamoja na uchaguzi wa makundi (Pop-List, Gridi, Mstari) zinafunguka kwa udogo katikati ya skrini.\n• Makundi Yote 23 & Aikoni 72: Makundi yote ya biashara na nyumbani pamoja na aikoni 72 kwenye Ongeza Kundi, ripoti za Excel (.xlsx) & PDF, na ulinzi wa Biometric.",
-                                    "• Auto-Recognition PDF Statement & Horizontal Row Background Colors: Every horizontal line in the Statement PDF now features a distinct full-width background fill color by transaction type (Income, High Bill, Regular Bill, Household Bill, Savings & Personal Expense) and automatically recognizes settled, partially paid, and awaiting incoming entries.\n• Clean Dashboard & Small-Size Pop-View / Pop-List UI: Streamlined Dashboard bar (Pending Income removed) with compact centered pop-view dialogs for all creation forms and category selectors (Pop-List, Grid, Horizontal).\n• All 23 Restored Categories & 72 Icons: Complete business and household categories with 72 domain-grouped icons, Excel (.xlsx) & PDF Reports, and Biometric Lock."
+                                    "• Mfumo Imara wa Takwimu na Mahesabu ya Fedha (Zero-Loss): Mahesabu sahihi ya desimali za kibenki kwenye Dashibodi, Ankara, Bili, Akiba, ripoti za PDF na Excel/CSV, ulinzi wa salio la akiba, na uhakiki wa nakala rudufu (backup) bila kupoteza data.\n• Masasisho ya Kiotomatiki (Auto-Download): App sasa inakagua na kupakua toleo jipya kiotomatiki linapopatikana bila kubonyeza kitufe.\n• PDF Statement Otomatiki & Rangi za Mistari: Kila mstari kwenye PDF Statement una rangi yake ya mandharinyuma (Mapato, Bili Kubwa, Bili ya Nyumbani, Akiba & Matumizi) na utambuzi wa malipo yaliyokamilika au yanayosubiri.",
+                                    "• Zero-Loss Financial Statistics & Calculation Engine: Banking-grade decimal precision across Dashboard, Invoices, Bills, Savings, PDF Statements, and Excel/CSV exports with automatic ledger reconciliation and verified backups.\n• Automatic Update Downloads: Automatically checks for and downloads new releases in the background without requiring a manual button tap.\n• Auto-Recognition PDF Statements & Horizontal Row Colors: Full-width color-coded transaction rows with automatic recognition of settled, partial, and pending entries."
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = VaultTextMuted,
@@ -838,12 +846,12 @@ fun UpdateCenterCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr(language, "Kagua masasisho kiotomatiki", "Auto-check for updates"),
+                            text = tr(language, "Pakua masasisho kiotomatiki", "Auto-download updates"),
                             style = MaterialTheme.typography.titleSmall,
                             color = VaultTextPrimary
                         )
                         Text(
-                            text = tr(language, "Kila saa 12 unapofungua VaultLedger", "Every 12 hours on app launch"),
+                            text = tr(language, "Inakagua na kupakua sasisho jipya yenyewe bila kubonyeza", "Automatically checks & downloads updates when available"),
                             style = MaterialTheme.typography.bodySmall,
                             color = VaultTextMuted
                         )
@@ -1090,12 +1098,20 @@ fun DashboardUpdateCapsule(
                         Icon(Icons.Rounded.Security, contentDescription = null, tint = ChampagneGold, modifier = Modifier.size(22.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = tr(language, "Ruhusa ya kusakinisha inahitajika", "Install permission required"),
+                                text = if (updateState.isApkDownloaded) {
+                                    tr(language, "v${updateState.info.version} imeshapakuliwa!", "v${updateState.info.version} downloaded!")
+                                } else {
+                                    tr(language, "Ruhusa ya kusakinisha inahitajika", "Install permission required")
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = ChampagneGold
                             )
                             Text(
-                                text = tr(language, "Gusa kuruhusu VaultLedger kusakinisha v${updateState.info.version}", "Tap to allow VaultLedger to install v${updateState.info.version}"),
+                                text = if (updateState.isApkDownloaded) {
+                                    tr(language, "Gusa kuruhusu VaultLedger ikamilishe usakinishaji", "Tap to allow VaultLedger to complete installation")
+                                } else {
+                                    tr(language, "Gusa kuruhusu VaultLedger kusakinisha v${updateState.info.version}", "Tap to allow VaultLedger to install v${updateState.info.version}")
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = VaultTextMuted
                             )

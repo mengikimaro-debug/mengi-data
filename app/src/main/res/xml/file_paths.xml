@@ -12,4 +12,13 @@
     <external-path
         name="public_mengidata_docs"
         path="Documents/Mengidata/" />
+    <external-path
+        name="public_mengidata_downloads"
+        path="Download/" />
+    <external-files-path
+        name="app_external_docs"
+        path="." />
+    <files-path
+        name="internal_saved_pdfs"
+        path="saved_pdfs/" />
 </paths>

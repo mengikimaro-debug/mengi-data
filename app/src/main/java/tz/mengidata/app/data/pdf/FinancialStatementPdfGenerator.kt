@@ -11,6 +11,7 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
+import tz.mengidata.app.data.accounting.FinancialMathEngine
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.BusinessSettingsEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
@@ -179,29 +180,26 @@ object FinancialStatementPdfGenerator {
             !it.isIncome && !AutoAccountingEngine.isHouseholdTransaction(it) && !AutoAccountingEngine.isSavingsTransaction(it)
         }
 
-        fun safeFinite(v: Double): Double = if (v.isFinite()) v else 0.0
-
-        val incomeTotal = safeFinite(incomeTxns.sumOf { safeFinite(it.amount) })
-        val personalTotal = safeFinite(personalTxns.sumOf { safeFinite(it.amount) })
-        val householdTotal = safeFinite(householdTxns.sumOf { safeFinite(it.amount) })
-        val savingsTotal = safeFinite(savingsTxns.sumOf { safeFinite(it.amount) })
-        val totalOutflow = safeFinite(personalTotal + householdTotal + savingsTotal)
-        val totalFlowVolume = safeFinite(incomeTotal + totalOutflow)
-        val netBalance = safeFinite(incomeTotal - totalOutflow)
+        val incomeTotal = FinancialMathEngine.sumMoneyOf(incomeTxns) { it.amount }
+        val personalTotal = FinancialMathEngine.sumMoneyOf(personalTxns) { it.amount }
+        val householdTotal = FinancialMathEngine.sumMoneyOf(householdTxns) { it.amount }
+        val savingsTotal = FinancialMathEngine.sumMoneyOf(savingsTxns) { it.amount }
+        val totalOutflow = FinancialMathEngine.addAllMoney(personalTotal, householdTotal, savingsTotal)
+        val totalFlowVolume = FinancialMathEngine.addMoney(incomeTotal, totalOutflow)
+        val netBalance = FinancialMathEngine.subtractMoney(incomeTotal, totalOutflow)
         val marginPct = if (incomeTotal > 0.005) {
-            val raw = (netBalance / incomeTotal) * 100.0
-            if (raw.isFinite()) raw else null
+            FinancialMathEngine.percentageOf(netBalance, incomeTotal)
         } else null
 
         fun sharePct(part: Double): Int {
             if (totalFlowVolume <= 0.005 || part <= 0.0 || !part.isFinite()) return 0
-            val ratio = (part / totalFlowVolume) * 100.0
+            val ratio = FinancialMathEngine.percentageOf(part, totalFlowVolume, clamp0To100 = true)
             return if (ratio.isFinite()) ratio.roundToInt().coerceIn(0, 100) else 0
         }
 
         val unpaidBills = bills.filter { !it.paid }
-        val openInvoices = invoices.filter { !it.isDraft && safeFinite(it.balance) > 0.005 }
-        val totalVault = safeFinite(savingsGoals.sumOf { safeFinite(it.currentAmount) })
+        val openInvoices = invoices.filter { !it.isDraft && FinancialMathEngine.safeMoney(it.balance) > 0.005 }
+        val totalVault = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
         val avgCompletion = if (savingsGoals.isEmpty()) {
             0
         } else {
@@ -218,7 +216,7 @@ object FinancialStatementPdfGenerator {
                 StatementCategoryHighlight(
                     categoryName = key.second,
                     isIncome = key.first,
-                    amount = safeFinite(list.sumOf { safeFinite(it.amount) }),
+                    amount = FinancialMathEngine.sumMoneyOf(list) { it.amount },
                     count = list.size
                 )
             }
@@ -231,11 +229,11 @@ object FinancialStatementPdfGenerator {
         val pendingOut = pendingTransactions
             .filter { !it.isIncome }
             .sortedWith(compareBy<PendingTransactionEntity> { it.isFullyPaid }.thenBy { it.expectedDate })
-        val pendingInReceived = safeFinite(pendingIn.sumOf { safeFinite(it.effectivePaidAmount) })
-        val pendingInRemaining = safeFinite(pendingIn.filter { !it.isFullyPaid }.sumOf { safeFinite(it.remainingAmount) })
+        val pendingInReceived = FinancialMathEngine.sumMoneyOf(pendingIn) { it.effectivePaidAmount }
+        val pendingInRemaining = FinancialMathEngine.sumMoneyOf(pendingIn.filter { !it.isFullyPaid }) { it.remainingAmount }
         val pendingInOpenCount = pendingIn.count { !it.isFullyPaid }
-        val pendingOutPaid = safeFinite(pendingOut.sumOf { safeFinite(it.effectivePaidAmount) })
-        val pendingOutRemaining = safeFinite(pendingOut.filter { !it.isFullyPaid }.sumOf { safeFinite(it.remainingAmount) })
+        val pendingOutPaid = FinancialMathEngine.sumMoneyOf(pendingOut) { it.effectivePaidAmount }
+        val pendingOutRemaining = FinancialMathEngine.sumMoneyOf(pendingOut.filter { !it.isFullyPaid }) { it.remainingAmount }
         val pendingOutOpenCount = pendingOut.count { !it.isFullyPaid }
 
         val linkedMap = buildMap<String, PendingTransactionEntity> {
@@ -248,12 +246,15 @@ object FinancialStatementPdfGenerator {
 
         val nonHouseholdBills = bills.filter { !AutoAccountingEngine.isHouseholdBill(it) }
         val avgBillAmt = if (nonHouseholdBills.isNotEmpty()) {
-            safeFinite(nonHouseholdBills.sumOf { safeFinite(it.amount) } / nonHouseholdBills.size)
+            FinancialMathEngine.divideMoney(
+                FinancialMathEngine.sumMoneyOf(nonHouseholdBills) { it.amount },
+                nonHouseholdBills.size.toDouble()
+            )
         } else 0.0
-        val highBillThreshold = max(100_000.0, avgBillAmt * 1.25)
+        val highBillThreshold = max(100_000.0, FinancialMathEngine.multiplyMoney(avgBillAmt, 1.25))
         val highBillIds = buildSet<String> {
             nonHouseholdBills.forEach { b ->
-                if (safeFinite(b.amount) >= highBillThreshold) {
+                if (FinancialMathEngine.safeMoney(b.amount) >= highBillThreshold) {
                     add(b.id)
                     val lTxn = b.linkedTxnId?.trim().orEmpty()
                     if (lTxn.isNotEmpty()) add(lTxn)
@@ -261,7 +262,7 @@ object FinancialStatementPdfGenerator {
             }
             periodTxns.forEach { t ->
                 val b = AutoAccountingEngine.classifyTransaction(t)
-                if (!t.isIncome && (b == AutoBucket.BILL || b == AutoBucket.HIGH_BILL_TODAY || t.source == "bill") && safeFinite(t.amount) >= highBillThreshold) {
+                if (!t.isIncome && (b == AutoBucket.BILL || b == AutoBucket.HIGH_BILL_TODAY || t.source == "bill") && FinancialMathEngine.safeMoney(t.amount) >= highBillThreshold) {
                     add(t.id)
                 }
             }
@@ -285,9 +286,9 @@ object FinancialStatementPdfGenerator {
             personalFlowSharePct = sharePct(personalTotal),
             householdFlowSharePct = sharePct(householdTotal),
             savingsFlowSharePct = sharePct(savingsTotal),
-            unpaidBillsAmount = safeFinite(unpaidBills.sumOf { safeFinite(it.amount) }),
+            unpaidBillsAmount = FinancialMathEngine.sumMoneyOf(unpaidBills) { it.amount },
             unpaidBillsCount = unpaidBills.size,
-            receivablesAmount = safeFinite(openInvoices.sumOf { safeFinite(it.balance) }),
+            receivablesAmount = FinancialMathEngine.sumMoneyOf(openInvoices) { it.balance },
             openInvoicesCount = openInvoices.size,
             totalSavingsVault = totalVault,
             savingsGoalsCount = savingsGoals.size,

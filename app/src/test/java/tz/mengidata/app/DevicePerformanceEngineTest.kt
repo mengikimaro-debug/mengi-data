@@ -119,4 +119,36 @@ class DevicePerformanceEngineTest {
         assertEquals(DevicePerformanceTier.ECO, forcedEco.resolvedTier)
         assertEquals(0, forcedEco.scaledDuration(220))
     }
+
+    @Test
+    fun autoMode_respectsAndroidSystemAnimatorScale() {
+        val flagship = DeviceHardwareSnapshot(
+            manufacturer = "Google",
+            model = "Pixel 9 Pro",
+            totalRamMb = 12288L,
+            availableRamMb = 5200L,
+            cpuCores = 8,
+            refreshRateHz = 120,
+            maxRefreshRateHz = 120,
+            systemAnimatorScale = 0f
+        )
+
+        // When Android OS "Remove animations" (scale = 0) is enabled, AUTO mode disables animations
+        val noAnimProfile = DevicePerformanceEngine.resolveProfile(flagship, PerformanceModePreference.AUTO)
+        assertEquals(DevicePerformanceTier.HIGH, noAnimProfile.resolvedTier)
+        assertEquals(0f, noAnimProfile.animationScale, 0.001f)
+        assertEquals(0, noAnimProfile.navTransitionMs)
+        assertFalse(noAnimProfile.enableChartAnimations)
+        assertFalse(noAnimProfile.enableSpringMotion)
+
+        // When Android OS sets 0.5x animator speed, AUTO mode scales transition durations accordingly
+        val fastAnimProfile = DevicePerformanceEngine.resolveProfile(
+            flagship.copy(systemAnimatorScale = 0.5f),
+            PerformanceModePreference.AUTO
+        )
+        assertEquals(0.5f, fastAnimProfile.animationScale, 0.001f)
+        assertEquals(100, fastAnimProfile.navTransitionMs)
+        assertTrue(fastAnimProfile.enableChartAnimations)
+        assertTrue(fastAnimProfile.enableSpringMotion)
+    }
 }

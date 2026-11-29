@@ -17,10 +17,18 @@ data class CategoryBreakdownItem(
     val monthlyBudget: Double = 0.0
 ) {
     val budgetRatio: Float
-        get() = if (monthlyBudget <= 0.0) 0f else (totalAmount / monthlyBudget).toFloat()
+        get() {
+            val safeBudget = FinancialMathEngine.safeMoney(monthlyBudget)
+            if (safeBudget <= 0.0) return 0f
+            val r = FinancialMathEngine.divideMoney(FinancialMathEngine.safeMoney(totalAmount), safeBudget)
+            return if (r.isFinite() && r >= 0.0) r.toFloat() else 0f
+        }
 
     val isOverBudget: Boolean
-        get() = monthlyBudget > 0.0 && totalAmount > monthlyBudget
+        get() {
+            val safeBudget = FinancialMathEngine.safeMoney(monthlyBudget)
+            return safeBudget > 0.0 && FinancialMathEngine.safeMoney(totalAmount) > safeBudget
+        }
 }
 
 data class CategoryAnalyticsReport(
@@ -36,7 +44,7 @@ data class CategoryAnalyticsReport(
 ) {
     val topIncomeCategory: CategoryBreakdownItem? get() = incomeBreakdown.firstOrNull()
     val topExpenseCategory: CategoryBreakdownItem? get() = expenseBreakdown.firstOrNull()
-    val netResult: Double get() = totalIncome - totalExpense
+    val netResult: Double get() = FinancialMathEngine.subtractMoney(totalIncome, totalExpense)
 }
 
 object CategoryAnalyticsEngine {
@@ -234,11 +242,11 @@ object CategoryAnalyticsEngine {
             !AutoAccountingEngine.isHouseholdTransaction(it) && !AutoAccountingEngine.isSavingsTransaction(it)
         }
 
-        val totalIncome = incomeTxns.sumOf { max(it.amount, 0.0) }
-        val totalExpense = allExpenseTxns.sumOf { max(it.amount, 0.0) }
-        val totalPersonalExpense = personalExpenseTxns.sumOf { max(it.amount, 0.0) }
-        val totalHouseholdBills = householdTxns.sumOf { max(it.amount, 0.0) }
-        val totalSavingsOutflow = savingsTxns.sumOf { max(it.amount, 0.0) }
+        val totalIncome = FinancialMathEngine.sumMoneyOf(incomeTxns) { it.amount }
+        val totalPersonalExpense = FinancialMathEngine.sumMoneyOf(personalExpenseTxns) { it.amount }
+        val totalHouseholdBills = FinancialMathEngine.sumMoneyOf(householdTxns) { it.amount }
+        val totalSavingsOutflow = FinancialMathEngine.sumMoneyOf(savingsTxns) { it.amount }
+        val totalExpense = FinancialMathEngine.addAllMoney(totalPersonalExpense, totalHouseholdBills, totalSavingsOutflow)
 
         val incomeBreakdown = buildBreakdown(
             txns = incomeTxns,
@@ -293,8 +301,8 @@ object CategoryAnalyticsEngine {
                 val isHousehold = catName.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)
                 val isSavings = catName.equals("Akiba", ignoreCase = true)
                 val meta = lookup["$type:${catName.lowercase()}"]
-                val sum = group.sumOf { max(it.amount, 0.0) }
-                val share = if (total > 0.0) ((sum / total) * 100.0).toFloat() else 0f
+                val sum = FinancialMathEngine.sumMoneyOf(group) { it.amount }
+                val share = FinancialMathEngine.percentageOf(sum, total, clamp0To100 = true).toFloat()
                 CategoryBreakdownItem(
                     categoryName = catName,
                     type = type,
@@ -311,7 +319,7 @@ object CategoryAnalyticsEngine {
                     totalAmount = sum,
                     transactionCount = group.size,
                     sharePercent = share,
-                    monthlyBudget = meta?.monthlyBudget ?: 0.0
+                    monthlyBudget = FinancialMathEngine.safeMoney(meta?.monthlyBudget ?: 0.0)
                 )
             }
             .sortedByDescending { it.totalAmount }

@@ -42,7 +42,7 @@ interface TransactionDao {
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: String)
 
-    @Query("UPDATE transactions SET amount = amount * :factor")
+    @Query("UPDATE transactions SET amount = ROUND(amount * :factor, 2)")
     suspend fun scaleAllAmounts(factor: Double)
 
     @Query("DELETE FROM transactions")
@@ -78,10 +78,10 @@ interface InvoiceDao {
     @Query("DELETE FROM invoices WHERE id = :id")
     suspend fun deleteInvoiceById(id: String)
 
-    @Query("UPDATE invoices SET discount = discount * :factor, amountPaid = amountPaid * :factor")
+    @Query("UPDATE invoices SET discount = ROUND(discount * :factor, 2), amountPaid = ROUND(amountPaid * :factor, 2)")
     suspend fun scaleAllInvoiceAmounts(factor: Double)
 
-    @Query("UPDATE invoice_items SET price = price * :factor")
+    @Query("UPDATE invoice_items SET price = ROUND(price * :factor, 2)")
     suspend fun scaleAllItemPrices(factor: Double)
 
     @Query("DELETE FROM invoices")
@@ -108,7 +108,7 @@ interface BillDao {
     @Query("DELETE FROM bills WHERE id = :id")
     suspend fun deleteById(id: String)
 
-    @Query("UPDATE bills SET amount = amount * :factor")
+    @Query("UPDATE bills SET amount = ROUND(amount * :factor, 2)")
     suspend fun scaleAllAmounts(factor: Double)
 
     @Query("DELETE FROM bills")
@@ -147,16 +147,22 @@ interface SavingsDao {
     @Query("SELECT * FROM savings_logs WHERE savingsId = :goalId ORDER BY date DESC, createdAt DESC, rowid DESC")
     suspend fun getLogsForGoal(goalId: String): List<SavingsLogEntity>
 
+    @Query("SELECT * FROM savings_logs WHERE id = :id")
+    suspend fun getLogById(id: String): SavingsLogEntity?
+
+    @Query("DELETE FROM savings_logs WHERE id = :id")
+    suspend fun deleteLogById(id: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLog(log: SavingsLogEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLogs(logs: List<SavingsLogEntity>)
 
-    @Query("UPDATE savings_goals SET targetAmount = targetAmount * :factor, currentAmount = currentAmount * :factor")
+    @Query("UPDATE savings_goals SET targetAmount = ROUND(targetAmount * :factor, 2), currentAmount = ROUND(currentAmount * :factor, 2)")
     suspend fun scaleAllGoalAmounts(factor: Double)
 
-    @Query("UPDATE savings_logs SET amount = amount * :factor")
+    @Query("UPDATE savings_logs SET amount = ROUND(amount * :factor, 2)")
     suspend fun scaleAllLogAmounts(factor: Double)
 
     @Query("DELETE FROM savings_logs")
@@ -186,7 +192,7 @@ interface CategoryDao {
     @Query("DELETE FROM transaction_categories WHERE id = :id")
     suspend fun deleteById(id: String)
 
-    @Query("UPDATE transaction_categories SET monthlyBudget = monthlyBudget * :factor")
+    @Query("UPDATE transaction_categories SET monthlyBudget = ROUND(monthlyBudget * :factor, 2)")
     suspend fun scaleAllBudgets(factor: Double)
 
     @Query("DELETE FROM transaction_categories")
@@ -216,7 +222,7 @@ interface DeletedRecordDao {
     @Query("DELETE FROM deleted_records WHERE id = :id")
     suspend fun deleteById(id: String)
 
-    @Query("UPDATE deleted_records SET amount = amount * :factor")
+    @Query("UPDATE deleted_records SET amount = ROUND(amount * :factor, 2)")
     suspend fun scaleAllAmounts(factor: Double)
 
     @Query("DELETE FROM deleted_records")
@@ -243,7 +249,7 @@ interface PendingTransactionDao {
     @Query("DELETE FROM pending_transactions WHERE id = :id")
     suspend fun deleteById(id: String)
 
-    @Query("UPDATE pending_transactions SET amount = amount * :factor, paidAmount = paidAmount * :factor")
+    @Query("UPDATE pending_transactions SET amount = ROUND(amount * :factor, 2), paidAmount = ROUND(paidAmount * :factor, 2)")
     suspend fun scaleAllAmounts(factor: Double)
 
     @Query("DELETE FROM pending_transactions")

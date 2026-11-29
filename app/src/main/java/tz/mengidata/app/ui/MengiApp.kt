@@ -707,6 +707,14 @@ fun MengiApp(viewModel: MengiViewModel) {
                     viewModel.notifyFileError()
                 }
             }
+        } else if (export != null) {
+            if (export.mimeType == "application/pdf") {
+                viewModel.savePublicPdfMirror(export.filename, export.bytes)
+                viewModel.notifySafPickerUnavailable(savedToDocuments = true, filename = export.filename)
+            } else {
+                viewModel.savePublicReportMirror(export.filename, export.mimeType, export.bytes)
+                viewModel.notifySafPickerUnavailable(savedToDocuments = true, filename = export.filename)
+            }
         }
     }
 

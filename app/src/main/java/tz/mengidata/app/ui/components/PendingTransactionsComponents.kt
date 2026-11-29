@@ -1946,19 +1946,24 @@ fun PendingTransactionEditorSheet(
                     }
                     Button(
                         onClick = {
-                            val amt = amountText.toDoubleOrNull() ?: 0.0
-                            if (description.isBlank() || amt <= 0.0) {
+                            val amt = amountText.replace(",", "").trim().toDoubleOrNull() ?: 0.0
+                            val resolvedTitle = description.trim().ifBlank {
+                                details.trim().ifBlank {
+                                    party.trim().ifBlank { category }
+                                }
+                            }
+                            if ((description.isBlank() && party.isBlank() && details.isBlank()) || amt <= 0.0) {
                                 errorText = tr(
                                     language,
-                                    "Jaza kichwa cha muamala na jumla ya kiasi sahihi.",
-                                    "Enter a transaction title and a valid total amount."
+                                    "Jaza kichwa au jina la mhusika na jumla ya kiasi sahihi.",
+                                    "Enter a transaction title or contact name and a valid total amount."
                                 )
                                 return@Button
                             }
                             val finalPaid = when (paymentMode) {
                                 2 -> amt
                                 1 -> {
-                                    val partial = paidAmountText.toDoubleOrNull() ?: 0.0
+                                    val partial = paidAmountText.replace(",", "").trim().toDoubleOrNull() ?: 0.0
                                     if (!partial.isFinite() || partial <= 0.0) {
                                         errorText = tr(
                                             language,
@@ -1973,9 +1978,9 @@ fun PendingTransactionEditorSheet(
                             }
                             val base = initial ?: PendingTransactionEntity(
                                 id = "",
-                                description = description.trim()
+                                description = resolvedTitle
                             )
-                            val cleanDesc = AutoAccountingEngine.stripSlashTag(description).ifBlank { description.trim() }
+                            val cleanDesc = AutoAccountingEngine.stripSlashTag(resolvedTitle).ifBlank { resolvedTitle }
                             val cleanParty = AutoAccountingEngine.stripSlashTag(party).ifBlank { party.trim() }
                             onSave(
                                 base.copy(

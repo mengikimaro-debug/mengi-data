@@ -3,6 +3,7 @@ package tz.mengidata.app.data.repository
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,9 +19,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import tz.mengidata.app.backup.AndroidSystemBackupScheduler
+import tz.mengidata.app.system.SystemStabilityEngine
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
+import tz.mengidata.app.data.accounting.FinancialMathEngine
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.BusinessSettingsEntity
 import tz.mengidata.app.data.db.DeletedRecordEntity
@@ -64,8 +67,10 @@ class FinanceRepository(
     private val storageVault = PhoneStorageVault(appContext).apply {
         setCustomFolderUri(prefs.customBackupFolderUri.value)
     }
+    private val initMutex = Mutex()
     private val backupMutex = Mutex()
-    private val autoBackupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val autoBackupExceptionHandler = CoroutineExceptionHandler { _, _ -> /* Background backup failure guarded safely */ }
+    private val autoBackupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + autoBackupExceptionHandler)
     @Volatile
     private var scheduledBackupJob: Job? = null
 
@@ -107,73 +112,75 @@ class FinanceRepository(
     }
 
     suspend fun ensureInitialized(): Boolean = withContext(Dispatchers.IO) {
-        ensureDefaultCategoriesSeeded()
-        AndroidSystemBackupScheduler.ensurePeriodicBackupScheduled(appContext)
-        var autoRestored = false
+        initMutex.withLock {
+            ensureDefaultCategoriesSeeded()
+            AndroidSystemBackupScheduler.ensurePeriodicBackupScheduled(appContext)
+            var autoRestored = false
 
-        val existing = settingsDao.getSettings()
-        val isRoomEmpty = existing == null &&
-            txnDao.getAll().isEmpty() &&
-            invoiceDao.getAllWithItems().isEmpty() &&
-            billDao.getAll().isEmpty() &&
-            savingsDao.getGoals().isEmpty() &&
-            pendingTxnDao.getAll().isEmpty()
+            val existing = settingsDao.getSettings()
+            val isRoomEmpty = existing == null &&
+                txnDao.getAll().isEmpty() &&
+                invoiceDao.getAllWithItems().isEmpty() &&
+                billDao.getAll().isEmpty() &&
+                savingsDao.getGoals().isEmpty() &&
+                pendingTxnDao.getAll().isEmpty()
 
-        // CRITICAL: Always inspect the ACTUAL Room database (never trust prefs.isSeeded() blindly,
-        // because Android Cloud Backup may restore SharedPreferences before or without Room DB).
-        val isDemoOrEmpty = isRoomEmpty || isDatabaseOnlyDemoOrEmpty()
-        if (isDemoOrEmpty) {
-            // Try immediate automatic recovery of REAL user data from ANY readable source
-            // (including Android System BackupAgent snapshot, Documents/Mengidata, History, Download/VaultLedger, MediaStore, SAF)
-            val recovered = runCatching {
-                val savedJson = storageVault.readBestAvailableSnapshot(requireRealUserData = true)
-                if (!savedJson.isNullOrBlank()) {
-                    importBackupJson(savedJson)
-                    true
+            // CRITICAL: Always inspect the ACTUAL Room database (never trust prefs.isSeeded() blindly,
+            // because Android Cloud Backup may restore SharedPreferences before or without Room DB).
+            val isDemoOrEmpty = isRoomEmpty || isDatabaseOnlyDemoOrEmpty()
+            if (isDemoOrEmpty) {
+                // Try immediate automatic recovery of REAL user data from ANY readable source
+                // (including Android System BackupAgent snapshot, Documents/Mengidata, History, Download/VaultLedger, MediaStore, SAF)
+                val recovered = runCatching {
+                    val savedJson = storageVault.readBestAvailableSnapshot(requireRealUserData = true)
+                    if (!savedJson.isNullOrBlank()) {
+                        importBackupJson(savedJson)
+                        true
+                    } else {
+                        false
+                    }
+                }.getOrDefault(false)
+
+                if (recovered) {
+                    autoRestored = true
+                    prefs.markSeeded()
+                    prefs.setPendingReinstallRestore(false)
+                    prefs.setRestorePromptDismissed(true)
+                } else if (isRoomEmpty) {
+                    // Fresh empty install/reinstall: if Android revoked All Files Access, flag pending restore
+                    // and reset prompt dismissal so the 1-tap Allow & Restore prompt appears immediately.
+                    if (!storageVault.hasAllFilesAccess()) {
+                        prefs.setPendingReinstallRestore(true)
+                        prefs.setRestorePromptDismissed(false)
+                    }
+                    loadDemoData()
+                    prefs.markSeeded()
                 } else {
-                    false
+                    // Currently showing unmodified demo data; keep pending restore armed until storage granted or real data added
+                    if (!storageVault.hasAllFilesAccess()) {
+                        prefs.setPendingReinstallRestore(true)
+                    }
+                    if (!prefs.isSeeded()) {
+                        prefs.markSeeded()
+                    }
                 }
-            }.getOrDefault(false)
-
-            if (recovered) {
-                autoRestored = true
-                prefs.markSeeded()
-                prefs.setPendingReinstallRestore(false)
-                prefs.setRestorePromptDismissed(true)
-            } else if (isRoomEmpty) {
-                // Fresh empty install/reinstall: if Android revoked All Files Access, flag pending restore
-                // and reset prompt dismissal so the 1-tap Allow & Restore prompt appears immediately.
-                if (!storageVault.hasAllFilesAccess()) {
-                    prefs.setPendingReinstallRestore(true)
-                    prefs.setRestorePromptDismissed(false)
-                }
-                loadDemoData()
-                prefs.markSeeded()
             } else {
-                // Currently showing unmodified demo data; keep pending restore armed until storage granted or real data added
-                if (!storageVault.hasAllFilesAccess()) {
-                    prefs.setPendingReinstallRestore(true)
-                }
                 if (!prefs.isSeeded()) {
                     prefs.markSeeded()
                 }
+                if (prefs.pendingReinstallRestore.value) {
+                    prefs.setPendingReinstallRestore(false)
+                }
             }
-        } else {
-            if (!prefs.isSeeded()) {
-                prefs.markSeeded()
-            }
-            if (prefs.pendingReinstallRestore.value) {
-                prefs.setPendingReinstallRestore(false)
-            }
-        }
 
-        reconcileLedgerIntegrity()
-        storageVault.refreshStatus()
-        // Only schedule public auto-backup if database actually contains real user data (not untouched demo!)
-        if (!isDatabaseOnlyDemoOrEmpty()) {
-            scheduleAutoBackup(delayMs = 300L)
+            reconcileLedgerIntegrity()
+            storageVault.refreshStatus()
+            // Only schedule public auto-backup if database actually contains real user data (not untouched demo!)
+            if (!isDatabaseOnlyDemoOrEmpty()) {
+                scheduleAutoBackup(delayMs = 300L)
+            }
+            autoRestored
         }
-        autoRestored
     }
 
     /**
@@ -290,8 +297,8 @@ class FinanceRepository(
                 type = cleanType,
                 iconKey = category.iconKey.ifBlank { "tag" },
                 colorHex = category.colorHex.ifBlank { "#2C4C70" },
-                monthlyBudget = max(category.monthlyBudget, 0.0),
-                createdAt = category.createdAt.ifBlank { FormatUtils.todayIso() }
+                monthlyBudget = SystemStabilityEngine.safeMoney(category.monthlyBudget),
+                createdAt = SystemStabilityEngine.sanitizeIsoDate(category.createdAt)
             )
             categoryDao.upsert(entity)
             if (!previousName.isNullOrBlank() && previousName != cleanName) {
@@ -322,43 +329,206 @@ class FinanceRepository(
      */
     suspend fun reconcileLedgerIntegrity(): Int = db.withTransaction {
         var repaired = 0
-        val existingTxnsById = txnDao.getAll().associateBy { it.id }
-        val existingTxnIds = existingTxnsById.keys
+        val allTxns = txnDao.getAll()
+        allTxns.forEach { t ->
+            val sanitizedAmt = FinancialMathEngine.safeMoney(t.amount)
+            val sanitizedDate = SystemStabilityEngine.sanitizeIsoDate(t.date)
+            if (!t.amount.isFinite() || t.amount < 0.0 || abs(sanitizedAmt - t.amount) > 1e-6 || sanitizedDate != t.date) {
+                txnDao.upsert(t.copy(amount = sanitizedAmt, date = sanitizedDate))
+                repaired++
+            }
+        }
+        val existingTxnsById = txnDao.getAll().associateBy { it.id }.toMutableMap()
 
         billDao.getAll().forEach { bill ->
-            if (bill.paid && (bill.linkedTxnId.isNullOrBlank() || bill.linkedTxnId !in existingTxnIds)) {
-                val newTxnId = syncBillTransactionLocked(bill.copy(linkedTxnId = null))
-                billDao.upsert(bill.copy(linkedTxnId = newTxnId))
+            val cleanAmount = FinancialMathEngine.safeMoney(bill.amount)
+            val cleanDue = SystemStabilityEngine.sanitizeIsoDate(bill.dueDate)
+            val cleanPaidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(bill.paidDate)
+            val cleanBill = if (!bill.amount.isFinite() || bill.amount < 0.0 || cleanDue != bill.dueDate || cleanPaidDate != bill.paidDate) {
+                repaired++
+                bill.copy(amount = cleanAmount, dueDate = cleanDue, paidDate = cleanPaidDate).also { billDao.upsert(it) }
+            } else {
+                bill
+            }
+            val linkedTxn = cleanBill.linkedTxnId?.let { existingTxnsById[it] }
+            if (cleanBill.paid) {
+                val needsSync = linkedTxn == null ||
+                    abs(FinancialMathEngine.safeMoney(linkedTxn.amount) - cleanBill.amount) > 0.005 ||
+                    linkedTxn.type != "expense"
+                if (needsSync) {
+                    val newTxnId = syncBillTransactionLocked(cleanBill)
+                    billDao.upsert(cleanBill.copy(linkedTxnId = newTxnId))
+                    if (newTxnId != null) {
+                        txnDao.getById(newTxnId)?.let { existingTxnsById[newTxnId] = it }
+                    }
+                    repaired++
+                }
+            } else if (!cleanBill.linkedTxnId.isNullOrBlank()) {
+                syncBillTransactionLocked(cleanBill)
+                billDao.upsert(cleanBill.copy(linkedTxnId = null))
+                existingTxnsById.remove(cleanBill.linkedTxnId)
                 repaired++
             }
         }
 
         invoiceDao.getAllWithItems().forEach { invWithItems ->
             val inv = invWithItems.invoice
-            if (inv.state == "issued" && inv.amountPaid > 0.005 &&
-                (inv.linkedTxnId.isNullOrBlank() || inv.linkedTxnId !in existingTxnIds)
+            val cleanDiscount = FinancialMathEngine.safeMoney(inv.discount)
+            val cleanVat = FinancialMathEngine.safePercent(inv.vatRate)
+            val cleanIssue = SystemStabilityEngine.sanitizeIsoDate(inv.issueDate)
+            val cleanDue = SystemStabilityEngine.sanitizeIsoDate(inv.dueDate, cleanIssue)
+            val cleanPaidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(inv.paidDate)
+            val rawPaid = FinancialMathEngine.safeMoney(inv.amountPaid)
+            val clampedPaid = if (invWithItems.items.isNotEmpty()) {
+                val breakdown = FinancialMathEngine.computeInvoiceBreakdown(
+                    lineItems = invWithItems.items.map { it.qty to it.price },
+                    discount = cleanDiscount,
+                    vatRate = cleanVat,
+                    amountPaid = rawPaid
+                )
+                rawPaid.coerceAtMost(breakdown.total)
+            } else {
+                rawPaid
+            }
+            val cleanInv = if (!inv.amountPaid.isFinite() || inv.amountPaid < 0.0 ||
+                abs(clampedPaid - inv.amountPaid) > 0.005 ||
+                abs(cleanDiscount - inv.discount) > 0.005 ||
+                abs(cleanVat - inv.vatRate) > 0.005 ||
+                cleanIssue != inv.issueDate ||
+                cleanDue != inv.dueDate ||
+                cleanPaidDate != inv.paidDate
             ) {
-                val newTxnId = syncInvoiceTransactionLocked(inv.copy(linkedTxnId = null))
-                invoiceDao.upsertInvoice(inv.copy(linkedTxnId = newTxnId))
+                repaired++
+                inv.copy(
+                    issueDate = cleanIssue,
+                    dueDate = cleanDue,
+                    discount = cleanDiscount,
+                    vatRate = cleanVat,
+                    amountPaid = clampedPaid,
+                    paidDate = cleanPaidDate
+                ).also { invoiceDao.upsertInvoice(it) }
+            } else {
+                inv
+            }
+            val linkedTxn = cleanInv.linkedTxnId?.let { existingTxnsById[it] }
+            if (cleanInv.state == "issued" && cleanInv.amountPaid > 0.005) {
+                val needsSync = linkedTxn == null ||
+                    abs(FinancialMathEngine.safeMoney(linkedTxn.amount) - cleanInv.amountPaid) > 0.005 ||
+                    linkedTxn.type != "income"
+                if (needsSync) {
+                    val newTxnId = syncInvoiceTransactionLocked(cleanInv)
+                    invoiceDao.upsertInvoice(cleanInv.copy(linkedTxnId = newTxnId))
+                    if (newTxnId != null) {
+                        txnDao.getById(newTxnId)?.let { existingTxnsById[newTxnId] = it }
+                    }
+                    repaired++
+                }
+            } else if (!cleanInv.linkedTxnId.isNullOrBlank()) {
+                syncInvoiceTransactionLocked(cleanInv)
+                invoiceDao.upsertInvoice(cleanInv.copy(linkedTxnId = null))
+                existingTxnsById.remove(cleanInv.linkedTxnId)
                 repaired++
             }
         }
 
-        pendingTxnDao.getAll().forEach { pending ->
-            val paidAmt = pending.effectivePaidAmount
-            val linkedTxn = pending.linkedTxnId?.let { existingTxnsById[it] }
-            if (paidAmt > 0.005) {
-                if (linkedTxn == null ||
-                    abs(linkedTxn.amount - paidAmt) > 0.005 ||
-                    linkedTxn.type != pending.type
+        val goalsById = HashMap<String, SavingsGoalEntity>()
+        savingsDao.getGoals().forEach { goal ->
+            val cleanTarget = FinancialMathEngine.safeMoney(goal.targetAmount)
+            val cleanCurrent = FinancialMathEngine.safeMoney(goal.currentAmount)
+            val cleanTargetDate = SystemStabilityEngine.sanitizeOptionalIsoDate(goal.targetDate)
+            val cleanGoal = if (!goal.targetAmount.isFinite() || goal.targetAmount < 0.0 ||
+                !goal.currentAmount.isFinite() || goal.currentAmount < 0.0 ||
+                cleanTargetDate != goal.targetDate
+            ) {
+                repaired++
+                goal.copy(
+                    targetAmount = cleanTarget,
+                    currentAmount = cleanCurrent,
+                    targetDate = cleanTargetDate
+                ).also { savingsDao.upsertGoal(it) }
+            } else {
+                goal
+            }
+            goalsById[cleanGoal.id] = cleanGoal
+        }
+
+        savingsDao.getAllLogs().forEach { log ->
+            val cleanAmt = FinancialMathEngine.safeMoney(log.amount)
+            val cleanDate = SystemStabilityEngine.sanitizeIsoDate(log.date)
+            val cleanLog = if (!log.amount.isFinite() || log.amount < 0.0 || cleanDate != log.date) {
+                repaired++
+                log.copy(amount = cleanAmt, date = cleanDate).also { savingsDao.upsertLog(it) }
+            } else {
+                log
+            }
+            // Preserve demo seed logs as-is; for all real user logs, guarantee mirrored ledger transaction exists
+            if (!cleanLog.id.startsWith("demo_") && cleanLog.amount > 0.005) {
+                val mirrorId = "txn_${cleanLog.id}"
+                val expectedType = if (cleanLog.type == "withdraw") "income" else "expense"
+                val existingMirror = existingTxnsById[mirrorId]
+                if (existingMirror == null ||
+                    abs(FinancialMathEngine.safeMoney(existingMirror.amount) - cleanLog.amount) > 0.005 ||
+                    existingMirror.type != expectedType
                 ) {
-                    val newTxnId = syncPendingTransactionLocked(pending)
-                    pendingTxnDao.upsert(pending.copy(linkedTxnId = newTxnId))
+                    val goalTitle = goalsById[cleanLog.savingsId]?.title ?: "Akiba"
+                    val mirrored = TransactionEntity(
+                        id = mirrorId,
+                        type = expectedType,
+                        date = cleanLog.date,
+                        description = if (cleanLog.type == "withdraw") "Kutoa Akiba: $goalTitle" else "Akiba: $goalTitle",
+                        party = goalTitle,
+                        category = "Akiba",
+                        amount = cleanLog.amount,
+                        method = existingMirror?.method?.ifBlank { "M-Pesa" } ?: "M-Pesa",
+                        reference = cleanLog.id.takeLast(6).uppercase(Locale.US),
+                        notes = cleanLog.note.ifBlank { "Muamala wa Akiba." },
+                        source = "savings",
+                        linkedId = cleanLog.id,
+                        createdAt = cleanLog.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
+                    )
+                    txnDao.upsert(mirrored)
+                    existingTxnsById[mirrorId] = mirrored
                     repaired++
                 }
-            } else if (!pending.linkedTxnId.isNullOrBlank()) {
-                syncPendingTransactionLocked(pending)
-                pendingTxnDao.upsert(pending.copy(linkedTxnId = null))
+            }
+        }
+
+        pendingTxnDao.getAll().forEach { pending ->
+            val cleanTotal = FinancialMathEngine.safeMoney(pending.amount)
+            val cleanPaid = FinancialMathEngine.safeMoney(pending.paidAmount).coerceIn(0.0, cleanTotal)
+            val cleanExpected = SystemStabilityEngine.sanitizeIsoDate(pending.expectedDate)
+            val cleanPending = if (!pending.amount.isFinite() || pending.amount < 0.0 ||
+                !pending.paidAmount.isFinite() || pending.paidAmount < 0.0 ||
+                abs(cleanPaid - pending.paidAmount) > 0.005 ||
+                cleanExpected != pending.expectedDate
+            ) {
+                repaired++
+                pending.copy(
+                    amount = cleanTotal,
+                    paidAmount = cleanPaid,
+                    expectedDate = cleanExpected
+                ).also { pendingTxnDao.upsert(it) }
+            } else {
+                pending
+            }
+            val paidAmt = cleanPending.effectivePaidAmount
+            val linkedTxn = cleanPending.linkedTxnId?.let { existingTxnsById[it] }
+            if (paidAmt > 0.005) {
+                if (linkedTxn == null ||
+                    abs(FinancialMathEngine.safeMoney(linkedTxn.amount) - paidAmt) > 0.005 ||
+                    linkedTxn.type != cleanPending.type
+                ) {
+                    val newTxnId = syncPendingTransactionLocked(cleanPending)
+                    pendingTxnDao.upsert(cleanPending.copy(linkedTxnId = newTxnId))
+                    if (newTxnId != null) {
+                        txnDao.getById(newTxnId)?.let { existingTxnsById[newTxnId] = it }
+                    }
+                    repaired++
+                }
+            } else if (!cleanPending.linkedTxnId.isNullOrBlank()) {
+                syncPendingTransactionLocked(cleanPending)
+                pendingTxnDao.upsert(cleanPending.copy(linkedTxnId = null))
+                existingTxnsById.remove(cleanPending.linkedTxnId)
                 repaired++
             }
         }
@@ -631,14 +801,19 @@ class FinanceRepository(
     // --- Transactions ---
 
     suspend fun saveTransaction(txn: TransactionEntity) {
-        val withId = if (txn.id.isBlank()) {
-            txn.copy(
-                id = "txn_${UUID.randomUUID()}",
-                createdAt = FormatUtils.nowIsoTimestamp()
-            )
-        } else {
-            txn
-        }
+        val sanitizedAmount = SystemStabilityEngine.safeMoney(txn.amount)
+        val sanitizedDate = SystemStabilityEngine.sanitizeIsoDate(txn.date)
+        val normalizedType = if (txn.type == "expense") "expense" else "income"
+        val withId = txn.copy(
+            id = txn.id.ifBlank { "txn_${UUID.randomUUID()}" },
+            type = normalizedType,
+            date = sanitizedDate,
+            amount = sanitizedAmount,
+            description = txn.description.trim(),
+            party = txn.party.trim(),
+            method = txn.method.ifBlank { "Cash" },
+            createdAt = if (txn.id.isBlank()) FormatUtils.nowIsoTimestamp() else txn.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
+        )
         val clean = when {
             !withId.isIncome && AutoAccountingEngine.isHouseholdTransaction(withId) -> {
                 withId.copy(
@@ -681,14 +856,64 @@ class FinanceRepository(
             val found = txnDao.getById(id) ?: return@withTransaction null
             archiveTransactionLocked(found)
             txnDao.deleteById(id)
-            if (found.source == "pending" && !found.linkedId.isNullOrBlank()) {
-                pendingTxnDao.getById(found.linkedId)?.let { linkedPending ->
-                    pendingTxnDao.upsert(
-                        linkedPending.copy(
-                            paidAmount = 0.0,
-                            linkedTxnId = null
-                        )
-                    )
+            val linkedId = found.linkedId?.takeIf { it.isNotBlank() }
+            if (linkedId != null) {
+                when (found.source) {
+                    "pending" -> {
+                        pendingTxnDao.getById(linkedId)?.let { linkedPending ->
+                            pendingTxnDao.upsert(
+                                linkedPending.copy(
+                                    paidAmount = 0.0,
+                                    linkedTxnId = null
+                                )
+                            )
+                        }
+                    }
+                    "bill", AutoAccountingEngine.HOUSEHOLD_SOURCE -> {
+                        billDao.getById(linkedId)?.let { linkedBill ->
+                            if (linkedBill.linkedTxnId == found.id) {
+                                billDao.upsert(
+                                    linkedBill.copy(
+                                        paid = false,
+                                        paidDate = "",
+                                        linkedTxnId = null
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    "invoice" -> {
+                        invoiceDao.getByIdWithItems(linkedId)?.invoice?.let { linkedInv ->
+                            if (linkedInv.linkedTxnId == found.id) {
+                                invoiceDao.upsertInvoice(
+                                    linkedInv.copy(
+                                        amountPaid = 0.0,
+                                        paidDate = "",
+                                        linkedTxnId = null,
+                                        updatedAt = FormatUtils.nowIsoTimestamp()
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    "savings" -> {
+                        savingsDao.getLogById(linkedId)?.let { log ->
+                            savingsDao.deleteLogById(log.id)
+                            savingsDao.getGoalById(log.savingsId)?.let { goal ->
+                                val adjusted = if (log.type == "withdraw") {
+                                    FinancialMathEngine.addMoney(goal.currentAmount, log.amount)
+                                } else {
+                                    FinancialMathEngine.subtractNonNegative(goal.currentAmount, log.amount)
+                                }
+                                savingsDao.upsertGoal(
+                                    goal.copy(
+                                        currentAmount = adjusted,
+                                        updatedAt = FormatUtils.nowIsoTimestamp()
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
             }
             found
@@ -717,31 +942,73 @@ class FinanceRepository(
         items: List<InvoiceItemEntity>
     ): InvoiceEntity {
         val result = db.withTransaction {
-            val id = invoice.id.ifBlank { "inv_${UUID.randomUUID()}" }
-            val number = invoice.number.ifBlank { nextInvoiceNumber() }
-            val nowTs = FormatUtils.nowIsoTimestamp()
-            val base = invoice.copy(
-                id = id,
-                number = number,
-                createdAt = if (invoice.id.isBlank()) nowTs else invoice.createdAt.ifBlank { nowTs },
-                updatedAt = nowTs
-            )
-
-            val linkedTxnId = syncInvoiceTransactionLocked(base)
-            val finalInvoice = base.copy(linkedTxnId = linkedTxnId)
-
-            invoiceDao.upsertInvoice(finalInvoice)
-            invoiceDao.deleteItemsForInvoice(id)
-            val normalizedItems = items.mapIndexed { index, item ->
-                item.copy(id = 0, invoiceId = id, position = index)
-            }
-            if (normalizedItems.isNotEmpty()) {
-                invoiceDao.insertItems(normalizedItems)
-            }
-            finalInvoice
+            saveInvoiceLocked(invoice, items)
         }
         scheduleAutoBackup()
         return result
+    }
+
+    private suspend fun saveInvoiceLocked(
+        invoice: InvoiceEntity,
+        items: List<InvoiceItemEntity>
+    ): InvoiceEntity {
+        val id = invoice.id.ifBlank { "inv_${UUID.randomUUID()}" }
+        val number = invoice.number.ifBlank { nextInvoiceNumber() }
+        val nowTs = FormatUtils.nowIsoTimestamp()
+        val safeIssueDate = SystemStabilityEngine.sanitizeIsoDate(invoice.issueDate)
+        val safeDueDate = SystemStabilityEngine.sanitizeIsoDate(invoice.dueDate, safeIssueDate)
+        val cleanDiscount = FinancialMathEngine.safeMoney(invoice.discount)
+        val cleanVat = FinancialMathEngine.safePercent(invoice.vatRate)
+        val rawAmountPaid = FinancialMathEngine.safeMoney(invoice.amountPaid)
+
+        val normalizedItems = items.mapIndexed { index, item ->
+            item.copy(
+                id = 0,
+                invoiceId = id,
+                description = item.description.trim(),
+                qty = FinancialMathEngine.safeQuantity(item.qty),
+                price = FinancialMathEngine.safeMoney(item.price),
+                position = index
+            )
+        }
+        val clampedAmountPaid = if (normalizedItems.isNotEmpty()) {
+            val breakdown = FinancialMathEngine.computeInvoiceBreakdown(
+                lineItems = normalizedItems.map { it.qty to it.price },
+                discount = cleanDiscount,
+                vatRate = cleanVat,
+                amountPaid = rawAmountPaid
+            )
+            rawAmountPaid.coerceAtMost(breakdown.total)
+        } else {
+            rawAmountPaid
+        }
+
+        val base = invoice.copy(
+            id = id,
+            number = number,
+            customerName = invoice.customerName.trim(),
+            customerPhone = invoice.customerPhone.trim(),
+            customerEmail = invoice.customerEmail.trim(),
+            customerAddress = invoice.customerAddress.trim(),
+            issueDate = safeIssueDate,
+            dueDate = safeDueDate,
+            discount = cleanDiscount,
+            vatRate = cleanVat,
+            amountPaid = clampedAmountPaid,
+            paidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(invoice.paidDate),
+            createdAt = if (invoice.id.isBlank()) nowTs else invoice.createdAt.ifBlank { nowTs },
+            updatedAt = nowTs
+        )
+
+        val linkedTxnId = syncInvoiceTransactionLocked(base)
+        val finalInvoice = base.copy(linkedTxnId = linkedTxnId)
+
+        invoiceDao.upsertInvoice(finalInvoice)
+        invoiceDao.deleteItemsForInvoice(id)
+        if (normalizedItems.isNotEmpty()) {
+            invoiceDao.insertItems(normalizedItems)
+        }
+        return finalInvoice
     }
 
     suspend fun markInvoicePaid(invoiceId: String): InvoiceWithItems? {
@@ -777,10 +1044,12 @@ class FinanceRepository(
     }
 
     suspend fun recordInvoicePayment(invoiceId: String, addedAmount: Double): InvoiceWithItems? {
-        if (addedAmount <= 0.0) return null
+        val safeAdded = FinancialMathEngine.safeMoney(addedAmount)
+        if (safeAdded <= 0.0) return null
         val result = db.withTransaction {
             val current = invoiceDao.getByIdWithItems(invoiceId) ?: return@withTransaction null
-            val newPaid = (current.invoice.amountPaid + addedAmount).coerceAtMost(current.total)
+            val newPaid = FinancialMathEngine.addMoney(current.invoice.amountPaid, safeAdded)
+                .coerceAtMost(FinancialMathEngine.safeMoney(current.total))
             val updated = current.invoice.copy(
                 state = "issued",
                 amountPaid = newPaid,
@@ -869,19 +1138,59 @@ class FinanceRepository(
 
     suspend fun saveBill(bill: BillEntity): BillEntity {
         val result = db.withTransaction {
-            val isNew = bill.id.isBlank()
-            val id = if (isNew) "bill_${UUID.randomUUID()}" else bill.id
-            val base = bill.copy(
-                id = id,
-                createdAt = if (isNew) FormatUtils.nowIsoTimestamp() else bill.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
-            )
-            val linkedId = syncBillTransactionLocked(base)
-            val finalBill = base.copy(linkedTxnId = linkedId)
-            billDao.upsert(finalBill)
-            finalBill
+            saveBillLocked(bill)
         }
         scheduleAutoBackup()
         return result
+    }
+
+    private suspend fun saveBillLocked(bill: BillEntity): BillEntity {
+        val isNew = bill.id.isBlank()
+        val id = if (isNew) "bill_${UUID.randomUUID()}" else bill.id
+        val base = bill.copy(
+            id = id,
+            name = bill.name.trim(),
+            payee = bill.payee.trim(),
+            amount = SystemStabilityEngine.safeMoney(bill.amount),
+            dueDate = SystemStabilityEngine.sanitizeIsoDate(bill.dueDate),
+            paidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(bill.paidDate),
+            method = bill.method.ifBlank { "Benki" },
+            createdAt = if (isNew) FormatUtils.nowIsoTimestamp() else bill.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
+        )
+        val linkedId = syncBillTransactionLocked(base)
+        val finalBill = base.copy(linkedTxnId = linkedId)
+        billDao.upsert(finalBill)
+        return finalBill
+    }
+
+    /**
+     * Atomically and idempotently marks a batch of unpaid bills as paid inside a single
+     * SQLite transaction (never accidentally toggles an already-paid bill back to unpaid).
+     */
+    suspend fun payBillsBatch(billIds: List<String>): Int {
+        if (billIds.isEmpty()) return 0
+        val paidCount = db.withTransaction {
+            var count = 0
+            val today = FormatUtils.todayIso()
+            billIds.distinct().forEach { billId ->
+                val existing = billDao.getById(billId) ?: return@forEach
+                if (!existing.paid) {
+                    val updated = existing.copy(
+                        paid = true,
+                        paidDate = today,
+                        amount = SystemStabilityEngine.safeMoney(existing.amount)
+                    )
+                    val linkedId = syncBillTransactionLocked(updated)
+                    billDao.upsert(updated.copy(linkedTxnId = linkedId))
+                    count++
+                }
+            }
+            count
+        }
+        if (paidCount > 0) {
+            scheduleAutoBackup()
+        }
+        return paidCount
     }
 
     suspend fun toggleBillPaid(billId: String): BillEntity? {
@@ -890,7 +1199,8 @@ class FinanceRepository(
             val newPaid = !existing.paid
             val updated = existing.copy(
                 paid = newPaid,
-                paidDate = if (newPaid) FormatUtils.todayIso() else ""
+                paidDate = if (newPaid) FormatUtils.todayIso() else "",
+                amount = SystemStabilityEngine.safeMoney(existing.amount)
             )
             val linkedId = syncBillTransactionLocked(updated)
             billDao.upsert(updated.copy(linkedTxnId = linkedId))
@@ -968,10 +1278,15 @@ class FinanceRepository(
         val today = FormatUtils.todayIso()
         val nowTs = FormatUtils.nowIsoTimestamp()
         val isNewGoal = goal.id.isBlank()
-        val initialDeposit = if (isNewGoal && goal.currentAmount > 0.0) goal.currentAmount else 0.0
+        val safeTarget = SystemStabilityEngine.safeMoney(goal.targetAmount)
+        val safeCurrent = SystemStabilityEngine.safeMoney(goal.currentAmount)
+        val initialDeposit = if (isNewGoal && safeCurrent > 0.0) safeCurrent else 0.0
         val clean = goal.copy(
             id = goal.id.ifBlank { "svg_${UUID.randomUUID()}" },
-            currentAmount = if (initialDeposit > 0.0) 0.0 else goal.currentAmount,
+            title = goal.title.trim(),
+            targetAmount = safeTarget,
+            currentAmount = if (initialDeposit > 0.0) 0.0 else safeCurrent,
+            targetDate = SystemStabilityEngine.sanitizeOptionalIsoDate(goal.targetDate),
             createdAt = if (isNewGoal) nowTs else goal.createdAt.ifBlank { nowTs },
             updatedAt = nowTs
         )
@@ -997,6 +1312,10 @@ class FinanceRepository(
             val goal = savingsDao.getGoalById(id) ?: return@withTransaction
             val logs = savingsDao.getLogsForGoal(id)
             archiveSavingsGoalLocked(goal, logs)
+            // Atomically remove mirrored ledger transactions so deleted savings goals never leave orphan cashflow entries
+            logs.forEach { log ->
+                txnDao.deleteById("txn_${log.id}")
+            }
             savingsDao.deleteGoalById(id)
         }
         scheduleAutoBackup()
@@ -1009,13 +1328,14 @@ class FinanceRepository(
         note: String,
         partyName: String = ""
     ) {
+        val safeAmount = SystemStabilityEngine.safeMoney(amount)
+        if (safeAmount <= 0.0) return
         db.withTransaction {
-            if (amount <= 0.0) return@withTransaction
             val goal = savingsDao.getGoalById(goalId) ?: return@withTransaction
             recordSavingsTransactionLocked(
                 goal = goal,
-                type = type,
-                amount = amount,
+                type = if (type == "withdraw") "withdraw" else "deposit",
+                amount = safeAmount,
                 note = note.trim(),
                 date = FormatUtils.todayIso(),
                 method = "M-Pesa",
@@ -1034,11 +1354,23 @@ class FinanceRepository(
         method: String,
         partyName: String = ""
     ) {
-        val updatedAmount = if (type == "deposit") {
-            goal.currentAmount + amount
+        val safeRequested = FinancialMathEngine.safeMoney(amount)
+        if (safeRequested <= 0.005) return
+        val currentGoalAmt = FinancialMathEngine.safeMoney(goal.currentAmount)
+        // Guard against over-withdrawal money fabrication: never withdraw more than exists in the vault
+        val effectiveAmount = if (type == "withdraw") {
+            minOf(safeRequested, currentGoalAmt)
         } else {
-            max(0.0, goal.currentAmount - amount)
+            safeRequested
         }
+        if (effectiveAmount <= 0.005) return
+
+        val updatedAmount = if (type == "deposit") {
+            FinancialMathEngine.addMoney(currentGoalAmt, effectiveAmount)
+        } else {
+            FinancialMathEngine.subtractNonNegative(currentGoalAmt, effectiveAmount)
+        }
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
         val cleanParty = partyName.trim()
         val combinedNote = when {
             cleanParty.isNotBlank() && note.isNotBlank() -> "$cleanParty · $note"
@@ -1052,9 +1384,9 @@ class FinanceRepository(
             SavingsLogEntity(
                 id = logId,
                 savingsId = goal.id,
-                type = type,
-                amount = amount,
-                date = date,
+                type = if (type == "withdraw") "withdraw" else "deposit",
+                amount = effectiveAmount,
+                date = cleanDate,
                 note = combinedNote,
                 createdAt = nowTs
             )
@@ -1064,12 +1396,12 @@ class FinanceRepository(
             TransactionEntity(
                 id = "txn_$logId",
                 type = if (type == "deposit") "expense" else "income",
-                date = date,
+                date = cleanDate,
                 description = if (type == "deposit") "Akiba: ${goal.title}" else "Kutoa Akiba: ${goal.title}",
                 party = cleanParty.ifBlank { goal.title },
                 category = "Akiba",
-                amount = amount,
-                method = method,
+                amount = effectiveAmount,
+                method = method.ifBlank { "M-Pesa" },
                 reference = logId.takeLast(6).uppercase(Locale.US),
                 notes = combinedNote.ifBlank { "Muamala wa Akiba." },
                 source = "savings",
@@ -1219,6 +1551,36 @@ class FinanceRepository(
         )
     }
 
+    private suspend fun archivePendingTransactionLocked(p: PendingTransactionEntity) {
+        val payload = JSONObject().apply {
+            put("id", p.id)
+            put("type", p.type)
+            put("description", p.description)
+            put("details", p.details)
+            put("party", p.party)
+            put("phoneNumber", p.phoneNumber)
+            put("location", p.location)
+            put("category", p.category)
+            put("amount", p.amount)
+            put("paidAmount", p.paidAmount)
+            put("method", p.method)
+            put("expectedDate", p.expectedDate)
+            put("linkedTxnId", p.linkedTxnId)
+            put("createdAt", p.createdAt)
+        }.toString()
+        deletedRecordDao.upsert(
+            DeletedRecordEntity(
+                id = "trash_${UUID.randomUUID()}",
+                entityType = "pending_transaction",
+                originalId = p.id,
+                title = p.description.ifBlank { p.category },
+                subtitle = listOf(p.party, p.expectedDate).filter { it.isNotBlank() }.joinToString(" · "),
+                amount = p.safeTotalAmount,
+                payloadJson = payload
+            )
+        )
+    }
+
     suspend fun restoreDeletedRecord(trashId: String): Boolean {
         val restored = db.withTransaction {
             val record = deletedRecordDao.getById(trashId) ?: return@withTransaction false
@@ -1229,11 +1591,11 @@ class FinanceRepository(
                         TransactionEntity(
                             id = o.optString("id").ifBlank { "txn_${UUID.randomUUID()}" },
                             type = if (o.optString("type") == "expense") "expense" else "income",
-                            date = o.optString("date", FormatUtils.todayIso()),
+                            date = SystemStabilityEngine.sanitizeIsoDate(o.optString("date")),
                             description = o.optString("description", ""),
                             party = o.optString("party", ""),
                             category = o.optString("category", "Mauzo ya bidhaa"),
-                            amount = o.optDouble("amount", 0.0),
+                            amount = SystemStabilityEngine.safeJsonMoney(o, "amount"),
                             method = o.optString("method", "Cash"),
                             reference = o.optString("reference", ""),
                             notes = o.optString("notes", ""),
@@ -1249,10 +1611,10 @@ class FinanceRepository(
                         name = o.optString("name", ""),
                         category = o.optString("category", "Kodi ya pango"),
                         payee = o.optString("payee", ""),
-                        amount = o.optDouble("amount", 0.0),
-                        dueDate = o.optString("dueDate", FormatUtils.todayIso()),
+                        amount = SystemStabilityEngine.safeJsonMoney(o, "amount"),
+                        dueDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("dueDate")),
                         paid = o.optBoolean("paid", false),
-                        paidDate = o.optString("paidDate", ""),
+                        paidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(o.optString("paidDate")),
                         method = o.optString("method", "Benki"),
                         recurring = o.optBoolean("recurring", false),
                         notes = o.optString("notes", ""),
@@ -1271,13 +1633,13 @@ class FinanceRepository(
                         customerPhone = o.optString("customerPhone", ""),
                         customerEmail = o.optString("customerEmail", ""),
                         customerAddress = o.optString("customerAddress", ""),
-                        issueDate = o.optString("issueDate", FormatUtils.todayIso()),
-                        dueDate = o.optString("dueDate", FormatUtils.todayIso()),
-                        discount = o.optDouble("discount", 0.0),
-                        vatRate = o.optDouble("vatRate", 0.0),
-                        amountPaid = o.optDouble("amountPaid", 0.0),
+                        issueDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("issueDate")),
+                        dueDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("dueDate")),
+                        discount = SystemStabilityEngine.safeJsonMoney(o, "discount"),
+                        vatRate = SystemStabilityEngine.safeJsonPercent(o, "vatRate"),
+                        amountPaid = SystemStabilityEngine.safeJsonMoney(o, "amountPaid"),
                         state = o.optString("state", "draft"),
-                        paidDate = o.optString("paidDate", ""),
+                        paidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(o.optString("paidDate")),
                         notes = o.optString("notes", ""),
                         linkedTxnId = null,
                         createdAt = o.optString("createdAt", FormatUtils.todayIso()),
@@ -1290,12 +1652,12 @@ class FinanceRepository(
                     if (itemsJson != null) {
                         val items = mutableListOf<InvoiceItemEntity>()
                         for (j in 0 until itemsJson.length()) {
-                            val io = itemsJson.getJSONObject(j)
+                            val io = itemsJson.optJSONObject(j) ?: continue
                             items += InvoiceItemEntity(
                                 invoiceId = invId,
                                 description = io.optString("description", ""),
-                                qty = io.optDouble("qty", 1.0),
-                                price = io.optDouble("price", 0.0),
+                                qty = SystemStabilityEngine.safeJsonQuantity(io, "qty"),
+                                price = SystemStabilityEngine.safeJsonMoney(io, "price"),
                                 position = j
                             )
                         }
@@ -1304,13 +1666,14 @@ class FinanceRepository(
                 }
                 "savings_goal" -> {
                     val gId = o.optString("id").ifBlank { "svg_${UUID.randomUUID()}" }
+                    val goalTitle = o.optString("title", "Akiba").ifBlank { "Akiba" }
                     savingsDao.upsertGoal(
                         SavingsGoalEntity(
                             id = gId,
-                            title = o.optString("title", "Akiba"),
-                            targetAmount = o.optDouble("targetAmount", 0.0),
-                            currentAmount = o.optDouble("currentAmount", 0.0),
-                            targetDate = o.optString("targetDate", ""),
+                            title = goalTitle,
+                            targetAmount = SystemStabilityEngine.safeJsonMoney(o, "targetAmount"),
+                            currentAmount = SystemStabilityEngine.safeJsonMoney(o, "currentAmount"),
+                            targetDate = SystemStabilityEngine.sanitizeOptionalIsoDate(o.optString("targetDate")),
                             notes = o.optString("notes", ""),
                             createdAt = o.optString("createdAt", FormatUtils.todayIso()),
                             updatedAt = FormatUtils.todayIso()
@@ -1320,19 +1683,63 @@ class FinanceRepository(
                     if (logsJson != null) {
                         val logs = mutableListOf<SavingsLogEntity>()
                         for (j in 0 until logsJson.length()) {
-                            val lo = logsJson.getJSONObject(j)
+                            val lo = logsJson.optJSONObject(j) ?: continue
                             logs += SavingsLogEntity(
                                 id = lo.optString("id").ifBlank { "slog_${UUID.randomUUID()}" },
                                 savingsId = gId,
                                 type = if (lo.optString("type") == "withdraw") "withdraw" else "deposit",
-                                amount = lo.optDouble("amount", 0.0),
-                                date = lo.optString("date", FormatUtils.todayIso()),
+                                amount = SystemStabilityEngine.safeJsonMoney(lo, "amount"),
+                                date = SystemStabilityEngine.sanitizeIsoDate(lo.optString("date")),
                                 note = lo.optString("note", ""),
                                 createdAt = lo.optString("createdAt", FormatUtils.todayIso())
                             )
                         }
-                        if (logs.isNotEmpty()) savingsDao.upsertLogs(logs)
+                        if (logs.isNotEmpty()) {
+                            savingsDao.upsertLogs(logs)
+                            // Re-mirror non-demo logs into transactions so restored savings stay in sync with cashflow
+                            logs.filter { !it.id.startsWith("demo_") && it.amount > 0.005 }.forEach { log ->
+                                txnDao.upsert(
+                                    TransactionEntity(
+                                        id = "txn_${log.id}",
+                                        type = if (log.type == "withdraw") "income" else "expense",
+                                        date = log.date,
+                                        description = if (log.type == "withdraw") "Kutoa Akiba: $goalTitle" else "Akiba: $goalTitle",
+                                        party = goalTitle,
+                                        category = "Akiba",
+                                        amount = log.amount,
+                                        method = "M-Pesa",
+                                        reference = log.id.takeLast(6).uppercase(Locale.US),
+                                        notes = log.note.ifBlank { "Muamala wa Akiba." },
+                                        source = "savings",
+                                        linkedId = log.id,
+                                        createdAt = log.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
+                                    )
+                                )
+                            }
+                        }
                     }
+                }
+                "pending_transaction" -> {
+                    val safeAmt = SystemStabilityEngine.safeJsonMoney(o, "amount")
+                    val safePaid = SystemStabilityEngine.safeJsonMoney(o, "paidAmount").coerceIn(0.0, safeAmt)
+                    val pending = PendingTransactionEntity(
+                        id = o.optString("id").ifBlank { "ptx_${UUID.randomUUID().toString().take(12)}" },
+                        type = if (o.optString("type") == "income") "income" else "expense",
+                        description = o.optString("description", "").ifBlank { "Muamala Unaosubiri" },
+                        details = o.optString("details", ""),
+                        party = o.optString("party", ""),
+                        phoneNumber = o.optString("phoneNumber", ""),
+                        location = o.optString("location", ""),
+                        category = o.optString("category", "Mengineyo"),
+                        amount = safeAmt,
+                        paidAmount = safePaid,
+                        method = o.optString("method", "M-Pesa"),
+                        expectedDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("expectedDate")),
+                        linkedTxnId = null,
+                        createdAt = o.optString("createdAt", FormatUtils.nowIsoTimestamp())
+                    )
+                    val linkedId = syncPendingTransactionLocked(pending)
+                    pendingTxnDao.upsert(pending.copy(linkedTxnId = linkedId))
                 }
                 else -> return@withTransaction false
             }
@@ -1418,7 +1825,7 @@ class FinanceRepository(
         )
         txnDao.upsertAll(seedTxns)
 
-        saveInvoice(
+        saveInvoiceLocked(
             InvoiceEntity(
                 id = "demo_inv_1",
                 number = "MD-$year-003",
@@ -1437,7 +1844,7 @@ class FinanceRepository(
             )
         )
 
-        saveInvoice(
+        saveInvoiceLocked(
             InvoiceEntity(
                 id = "demo_inv_2",
                 number = "MD-$year-002",
@@ -1458,7 +1865,7 @@ class FinanceRepository(
             )
         )
 
-        saveInvoice(
+        saveInvoiceLocked(
             InvoiceEntity(
                 id = "demo_inv_3",
                 number = "MD-$year-001",
@@ -1478,11 +1885,11 @@ class FinanceRepository(
             )
         )
 
-        saveBill(BillEntity("demo_bill_1", "Kodi ya pango ya ofisi", "Kodi ya pango", "Ubungo Plaza Ltd", 700_000.0, FormatUtils.addDaysIso(today, -5), true, FormatUtils.addDaysIso(today, -6), "Benki", true, "Pango la ofisi ya Ubungo"))
-        saveBill(BillEntity("demo_bill_2", "Mishahara ya timu", "Mishahara", "Timu ya Ofisi", 1_200_000.0, FormatUtils.addDaysIso(today, 6), false, "", "Benki", true, "Malipo ya mwisho wa mwezi"))
-        saveBill(BillEntity("demo_bill_3", "Bili ya Umeme — LUKU", "Umeme & maji", "TANESCO", 85_000.0, FormatUtils.addDaysIso(today, 3), false, "", "M-Pesa", true, ""))
-        saveBill(BillEntity("demo_bill_4", "Internet ya kasi (Fiber 50Mbps)", "Internet & simu", "Vodacom Business", 120_000.0, FormatUtils.addDaysIso(today, -1), false, "", "M-Pesa", true, "Muda umepita — lipa leo"))
-        saveBill(BillEntity("demo_bill_5", "Kodi ya Mapato (TRA)", "Kodi & vibali", "TRA", 450_000.0, FormatUtils.addDaysIso(today, 10), false, "", "Benki", false, "Makadirio ya robo mwaka"))
+        saveBillLocked(BillEntity("demo_bill_1", "Kodi ya pango ya ofisi", "Kodi ya pango", "Ubungo Plaza Ltd", 700_000.0, FormatUtils.addDaysIso(today, -5), true, FormatUtils.addDaysIso(today, -6), "Benki", true, "Pango la ofisi ya Ubungo"))
+        saveBillLocked(BillEntity("demo_bill_2", "Mishahara ya timu", "Mishahara", "Timu ya Ofisi", 1_200_000.0, FormatUtils.addDaysIso(today, 6), false, "", "Benki", true, "Malipo ya mwisho wa mwezi"))
+        saveBillLocked(BillEntity("demo_bill_3", "Bili ya Umeme — LUKU", "Umeme & maji", "TANESCO", 85_000.0, FormatUtils.addDaysIso(today, 3), false, "", "M-Pesa", true, ""))
+        saveBillLocked(BillEntity("demo_bill_4", "Internet ya kasi (Fiber 50Mbps)", "Internet & simu", "Vodacom Business", 120_000.0, FormatUtils.addDaysIso(today, -1), false, "", "M-Pesa", true, "Muda umepita — lipa leo"))
+        saveBillLocked(BillEntity("demo_bill_5", "Kodi ya Mapato (TRA)", "Kodi & vibali", "TRA", 450_000.0, FormatUtils.addDaysIso(today, 10), false, "", "Benki", false, "Makadirio ya robo mwaka"))
 
         val g1 = SavingsGoalEntity("demo_svg_1", "Mfuko wa Dharura ya Biashara", 5_000_000.0, 2_800_000.0, FormatUtils.addDaysIso(today, 180), "Akiba ya kulinda biashara.", today, today)
         val g2 = SavingsGoalEntity("demo_svg_2", "Kodi ya Pango ya Mwaka Ujao", 3_500_000.0, 1_400_000.0, FormatUtils.addDaysIso(today, 120), "Akiba ya kodi ya pango.", today, today)
@@ -1499,12 +1906,39 @@ class FinanceRepository(
     // --- Backward-compatible JSON Backup Export & Import ---
 
     suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
+        val s = settingsDao.getSettings() ?: BusinessSettingsEntity()
+        val allTxns = txnDao.getAll()
+        val allInvoices = invoiceDao.getAllWithItems()
+        val allBills = billDao.getAll()
+        val allGoals = savingsDao.getGoals()
+        val allLogs = savingsDao.getAllLogs()
+        val allCategories = categoryDao.getAll()
+        val allPending = pendingTxnDao.getAll()
+
+        val audit = FinancialMathEngine.auditLedger(
+            transactions = allTxns,
+            bills = allBills,
+            invoices = allInvoices,
+            savingsGoals = allGoals,
+            savingsLogs = allLogs,
+            pendingTransactions = allPending
+        )
+
         val root = JSONObject()
         root.put("version", 4)
         root.put("exportedAt", FormatUtils.todayIso())
         root.put("exportedAtMillis", System.currentTimeMillis())
+        root.put("integrity", JSONObject().apply {
+            put("totalMoneyIn", audit.totalMoneyIn)
+            put("totalMoneyOut", audit.totalMoneyOut)
+            put("verifiedCashBalance", audit.verifiedCashBalance)
+            put("totalSavingsVault", audit.totalSavingsVault)
+            put("totalNetWorth", audit.totalNetWorth)
+            put("totalRecordsCount", audit.totalRecordsCount)
+            put("driftCount", audit.driftCount)
+            put("fingerprint", audit.integrityFingerprint)
+        })
 
-        val s = settingsDao.getSettings() ?: BusinessSettingsEntity()
         root.put("settings", JSONObject().apply {
             put("businessName", s.businessName)
             put("ownerName", s.ownerName)
@@ -1523,7 +1957,7 @@ class FinanceRepository(
         })
 
         val txnsArray = JSONArray()
-        txnDao.getAll().forEach { t ->
+        allTxns.forEach { t ->
             txnsArray.put(JSONObject().apply {
                 put("id", t.id)
                 put("type", t.type)
@@ -1531,7 +1965,7 @@ class FinanceRepository(
                 put("description", t.description)
                 put("party", t.party)
                 put("category", t.category)
-                put("amount", t.amount)
+                put("amount", FinancialMathEngine.safeMoney(t.amount))
                 put("method", t.method)
                 put("reference", t.reference)
                 put("notes", t.notes)
@@ -1543,14 +1977,14 @@ class FinanceRepository(
         root.put("transactions", txnsArray)
 
         val invArray = JSONArray()
-        invoiceDao.getAllWithItems().forEach { invWithItems ->
+        allInvoices.forEach { invWithItems ->
             val inv = invWithItems.invoice
             val itemsJson = JSONArray()
             invWithItems.orderedItems.forEach { item ->
                 itemsJson.put(JSONObject().apply {
                     put("description", item.description)
-                    put("qty", item.qty)
-                    put("price", item.price)
+                    put("qty", FinancialMathEngine.safeQuantity(item.qty))
+                    put("price", FinancialMathEngine.safeMoney(item.price))
                 })
             }
             invArray.put(JSONObject().apply {
@@ -1562,9 +1996,9 @@ class FinanceRepository(
                 put("customerAddress", inv.customerAddress)
                 put("issueDate", inv.issueDate)
                 put("dueDate", inv.dueDate)
-                put("discount", inv.discount)
-                put("vatRate", inv.vatRate)
-                put("amountPaid", inv.amountPaid)
+                put("discount", FinancialMathEngine.safeMoney(inv.discount))
+                put("vatRate", FinancialMathEngine.safePercent(inv.vatRate))
+                put("amountPaid", FinancialMathEngine.safeMoney(inv.amountPaid))
                 put("state", inv.state)
                 put("paidDate", inv.paidDate)
                 put("notes", inv.notes)
@@ -1577,13 +2011,13 @@ class FinanceRepository(
         root.put("invoices", invArray)
 
         val billsArray = JSONArray()
-        billDao.getAll().forEach { b ->
+        allBills.forEach { b ->
             billsArray.put(JSONObject().apply {
                 put("id", b.id)
                 put("name", b.name)
                 put("category", b.category)
                 put("payee", b.payee)
-                put("amount", b.amount)
+                put("amount", FinancialMathEngine.safeMoney(b.amount))
                 put("dueDate", b.dueDate)
                 put("paid", b.paid)
                 put("paidDate", b.paidDate)
@@ -1597,12 +2031,12 @@ class FinanceRepository(
         root.put("bills", billsArray)
 
         val savingsArray = JSONArray()
-        savingsDao.getGoals().forEach { g ->
+        allGoals.forEach { g ->
             savingsArray.put(JSONObject().apply {
                 put("id", g.id)
                 put("title", g.title)
-                put("targetAmount", g.targetAmount)
-                put("currentAmount", g.currentAmount)
+                put("targetAmount", FinancialMathEngine.safeMoney(g.targetAmount))
+                put("currentAmount", FinancialMathEngine.safeMoney(g.currentAmount))
                 put("targetDate", g.targetDate)
                 put("notes", g.notes)
                 put("createdAt", g.createdAt)
@@ -1612,12 +2046,12 @@ class FinanceRepository(
         root.put("savings", savingsArray)
 
         val logsArray = JSONArray()
-        savingsDao.getAllLogs().forEach { l ->
+        allLogs.forEach { l ->
             logsArray.put(JSONObject().apply {
                 put("id", l.id)
                 put("savingsId", l.savingsId)
                 put("type", l.type)
-                put("amount", l.amount)
+                put("amount", FinancialMathEngine.safeMoney(l.amount))
                 put("date", l.date)
                 put("note", l.note)
                 put("createdAt", l.createdAt)
@@ -1626,14 +2060,14 @@ class FinanceRepository(
         root.put("savingsLogs", logsArray)
 
         val categoriesArray = JSONArray()
-        categoryDao.getAll().forEach { c ->
+        allCategories.forEach { c ->
             categoriesArray.put(JSONObject().apply {
                 put("id", c.id)
                 put("name", c.name)
                 put("type", c.type)
                 put("iconKey", c.iconKey)
                 put("colorHex", c.colorHex)
-                put("monthlyBudget", c.monthlyBudget)
+                put("monthlyBudget", FinancialMathEngine.safeMoney(c.monthlyBudget))
                 put("isDefault", c.isDefault)
                 put("createdAt", c.createdAt)
             })
@@ -1641,7 +2075,7 @@ class FinanceRepository(
         root.put("categories", categoriesArray)
 
         val pendingArray = JSONArray()
-        pendingTxnDao.getAll().forEach { p ->
+        allPending.forEach { p ->
             pendingArray.put(JSONObject().apply {
                 put("id", p.id)
                 put("type", p.type)
@@ -1651,8 +2085,8 @@ class FinanceRepository(
                 put("phoneNumber", p.phoneNumber)
                 put("location", p.location)
                 put("category", p.category)
-                put("amount", p.amount)
-                put("paidAmount", p.paidAmount)
+                put("amount", FinancialMathEngine.safeMoney(p.amount))
+                put("paidAmount", p.effectivePaidAmount)
                 put("method", p.method)
                 put("expectedDate", p.expectedDate)
                 put("linkedTxnId", p.linkedTxnId)
@@ -1665,12 +2099,204 @@ class FinanceRepository(
     }
 
     suspend fun importBackupJson(jsonText: String) = withContext(Dispatchers.IO) {
+        // Parse & validate ALL tables strictly in memory BEFORE modifying a single row in SQLite
         val root = JSONObject(jsonText)
         val txnsJson = root.optJSONArray("transactions")
             ?: throw IllegalArgumentException("Backup missing transactions array")
         val invoicesJson = root.optJSONArray("invoices")
             ?: throw IllegalArgumentException("Backup missing invoices array")
 
+        val parsedSettings = root.optJSONObject("settings")?.let { js ->
+            val defaultSettings = BusinessSettingsEntity()
+            BusinessSettingsEntity(
+                id = 1,
+                businessName = js.optString("businessName", defaultSettings.businessName),
+                ownerName = js.optString("ownerName", ""),
+                tagline = js.optString("tagline", defaultSettings.tagline),
+                address = js.optString("address", ""),
+                phone = js.optString("phone", ""),
+                email = js.optString("email", ""),
+                tin = js.optString("tin", ""),
+                website = js.optString("website", ""),
+                invoicePrefix = js.optString("invoicePrefix", "MD"),
+                vatRate = SystemStabilityEngine.safeJsonPercent(js, "vatRate"),
+                paymentDetails = js.optString("paymentDetails", ""),
+                invoiceNote = js.optString("invoiceNote", defaultSettings.invoiceNote),
+                currency = js.optString("currency", "TZS").ifBlank { "TZS" },
+                demo = js.optBoolean("demo", false)
+            )
+        }
+
+        val parsedTxns = mutableListOf<TransactionEntity>()
+        for (i in 0 until txnsJson.length()) {
+            val o = txnsJson.optJSONObject(i) ?: continue
+            parsedTxns += TransactionEntity(
+                id = o.optString("id").ifBlank { "txn_${UUID.randomUUID()}" },
+                type = if (o.optString("type") == "expense") "expense" else "income",
+                date = SystemStabilityEngine.sanitizeIsoDate(o.optString("date")),
+                description = o.optString("description", ""),
+                party = o.optString("party", ""),
+                category = o.optString("category", "Mauzo ya bidhaa"),
+                amount = SystemStabilityEngine.safeJsonMoney(o, "amount"),
+                method = o.optString("method", "Cash"),
+                reference = o.optString("reference", ""),
+                notes = o.optString("notes", ""),
+                source = o.optString("source", "manual"),
+                linkedId = o.optString("linkedId").takeIf { it.isNotBlank() && it != "null" },
+                createdAt = o.optString("createdAt", FormatUtils.todayIso())
+            )
+        }
+
+        val parsedInvoices = mutableListOf<Pair<InvoiceEntity, List<InvoiceItemEntity>>>()
+        for (i in 0 until invoicesJson.length()) {
+            val o = invoicesJson.optJSONObject(i) ?: continue
+            val invId = o.optString("id").ifBlank { "inv_${UUID.randomUUID()}" }
+            val invEntity = InvoiceEntity(
+                id = invId,
+                number = o.optString("number", ""),
+                customerName = o.optString("customerName", ""),
+                customerPhone = o.optString("customerPhone", ""),
+                customerEmail = o.optString("customerEmail", ""),
+                customerAddress = o.optString("customerAddress", ""),
+                issueDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("issueDate")),
+                dueDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("dueDate")),
+                discount = SystemStabilityEngine.safeJsonMoney(o, "discount"),
+                vatRate = SystemStabilityEngine.safeJsonPercent(o, "vatRate"),
+                amountPaid = SystemStabilityEngine.safeJsonMoney(o, "amountPaid"),
+                state = o.optString("state", "draft"),
+                paidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(o.optString("paidDate")),
+                notes = o.optString("notes", ""),
+                linkedTxnId = o.optString("linkedTxnId").takeIf { it.isNotBlank() && it != "null" },
+                createdAt = o.optString("createdAt", FormatUtils.todayIso()),
+                updatedAt = o.optString("updatedAt", FormatUtils.todayIso())
+            )
+            val items = mutableListOf<InvoiceItemEntity>()
+            val itemsJson = o.optJSONArray("items")
+            if (itemsJson != null) {
+                for (j in 0 until itemsJson.length()) {
+                    val io = itemsJson.optJSONObject(j) ?: continue
+                    items += InvoiceItemEntity(
+                        invoiceId = invId,
+                        description = io.optString("description", ""),
+                        qty = SystemStabilityEngine.safeJsonQuantity(io, "qty"),
+                        price = SystemStabilityEngine.safeJsonMoney(io, "price"),
+                        position = j
+                    )
+                }
+            }
+            parsedInvoices += invEntity to items
+        }
+
+        val parsedBills = mutableListOf<BillEntity>()
+        root.optJSONArray("bills")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                parsedBills += BillEntity(
+                    id = o.optString("id").ifBlank { "bill_${UUID.randomUUID()}" },
+                    name = o.optString("name", ""),
+                    category = o.optString("category", "Kodi ya pango"),
+                    payee = o.optString("payee", ""),
+                    amount = SystemStabilityEngine.safeJsonMoney(o, "amount"),
+                    dueDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("dueDate")),
+                    paid = o.optBoolean("paid", false),
+                    paidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(o.optString("paidDate")),
+                    method = o.optString("method", "Benki"),
+                    recurring = o.optBoolean("recurring", false),
+                    notes = o.optString("notes", ""),
+                    linkedTxnId = o.optString("linkedTxnId").takeIf { it.isNotBlank() && it != "null" },
+                    createdAt = o.optString("createdAt", FormatUtils.todayIso())
+                )
+            }
+        }
+
+        val importedGoalIds = mutableSetOf<String>()
+        val parsedGoals = mutableListOf<SavingsGoalEntity>()
+        root.optJSONArray("savings")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val gId = o.optString("id").ifBlank { "svg_${UUID.randomUUID()}" }
+                importedGoalIds += gId
+                parsedGoals += SavingsGoalEntity(
+                    id = gId,
+                    title = o.optString("title", ""),
+                    targetAmount = SystemStabilityEngine.safeJsonMoney(o, "targetAmount"),
+                    currentAmount = SystemStabilityEngine.safeJsonMoney(o, "currentAmount"),
+                    targetDate = SystemStabilityEngine.sanitizeOptionalIsoDate(o.optString("targetDate")),
+                    notes = o.optString("notes", ""),
+                    createdAt = o.optString("createdAt", FormatUtils.todayIso()),
+                    updatedAt = o.optString("updatedAt", FormatUtils.todayIso())
+                )
+            }
+        }
+
+        val parsedLogs = mutableListOf<SavingsLogEntity>()
+        root.optJSONArray("savingsLogs")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val sId = o.optString("savingsId", "")
+                if (sId in importedGoalIds) {
+                    parsedLogs += SavingsLogEntity(
+                        id = o.optString("id").ifBlank { "slog_${UUID.randomUUID()}" },
+                        savingsId = sId,
+                        type = if (o.optString("type") == "withdraw") "withdraw" else "deposit",
+                        amount = SystemStabilityEngine.safeJsonMoney(o, "amount"),
+                        date = SystemStabilityEngine.sanitizeIsoDate(o.optString("date")),
+                        note = o.optString("note", ""),
+                        createdAt = o.optString("createdAt", FormatUtils.todayIso())
+                    )
+                }
+            }
+        }
+
+        val parsedCats = mutableListOf<TransactionCategoryEntity>()
+        root.optJSONArray("categories")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val cName = o.optString("name", "").trim()
+                if (cName.isNotEmpty()) {
+                    parsedCats += TransactionCategoryEntity(
+                        id = o.optString("id").ifBlank { "cat_${UUID.randomUUID()}" },
+                        name = cName,
+                        type = if (o.optString("type") == "expense") "expense" else "income",
+                        iconKey = o.optString("iconKey", "tag"),
+                        colorHex = o.optString("colorHex", "#2563EB"),
+                        monthlyBudget = SystemStabilityEngine.safeJsonMoney(o, "monthlyBudget"),
+                        isDefault = o.optBoolean("isDefault", false),
+                        createdAt = o.optString("createdAt", FormatUtils.todayIso())
+                    )
+                }
+            }
+        }
+
+        val parsedPending = mutableListOf<PendingTransactionEntity>()
+        root.optJSONArray("pendingTransactions")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val desc = o.optString("description", "").trim()
+                if (desc.isNotEmpty()) {
+                    val safeAmt = SystemStabilityEngine.safeJsonMoney(o, "amount")
+                    val safePaid = SystemStabilityEngine.safeJsonMoney(o, "paidAmount").coerceIn(0.0, safeAmt)
+                    parsedPending += PendingTransactionEntity(
+                        id = o.optString("id").ifBlank { "ptx_${UUID.randomUUID().toString().take(12)}" },
+                        type = if (o.optString("type") == "income") "income" else "expense",
+                        description = desc,
+                        details = o.optString("details", ""),
+                        party = o.optString("party", ""),
+                        phoneNumber = o.optString("phoneNumber", ""),
+                        location = o.optString("location", ""),
+                        category = o.optString("category", "Mengineyo"),
+                        amount = safeAmt,
+                        paidAmount = safePaid,
+                        method = o.optString("method", "M-Pesa"),
+                        expectedDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("expectedDate")),
+                        linkedTxnId = o.optString("linkedTxnId").takeIf { it.isNotBlank() && it != "null" },
+                        createdAt = o.optString("createdAt", FormatUtils.nowIsoTimestamp())
+                    )
+                }
+            }
+        }
+
+        // Atomic all-or-nothing database swap after full pre-validation
         db.withTransaction {
             txnDao.deleteAll()
             pendingTxnDao.deleteAll()
@@ -1679,208 +2305,23 @@ class FinanceRepository(
             savingsDao.deleteAllLogs()
             savingsDao.deleteAllGoals()
 
-            root.optJSONObject("settings")?.let { js ->
-                val defaultSettings = BusinessSettingsEntity()
-                settingsDao.upsert(
-                    BusinessSettingsEntity(
-                        id = 1,
-                        businessName = js.optString("businessName", defaultSettings.businessName),
-                        ownerName = js.optString("ownerName", ""),
-                        tagline = js.optString("tagline", defaultSettings.tagline),
-                        address = js.optString("address", ""),
-                        phone = js.optString("phone", ""),
-                        email = js.optString("email", ""),
-                        tin = js.optString("tin", ""),
-                        website = js.optString("website", ""),
-                        invoicePrefix = js.optString("invoicePrefix", "MD"),
-                        vatRate = js.optDouble("vatRate", 0.0),
-                        paymentDetails = js.optString("paymentDetails", ""),
-                        invoiceNote = js.optString("invoiceNote", defaultSettings.invoiceNote),
-                        currency = js.optString("currency", "TZS"),
-                        demo = js.optBoolean("demo", false)
-                    )
-                )
+            parsedSettings?.let { settingsDao.upsert(it) }
+            if (parsedTxns.isNotEmpty()) txnDao.upsertAll(parsedTxns)
+            parsedInvoices.forEach { (inv, items) ->
+                invoiceDao.upsertInvoice(inv)
+                if (items.isNotEmpty()) invoiceDao.insertItems(items)
             }
-
-            val txns = mutableListOf<TransactionEntity>()
-            for (i in 0 until txnsJson.length()) {
-                val o = txnsJson.getJSONObject(i)
-                txns += TransactionEntity(
-                    id = o.optString("id").ifBlank { "txn_${UUID.randomUUID()}" },
-                    type = if (o.optString("type") == "expense") "expense" else "income",
-                    date = o.optString("date", FormatUtils.todayIso()),
-                    description = o.optString("description", ""),
-                    party = o.optString("party", ""),
-                    category = o.optString("category", "Mauzo ya bidhaa"),
-                    amount = o.optDouble("amount", 0.0),
-                    method = o.optString("method", "Cash"),
-                    reference = o.optString("reference", ""),
-                    notes = o.optString("notes", ""),
-                    source = o.optString("source", "manual"),
-                    linkedId = o.optString("linkedId").takeIf { it.isNotBlank() && it != "null" },
-                    createdAt = o.optString("createdAt", FormatUtils.todayIso())
-                )
+            if (parsedBills.isNotEmpty()) billDao.upsertAll(parsedBills)
+            if (parsedGoals.isNotEmpty()) savingsDao.upsertGoals(parsedGoals)
+            if (parsedLogs.isNotEmpty()) savingsDao.upsertLogs(parsedLogs)
+            if (parsedCats.isNotEmpty()) {
+                categoryDao.deleteAll()
+                categoryDao.upsertAll(parsedCats)
             }
-            txnDao.upsertAll(txns)
-
-            for (i in 0 until invoicesJson.length()) {
-                val o = invoicesJson.getJSONObject(i)
-                val invId = o.optString("id").ifBlank { "inv_${UUID.randomUUID()}" }
-                invoiceDao.upsertInvoice(
-                    InvoiceEntity(
-                        id = invId,
-                        number = o.optString("number", ""),
-                        customerName = o.optString("customerName", ""),
-                        customerPhone = o.optString("customerPhone", ""),
-                        customerEmail = o.optString("customerEmail", ""),
-                        customerAddress = o.optString("customerAddress", ""),
-                        issueDate = o.optString("issueDate", FormatUtils.todayIso()),
-                        dueDate = o.optString("dueDate", FormatUtils.todayIso()),
-                        discount = o.optDouble("discount", 0.0),
-                        vatRate = o.optDouble("vatRate", 0.0),
-                        amountPaid = o.optDouble("amountPaid", 0.0),
-                        state = o.optString("state", "draft"),
-                        paidDate = o.optString("paidDate", ""),
-                        notes = o.optString("notes", ""),
-                        linkedTxnId = o.optString("linkedTxnId").takeIf { it.isNotBlank() && it != "null" },
-                        createdAt = o.optString("createdAt", FormatUtils.todayIso()),
-                        updatedAt = o.optString("updatedAt", FormatUtils.todayIso())
-                    )
-                )
-                val itemsJson = o.optJSONArray("items")
-                if (itemsJson != null) {
-                    val items = mutableListOf<InvoiceItemEntity>()
-                    for (j in 0 until itemsJson.length()) {
-                        val io = itemsJson.getJSONObject(j)
-                        items += InvoiceItemEntity(
-                            invoiceId = invId,
-                            description = io.optString("description", ""),
-                            qty = io.optDouble("qty", 1.0),
-                            price = io.optDouble("price", 0.0),
-                            position = j
-                        )
-                    }
-                    invoiceDao.insertItems(items)
-                }
-            }
-
-            root.optJSONArray("bills")?.let { arr ->
-                val bills = mutableListOf<BillEntity>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    bills += BillEntity(
-                        id = o.optString("id").ifBlank { "bill_${UUID.randomUUID()}" },
-                        name = o.optString("name", ""),
-                        category = o.optString("category", "Kodi ya pango"),
-                        payee = o.optString("payee", ""),
-                        amount = o.optDouble("amount", 0.0),
-                        dueDate = o.optString("dueDate", FormatUtils.todayIso()),
-                        paid = o.optBoolean("paid", false),
-                        paidDate = o.optString("paidDate", ""),
-                        method = o.optString("method", "Benki"),
-                        recurring = o.optBoolean("recurring", false),
-                        notes = o.optString("notes", ""),
-                        linkedTxnId = o.optString("linkedTxnId").takeIf { it.isNotBlank() && it != "null" },
-                        createdAt = o.optString("createdAt", FormatUtils.todayIso())
-                    )
-                }
-                billDao.upsertAll(bills)
-            }
-
-            val importedGoalIds = mutableSetOf<String>()
-            root.optJSONArray("savings")?.let { arr ->
-                val goals = mutableListOf<SavingsGoalEntity>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val gId = o.optString("id").ifBlank { "svg_${UUID.randomUUID()}" }
-                    importedGoalIds += gId
-                    goals += SavingsGoalEntity(
-                        id = gId,
-                        title = o.optString("title", ""),
-                        targetAmount = o.optDouble("targetAmount", 0.0),
-                        currentAmount = o.optDouble("currentAmount", 0.0),
-                        targetDate = o.optString("targetDate", ""),
-                        notes = o.optString("notes", ""),
-                        createdAt = o.optString("createdAt", FormatUtils.todayIso()),
-                        updatedAt = o.optString("updatedAt", FormatUtils.todayIso())
-                    )
-                }
-                savingsDao.upsertGoals(goals)
-            }
-
-            root.optJSONArray("savingsLogs")?.let { arr ->
-                val logs = mutableListOf<SavingsLogEntity>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val sId = o.optString("savingsId", "")
-                    if (sId in importedGoalIds) {
-                        logs += SavingsLogEntity(
-                            id = o.optString("id").ifBlank { "slog_${UUID.randomUUID()}" },
-                            savingsId = sId,
-                            type = if (o.optString("type") == "withdraw") "withdraw" else "deposit",
-                            amount = o.optDouble("amount", 0.0),
-                            date = o.optString("date", FormatUtils.todayIso()),
-                            note = o.optString("note", ""),
-                            createdAt = o.optString("createdAt", FormatUtils.todayIso())
-                        )
-                    }
-                }
-                savingsDao.upsertLogs(logs)
-            }
-
-            root.optJSONArray("categories")?.let { arr ->
-                val cats = mutableListOf<TransactionCategoryEntity>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val cName = o.optString("name", "").trim()
-                    if (cName.isNotEmpty()) {
-                        cats += TransactionCategoryEntity(
-                            id = o.optString("id").ifBlank { "cat_${UUID.randomUUID()}" },
-                            name = cName,
-                            type = if (o.optString("type") == "expense") "expense" else "income",
-                            iconKey = o.optString("iconKey", "tag"),
-                            colorHex = o.optString("colorHex", "#2563EB"),
-                            monthlyBudget = o.optDouble("monthlyBudget", 0.0),
-                            isDefault = o.optBoolean("isDefault", false),
-                            createdAt = o.optString("createdAt", FormatUtils.todayIso())
-                        )
-                    }
-                }
-                if (cats.isNotEmpty()) {
-                    categoryDao.deleteAll()
-                    categoryDao.upsertAll(cats)
-                }
-            }
-            root.optJSONArray("pendingTransactions")?.let { arr ->
-                val pendingList = mutableListOf<PendingTransactionEntity>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val desc = o.optString("description", "").trim()
-                    if (desc.isNotEmpty()) {
-                        pendingList += PendingTransactionEntity(
-                            id = o.optString("id").ifBlank { "ptx_${UUID.randomUUID().toString().take(12)}" },
-                            type = if (o.optString("type") == "income") "income" else "expense",
-                            description = desc,
-                            details = o.optString("details", ""),
-                            party = o.optString("party", ""),
-                            phoneNumber = o.optString("phoneNumber", ""),
-                            location = o.optString("location", ""),
-                            category = o.optString("category", "Mengineyo"),
-                            amount = o.optDouble("amount", 0.0),
-                            paidAmount = o.optDouble("paidAmount", 0.0),
-                            method = o.optString("method", "M-Pesa"),
-                            expectedDate = o.optString("expectedDate", FormatUtils.todayIso()),
-                            linkedTxnId = o.optString("linkedTxnId").takeIf { it.isNotBlank() && it != "null" },
-                            createdAt = o.optString("createdAt", FormatUtils.nowIsoTimestamp())
-                        )
-                    }
-                }
-                if (pendingList.isNotEmpty()) {
-                    pendingTxnDao.upsertAll(pendingList)
-                }
-            }
+            if (parsedPending.isNotEmpty()) pendingTxnDao.upsertAll(parsedPending)
             ensureDefaultCategoriesSeeded()
         }
+        reconcileLedgerIntegrity()
     }
 
     // --- Automatic Local & Phone Storage Safety Vault (Zero-Loss Recovery) ---
@@ -2048,9 +2489,8 @@ class FinanceRepository(
     suspend fun savePendingTransaction(item: PendingTransactionEntity): PendingTransactionEntity =
         withContext(Dispatchers.IO) {
             val saved = db.withTransaction {
-                val cleanAmount = if (item.amount.isFinite()) max(item.amount, 0.0) else 0.0
-                val rawPaid = if (item.paidAmount.isFinite()) item.paidAmount else 0.0
-                val cleanPaid = rawPaid.coerceIn(0.0, cleanAmount)
+                val cleanAmount = FinancialMathEngine.safeMoney(item.amount)
+                val cleanPaid = FinancialMathEngine.safeMoney(item.paidAmount).coerceIn(0.0, cleanAmount)
                 val cleanType = if (item.type == "income") "income" else "expense"
                 val base = item.copy(
                     id = item.id.ifBlank { "ptx_${UUID.randomUUID().toString().take(12)}" },
@@ -2063,7 +2503,7 @@ class FinanceRepository(
                     amount = cleanAmount,
                     paidAmount = cleanPaid,
                     method = item.method.ifBlank { "M-Pesa" },
-                    expectedDate = item.expectedDate.ifBlank { FormatUtils.todayIso() },
+                    expectedDate = SystemStabilityEngine.sanitizeIsoDate(item.expectedDate),
                     createdAt = item.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
                 )
                 val linkedTxnId = syncPendingTransactionLocked(base)
@@ -2080,14 +2520,15 @@ class FinanceRepository(
         addedAmount: Double,
         markFull: Boolean = false
     ): PendingTransactionEntity? = withContext(Dispatchers.IO) {
-        if (!markFull && (!addedAmount.isFinite() || addedAmount <= 0.0)) return@withContext null
+        val safeAdded = FinancialMathEngine.safeMoney(addedAmount)
+        if (!markFull && safeAdded <= 0.0) return@withContext null
         val updated = db.withTransaction {
             val existing = pendingTxnDao.getById(id) ?: return@withTransaction null
-            val cleanTotal = if (existing.amount.isFinite()) max(existing.amount, 0.0) else 0.0
+            val cleanTotal = FinancialMathEngine.safeMoney(existing.amount)
             val nextPaid = if (markFull) {
                 cleanTotal
             } else {
-                (existing.effectivePaidAmount + max(addedAmount, 0.0)).coerceIn(0.0, cleanTotal)
+                FinancialMathEngine.addMoney(existing.effectivePaidAmount, safeAdded).coerceIn(0.0, cleanTotal)
             }
             val nextBase = existing.copy(paidAmount = nextPaid)
             val linkedTxnId = syncPendingTransactionLocked(nextBase)
@@ -2157,10 +2598,8 @@ class FinanceRepository(
     suspend fun deletePendingTransaction(id: String): Boolean = withContext(Dispatchers.IO) {
         val deleted = db.withTransaction {
             val existing = pendingTxnDao.getById(id) ?: return@withTransaction false
+            archivePendingTransactionLocked(existing)
             existing.linkedTxnId?.takeIf { it.isNotBlank() }?.let { txnId ->
-                txnDao.getById(txnId)?.let { linkedTxn ->
-                    archiveTransactionLocked(linkedTxn)
-                }
                 txnDao.deleteById(txnId)
             }
             pendingTxnDao.deleteById(existing.id)

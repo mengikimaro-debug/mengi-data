@@ -57,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -354,6 +355,7 @@ fun ExcelReportPreviewDialog(
                 )
 
                 // Crisp Bottom Action Dock
+                var savedToPhone by remember(preview.filename) { mutableStateOf(false) }
                 Surface(
                     color = if (colors.isDark) MaterialTheme.colorScheme.surface else ExcelEditorialTokens.IvoryPaper,
                     tonalElevation = 4.dp,
@@ -366,12 +368,38 @@ fun ExcelReportPreviewDialog(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (savedToPhone) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.incomeSoft,
+                                border = BorderStroke(1.dp, colors.income.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("excel_report_saved_banner")
+                            ) {
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "✓ Ripoti ya Excel (.xlsx) imehifadhiwa kwenye Simu (Documents/Mengidata/Ripoti & Download/Mengidata)",
+                                        "✓ Excel (.xlsx) saved to Phone (Documents/Mengidata/Ripoti & Download/Mengidata)"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.income,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = onSaveToDevice,
+                                onClick = {
+                                    savedToPhone = true
+                                    onSaveToDevice()
+                                },
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = ExcelEditorialTokens.ObsidianDark,
@@ -390,7 +418,11 @@ fun ExcelReportPreviewDialog(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = tr(language, "Hifadhi (.xlsx)", "Save (.xlsx)"),
+                                    text = if (savedToPhone) {
+                                        tr(language, "✓ Imehifadhiwa (.xlsx)", "✓ Saved (.xlsx)")
+                                    } else {
+                                        tr(language, "Hifadhi (.xlsx)", "Save (.xlsx)")
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )

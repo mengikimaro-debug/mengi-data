@@ -3,10 +3,13 @@ package tz.mengidata.app.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import tz.mengidata.app.MengiApplication
 import tz.mengidata.app.backup.AndroidSystemBackupScheduler
 import tz.mengidata.app.data.db.BusinessSettingsEntity
 import tz.mengidata.app.data.db.MengiDatabase
@@ -25,52 +28,61 @@ class EveningReminderReceiver : BroadcastReceiver() {
         val appCtx = context.applicationContext
 
         if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            EveningReminderScheduler.scheduleDailyEveningReminder(appCtx)
-            AndroidSystemBackupScheduler.ensurePeriodicBackupScheduled(appCtx)
+            runCatching { EveningReminderScheduler.scheduleDailyEveningReminder(appCtx) }
+            runCatching { AndroidSystemBackupScheduler.ensurePeriodicBackupScheduled(appCtx) }
             return
         }
 
         if (action != EveningReminderScheduler.ACTION_DAILY_EVENING_REMINDER) return
 
         // Always arm tomorrow evening's reminder & trigger a daily Android System backup check
-        EveningReminderScheduler.scheduleDailyEveningReminder(appCtx)
-        AndroidSystemBackupScheduler.ensurePeriodicBackupScheduled(appCtx)
-        AndroidSystemBackupScheduler.scheduleImmediateBackup(appCtx, delayMs = 2_000L)
+        runCatching { EveningReminderScheduler.scheduleDailyEveningReminder(appCtx) }
+        runCatching { AndroidSystemBackupScheduler.ensurePeriodicBackupScheduled(appCtx) }
+        runCatching { AndroidSystemBackupScheduler.scheduleImmediateBackup(appCtx, delayMs = 2_000L) }
 
         val pendingResult = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        val handler = CoroutineExceptionHandler { _, _ -> /* Guarded against background receiver crash */ }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + handler).launch {
             try {
-                val prefs = AppPreferences(appCtx)
-                val db = MengiDatabase.getInstance(appCtx)
-                val notifier = MengiNotificationManager(appCtx)
-                notifier.ensureNotificationChannels()
+                // Hard 8-second cap so BroadcastReceiver can never hit Android's 10s ANR timeout
+                withTimeoutOrNull(8_000L) {
+                    val app = MengiApplication.fromOrNull(appCtx)
+                    val prefs = app?.prefs ?: AppPreferences(appCtx)
+                    val db = app?.database ?: MengiDatabase.getInstance(appCtx)
+                    val notifier = app?.notificationManager ?: MengiNotificationManager(appCtx)
+                    runCatching { notifier.ensureNotificationChannels() }
 
-                val settings = runCatching { db.settingsDao().getSettings() }.getOrNull()
-                    ?: BusinessSettingsEntity()
-                val currency = settings.currency.ifBlank { "TZS" }
-                val language = prefs.language.value
+                    val settings = runCatching { db.settingsDao().getSettings() }.getOrNull()
+                        ?: BusinessSettingsEntity()
+                    val currency = settings.currency.ifBlank { "TZS" }
+                    val language = prefs.language.value
 
-                val pendingTxns = runCatching { db.pendingTransactionDao().getAll() }
-                    .getOrDefault(emptyList())
-                if (pendingTxns.isNotEmpty()) {
-                    notifier.notifyPendingTransactionsReminder(
-                        pendingItems = pendingTxns,
-                        currency = currency,
-                        language = language
-                    )
-                }
+                    val pendingTxns = runCatching { db.pendingTransactionDao().getAll() }
+                        .getOrDefault(emptyList())
+                    if (pendingTxns.isNotEmpty()) {
+                        runCatching {
+                            notifier.notifyPendingTransactionsReminder(
+                                pendingItems = pendingTxns,
+                                currency = currency,
+                                language = language
+                            )
+                        }
+                    }
 
-                val bills = runCatching { db.billDao().getAll() }
-                    .getOrDefault(emptyList())
-                if (bills.any { !it.paid }) {
-                    notifier.notifyUnpaidBillsEveningReminder(
-                        bills = bills,
-                        currency = currency,
-                        language = language
-                    )
+                    val bills = runCatching { db.billDao().getAll() }
+                        .getOrDefault(emptyList())
+                    if (bills.any { !it.paid }) {
+                        runCatching {
+                            notifier.notifyUnpaidBillsEveningReminder(
+                                bills = bills,
+                                currency = currency,
+                                language = language
+                            )
+                        }
+                    }
                 }
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult.finish() }
             }
         }
     }

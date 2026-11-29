@@ -6,9 +6,8 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import tz.mengidata.app.data.accounting.FinancialMathEngine
 import tz.mengidata.app.i18n.FormatUtils
-import kotlin.math.max
-import kotlin.math.min
 
 @Entity(tableName = "business_settings")
 data class BusinessSettingsEntity(
@@ -95,7 +94,8 @@ data class InvoiceItemEntity(
     val price: Double = 0.0,
     val position: Int = 0
 ) {
-    val lineTotal: Double get() = qty * price
+    val lineTotal: Double
+        get() = FinancialMathEngine.multiplyMoney(qty, price)
 }
 
 data class InvoiceWithItems(
@@ -109,20 +109,28 @@ data class InvoiceWithItems(
     val orderedItems: List<InvoiceItemEntity>
         get() = items.sortedBy { it.position }
 
+    private val mathBreakdown
+        get() = FinancialMathEngine.computeInvoiceBreakdown(
+            lineItems = items.map { it.qty to it.price },
+            discount = invoice.discount,
+            vatRate = invoice.vatRate,
+            amountPaid = invoice.amountPaid
+        )
+
     val subtotal: Double
-        get() = items.sumOf { it.lineTotal }
+        get() = mathBreakdown.subtotal
 
     val effectiveDiscount: Double
-        get() = min(max(invoice.discount, 0.0), subtotal)
+        get() = mathBreakdown.effectiveDiscount
 
     val vatAmount: Double
-        get() = (subtotal - effectiveDiscount) * max(invoice.vatRate, 0.0) / 100.0
+        get() = mathBreakdown.vatAmount
 
     val total: Double
-        get() = subtotal - effectiveDiscount + vatAmount
+        get() = mathBreakdown.total
 
     val balance: Double
-        get() = max(total - invoice.amountPaid, 0.0)
+        get() = mathBreakdown.balance
 
     val isDraft: Boolean
         get() = invoice.state == "draft"
@@ -131,7 +139,7 @@ data class InvoiceWithItems(
         get() = !isDraft && total > 0.0 && balance <= 0.005
 
     val isPartial: Boolean
-        get() = !isDraft && invoice.amountPaid > 0.005 && balance > 0.005
+        get() = !isDraft && FinancialMathEngine.safeMoney(invoice.amountPaid) > 0.005 && balance > 0.005
 
     val isOverdue: Boolean
         get() = !isDraft && balance > 0.005 && FormatUtils.isOverdue(invoice.dueDate)
@@ -171,13 +179,21 @@ data class SavingsGoalEntity(
     val updatedAt: String = FormatUtils.nowIsoTimestamp()
 ) {
     val progressRatio: Float
-        get() = if (targetAmount <= 0.0) 1f else (currentAmount / targetAmount).toFloat().coerceIn(0f, 1f)
+        get() {
+            val safeTarget = FinancialMathEngine.safeMoney(targetAmount)
+            val safeCurrent = FinancialMathEngine.safeMoney(currentAmount)
+            return if (safeTarget <= 0.0) {
+                if (safeCurrent > 0.0) 1f else 0f
+            } else {
+                FinancialMathEngine.ratioOf(safeCurrent, safeTarget)
+            }
+        }
 
     val progressPercent: Int
-        get() = (progressRatio * 100f).toInt()
+        get() = (progressRatio * 100f).toInt().coerceIn(0, 100)
 
     val remaining: Double
-        get() = max(targetAmount - currentAmount, 0.0)
+        get() = FinancialMathEngine.subtractNonNegative(targetAmount, currentAmount)
 }
 
 @Entity(
@@ -260,14 +276,14 @@ data class PendingTransactionEntity(
     val isIncome: Boolean get() = type == "income"
     val isOverdue: Boolean get() = !isFullyPaid && FormatUtils.isOverdue(expectedDate)
 
-    private val safeTotalAmount: Double
-        get() = if (amount.isFinite()) max(amount, 0.0) else 0.0
+    val safeTotalAmount: Double
+        get() = FinancialMathEngine.safeMoney(amount)
 
     val effectivePaidAmount: Double
-        get() = (if (paidAmount.isFinite()) paidAmount else 0.0).coerceIn(0.0, safeTotalAmount)
+        get() = FinancialMathEngine.safeMoney(paidAmount).coerceIn(0.0, safeTotalAmount)
 
     val remainingAmount: Double
-        get() = max(safeTotalAmount - effectivePaidAmount, 0.0)
+        get() = FinancialMathEngine.subtractNonNegative(safeTotalAmount, effectivePaidAmount)
 
     val isFullyPaid: Boolean
         get() = safeTotalAmount > 0.0 && remainingAmount <= 0.005
@@ -279,7 +295,7 @@ data class PendingTransactionEntity(
         get() = effectivePaidAmount <= 0.005
 
     val paymentProgressRatio: Float
-        get() = if (safeTotalAmount <= 0.0) 0f else (effectivePaidAmount / safeTotalAmount).toFloat().coerceIn(0f, 1f)
+        get() = FinancialMathEngine.ratioOf(effectivePaidAmount, safeTotalAmount)
 }
 
 

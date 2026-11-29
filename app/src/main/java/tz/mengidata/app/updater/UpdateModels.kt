@@ -28,7 +28,10 @@ sealed interface UpdateUiState {
     data object Checking : UpdateUiState
     data class UpToDate(val currentVersion: String) : UpdateUiState
     data class Available(val info: UpdateInfo) : UpdateUiState
-    data class PermissionRequired(val info: UpdateInfo) : UpdateUiState
+    data class PermissionRequired(
+        val info: UpdateInfo,
+        val isApkDownloaded: Boolean = false
+    ) : UpdateUiState
     data class Downloading(
         val info: UpdateInfo,
         val progressPercent: Int,

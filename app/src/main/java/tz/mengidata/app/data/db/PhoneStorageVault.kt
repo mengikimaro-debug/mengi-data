@@ -141,6 +141,24 @@ class PhoneStorageVault(private val context: Context) {
 
     private fun publicReportsDirDirect(): File = File(publicMengidataRootDir(), PUBLIC_REPORTS_SUBFOLDER)
 
+    private fun publicDownloadsMengidataDirDirect(): File {
+        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        return File(downloads, PUBLIC_FOLDER)
+    }
+
+    private fun externalPdfsDir(): File? {
+        val docsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: return null
+        return File(docsDir, "MengidataPdfs").apply { if (!exists()) mkdirs() }
+    }
+
+    private fun externalReportsDir(): File? {
+        val docsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: return null
+        return File(docsDir, "MengidataReports").apply { if (!exists()) mkdirs() }
+    }
+
+    private fun internalSavedPdfsDir(): File =
+        File(context.filesDir, "saved_pdfs").apply { if (!exists()) mkdirs() }
+
     private fun uriCachePrefs() =
         context.applicationContext.getSharedPreferences(URI_CACHE_PREFS, Context.MODE_PRIVATE)
 
@@ -486,10 +504,47 @@ class PhoneStorageVault(private val context: Context) {
 
     fun savePdfToPublicDocuments(filename: String, pdfBytes: ByteArray): Uri? {
         if (pdfBytes.isEmpty()) return null
-        val safeName = if (filename.endsWith(".pdf", ignoreCase = true)) filename else "$filename.pdf"
+        val safeName = filename
+            .trim()
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .ifBlank { "Mengidata_Document.pdf" }
+            .let { if (it.endsWith(".pdf", ignoreCase = true)) it else "$it.pdf" }
 
+        // 1. Always save a guaranteed durable copy in app-specific external & internal storage
+        val externalFileUri = runCatching {
+            val dir = externalPdfsDir()
+            if (dir != null) {
+                val target = File(dir, safeName)
+                if (writeFileAtomicallySafe(target, pdfBytes)) {
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target)
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+        }.getOrNull()
+
+        val internalFileUri = runCatching {
+            val target = File(internalSavedPdfsDir(), safeName)
+            if (writeFileAtomicallySafe(target, pdfBytes)) {
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target)
+            } else {
+                null
+            }
+        }.getOrNull()
+
+        // 2. If user connected a custom SAF folder, mirror the PDF there as well
+        customFolderTreeUri?.takeIf { hasPersistedTreePermission(it) }?.let { tree ->
+            runCatching {
+                writeToCustomSafFolder(tree, safeName, "application/pdf", pdfBytes)
+            }
+        }
+
+        // 3. Save directly to public Documents/Mengidata/Ankara & Download/Mengidata when All Files Access is granted
+        var directPublicUri: Uri? = null
         if (hasAllFilesAccess()) {
-            val directUri = runCatching {
+            directPublicUri = runCatching {
                 val dir = publicInvoicesDirDirect().apply { if (!exists()) mkdirs() }
                 val target = File(dir, safeName)
                 if (writeFileAtomicallySafe(target, pdfBytes)) {
@@ -504,27 +559,89 @@ class PhoneStorageVault(private val context: Context) {
                     null
                 }
             }.getOrNull()
-            if (directUri != null) return directUri
+
+            runCatching {
+                val dlDir = publicDownloadsMengidataDirDirect().apply { if (!exists()) mkdirs() }
+                val dlTarget = File(dlDir, safeName)
+                if (writeFileAtomicallySafe(dlTarget, pdfBytes)) {
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(dlTarget.absolutePath),
+                        arrayOf("application/pdf"),
+                        null
+                    )
+                    if (directPublicUri == null) {
+                        directPublicUri = FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            dlTarget
+                        )
+                    }
+                }
+            }
+            if (directPublicUri != null) return directPublicUri
         }
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-        val relPath = "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER/$PUBLIC_INVOICES_SUBFOLDER"
-        return runCatching {
-            writePublicDocumentsFileReturningUri(
-                relativePath = relPath,
-                fileName = safeName,
-                mimeType = "application/pdf",
-                bytes = pdfBytes
-            )
-        }.getOrNull()
+        // 4. Save via MediaStore to both Documents/Mengidata/Ankara and Download/Mengidata (Android 10+)
+        var mediaDocsUri: Uri? = null
+        var mediaDownloadsUri: Uri? = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val docsRelPath = "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER/$PUBLIC_INVOICES_SUBFOLDER"
+            mediaDocsUri = runCatching {
+                writePublicDocumentsFileReturningUri(
+                    relativePath = docsRelPath,
+                    fileName = safeName,
+                    mimeType = "application/pdf",
+                    bytes = pdfBytes
+                )
+            }.getOrNull()
+
+            val downloadsRelPath = "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_FOLDER"
+            mediaDownloadsUri = runCatching {
+                val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                writeMediaStoreCollectionFile(
+                    collection = collection,
+                    relativePath = downloadsRelPath,
+                    fileName = safeName,
+                    mimeType = "application/pdf",
+                    bytes = pdfBytes
+                )
+            }.getOrNull()
+        }
+
+        return mediaDocsUri ?: mediaDownloadsUri ?: directPublicUri ?: externalFileUri ?: internalFileUri
     }
 
     fun saveReportToPublicDocuments(filename: String, mimeType: String, bytes: ByteArray): Uri? {
         if (bytes.isEmpty()) return null
-        val safeName = filename.ifBlank { "VaultLedger_Report.xlsx" }
+        val safeName = filename
+            .trim()
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .ifBlank { "VaultLedger_Report.xlsx" }
 
+        val externalReportUri = runCatching {
+            val dir = externalReportsDir()
+            if (dir != null) {
+                val target = File(dir, safeName)
+                if (writeFileAtomicallySafe(target, bytes)) {
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target)
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+        }.getOrNull()
+
+        customFolderTreeUri?.takeIf { hasPersistedTreePermission(it) }?.let { tree ->
+            runCatching {
+                writeToCustomSafFolder(tree, safeName, mimeType, bytes)
+            }
+        }
+
+        var directUri: Uri? = null
         if (hasAllFilesAccess()) {
-            val directUri = runCatching {
+            directUri = runCatching {
                 val dir = publicReportsDirDirect().apply { if (!exists()) mkdirs() }
                 val target = File(dir, safeName)
                 if (writeFileAtomicallySafe(target, bytes)) {
@@ -542,16 +659,33 @@ class PhoneStorageVault(private val context: Context) {
             if (directUri != null) return directUri
         }
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-        val relPath = "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER/$PUBLIC_REPORTS_SUBFOLDER"
-        return runCatching {
-            writePublicDocumentsFileReturningUri(
-                relativePath = relPath,
-                fileName = safeName,
-                mimeType = mimeType,
-                bytes = bytes
-            )
-        }.getOrNull()
+        var mediaDocsUri: Uri? = null
+        var mediaDownloadsUri: Uri? = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val relPath = "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER/$PUBLIC_REPORTS_SUBFOLDER"
+            mediaDocsUri = runCatching {
+                writePublicDocumentsFileReturningUri(
+                    relativePath = relPath,
+                    fileName = safeName,
+                    mimeType = mimeType,
+                    bytes = bytes
+                )
+            }.getOrNull()
+
+            val downloadsRelPath = "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_FOLDER"
+            mediaDownloadsUri = runCatching {
+                val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                writeMediaStoreCollectionFile(
+                    collection = collection,
+                    relativePath = downloadsRelPath,
+                    fileName = safeName,
+                    mimeType = mimeType,
+                    bytes = bytes
+                )
+            }.getOrNull()
+        }
+
+        return mediaDocsUri ?: mediaDownloadsUri ?: directUri ?: externalReportUri
     }
 
     fun listSavedPublicInvoicePdfs(): List<SavedPublicPdf> {
@@ -578,44 +712,109 @@ class PhoneStorageVault(private val context: Context) {
                         }
                 }
             }
+            runCatching {
+                val dlDir = publicDownloadsMengidataDirDirect()
+                if (dlDir.exists() && dlDir.isDirectory) {
+                    dlDir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) && f.length() > 0L }
+                        ?.sortedByDescending { it.lastModified() }
+                        ?.forEach { file ->
+                            if (!byName.containsKey(file.name)) {
+                                val uri = runCatching {
+                                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                }.getOrNull()
+                                byName[file.name] = SavedPublicPdf(
+                                    displayName = file.name,
+                                    sizeBytes = file.length(),
+                                    lastModifiedMillis = file.lastModified(),
+                                    absolutePath = file.absolutePath,
+                                    contentUri = uri,
+                                    locationLabel = "Download/$PUBLIC_FOLDER"
+                                )
+                            }
+                        }
+                }
+            }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching {
-                val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                val projection = arrayOf(
-                    MediaStore.MediaColumns._ID,
-                    MediaStore.MediaColumns.DISPLAY_NAME,
-                    MediaStore.MediaColumns.SIZE,
-                    MediaStore.MediaColumns.DATE_MODIFIED
+            val queries = listOf(
+                Triple(
+                    MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER/$PUBLIC_INVOICES_SUBFOLDER",
+                    "Documents/$PUBLIC_FOLDER/$PUBLIC_INVOICES_SUBFOLDER"
+                ),
+                Triple(
+                    MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_FOLDER",
+                    "Download/$PUBLIC_FOLDER"
                 )
-                val relPath = "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER/$PUBLIC_INVOICES_SUBFOLDER"
-                val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND (${MediaStore.MediaColumns.MIME_TYPE} = ? OR ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?)"
-                val selectionArgs = arrayOf("$relPath%", "application/pdf", "%.pdf")
-                val sortOrder = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+            )
+            val projection = arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_MODIFIED
+            )
+            val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND (${MediaStore.MediaColumns.MIME_TYPE} = ? OR ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?)"
+            val sortOrder = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
 
-                context.contentResolver.query(collection, projection, selection, selectionArgs, sortOrder)?.use { cursor ->
-                    val idIdx = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                    val nameIdx = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                    val sizeIdx = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
-                    val modIdx = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
-                    while (cursor.moveToNext()) {
-                        val name = cursor.getString(nameIdx) ?: continue
-                        if (!byName.containsKey(name)) {
-                            val id = cursor.getLong(idIdx)
-                            val size = cursor.getLong(sizeIdx)
-                            val modMillis = cursor.getLong(modIdx) * 1000L
-                            val uri = ContentUris.withAppendedId(collection, id)
-                            byName[name] = SavedPublicPdf(
-                                displayName = name,
-                                sizeBytes = size,
-                                lastModifiedMillis = modMillis,
-                                absolutePath = null,
-                                contentUri = uri,
-                                locationLabel = "Documents/$PUBLIC_FOLDER/$PUBLIC_INVOICES_SUBFOLDER"
-                            )
+            for ((collection, relPath, label) in queries) {
+                runCatching {
+                    val selectionArgs = arrayOf("$relPath%", "application/pdf", "%.pdf")
+                    context.contentResolver.query(collection, projection, selection, selectionArgs, sortOrder)?.use { cursor ->
+                        val idIdx = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                        val nameIdx = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                        val sizeIdx = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                        val modIdx = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
+                        while (cursor.moveToNext()) {
+                            val name = cursor.getString(nameIdx) ?: continue
+                            if (!byName.containsKey(name)) {
+                                val id = cursor.getLong(idIdx)
+                                val size = cursor.getLong(sizeIdx)
+                                val modMillis = cursor.getLong(modIdx) * 1000L
+                                val uri = ContentUris.withAppendedId(collection, id)
+                                byName[name] = SavedPublicPdf(
+                                    displayName = name,
+                                    sizeBytes = size,
+                                    lastModifiedMillis = modMillis,
+                                    absolutePath = null,
+                                    contentUri = uri,
+                                    locationLabel = label
+                                )
+                            }
                         }
                     }
+                }
+            }
+        }
+
+        // Also include app-specific external & internal saved PDFs so every saved PDF is always listed
+        listOfNotNull(
+            externalPdfsDir()?.to("Documents/$PUBLIC_FOLDER/$PUBLIC_INVOICES_SUBFOLDER"),
+            internalSavedPdfsDir() to "Documents/$PUBLIC_FOLDER/$PUBLIC_INVOICES_SUBFOLDER"
+        ).forEach { (dir, label) ->
+            runCatching {
+                if (dir.exists() && dir.isDirectory) {
+                    dir.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) && f.length() > 0L }
+                        ?.sortedByDescending { it.lastModified() }
+                        ?.forEach { file ->
+                            val existing = byName[file.name]
+                            if (existing == null) {
+                                val uri = runCatching {
+                                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                }.getOrNull()
+                                byName[file.name] = SavedPublicPdf(
+                                    displayName = file.name,
+                                    sizeBytes = file.length(),
+                                    lastModifiedMillis = file.lastModified(),
+                                    absolutePath = file.absolutePath,
+                                    contentUri = uri,
+                                    locationLabel = label
+                                )
+                            } else if (existing.sizeBytes <= 0L) {
+                                byName[file.name] = existing.copy(sizeBytes = file.length())
+                            }
+                        }
                 }
             }
         }
@@ -625,13 +824,52 @@ class PhoneStorageVault(private val context: Context) {
 
     fun deleteSavedPublicPdf(pdf: SavedPublicPdf): Boolean {
         var deleted = false
-        if (!pdf.absolutePath.isNullOrBlank() && hasAllFilesAccess()) {
-            deleted = runCatching { File(pdf.absolutePath).delete() }.getOrDefault(false)
+        val name = pdf.displayName
+        if (!pdf.absolutePath.isNullOrBlank()) {
+            deleted = runCatching { File(pdf.absolutePath).delete() }.getOrDefault(false) || deleted
         }
-        if (!deleted && pdf.contentUri != null && pdf.contentUri.scheme == "content") {
+        if (pdf.contentUri != null && pdf.contentUri.scheme == "content") {
             deleted = runCatching {
                 context.contentResolver.delete(pdf.contentUri, null, null) > 0
-            }.getOrDefault(false)
+            }.getOrDefault(false) || deleted
+        }
+        if (name.isNotBlank()) {
+            runCatching {
+                externalPdfsDir()?.let { dir ->
+                    val f = File(dir, name)
+                    if (f.exists() && f.delete()) deleted = true
+                }
+            }
+            runCatching {
+                val f = File(internalSavedPdfsDir(), name)
+                if (f.exists() && f.delete()) deleted = true
+            }
+            if (hasAllFilesAccess()) {
+                runCatching {
+                    val f1 = File(publicInvoicesDirDirect(), name)
+                    if (f1.exists() && f1.delete()) deleted = true
+                    val f2 = File(publicDownloadsMengidataDirDirect(), name)
+                    if (f2.exists() && f2.delete()) deleted = true
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val docsUri = queryMediaStoreSingle(
+                    MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER/$PUBLIC_INVOICES_SUBFOLDER",
+                    name
+                )?.first
+                if (docsUri != null) {
+                    deleted = runCatching { context.contentResolver.delete(docsUri, null, null) > 0 }.getOrDefault(false) || deleted
+                }
+                val dlUri = queryMediaStoreSingle(
+                    MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_FOLDER",
+                    name
+                )?.first
+                if (dlUri != null) {
+                    deleted = runCatching { context.contentResolver.delete(dlUri, null, null) > 0 }.getOrDefault(false) || deleted
+                }
+            }
         }
         return deleted
     }
@@ -1001,13 +1239,17 @@ class PhoneStorageVault(private val context: Context) {
         val resolver = context.contentResolver
         val existingUri = queryMediaStoreSingle(collection, relativePath, fileName)?.first
 
-        if (existingUri != null && overwriteExistingMediaUri(existingUri, bytes)) {
-            return existingUri
+        if (existingUri != null) {
+            if (overwriteExistingMediaUri(existingUri, bytes)) {
+                return existingUri
+            }
+            // Remove stale/unwritable row before inserting fresh row with the same display name
+            runCatching { resolver.delete(existingUri, null, null) }
         }
 
         // Try preferred MIME type first, then OEM-safe fallbacks (some Android 14–16 OEMs reject application/json in MediaStore.Files)
         val candidateMimes = if (mimeType == "application/pdf") {
-            listOf("application/pdf")
+            listOf("application/pdf", "application/octet-stream")
         } else {
             listOf(mimeType, "text/plain", "application/octet-stream").distinct()
         }
@@ -1029,7 +1271,9 @@ class PhoneStorageVault(private val context: Context) {
                     it.write(bytes)
                     it.flush()
                 }
-                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                val done = ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
                 resolver.update(insertedUri, done, null, null)
                 true
             } catch (_: Throwable) {

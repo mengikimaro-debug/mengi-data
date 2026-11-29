@@ -391,6 +391,7 @@ fun InvoicesScreen(
                         currency = currency,
                         language = language,
                         onClick = { viewingInvoice = item },
+                        onSavePdf = { onExportPdf(item) },
                         onSharePdf = { onShareInvoicePdf(item) },
                         onMarkPaid = { onMarkPaid(item.invoice.id) }
                     )
@@ -518,6 +519,7 @@ private fun InvoiceRowCard(
     currency: String,
     language: AppLanguage,
     onClick: () -> Unit,
+    onSavePdf: () -> Unit = {},
     onSharePdf: () -> Unit,
     onMarkPaid: () -> Unit
 ) {
@@ -612,10 +614,24 @@ private fun InvoiceRowCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onSharePdf, shape = CircleShape) {
-                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(6.dp))
-                Text(tr(language, "Tuma PDF", "Share PDF"))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onSavePdf,
+                    shape = CircleShape,
+                    modifier = Modifier.testTag("save_invoice_pdf_card_${item.invoice.id}")
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(tr(language, "Hifadhi PDF", "Save PDF"))
+                }
+                TextButton(onClick = onSharePdf, shape = CircleShape) {
+                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(tr(language, "Tuma PDF", "Share PDF"))
+                }
             }
             if (!item.isPaid) {
                 TextButton(onClick = onMarkPaid, shape = CircleShape) {
@@ -738,8 +754,10 @@ private fun InvoiceDetailSheet(
             }
 
             item(key = "detail_footer") {
+                val colors = LocalMengiColors.current
+                var pdfSavedInline by remember(item.invoice.id) { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HorizontalDivider(color = LocalMengiColors.current.cardBorder)
+                    HorizontalDivider(color = colors.cardBorder)
 
                     SummaryLine(tr(language, "Jumla ndogo", "Subtotal"), subtotalText)
                     if (item.effectiveDiscount > 0) {
@@ -752,6 +770,29 @@ private fun InvoiceDetailSheet(
                     SummaryLine(tr(language, "Imelipwa", "Paid"), paidText)
                     SummaryLine(tr(language, "Salio", "Balance Due"), balanceText, bold = true)
 
+                    if (pdfSavedInline) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.incomeSoft,
+                            border = BorderStroke(1.dp, colors.income.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("invoice_pdf_saved_banner")
+                        ) {
+                            Text(
+                                text = tr(
+                                    language,
+                                    "✓ PDF ya Ankara (${item.invoice.number}) imehifadhiwa kwenye Simu (Documents/Mengidata/Ankara & Download/Mengidata)",
+                                    "✓ Invoice PDF (${item.invoice.number}) saved to Phone (Documents/Mengidata/Ankara & Download/Mengidata)"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.income,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
                             onClick = onOpenPdf,
@@ -763,13 +804,23 @@ private fun InvoiceDetailSheet(
                             Text(tr(language, "Fungua PDF", "Open PDF"), maxLines = 1)
                         }
                         FilledTonalButton(
-                            onClick = onExportPdf,
+                            onClick = {
+                                pdfSavedInline = true
+                                onExportPdf()
+                            },
                             shape = CircleShape,
                             modifier = Modifier.weight(1f).height(48.dp).testTag("export_invoice_pdf_btn")
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.size(5.dp))
-                            Text(tr(language, "Hifadhi PDF", "Save PDF"), maxLines = 1)
+                            Text(
+                                text = if (pdfSavedInline) {
+                                    tr(language, "✓ Imehifadhiwa PDF", "✓ PDF Saved")
+                                } else {
+                                    tr(language, "Hifadhi PDF", "Save PDF")
+                                },
+                                maxLines = 1
+                            )
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1022,13 +1073,22 @@ private fun InvoiceBuilderSheet(
         }
     }
 
-    val subtotal = lineItems.sumOf { (it.qty.toDoubleOrNull() ?: 0.0) * (it.price.toDoubleOrNull() ?: 0.0) }
-    val discount = remember(discountText, subtotal) { (discountText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, subtotal) }
-    val vatRate = remember(vatText) { (vatText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) }
+    fun parseAmount(raw: String): Double =
+        raw.replace(",", "").trim().toDoubleOrNull() ?: 0.0
+
+    val lineItemsSubtotal = lineItems.sumOf {
+        val q = parseAmount(it.qty).let { v -> if (v > 0.0) v else 1.0 }
+        val p = parseAmount(it.price).coerceAtLeast(0.0)
+        q * p
+    }
+    val paidPreview = parseAmount(paidText).coerceAtLeast(0.0)
+    val subtotal = if (lineItemsSubtotal > 0.0) lineItemsSubtotal else paidPreview
+    val discount = remember(discountText, subtotal) { parseAmount(discountText).coerceIn(0.0, subtotal) }
+    val vatRate = remember(vatText) { parseAmount(vatText).coerceAtLeast(0.0) }
     val total = remember(subtotal, discount, vatRate) { subtotal - discount + ((subtotal - discount) * vatRate / 100.0) }
     val currency = settings.currency.ifBlank { "TZS" }
     val formattedTotal = remember(total, currency) { FormatUtils.formatMoney(total, currency) }
-    val hasUnsavedInput = customerName.isNotBlank() || lineItems.any { it.description.isNotBlank() || it.price.isNotBlank() }
+    val hasUnsavedInput = customerName.isNotBlank() || paidText.isNotBlank() || lineItems.any { it.description.isNotBlank() || it.price.isNotBlank() }
 
     Dialog(
         onDismissRequest = {
@@ -1100,27 +1160,6 @@ private fun InvoiceBuilderSheet(
                                 onSelect = { state = if (it == 0) "issued" else "draft" }
                             )
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedTextField(
-                                    value = number,
-                                    onValueChange = { number = it },
-                                    label = { Text(tr(language, "Namba", "Number")) },
-                                    singleLine = true,
-                                    shape = OneUiFieldShape,
-                                    colors = oneUiTextFieldColors(),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                OutlinedTextField(
-                                    value = dueDate,
-                                    onValueChange = { dueDate = it },
-                                    label = { Text(tr(language, "Mwisho", "Due Date")) },
-                                    singleLine = true,
-                                    shape = OneUiFieldShape,
-                                    colors = oneUiTextFieldColors(),
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-
                             OutlinedTextField(
                                 value = customerName,
                                 onValueChange = { customerName = it; errorText = null },
@@ -1144,44 +1183,12 @@ private fun InvoiceBuilderSheet(
                                 }
                             )
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedTextField(
-                                    value = customerPhone,
-                                    onValueChange = { customerPhone = it },
-                                    label = { Text(tr(language, "Simu", "Phone")) },
-                                    singleLine = true,
-                                    shape = OneUiFieldShape,
-                                    colors = oneUiTextFieldColors(),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                OutlinedTextField(
-                                    value = customerEmail,
-                                    onValueChange = { customerEmail = it },
-                                    label = { Text(tr(language, "Barua pepe", "Email")) },
-                                    singleLine = true,
-                                    shape = OneUiFieldShape,
-                                    colors = oneUiTextFieldColors(),
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-
-                            OutlinedTextField(
-                                value = customerAddress,
-                                onValueChange = { customerAddress = it },
-                                label = { Text(tr(language, "Anwani ya Mteja", "Address")) },
-                                singleLine = true,
-                                shape = OneUiFieldShape,
-                                colors = oneUiTextFieldColors(),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            HorizontalDivider(color = colors.cardBorder)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(tr(language, "Bidhaa / Huduma", "Line Items"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text(tr(language, "Bidhaa / Huduma *", "Line Items *"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 TextButton(onClick = { lineItems.add(DraftLineItem()) }, shape = CircleShape) {
                                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Text(tr(language, "Ongeza mstari", "Add item"), style = MaterialTheme.typography.labelMedium)
@@ -1197,12 +1204,17 @@ private fun InvoiceBuilderSheet(
                         MengiCard(containerColor = colors.subtleSurface, contentPadding = 10.dp) {
                             OutlinedTextField(
                                 value = row.description,
-                                onValueChange = { lineItems[idx] = row.copy(description = it) },
-                                label = { Text(tr(language, "Maelezo ya bidhaa/huduma", "Item description")) },
+                                onValueChange = {
+                                    lineItems[idx] = row.copy(description = it)
+                                    errorText = null
+                                },
+                                label = { Text(tr(language, "Maelezo ya bidhaa/huduma *", "Item description *")) },
                                 singleLine = true,
                                 shape = OneUiFieldShape,
                                 colors = oneUiTextFieldColors(),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("invoice_item_desc_$idx")
                             )
                             Spacer(Modifier.height(5.dp))
                             Row(
@@ -1211,23 +1223,33 @@ private fun InvoiceBuilderSheet(
                             ) {
                                 OutlinedTextField(
                                     value = row.qty,
-                                    onValueChange = { lineItems[idx] = row.copy(qty = it.filter { c -> c.isDigit() || c == '.' }) },
+                                    onValueChange = {
+                                        lineItems[idx] = row.copy(qty = it.filter { c -> c.isDigit() || c == '.' })
+                                        errorText = null
+                                    },
                                     label = { Text(tr(language, "Idadi", "Qty")) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
                                     shape = OneUiFieldShape,
                                     colors = oneUiTextFieldColors(),
-                                    modifier = Modifier.weight(0.7f)
+                                    modifier = Modifier
+                                        .weight(0.7f)
+                                        .testTag("invoice_item_qty_$idx")
                                 )
                                 OutlinedTextField(
                                     value = row.price,
-                                    onValueChange = { lineItems[idx] = row.copy(price = it.filter { c -> c.isDigit() || c == '.' }) },
-                                    label = { Text(tr(language, "Bei ($currency)", "Unit Price")) },
+                                    onValueChange = {
+                                        lineItems[idx] = row.copy(price = it.filter { c -> c.isDigit() || c == '.' })
+                                        errorText = null
+                                    },
+                                    label = { Text(tr(language, "Bei ($currency) *", "Unit Price *")) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
                                     shape = OneUiFieldShape,
                                     colors = oneUiTextFieldColors(),
-                                    modifier = Modifier.weight(1.3f)
+                                    modifier = Modifier
+                                        .weight(1.3f)
+                                        .testTag("invoice_item_price_$idx")
                                 )
                                 if (lineItems.size > 1) {
                                     IconButton(onClick = { lineItems.removeAt(idx) }, modifier = Modifier.size(32.dp)) {
@@ -1263,7 +1285,10 @@ private fun InvoiceBuilderSheet(
                                 )
                                 OutlinedTextField(
                                     value = paidText,
-                                    onValueChange = { paidText = it.filter { c -> c.isDigit() || c == '.' } },
+                                    onValueChange = {
+                                        paidText = it.filter { c -> c.isDigit() || c == '.' }
+                                        errorText = null
+                                    },
                                     label = { Text(tr(language, "Amelipa", "Paid")) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
@@ -1273,9 +1298,61 @@ private fun InvoiceBuilderSheet(
                                 )
                             }
 
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(
+                                    value = number,
+                                    onValueChange = { number = it },
+                                    label = { Text(tr(language, "Namba", "Number")) },
+                                    singleLine = true,
+                                    shape = OneUiFieldShape,
+                                    colors = oneUiTextFieldColors(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = dueDate,
+                                    onValueChange = { dueDate = it },
+                                    label = { Text(tr(language, "Mwisho", "Due Date")) },
+                                    singleLine = true,
+                                    shape = OneUiFieldShape,
+                                    colors = oneUiTextFieldColors(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(
+                                    value = customerPhone,
+                                    onValueChange = { customerPhone = it },
+                                    label = { Text(tr(language, "Simu", "Phone")) },
+                                    singleLine = true,
+                                    shape = OneUiFieldShape,
+                                    colors = oneUiTextFieldColors(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = customerEmail,
+                                    onValueChange = { customerEmail = it },
+                                    label = { Text(tr(language, "Barua pepe", "Email")) },
+                                    singleLine = true,
+                                    shape = OneUiFieldShape,
+                                    colors = oneUiTextFieldColors(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = customerAddress,
+                                onValueChange = { customerAddress = it },
+                                label = { Text(tr(language, "Anwani ya Mteja", "Address")) },
+                                singleLine = true,
+                                shape = OneUiFieldShape,
+                                colors = oneUiTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
                             OutlinedTextField(
                                 value = notes,
-                                onValueChange = { notes = it },
+                                onValueChange = { notes = it; errorText = null },
                                 label = { Text(tr(language, "Maelezo", "Notes")) },
                                 minLines = 1,
                                 maxLines = 2,
@@ -1311,28 +1388,66 @@ private fun InvoiceBuilderSheet(
                     }
                     Button(
                         onClick = {
-                            val validItems = lineItems.mapIndexedNotNull { idx, item ->
-                                val desc = item.description.trim()
-                                val qty = item.qty.toDoubleOrNull() ?: 0.0
-                                val price = item.price.toDoubleOrNull() ?: 0.0
-                                if (desc.isNotEmpty() && qty > 0.0 && price >= 0.0) {
-                                    InvoiceItemEntity(invoiceId = "", description = desc, qty = qty, price = price, position = idx)
-                                } else null
-                            }
-                            if (customerName.isBlank() || validItems.isEmpty()) {
+                            if (customerName.isBlank()) {
                                 errorText = tr(
                                     language,
-                                    "Weka jina la mteja na angalau bidhaa/huduma moja.",
-                                    "Enter customer name and at least one valid line item."
+                                    "Tafadhali weka Jina la Mteja.",
+                                    "Please enter the customer name."
+                                )
+                                return@Button
+                            }
+                            val paidAmount = parseAmount(paidText).coerceAtLeast(0.0)
+                            val fallbackDesc = notes.trim().ifEmpty {
+                                tr(language, "Huduma / Bidhaa", "Goods / Services")
+                            }
+                            val parsedItems = lineItems.mapIndexedNotNull { idx, item ->
+                                val rawDesc = item.description.trim()
+                                val qty = parseAmount(item.qty).let { if (it > 0.0) it else 1.0 }
+                                val price = parseAmount(item.price).coerceAtLeast(0.0)
+                                if (rawDesc.isNotEmpty() || price > 0.0) {
+                                    val effectivePrice = if (price > 0.0) price else if (lineItems.size == 1 && paidAmount > 0.0) paidAmount else 0.0
+                                    InvoiceItemEntity(
+                                        invoiceId = "",
+                                        description = rawDesc.ifEmpty { fallbackDesc },
+                                        qty = qty,
+                                        price = effectivePrice,
+                                        position = idx
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
+                            val validItems = if (parsedItems.isNotEmpty()) {
+                                parsedItems
+                            } else if (paidAmount > 0.0 || notes.isNotBlank()) {
+                                listOf(
+                                    InvoiceItemEntity(
+                                        invoiceId = "",
+                                        description = fallbackDesc,
+                                        qty = 1.0,
+                                        price = paidAmount,
+                                        position = 0
+                                    )
+                                )
+                            } else {
+                                emptyList()
+                            }
+                            if (validItems.isEmpty()) {
+                                errorText = tr(
+                                    language,
+                                    "Weka maelezo au bei ya bidhaa/huduma.",
+                                    "Enter an item description or price."
                                 )
                                 return@Button
                             }
                             val cleanCustomer = AutoAccountingEngine.stripSlashTag(customerName).ifBlank { customerName.trim() }
-                            val paidAmount = (paidText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
-                            val base = initial?.invoice ?: InvoiceEntity(id = "", number = number, customerName = cleanCustomer)
+                            val resolvedNumber = number.trim().ifBlank {
+                                "INV-${FormatUtils.todayIso().replace("-", "")}"
+                            }
+                            val base = initial?.invoice ?: InvoiceEntity(id = "", number = resolvedNumber, customerName = cleanCustomer)
                             onSave(
                                 base.copy(
-                                    number = number.trim(),
+                                    number = resolvedNumber,
                                     customerName = cleanCustomer,
                                     customerPhone = customerPhone.trim(),
                                     customerEmail = customerEmail.trim(),

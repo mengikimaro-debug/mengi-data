@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -235,6 +236,7 @@ private fun DeletedRecordRow(
         "bill" -> tr(language, "Bili", "Bill") to Icons.AutoMirrored.Rounded.ReceiptLong
         "invoice" -> tr(language, "Ankara", "Invoice") to Icons.Rounded.Description
         "savings_goal" -> tr(language, "Akiba", "Savings") to Icons.Rounded.Savings
+        "pending_transaction" -> tr(language, "Inayosubiri", "Pending") to Icons.Rounded.Schedule
         else -> tr(language, "Muamala", "Transaction") to Icons.Rounded.AccountBalanceWallet
     }
 

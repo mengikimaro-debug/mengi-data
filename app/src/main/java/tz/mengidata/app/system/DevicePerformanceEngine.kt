@@ -7,6 +7,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
+import android.provider.Settings
 import android.view.Display
 import androidx.compose.runtime.staticCompositionLocalOf
 import tz.mengidata.app.i18n.AppLanguage
@@ -81,6 +82,7 @@ data class DeviceHardwareSnapshot(
     val totalDbRows: Int = 0,
     val hardwareScore: Int = 72,
     val primaryAbi: String = "arm64-v8a",
+    val systemAnimatorScale: Float = 1.0f,
     val capturedAtMillis: Long = System.currentTimeMillis()
 ) {
     val deviceDisplayName: String
@@ -105,6 +107,8 @@ data class DeviceHardwareSnapshot(
         } else {
             0.5f
         }
+    val isSystemAnimationsDisabled: Boolean
+        get() = systemAnimatorScale <= 0.01f
 }
 
 data class OptimizationReport(
@@ -145,6 +149,49 @@ data class DevicePerformanceProfile(
         return (baseMs * animationScale).toInt().coerceAtLeast(16)
     }
 
+    fun autoSyncReason(language: AppLanguage): String = when {
+        hardware.isPowerSaveMode -> tr(
+            language,
+            "Android Battery Saver imewashwa — mfumo umehamia Eco kiotomatiki kuokoa chaji.",
+            "Android Battery Saver is ON — automatically switched to Eco to save power."
+        )
+        hardware.isThermallyThrottled -> tr(
+            language,
+            "Android imegundua joto la kifaa limepanda — mfumo umepunguza mzigo kiotomatiki.",
+            "Android thermal monitor detected elevated heat — automatically throttling load."
+        )
+        hardware.memoryPressureActive || hardware.isSystemLowMemory -> tr(
+            language,
+            "Mfumo wa Android una uhaba wa RAM — kache na mwendo vimepunguzwa kiotomatiki.",
+            "Android reported memory pressure — automatically trimming cache and motion."
+        )
+        hardware.batteryPercent in 1..15 && !hardware.isCharging -> tr(
+            language,
+            "Betri ipo chini (${hardware.batteryPercent}%) — mfumo umeingia Eco kiotomatiki.",
+            "Low battery (${hardware.batteryPercent}%) — automatically running in Eco mode."
+        )
+        hardware.isSystemAnimationsDisabled -> tr(
+            language,
+            "Mipangilio ya Android imezima uhuishaji — app imefuata mfumo wa simu kiotomatiki.",
+            "Android system animations are disabled — app motion synced automatically."
+        )
+        resolvedTier == DevicePerformanceTier.HIGH -> tr(
+            language,
+            "Kifaa chako cha Android kina nguvu kubwa (${hardware.cpuCores}c, ${hardware.maxRefreshRateHz}Hz) — kasi kamili imewashwa kiotomatiki.",
+            "High-capability Android hardware (${hardware.cpuCores}c, ${hardware.maxRefreshRateHz}Hz) — full performance active automatically."
+        )
+        resolvedTier == DevicePerformanceTier.ECO -> tr(
+            language,
+            "Imepangwa kiotomatiki kwa uwiano mwepesi kulingana na RAM na CPU ya kifaa chako.",
+            "Automatically tuned for light, fast operation matching this device's RAM & CPU."
+        )
+        else -> tr(
+            language,
+            "Imesawazishwa kiotomatiki na mfumo wa Android ${hardware.androidVersion} kwa kasi na uimara wa betri.",
+            "Automatically synced with Android ${hardware.androidVersion} for smooth speed and battery health."
+        )
+    }
+
     companion object {
         fun defaultBalanced(): DevicePerformanceProfile =
             DevicePerformanceEngine.resolveProfile(
@@ -161,8 +208,8 @@ val LocalDevicePerformance = staticCompositionLocalOf {
 /**
  * Real Android device-adaptive performance engine.
  * Reads live device RAM, JVM heap, CPU cores, Power Saver, Thermal status,
- * BatteryManager capacity, display refresh rate, and SQLite query latency —
- * without registering broadcast receivers or touching Activity Window attributes on startup.
+ * BatteryManager capacity, Android system animator scale, display refresh rate,
+ * and SQLite query latency — automatically adapting to Android OS signals.
  */
 object DevicePerformanceEngine {
 
@@ -268,6 +315,14 @@ object DevicePerformanceEngine {
             Build.SUPPORTED_ABIS?.firstOrNull().orEmpty().ifBlank { "arm64-v8a" }
         }.getOrDefault("arm64-v8a")
 
+        val systemAnimatorScale = runCatching {
+            Settings.Global.getFloat(
+                appCtx.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1.0f
+            ).coerceIn(0f, 2.0f)
+        }.getOrDefault(1.0f)
+
         val hwScore = computeHardwareScore(
             totalRamMb = totalRamMb,
             availableRamMb = availableRamMb,
@@ -309,6 +364,7 @@ object DevicePerformanceEngine {
             totalDbRows = totalDbRows,
             hardwareScore = hwScore,
             primaryAbi = primaryAbi,
+            systemAnimatorScale = systemAnimatorScale,
             capturedAtMillis = System.currentTimeMillis()
         )
     }
@@ -366,6 +422,12 @@ object DevicePerformanceEngine {
 
         val isCompactScreen = hardware.smallestWidthDp in 1..359
         val maxHz = hardware.maxRefreshRateHz.coerceAtLeast(60)
+        val osAnimScale = if (mode == PerformanceModePreference.AUTO) {
+            hardware.systemAnimatorScale.coerceIn(0f, 1.5f)
+        } else {
+            1.0f
+        }
+        val osAnimationsOff = mode == PerformanceModePreference.AUTO && osAnimScale <= 0.01f
 
         return when (tier) {
             DevicePerformanceTier.ECO -> DevicePerformanceProfile(
@@ -390,9 +452,9 @@ object DevicePerformanceEngine {
                 hardware = hardware,
                 selectedMode = mode,
                 resolvedTier = tier,
-                animationScale = 0.65f,
-                navTransitionMs = 110,
-                enableChartAnimations = true,
+                animationScale = if (osAnimationsOff) 0f else (0.65f * osAnimScale).coerceIn(0f, 1.2f),
+                navTransitionMs = if (osAnimationsOff) 0 else (110f * osAnimScale).roundToInt().coerceIn(0, 220),
+                enableChartAnimations = !osAnimationsOff,
                 enableSpringMotion = false,
                 targetRefreshRateHz = maxHz.coerceAtMost(90),
                 sqliteCacheKb = 6144,
@@ -408,10 +470,10 @@ object DevicePerformanceEngine {
                 hardware = hardware,
                 selectedMode = mode,
                 resolvedTier = tier,
-                animationScale = 1.0f,
-                navTransitionMs = 200,
-                enableChartAnimations = true,
-                enableSpringMotion = true,
+                animationScale = if (osAnimationsOff) 0f else (1.0f * osAnimScale).coerceIn(0f, 1.5f),
+                navTransitionMs = if (osAnimationsOff) 0 else (200f * osAnimScale).roundToInt().coerceIn(0, 320),
+                enableChartAnimations = !osAnimationsOff,
+                enableSpringMotion = !osAnimationsOff && osAnimScale >= 0.45f,
                 targetRefreshRateHz = maxHz,
                 sqliteCacheKb = 16384,
                 sqliteMmapBytes = 64L * 1024L * 1024L,

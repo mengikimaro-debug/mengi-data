@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
@@ -66,7 +66,7 @@ fun DevicePerformanceSettingsCard(
     isOptimizing: Boolean = false,
     lastOptimizationReport: OptimizationReport? = null,
     language: AppLanguage,
-    onSelectMode: (PerformanceModePreference) -> Unit,
+    onSelectMode: (PerformanceModePreference) -> Unit = {},
     onOptimizeNow: () -> Unit,
     onRefreshTelemetry: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -99,11 +99,7 @@ fun DevicePerformanceSettingsCard(
         }
     }
 
-    val activeBadgeText = if (profile.selectedMode == PerformanceModePreference.AUTO) {
-        "Auto · ${profile.resolvedTier.shortLabel(language)}"
-    } else {
-        profile.resolvedTier.shortLabel(language)
-    }
+    val activeBadgeText = "Auto · ${profile.resolvedTier.shortLabel(language)}"
 
     val ramText = String.format(
         Locale.US,
@@ -145,10 +141,10 @@ fun DevicePerformanceSettingsCard(
     }
 
     val engineRulesSummary = buildString {
-        val motionLabel = when (profile.resolvedTier) {
-            DevicePerformanceTier.ECO -> tr(language, "Mwendo: Papo hapo (0ms)", "Motion: Instant (0ms)")
-            DevicePerformanceTier.BALANCED -> tr(language, "Mwendo: Mwepesi (110ms)", "Motion: Crisp (110ms)")
-            DevicePerformanceTier.HIGH -> tr(language, "Mwendo: Spring Kamili", "Motion: Full Spring")
+        val motionLabel = when {
+            profile.animationScale <= 0.01f -> tr(language, "Mwendo: Papo hapo (0ms)", "Motion: Instant (0ms)")
+            profile.resolvedTier == DevicePerformanceTier.BALANCED -> tr(language, "Mwendo: Mwepesi (${profile.navTransitionMs}ms)", "Motion: Crisp (${profile.navTransitionMs}ms)")
+            else -> tr(language, "Mwendo: Spring (${profile.navTransitionMs}ms)", "Motion: Full Spring (${profile.navTransitionMs}ms)")
         }
         val dbLabel = if (profile.sqliteMmapMb > 0) {
             "SQLite ${profile.sqliteCacheMb}MB + ${profile.sqliteMmapMb}MB MMAP"
@@ -188,8 +184,8 @@ fun DevicePerformanceSettingsCard(
                 Text(
                     text = tr(
                         language,
-                        "Hudhibiti kasi ya kioo (Hz), hifadhidata (SQLite), na RAM moja kwa moja.",
-                        "Actively tunes display Hz, SQLite cache, and motion for this phone."
+                        "Hujiendesha kiotomatiki kulingana na simu na mfumo wa Android.",
+                        "Automatically synced with your Android device and system."
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -333,52 +329,83 @@ fun DevicePerformanceSettingsCard(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
-        Text(
-            text = tr(language, "Chagua Hali ya Utendaji", "Performance Profile"),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(Modifier.height(8.dp))
-
-        val modes = listOf(
-            PerformanceModePreference.AUTO,
-            PerformanceModePreference.ECO,
-            PerformanceModePreference.BALANCED,
-            PerformanceModePreference.HIGH
-        )
-        OneUiSegmentedTabs(
-            options = modes.map { it.label(language) },
-            selectedIndex = modes.indexOf(profile.selectedMode).coerceAtLeast(0),
-            onSelect = { idx -> onSelectMode(modes[idx]) },
-            testTags = modes.map { "perf_mode_${it.key}" }
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        // Active enforced engine rules summary
+        // Automatic Android Device & System Sync Status Panel (replaces manual mode selector)
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-            modifier = Modifier.fillMaxWidth()
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("perf_mode_auto_android_status")
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(tierBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = tr(language, "Kiotomatiki na Android", "Auto Android Sync"),
+                            tint = tierFg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr(
+                                language,
+                                "Kiotomatiki · Mfumo wa Android",
+                                "Automatic · Android System Sync"
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = profile.resolvedTier.label(language),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tierFg
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.incomeSoft
+                    ) {
+                        Text(
+                            text = tr(language, "AUTO", "AUTO"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.income,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
                 Text(
-                    text = profile.resolvedTier.label(language),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    text = profile.autoSyncReason(language),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
                 Text(
                     text = engineRulesSummary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

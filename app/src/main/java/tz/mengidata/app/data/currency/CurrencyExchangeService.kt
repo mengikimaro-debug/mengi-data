@@ -8,8 +8,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import tz.mengidata.app.BuildConfig
 import tz.mengidata.app.i18n.FormatUtils
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -43,6 +41,7 @@ object CurrencyExchangeService {
 
     private const val CONNECT_TIMEOUT_MS = 3_500
     private const val READ_TIMEOUT_MS = 4_000
+    private const val MAX_RESPONSE_BYTES = 256 * 1024
 
     /**
      * Fetches real-time exchange rates relative to 1 USD from public HTTPS market feeds.
@@ -51,7 +50,9 @@ object CurrencyExchangeService {
     fun fetchLiveRatesPerUsd(): ExchangeRateSnapshot? {
         for (endpoint in LIVE_ENDPOINTS) {
             val parsed = runCatching {
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                val url = URL(endpoint)
+                if (!"https".equals(url.protocol, ignoreCase = true)) return@runCatching null
+                val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = CONNECT_TIMEOUT_MS
                     readTimeout = READ_TIMEOUT_MS
@@ -62,9 +63,7 @@ object CurrencyExchangeService {
                 try {
                     val code = conn.responseCode
                     if (code !in 200..299) return@runCatching null
-                    val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use {
-                        it.readText()
-                    }
+                    val body = readBoundedUtf8(conn.inputStream, MAX_RESPONSE_BYTES) ?: return@runCatching null
                     parseRatesJson(body)
                 } finally {
                     conn.disconnect()
@@ -80,6 +79,20 @@ object CurrencyExchangeService {
             }
         }
         return null
+    }
+
+    private fun readBoundedUtf8(stream: java.io.InputStream, maxBytes: Int): String? {
+        val out = java.io.ByteArrayOutputStream()
+        stream.use { input ->
+            val buf = ByteArray(8 * 1024)
+            while (true) {
+                val read = input.read(buf)
+                if (read == -1) break
+                if (out.size() + read > maxBytes) return null
+                out.write(buf, 0, read)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
     }
 
     /**

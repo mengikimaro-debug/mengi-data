@@ -134,23 +134,27 @@ object BusinessHealthEngine {
 
         // Personal expenses, Household Bills, and Savings deposits are ALL deducted normally from system cashflow
         val operationalTxns = transactions
-        val totalIncome = operationalTxns.filter { it.isIncome }.sumOf { it.amount }
-        val totalExpense = operationalTxns.filter { !it.isIncome }.sumOf { it.amount }
-        val netCash = totalIncome - totalExpense
+        val totalIncome = FinancialMathEngine.sumMoneyOf(operationalTxns.filter { it.isIncome }) { it.amount }
+        val totalExpense = FinancialMathEngine.sumMoneyOf(operationalTxns.filter { !it.isIncome }) { it.amount }
+        val netCash = FinancialMathEngine.subtractMoney(totalIncome, totalExpense)
 
         val currentMonthTxns = operationalTxns.filter { FormatUtils.monthKey(it.date) == currentMonthKey }
         val prevMonthTxns = operationalTxns.filter { FormatUtils.monthKey(it.date) == prevMonthKey }
 
-        val curIncome = currentMonthTxns.filter { it.isIncome }.sumOf { it.amount }
-        val prevIncome = prevMonthTxns.filter { it.isIncome }.sumOf { it.amount }
-        val curExpense = currentMonthTxns.filter { !it.isIncome }.sumOf { it.amount }
-        val prevExpense = prevMonthTxns.filter { !it.isIncome }.sumOf { it.amount }
+        val curIncome = FinancialMathEngine.sumMoneyOf(currentMonthTxns.filter { it.isIncome }) { it.amount }
+        val prevIncome = FinancialMathEngine.sumMoneyOf(prevMonthTxns.filter { it.isIncome }) { it.amount }
+        val curExpense = FinancialMathEngine.sumMoneyOf(currentMonthTxns.filter { !it.isIncome }) { it.amount }
+        val prevExpense = FinancialMathEngine.sumMoneyOf(prevMonthTxns.filter { !it.isIncome }) { it.amount }
 
-        val incomeMoM = if (prevIncome > 0.0) ((curIncome - prevIncome) / prevIncome) * 100.0 else null
-        val expenseMoM = if (prevExpense > 0.0) ((curExpense - prevExpense) / prevExpense) * 100.0 else null
+        val incomeMoM = if (prevIncome > 0.0) {
+            FinancialMathEngine.percentageOf(FinancialMathEngine.subtractMoney(curIncome, prevIncome), prevIncome)
+        } else null
+        val expenseMoM = if (prevExpense > 0.0) {
+            FinancialMathEngine.percentageOf(FinancialMathEngine.subtractMoney(curExpense, prevExpense), prevExpense)
+        } else null
 
         val profitMarginPct = if (totalIncome > 0.0) {
-            ((totalIncome - totalExpense) / totalIncome) * 100.0
+            FinancialMathEngine.percentageOf(netCash, totalIncome)
         } else if (totalExpense > 0.0) {
             -100.0
         } else {
@@ -159,52 +163,51 @@ object BusinessHealthEngine {
 
         // Invoice & Pending Incoming collection rate
         val issuedInvoices = invoices.filter { !it.isDraft }
-        val totalInvoiced = issuedInvoices.sumOf { it.total }
-        val totalCollected = issuedInvoices.sumOf { it.invoice.amountPaid }
+        val totalInvoiced = FinancialMathEngine.sumMoneyOf(issuedInvoices) { it.total }
+        val totalCollected = FinancialMathEngine.sumMoneyOf(issuedInvoices) { it.invoice.amountPaid }
 
         val pendingIncoming = pendingTransactions.filter { it.isIncome }
-        val pendingIncomingTotal = pendingIncoming.sumOf { max(it.amount, 0.0) }
-        val pendingIncomingReceived = pendingIncoming.sumOf { it.effectivePaidAmount }
-        val pendingIncomingRemaining = pendingIncoming.filter { !it.isFullyPaid }.sumOf { it.remainingAmount }
+        val pendingIncomingTotal = FinancialMathEngine.sumMoneyOf(pendingIncoming) { it.amount }
+        val pendingIncomingReceived = FinancialMathEngine.sumMoneyOf(pendingIncoming) { it.effectivePaidAmount }
+        val pendingIncomingRemaining = FinancialMathEngine.sumMoneyOf(pendingIncoming.filter { !it.isFullyPaid }) { it.remainingAmount }
         val overduePendingIn = pendingIncoming.filter { it.isOverdue }
 
         val pendingOutgoing = pendingTransactions.filter { !it.isIncome }
-        val pendingOutgoingRemaining = pendingOutgoing.filter { !it.isFullyPaid }.sumOf { it.remainingAmount }
-        val pendingOutgoingPaid = pendingOutgoing.sumOf { it.effectivePaidAmount }
+        val pendingOutgoingRemaining = FinancialMathEngine.sumMoneyOf(pendingOutgoing.filter { !it.isFullyPaid }) { it.remainingAmount }
+        val pendingOutgoingPaid = FinancialMathEngine.sumMoneyOf(pendingOutgoing) { it.effectivePaidAmount }
         val overduePendingOut = pendingOutgoing.filter { it.isOverdue }
 
-        val expectedCollectionsTotal = totalInvoiced + pendingIncomingTotal
-        val collectedTotal = totalCollected + pendingIncomingReceived
+        val expectedCollectionsTotal = FinancialMathEngine.addMoney(totalInvoiced, pendingIncomingTotal)
+        val collectedTotal = FinancialMathEngine.addMoney(totalCollected, pendingIncomingReceived)
         val collectionRatePct = if (expectedCollectionsTotal > 0.0) {
-            ((collectedTotal / expectedCollectionsTotal) * 100.0).coerceIn(0.0, 100.0)
+            FinancialMathEngine.percentageOf(collectedTotal, expectedCollectionsTotal, clamp0To100 = true)
         } else {
             100.0
         }
         val overdueInvoices = issuedInvoices.filter { it.isOverdue }
-        val totalReceivables = issuedInvoices.sumOf { it.balance } + pendingIncomingRemaining
 
         // Bills punctuality
         val unpaidBills = bills.filter { !it.paid }
         val overdueBills = unpaidBills.filter { it.isOverdue }
 
         // Savings progress
-        val totalSaved = savingsGoals.sumOf { it.currentAmount }
-        val totalSavingsTarget = savingsGoals.sumOf { it.targetAmount }
+        val totalSaved = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
+        val totalSavingsTarget = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.targetAmount }
         val savingsProgressRatio = if (totalSavingsTarget > 0.0) {
-            (totalSaved / totalSavingsTarget).coerceIn(0.0, 1.0)
+            FinancialMathEngine.ratioOf(totalSaved, totalSavingsTarget).toDouble()
         } else {
             0.5
         }
 
         // Cash runway in months (using 3-month average expense or current expense)
         val last3MonthKeys = (-2..0).map { FormatUtils.monthKey(FormatUtils.addMonthsIso(todayIso, it)) }.toSet()
-        val recent3MonthExpense = operationalTxns
-            .filter { !it.isIncome && FormatUtils.monthKey(it.date) in last3MonthKeys }
-            .sumOf { it.amount }
-        val monthlyBurn = max(recent3MonthExpense / 3.0, curExpense)
-        val availableLiquidBuffer = max(netCash, 0.0) + totalSaved
+        val recent3MonthExpense = FinancialMathEngine.sumMoneyOf(
+            operationalTxns.filter { !it.isIncome && FormatUtils.monthKey(it.date) in last3MonthKeys }
+        ) { it.amount }
+        val monthlyBurn = max(FinancialMathEngine.divideMoney(recent3MonthExpense, 3.0), curExpense)
+        val availableLiquidBuffer = FinancialMathEngine.addMoney(max(netCash, 0.0), totalSaved)
         val runwayMonths = if (monthlyBurn > 0.0) {
-            (availableLiquidBuffer / monthlyBurn).coerceIn(0.0, 36.0)
+            FinancialMathEngine.divideMoney(availableLiquidBuffer, monthlyBurn).coerceIn(0.0, 36.0)
         } else if (availableLiquidBuffer > 0.0) {
             12.0
         } else {
@@ -232,9 +235,10 @@ object BusinessHealthEngine {
         // 5. Budget discipline (up to 10 pts)
         val budgetPts = max(0.0, 10.0 - overBudgetCategories.size * 4.0)
 
-        val finalScore = (marginPts + max(0.0, collectionPts) + billPts + resiliencePts + budgetPts)
-            .roundToInt()
-            .coerceIn(0, 100)
+        val rawScore = FinancialMathEngine.safeSigned(
+            marginPts + max(0.0, collectionPts) + billPts + resiliencePts + budgetPts
+        )
+        val finalScore = rawScore.roundToInt().coerceIn(0, 100)
 
         val grade = when {
             finalScore >= 80 -> HealthGrade.EXCELLENT
@@ -247,7 +251,7 @@ object BusinessHealthEngine {
         val insights = mutableListOf<BusinessInsight>()
 
         if (overdueBills.isNotEmpty()) {
-            val sum = overdueBills.sumOf { it.amount }
+            val sum = FinancialMathEngine.sumMoneyOf(overdueBills) { it.amount }
             insights += BusinessInsight(
                 id = "overdue_bills",
                 titleSw = "Bili ${overdueBills.size} zimechelewa kulipwa",
@@ -290,7 +294,7 @@ object BusinessHealthEngine {
             )
         }
 
-        val openInvoiceReceivables = issuedInvoices.sumOf { it.balance }
+        val openInvoiceReceivables = FinancialMathEngine.sumMoneyOf(issuedInvoices) { it.balance }
         if (openInvoiceReceivables > 0.005) {
             val dueCount = issuedInvoices.count { !it.isPaid }
             insights += BusinessInsight(
@@ -434,13 +438,14 @@ object PartyDirectoryEngine {
         val savingsLogIdsSeen = mutableSetOf<String>()
         transactions.forEach { txn ->
             val p = getOrCreate(txn.party) ?: return@forEach
+            val cleanAmt = FinancialMathEngine.safeMoney(txn.amount)
             if (AutoAccountingEngine.isHouseholdTransaction(txn)) {
                 p.isHousehold = true
             }
             if (txn.source == "savings") {
                 p.isSavings = true
                 p.savingsCount++
-                p.savingsTotal += txn.amount
+                p.savingsTotal = FinancialMathEngine.addMoney(p.savingsTotal, cleanAmt)
                 p.modules += "savings"
                 txn.linkedId?.let { savingsLogIdsSeen += it }
             } else {
@@ -448,10 +453,10 @@ object PartyDirectoryEngine {
                 p.modules += "transaction"
                 if (txn.isIncome) {
                     p.isCustomer = true
-                    p.totalReceived += txn.amount
+                    p.totalReceived = FinancialMathEngine.addMoney(p.totalReceived, cleanAmt)
                 } else {
                     p.isVendor = true
-                    p.totalPaidOut += txn.amount
+                    p.totalPaidOut = FinancialMathEngine.addMoney(p.totalPaidOut, cleanAmt)
                 }
             }
             if (txn.date > p.lastActivityDate) p.lastActivityDate = txn.date
@@ -467,7 +472,7 @@ object PartyDirectoryEngine {
             if (p.email.isBlank() && inv.invoice.customerEmail.isNotBlank()) p.email = inv.invoice.customerEmail
             if (p.address.isBlank() && inv.invoice.customerAddress.isNotBlank()) p.address = inv.invoice.customerAddress
             if (!inv.isDraft && inv.balance > 0.005) {
-                p.unpaidReceivables += inv.balance
+                p.unpaidReceivables = FinancialMathEngine.addMoney(p.unpaidReceivables, inv.balance)
             }
             if (inv.invoice.issueDate > p.lastActivityDate) p.lastActivityDate = inv.invoice.issueDate
         }
@@ -482,7 +487,7 @@ object PartyDirectoryEngine {
             p.billCount++
             p.modules += "bill"
             if (!bill.paid) {
-                p.unpaidBills += bill.amount
+                p.unpaidBills = FinancialMathEngine.addMoney(p.unpaidBills, bill.amount)
             }
             if (bill.dueDate > p.lastActivityDate) p.lastActivityDate = bill.dueDate
         }
@@ -496,7 +501,7 @@ object PartyDirectoryEngine {
             val p = getOrCreate(name) ?: return@forEach
             p.isSavings = true
             p.savingsCount++
-            p.savingsTotal += log.amount
+            p.savingsTotal = FinancialMathEngine.addMoney(p.savingsTotal, log.amount)
             p.modules += "savings"
             if (log.date > p.lastActivityDate) p.lastActivityDate = log.date
         }
@@ -506,7 +511,7 @@ object PartyDirectoryEngine {
             if (key.isNotBlank() && key !in map) {
                 val p = getOrCreate(goal.title) ?: return@forEach
                 p.isSavings = true
-                p.savingsTotal += goal.currentAmount
+                p.savingsTotal = FinancialMathEngine.addMoney(p.savingsTotal, goal.currentAmount)
                 p.modules += "savings"
                 if (goal.updatedAt > p.lastActivityDate) p.lastActivityDate = goal.updatedAt
             }
@@ -523,10 +528,10 @@ object PartyDirectoryEngine {
             if (pending.isIncome) {
                 p.isCustomer = true
                 if (!pending.isFullyPaid) {
-                    p.unpaidReceivables += pending.remainingAmount
+                    p.unpaidReceivables = FinancialMathEngine.addMoney(p.unpaidReceivables, pending.remainingAmount)
                 }
                 if (pending.effectivePaidAmount > 0.005 && !isLinkedInLedger) {
-                    p.totalReceived += pending.effectivePaidAmount
+                    p.totalReceived = FinancialMathEngine.addMoney(p.totalReceived, pending.effectivePaidAmount)
                 }
             } else {
                 if (AutoAccountingEngine.isHouseholdText("${pending.description} ${pending.category} ${pending.party}")) {
@@ -534,10 +539,10 @@ object PartyDirectoryEngine {
                 }
                 p.isVendor = true
                 if (!pending.isFullyPaid) {
-                    p.unpaidBills += pending.remainingAmount
+                    p.unpaidBills = FinancialMathEngine.addMoney(p.unpaidBills, pending.remainingAmount)
                 }
                 if (pending.effectivePaidAmount > 0.005 && !isLinkedInLedger) {
-                    p.totalPaidOut += pending.effectivePaidAmount
+                    p.totalPaidOut = FinancialMathEngine.addMoney(p.totalPaidOut, pending.effectivePaidAmount)
                 }
             }
             if (pending.expectedDate > p.lastActivityDate) p.lastActivityDate = pending.expectedDate

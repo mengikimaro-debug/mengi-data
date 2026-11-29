@@ -63,7 +63,9 @@ object AndroidSystemBackupScheduler {
     fun ensurePeriodicBackupScheduled(context: Context): Boolean {
         val appCtx = context.applicationContext
         val scheduler = appCtx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return false
-        val alreadyScheduled = scheduler.getPendingJob(JOB_ID_PERIODIC_SYNC) != null
+        val alreadyScheduled = runCatching {
+            scheduler.getPendingJob(JOB_ID_PERIODIC_SYNC) != null
+        }.getOrDefault(false)
         if (alreadyScheduled) return true
 
         val component = ComponentName(appCtx, VaultAutoBackupJobService::class.java)

@@ -6,12 +6,21 @@
  */
 package tz.mengidata.app
 
+import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -20,11 +29,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import tz.mengidata.app.backup.AndroidSystemBackupScheduler
 import tz.mengidata.app.security.UninstallProtectionManager
+import tz.mengidata.app.system.DevicePerformanceProfile
+import tz.mengidata.app.system.DevicePerformanceTier
 import tz.mengidata.app.ui.MengiApp
 import tz.mengidata.app.viewmodel.MengiViewModel
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class MainActivity : FragmentActivity() {
     private val viewModel: MengiViewModel by viewModels()
+
+    private var systemPerfListenersRegistered: Boolean = false
+    private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
+    private var powerSaveReceiver: BroadcastReceiver? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,13 +50,20 @@ class MainActivity : FragmentActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.antiScreenCopyEnabled.collect { secureEnabled ->
-                    runCatching {
-                        if (secureEnabled) {
-                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                        } else {
-                            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                launch {
+                    viewModel.antiScreenCopyEnabled.collect { secureEnabled ->
+                        runCatching {
+                            if (secureEnabled) {
+                                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                            } else {
+                                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                            }
                         }
+                    }
+                }
+                launch {
+                    viewModel.devicePerformance.collect { profile ->
+                        applyAutoDisplayRefreshRate(profile)
                     }
                 }
             }
@@ -65,8 +90,97 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun applyAutoDisplayRefreshRate(profile: DevicePerformanceProfile) {
+        runCatching {
+            val desiredHz = when {
+                profile.resolvedTier == DevicePerformanceTier.ECO -> 60f
+                profile.targetRefreshRateHz > 60 -> profile.targetRefreshRateHz.toFloat()
+                else -> 0f // 0f delegates natively to the Android system default refresh rate
+            }
+            val attrs = window.attributes
+            if (abs(attrs.preferredRefreshRate - desiredHz) >= 1f) {
+                attrs.preferredRefreshRate = desiredHz
+                window.attributes = attrs
+            }
+            val activeHz = runCatching { display?.refreshRate?.roundToInt() }.getOrNull()
+                ?: profile.targetRefreshRateHz
+            viewModel.onWindowRefreshRateApplied(activeHz.coerceIn(30, 240))
+        }
+    }
+
+    private fun registerAndroidPerformanceListeners() {
+        if (systemPerfListenersRegistered) return
+        systemPerfListenersRegistered = true
+
+        runCatching {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (pm != null) {
+                val listener = PowerManager.OnThermalStatusChangedListener {
+                    viewModel.onAndroidSystemPerformanceSignal()
+                }
+                pm.addThermalStatusListener(mainExecutor, listener)
+                thermalListener = listener
+            }
+        }
+
+        runCatching {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
+                        viewModel.onAndroidSystemPerformanceSignal()
+                    }
+                }
+            }
+            val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            powerSaveReceiver = receiver
+        }
+
+        runCatching {
+            val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            if (dm != null) {
+                val listener = object : DisplayManager.DisplayListener {
+                    override fun onDisplayAdded(displayId: Int) = Unit
+                    override fun onDisplayRemoved(displayId: Int) = Unit
+                    override fun onDisplayChanged(displayId: Int) {
+                        viewModel.onAndroidSystemPerformanceSignal()
+                    }
+                }
+                dm.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+                displayListener = listener
+            }
+        }
+    }
+
+    private fun unregisterAndroidPerformanceListeners() {
+        if (!systemPerfListenersRegistered) return
+        systemPerfListenersRegistered = false
+
+        thermalListener?.let { listener ->
+            runCatching {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                pm?.removeThermalStatusListener(listener)
+            }
+        }
+        thermalListener = null
+
+        powerSaveReceiver?.let { receiver ->
+            runCatching { unregisterReceiver(receiver) }
+        }
+        powerSaveReceiver = null
+
+        displayListener?.let { listener ->
+            runCatching {
+                val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+                dm?.unregisterDisplayListener(listener)
+            }
+        }
+        displayListener = null
+    }
+
     override fun onStart() {
         super.onStart()
+        registerAndroidPerformanceListeners()
         runCatching { viewModel.onAppForegrounded() }
     }
 
@@ -90,6 +204,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
+        unregisterAndroidPerformanceListeners()
         super.onStop()
         runCatching { viewModel.onAppBackgrounded(isChangingConfigurations) }
         runCatching { viewModel.autoBackupOnBackground() }

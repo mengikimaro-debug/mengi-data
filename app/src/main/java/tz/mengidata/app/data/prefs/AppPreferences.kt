@@ -13,22 +13,47 @@ import tz.mengidata.app.system.PerformanceModePreference
 class AppPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val _themeMode = MutableStateFlow(ThemeMode.fromKey(prefs.getString(KEY_THEME, ThemeMode.SYSTEM.key)))
+    private fun safeGetString(key: String, default: String): String =
+        runCatching { prefs.getString(key, default) ?: default }.getOrDefault(default)
+
+    private fun safeGetStringOrNull(key: String): String? =
+        runCatching { prefs.getString(key, null) }.getOrNull()
+
+    private fun safeGetBoolean(key: String, default: Boolean): Boolean =
+        runCatching { prefs.getBoolean(key, default) }.getOrDefault(default)
+
+    private fun safeGetLong(key: String, default: Long): Long =
+        runCatching { prefs.getLong(key, default) }.getOrDefault(default)
+
+    private fun safeGetLargeBillThreshold(): Double {
+        if (prefs.contains(KEY_LARGE_BILL_THRESHOLD_BITS)) {
+            val restored = runCatching {
+                Double.fromBits(prefs.getLong(KEY_LARGE_BILL_THRESHOLD_BITS, DEFAULT_LARGE_BILL_THRESHOLD.toBits()))
+            }.getOrNull()
+            if (restored != null && restored.isFinite() && restored >= 1.0) {
+                return restored
+            }
+        }
+        val legacy = runCatching {
+            prefs.getFloat(KEY_LARGE_BILL_THRESHOLD, DEFAULT_LARGE_BILL_THRESHOLD.toFloat()).toDouble()
+        }.getOrDefault(DEFAULT_LARGE_BILL_THRESHOLD)
+        return if (legacy.isFinite() && legacy >= 1.0) legacy else DEFAULT_LARGE_BILL_THRESHOLD
+    }
+
+    private val _themeMode = MutableStateFlow(ThemeMode.fromKey(safeGetString(KEY_THEME, ThemeMode.SYSTEM.key)))
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
-    private val _dynamicColorEnabled = MutableStateFlow(prefs.getBoolean(KEY_DYNAMIC_COLOR, false))
+    private val _dynamicColorEnabled = MutableStateFlow(safeGetBoolean(KEY_DYNAMIC_COLOR, false))
     val dynamicColorEnabled: StateFlow<Boolean> = _dynamicColorEnabled.asStateFlow()
 
-    private val _highContrastEnabled = MutableStateFlow(prefs.getBoolean(KEY_HIGH_CONTRAST, false))
+    private val _highContrastEnabled = MutableStateFlow(safeGetBoolean(KEY_HIGH_CONTRAST, false))
     val highContrastEnabled: StateFlow<Boolean> = _highContrastEnabled.asStateFlow()
 
-    private val _performanceMode = MutableStateFlow(
-        PerformanceModePreference.fromKey(prefs.getString(KEY_PERFORMANCE_MODE, PerformanceModePreference.AUTO.key))
-    )
+    private val _performanceMode = MutableStateFlow(PerformanceModePreference.AUTO)
     val performanceMode: StateFlow<PerformanceModePreference> = _performanceMode.asStateFlow()
 
     private val _language = MutableStateFlow(
-        if (prefs.getString(KEY_LANGUAGE, AppLanguage.SW.code) == AppLanguage.EN.code) {
+        if (safeGetString(KEY_LANGUAGE, AppLanguage.SW.code) == AppLanguage.EN.code) {
             AppLanguage.EN
         } else {
             AppLanguage.SW
@@ -36,63 +61,61 @@ class AppPreferences(context: Context) {
     )
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
 
-    private val _autoUpdateEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_UPDATE, false))
+    private val _autoUpdateEnabled = MutableStateFlow(safeGetBoolean(KEY_AUTO_UPDATE, true))
     val autoUpdateEnabled: StateFlow<Boolean> = _autoUpdateEnabled.asStateFlow()
 
-    private val _autoPhoneBackupEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_PHONE_BACKUP, true))
+    private val _autoPhoneBackupEnabled = MutableStateFlow(safeGetBoolean(KEY_AUTO_PHONE_BACKUP, true))
     val autoPhoneBackupEnabled: StateFlow<Boolean> = _autoPhoneBackupEnabled.asStateFlow()
 
-    private val _customBackupFolderUri = MutableStateFlow(prefs.getString(KEY_CUSTOM_BACKUP_FOLDER_URI, "") ?: "")
+    private val _customBackupFolderUri = MutableStateFlow(safeGetString(KEY_CUSTOM_BACKUP_FOLDER_URI, ""))
     val customBackupFolderUri: StateFlow<String> = _customBackupFolderUri.asStateFlow()
 
-    private val _privacyMaskEnabled = MutableStateFlow(prefs.getBoolean(KEY_PRIVACY_MASK, false))
+    private val _privacyMaskEnabled = MutableStateFlow(safeGetBoolean(KEY_PRIVACY_MASK, false))
     val privacyMaskEnabled: StateFlow<Boolean> = _privacyMaskEnabled.asStateFlow()
 
-    private val _antiScreenCopyEnabled = MutableStateFlow(prefs.getBoolean(KEY_ANTI_SCREEN_COPY, false))
+    private val _antiScreenCopyEnabled = MutableStateFlow(safeGetBoolean(KEY_ANTI_SCREEN_COPY, false))
     val antiScreenCopyEnabled: StateFlow<Boolean> = _antiScreenCopyEnabled.asStateFlow()
 
     private val _pinLockEnabled = MutableStateFlow(
-        !prefs.getString(KEY_PIN_HASH, null).isNullOrBlank() &&
-            !prefs.getString(KEY_PIN_SALT, null).isNullOrBlank()
+        !safeGetStringOrNull(KEY_PIN_HASH).isNullOrBlank() &&
+            !safeGetStringOrNull(KEY_PIN_SALT).isNullOrBlank()
     )
     val pinLockEnabled: StateFlow<Boolean> = _pinLockEnabled.asStateFlow()
 
-    private val _biometricLockEnabled = MutableStateFlow(prefs.getBoolean(KEY_BIOMETRIC_LOCK, false))
+    private val _biometricLockEnabled = MutableStateFlow(safeGetBoolean(KEY_BIOMETRIC_LOCK, false))
     val biometricLockEnabled: StateFlow<Boolean> = _biometricLockEnabled.asStateFlow()
 
     private val _uninstallProtectionPreferred = MutableStateFlow(
-        prefs.getBoolean(KEY_UNINSTALL_PROTECTION_PREFERRED, false)
+        safeGetBoolean(KEY_UNINSTALL_PROTECTION_PREFERRED, false)
     )
     val uninstallProtectionPreferred: StateFlow<Boolean> = _uninstallProtectionPreferred.asStateFlow()
 
     private val _pendingReinstallRestore = MutableStateFlow(
-        prefs.getBoolean(KEY_PENDING_REINSTALL_RESTORE, false)
+        safeGetBoolean(KEY_PENDING_REINSTALL_RESTORE, false)
     )
     val pendingReinstallRestore: StateFlow<Boolean> = _pendingReinstallRestore.asStateFlow()
 
     private val _restorePromptDismissed = MutableStateFlow(
-        prefs.getBoolean(KEY_RESTORE_PROMPT_DISMISSED, false)
+        safeGetBoolean(KEY_RESTORE_PROMPT_DISMISSED, false)
     )
     val restorePromptDismissed: StateFlow<Boolean> = _restorePromptDismissed.asStateFlow()
 
-    private val _notificationsEnabled = MutableStateFlow(prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true))
+    private val _notificationsEnabled = MutableStateFlow(safeGetBoolean(KEY_NOTIFICATIONS_ENABLED, true))
     val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
 
-    private val _billAlertsEnabled = MutableStateFlow(prefs.getBoolean(KEY_BILL_ALERTS_ENABLED, true))
+    private val _billAlertsEnabled = MutableStateFlow(safeGetBoolean(KEY_BILL_ALERTS_ENABLED, true))
     val billAlertsEnabled: StateFlow<Boolean> = _billAlertsEnabled.asStateFlow()
 
-    private val _transactionAlertsEnabled = MutableStateFlow(prefs.getBoolean(KEY_TXN_ALERTS_ENABLED, true))
+    private val _transactionAlertsEnabled = MutableStateFlow(safeGetBoolean(KEY_TXN_ALERTS_ENABLED, true))
     val transactionAlertsEnabled: StateFlow<Boolean> = _transactionAlertsEnabled.asStateFlow()
 
-    private val _savingsAlertsEnabled = MutableStateFlow(prefs.getBoolean(KEY_SAVINGS_ALERTS_ENABLED, true))
+    private val _savingsAlertsEnabled = MutableStateFlow(safeGetBoolean(KEY_SAVINGS_ALERTS_ENABLED, true))
     val savingsAlertsEnabled: StateFlow<Boolean> = _savingsAlertsEnabled.asStateFlow()
 
-    private val _systemAlertsEnabled = MutableStateFlow(prefs.getBoolean(KEY_SYSTEM_ALERTS_ENABLED, true))
+    private val _systemAlertsEnabled = MutableStateFlow(safeGetBoolean(KEY_SYSTEM_ALERTS_ENABLED, true))
     val systemAlertsEnabled: StateFlow<Boolean> = _systemAlertsEnabled.asStateFlow()
 
-    private val _largeBillThreshold = MutableStateFlow(
-        prefs.getFloat(KEY_LARGE_BILL_THRESHOLD, DEFAULT_LARGE_BILL_THRESHOLD.toFloat()).toDouble()
-    )
+    private val _largeBillThreshold = MutableStateFlow(safeGetLargeBillThreshold())
     val largeBillThreshold: StateFlow<Double> = _largeBillThreshold.asStateFlow()
 
     fun setThemeMode(mode: ThemeMode) {
@@ -111,8 +134,9 @@ class AppPreferences(context: Context) {
     }
 
     fun setPerformanceMode(mode: PerformanceModePreference) {
-        prefs.edit().putString(KEY_PERFORMANCE_MODE, mode.key).apply()
-        _performanceMode.value = mode
+        // Always synced automatically with the Android device & OS
+        prefs.edit().putString(KEY_PERFORMANCE_MODE, PerformanceModePreference.AUTO.key).apply()
+        _performanceMode.value = PerformanceModePreference.AUTO
     }
 
     fun setLanguage(lang: AppLanguage) {
@@ -201,13 +225,16 @@ class AppPreferences(context: Context) {
 
     fun setLargeBillThreshold(amount: Double) {
         val safe = if (amount.isFinite() && amount >= 1.0) amount else 1.0
-        prefs.edit().putFloat(KEY_LARGE_BILL_THRESHOLD, safe.toFloat()).apply()
+        prefs.edit()
+            .putLong(KEY_LARGE_BILL_THRESHOLD_BITS, safe.toBits())
+            .putFloat(KEY_LARGE_BILL_THRESHOLD, safe.toFloat())
+            .apply()
         _largeBillThreshold.value = safe
     }
 
     fun getCachedExchangeRates(): ExchangeRateSnapshot {
-        val raw = prefs.getString(KEY_EXCHANGE_RATES_JSON, null)
-        val updatedAt = prefs.getLong(KEY_EXCHANGE_RATES_UPDATED_MS, 0L)
+        val raw = safeGetStringOrNull(KEY_EXCHANGE_RATES_JSON)
+        val updatedAt = safeGetLong(KEY_EXCHANGE_RATES_UPDATED_MS, 0L)
         val parsed = raw?.let { CurrencyExchangeService.parseRatesJson(it) }
         return if (parsed != null) {
             ExchangeRateSnapshot(
@@ -233,7 +260,7 @@ class AppPreferences(context: Context) {
     }
 
     fun isExchangeRatesStale(maxAgeMs: Long = EXCHANGE_RATES_TTL_MS): Boolean {
-        val updatedAt = prefs.getLong(KEY_EXCHANGE_RATES_UPDATED_MS, 0L)
+        val updatedAt = safeGetLong(KEY_EXCHANGE_RATES_UPDATED_MS, 0L)
         if (updatedAt <= 0L) return true
         return System.currentTimeMillis() - updatedAt >= maxAgeMs
     }
@@ -251,8 +278,8 @@ class AppPreferences(context: Context) {
     }
 
     fun verifyAppPin(pin: String): Boolean {
-        val salt = prefs.getString(KEY_PIN_SALT, "") ?: ""
-        val hash = prefs.getString(KEY_PIN_HASH, "") ?: ""
+        val salt = safeGetString(KEY_PIN_SALT, "")
+        val hash = safeGetString(KEY_PIN_HASH, "")
         return PinSecurityHelper.verifyPin(pin, salt, hash)
     }
 
@@ -267,20 +294,20 @@ class AppPreferences(context: Context) {
     fun shouldAutoCheckUpdates(): Boolean {
         if (!_autoUpdateEnabled.value) return false
         val now = System.currentTimeMillis()
-        val last = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
-        if (now - last < TWELVE_HOURS_MS) return false
+        val last = safeGetLong(KEY_LAST_UPDATE_CHECK, 0L)
+        if (now - last < AUTO_UPDATE_CHECK_INTERVAL_MS) return false
         prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, now).apply()
         return true
     }
 
     fun shouldRunDailyDueReminder(todayIso: String): Boolean {
-        val last = prefs.getString(KEY_LAST_DUE_REMINDER_DATE, null)
+        val last = safeGetStringOrNull(KEY_LAST_DUE_REMINDER_DATE)
         if (last == todayIso) return false
         prefs.edit().putString(KEY_LAST_DUE_REMINDER_DATE, todayIso).apply()
         return true
     }
 
-    fun isSeeded(): Boolean = prefs.getBoolean(KEY_INITIAL_SEEDED, false)
+    fun isSeeded(): Boolean = safeGetBoolean(KEY_INITIAL_SEEDED, false)
 
     fun markSeeded() {
         prefs.edit().putBoolean(KEY_INITIAL_SEEDED, true).apply()
@@ -305,6 +332,7 @@ class AppPreferences(context: Context) {
         private const val KEY_SAVINGS_ALERTS_ENABLED = "savings_alerts_enabled"
         private const val KEY_SYSTEM_ALERTS_ENABLED = "system_alerts_enabled"
         private const val KEY_LARGE_BILL_THRESHOLD = "large_bill_threshold_tzs"
+        private const val KEY_LARGE_BILL_THRESHOLD_BITS = "large_bill_threshold_tzs_bits"
         private const val KEY_PIN_SALT = "app_pin_salt"
         private const val KEY_PIN_HASH = "app_pin_hash"
         private const val KEY_BIOMETRIC_LOCK = "biometric_lock_enabled"
@@ -316,7 +344,7 @@ class AppPreferences(context: Context) {
         private const val KEY_INITIAL_SEEDED = "initial_db_seeded"
         private const val KEY_EXCHANGE_RATES_JSON = "exchange_rates_per_usd_json"
         private const val KEY_EXCHANGE_RATES_UPDATED_MS = "exchange_rates_updated_ms"
-        private const val TWELVE_HOURS_MS = 12L * 60L * 60L * 1000L
+        private const val AUTO_UPDATE_CHECK_INTERVAL_MS = 60L * 60L * 1000L
         private const val EXCHANGE_RATES_TTL_MS = 30L * 60L * 1000L
     }
 }

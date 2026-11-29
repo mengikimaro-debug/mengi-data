@@ -327,6 +327,7 @@ fun StatementPdfPreviewDialog(
                 HorizontalDivider(color = colors.cardBorder)
 
                 // Bottom Action Bar
+                var savedToPhone by remember(preview.filename) { mutableStateOf(false) }
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 3.dp,
@@ -338,12 +339,46 @@ fun StatementPdfPreviewDialog(
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (savedToPhone) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.incomeSoft,
+                                border = BorderStroke(1.dp, colors.income.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("statement_pdf_saved_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = tr(
+                                            language,
+                                            "✓ PDF imehifadhiwa kwenye Simu (Documents/Mengidata/Ankara & Download/Mengidata)",
+                                            "✓ PDF saved to Phone (Documents/Mengidata/Ankara & Download/Mengidata)"
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.income,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
-                                onClick = onSaveToDevice,
+                                onClick = {
+                                    savedToPhone = true
+                                    onSaveToDevice()
+                                },
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = colors.income,
@@ -357,7 +392,11 @@ fun StatementPdfPreviewDialog(
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = tr(language, "Hifadhi PDF", "Save PDF"),
+                                    text = if (savedToPhone) {
+                                        tr(language, "✓ Imehifadhiwa PDF", "✓ PDF Saved")
+                                    } else {
+                                        tr(language, "Hifadhi PDF", "Save PDF")
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )

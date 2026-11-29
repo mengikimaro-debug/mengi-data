@@ -16,6 +16,7 @@
 }
 
 # Preserve Room, Serialization, Navigation, Update Receiver, Backup & System Security Entry Points
+-keep class tz.mengidata.app.MengiApplication { *; }
 -keep class tz.mengidata.app.BuildConfig { *; }
 -keep class tz.mengidata.app.data.** { *; }
 -keep class tz.mengidata.app.ui.navigation.** { *; }

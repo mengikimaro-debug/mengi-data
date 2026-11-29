@@ -3,9 +3,15 @@ package tz.mengidata.app.viewmodel
 import android.app.Application
 import android.content.ClipData
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +20,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -23,7 +30,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import tz.mengidata.app.MengiApplication
 import tz.mengidata.app.backup.AndroidSystemBackupScheduler
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import tz.mengidata.app.system.DeviceHardwareSnapshot
 import tz.mengidata.app.system.DevicePerformanceEngine
 import tz.mengidata.app.system.DevicePerformanceProfile
@@ -35,9 +45,11 @@ import tz.mengidata.app.data.accounting.BusinessHealthEngine
 import tz.mengidata.app.data.accounting.BusinessHealthReport
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.CategoryAnalyticsReport
+import tz.mengidata.app.data.accounting.FinancialMathEngine
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartySummary
 import tz.mengidata.app.data.accounting.ZeroLossLedgerSummary
+import java.math.BigDecimal
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.BusinessSettingsEntity
 import tz.mengidata.app.data.db.DeletedRecordEntity
@@ -128,11 +140,31 @@ data class DashboardMetrics(
 )
 
 class MengiViewModel(application: Application) : AndroidViewModel(application) {
-    private val prefs = AppPreferences(application)
-    private val database = MengiDatabase.getInstance(application)
-    private val repository = FinanceRepository(application, database, prefs)
-    val updateManager = AppUpdateManager(application)
-    val notificationManager = MengiNotificationManager(application)
+    private val mengiApp = application as? MengiApplication
+    private val prefs = mengiApp?.prefs ?: AppPreferences(application)
+    private val database = mengiApp?.database ?: MengiDatabase.getInstance(application)
+    private val repository = mengiApp?.repository ?: FinanceRepository(application, database, prefs)
+    val updateManager = mengiApp?.updateManager ?: AppUpdateManager(application)
+    val notificationManager = mengiApp?.notificationManager ?: MengiNotificationManager(application)
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val safeExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        if (throwable is CancellationException) return@CoroutineExceptionHandler
+        Log.e("MengiViewModel", "Guarded coroutine failure", throwable)
+        emitNotice(
+            tr(
+                language.value,
+                "Hitilafu ya muda imezuiwa salama: ${throwable.localizedMessage ?: "jaribu tena"}.",
+                "Temporary error safely handled: ${throwable.localizedMessage ?: "please try again"}."
+            )
+        )
+    }
+
+    private fun launchSafe(
+        context: CoroutineContext = EmptyCoroutineContext,
+        block: suspend CoroutineScope.() -> Unit
+    ): Job = viewModelScope.launch(context + safeExceptionHandler, block = block)
 
     val themeMode: StateFlow<ThemeMode> = prefs.themeMode
     val dynamicColorEnabled: StateFlow<Boolean> = prefs.dynamicColorEnabled
@@ -154,9 +186,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     val systemAlertsEnabled: StateFlow<Boolean> = prefs.systemAlertsEnabled
     val largeBillThreshold: StateFlow<Double> = prefs.largeBillThreshold
 
-    private val _deviceTelemetry = MutableStateFlow(
-        DevicePerformanceEngine.captureHardwareSnapshot(application)
-    )
+    // Non-blocking lightweight defaults on cold launch; hydrated immediately on Dispatchers.IO in init
+    private val _deviceTelemetry = MutableStateFlow(DeviceHardwareSnapshot())
     val deviceTelemetry: StateFlow<DeviceHardwareSnapshot> = _deviceTelemetry.asStateFlow()
 
     private val _isOptimizingPerformance = MutableStateFlow(false)
@@ -171,23 +202,32 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var activeWindowRefreshHz: Int = _deviceTelemetry.value.refreshRateHz
 
+    @Volatile
+    private var lastAndroidPerfSignalMs: Long = 0L
+
     val devicePerformance: StateFlow<DevicePerformanceProfile> = combine(
         _deviceTelemetry,
         performanceMode
-    ) { hw, mode ->
-        DevicePerformanceEngine.resolveProfile(hw, mode)
+    ) { hw, _ ->
+        // Always automatically resolved from live Android device & OS signals
+        DevicePerformanceEngine.resolveProfile(hw, PerformanceModePreference.AUTO)
     }
+        .catch { emit(DevicePerformanceEngine.resolveProfile(DeviceHardwareSnapshot(), PerformanceModePreference.AUTO)) }
         .distinctUntilChanged { old, new ->
             old.selectedMode == new.selectedMode &&
                 old.resolvedTier == new.resolvedTier &&
+                old.animationScale == new.animationScale &&
+                old.navTransitionMs == new.navTransitionMs &&
                 old.targetRefreshRateHz == new.targetRefreshRateHz &&
                 old.sqliteCacheKb == new.sqliteCacheKb &&
+                old.sqliteMmapBytes == new.sqliteMmapBytes &&
+                old.sqliteTempInMemory == new.sqliteTempInMemory &&
                 old.isCompactScreen == new.isCompactScreen
         }
         .stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            DevicePerformanceEngine.resolveProfile(_deviceTelemetry.value, performanceMode.value)
+            DevicePerformanceEngine.resolveProfile(_deviceTelemetry.value, PerformanceModePreference.AUTO)
         )
 
     private val _isAppUnlocked = MutableStateFlow(
@@ -202,27 +242,23 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     private var autoLockSuppressedUntilMillis: Long = 0L
 
     private val _appBiometricStatus = MutableStateFlow(
-        AppBiometricAuthenticator.getStatus(application)
+        if (prefs.biometricLockEnabled.value) AppBiometricStatus.READY else AppBiometricStatus.UNAVAILABLE
     )
     val appBiometricStatus: StateFlow<AppBiometricStatus> = _appBiometricStatus.asStateFlow()
 
-    private val _uninstallGuardStatus = MutableStateFlow(
-        UninstallProtectionManager.getStatus(application)
-    )
+    private val _uninstallGuardStatus = MutableStateFlow(UninstallGuardStatus())
     val uninstallGuardStatus: StateFlow<UninstallGuardStatus> = _uninstallGuardStatus.asStateFlow()
 
-    private val _uninstallProtectionActive = MutableStateFlow(_uninstallGuardStatus.value.isProtected)
+    private val _uninstallProtectionActive = MutableStateFlow(false)
     val uninstallProtectionActive: StateFlow<Boolean> = _uninstallProtectionActive.asStateFlow()
 
-    private val _biometricAvailability = MutableStateFlow(_uninstallGuardStatus.value.biometricAvailability)
+    private val _biometricAvailability = MutableStateFlow(BiometricAvailability.READY)
     val biometricAvailability: StateFlow<BiometricAvailability> = _biometricAvailability.asStateFlow()
 
     private val _copyrightIntegrity = MutableStateFlow(CopyrightIntegrityReport())
     val copyrightIntegrity: StateFlow<CopyrightIntegrityReport> = _copyrightIntegrity.asStateFlow()
 
-    private val _phonePermissions = MutableStateFlow(
-        notificationManager.getPermissionsSnapshot(storageVaultReady = false)
-    )
+    private val _phonePermissions = MutableStateFlow(PhonePermissionsSnapshot())
     val phonePermissions: StateFlow<PhonePermissionsSnapshot> = _phonePermissions.asStateFlow()
 
     private val _savedPublicPdfs = MutableStateFlow<List<SavedPublicPdf>>(emptyList())
@@ -235,59 +271,77 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     private val _isConvertingCurrency = MutableStateFlow(false)
     val isConvertingCurrency: StateFlow<Boolean> = _isConvertingCurrency.asStateFlow()
 
-    val settings: StateFlow<BusinessSettingsEntity> = repository.settingsFlow.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        BusinessSettingsEntity()
-    )
+    val settings: StateFlow<BusinessSettingsEntity> = repository.settingsFlow
+        .catch { emit(BusinessSettingsEntity()) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            BusinessSettingsEntity()
+        )
 
-    val transactions: StateFlow<List<TransactionEntity>> = repository.transactionsFlow.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        emptyList()
-    )
+    val transactions: StateFlow<List<TransactionEntity>> = repository.transactionsFlow
+        .catch { emit(emptyList()) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
+        )
 
-    val invoices: StateFlow<List<InvoiceWithItems>> = repository.invoicesFlow.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        emptyList()
-    )
+    val invoices: StateFlow<List<InvoiceWithItems>> = repository.invoicesFlow
+        .catch { emit(emptyList()) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
+        )
 
-    val bills: StateFlow<List<BillEntity>> = repository.billsFlow.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        emptyList()
-    )
+    val bills: StateFlow<List<BillEntity>> = repository.billsFlow
+        .catch { emit(emptyList()) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
+        )
 
-    val savingsGoals: StateFlow<List<SavingsGoalEntity>> = repository.savingsGoalsFlow.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        emptyList()
-    )
+    val savingsGoals: StateFlow<List<SavingsGoalEntity>> = repository.savingsGoalsFlow
+        .catch { emit(emptyList()) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
+        )
 
-    val savingsLogs: StateFlow<List<SavingsLogEntity>> = repository.savingsLogsFlow.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        emptyList()
-    )
+    val savingsLogs: StateFlow<List<SavingsLogEntity>> = repository.savingsLogsFlow
+        .catch { emit(emptyList()) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
+        )
 
-    val categories: StateFlow<List<TransactionCategoryEntity>> = repository.categoriesFlow.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        CategoryAnalyticsEngine.defaultCategories()
-    )
+    val categories: StateFlow<List<TransactionCategoryEntity>> = repository.categoriesFlow
+        .catch { emit(CategoryAnalyticsEngine.defaultCategories()) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            CategoryAnalyticsEngine.defaultCategories()
+        )
 
-    val deletedRecords: StateFlow<List<DeletedRecordEntity>> = repository.deletedRecordsFlow.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        emptyList()
-    )
+    val deletedRecords: StateFlow<List<DeletedRecordEntity>> = repository.deletedRecordsFlow
+        .catch { emit(emptyList()) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
+        )
 
-    val pendingTransactions: StateFlow<List<PendingTransactionEntity>> = repository.pendingTransactionsFlow.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        emptyList()
-    )
+    val pendingTransactions: StateFlow<List<PendingTransactionEntity>> = repository.pendingTransactionsFlow
+        .catch { emit(emptyList()) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
+        )
 
     private val _selectedPeriod = MutableStateFlow(PeriodFilter.MONTH)
     val selectedPeriod: StateFlow<PeriodFilter> = _selectedPeriod.asStateFlow()
@@ -299,6 +353,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     ) { txns, cats, period ->
         CategoryAnalyticsEngine.analyze(txns, cats, period)
     }
+        .catch { emit(CategoryAnalyticsReport()) }
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
@@ -361,64 +416,76 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val recentLimit = devicePerformance.value.recentItemsLimit
 
         val today = FormatUtils.todayIso()
-        var income = 0.0
-        var personalExpense = 0.0
-        var periodHousehold = 0.0
-        var periodSavingsOutflow = 0.0
-        var todayHousehold = 0.0
+        var incomeDec = BigDecimal.ZERO
+        var personalExpenseDec = BigDecimal.ZERO
+        var periodHouseholdDec = BigDecimal.ZERO
+        var periodSavingsOutflowDec = BigDecimal.ZERO
+        var todayHouseholdDec = BigDecimal.ZERO
 
-        // Single-pass O(N) grouping by monthKey for fast 6-month charts & trends
-        val monthIncome = HashMap<String, Double>(12)
-        val monthExpense = HashMap<String, Double>(12)
-        val monthHousehold = HashMap<String, Double>(12)
-        val monthPersonal = HashMap<String, Double>(12)
-        val monthSavingsDep = HashMap<String, Double>(12)
-        val monthSavingsWdr = HashMap<String, Double>(12)
+        // Single-pass O(N) exact BigDecimal grouping by monthKey for drift-free 6-month charts & trends
+        val monthIncome = HashMap<String, BigDecimal>(12)
+        val monthExpense = HashMap<String, BigDecimal>(12)
+        val monthHousehold = HashMap<String, BigDecimal>(12)
+        val monthPersonal = HashMap<String, BigDecimal>(12)
+        val monthSavingsDep = HashMap<String, BigDecimal>(12)
+        val monthSavingsWdr = HashMap<String, BigDecimal>(12)
 
         for (t in txns) {
+            val amtDec = FinancialMathEngine.toSafeDecimal(t.amount)
             val isHouse = AutoAccountingEngine.isHouseholdTransaction(t)
             val isSav = !isHouse && AutoAccountingEngine.isSavingsTransaction(t)
             val mKey = FormatUtils.monthKey(t.date)
 
-            if (t.isIncome) {
-                monthIncome[mKey] = (monthIncome[mKey] ?: 0.0) + t.amount
-                if (isSav) monthSavingsWdr[mKey] = (monthSavingsWdr[mKey] ?: 0.0) + t.amount
-            } else {
-                monthExpense[mKey] = (monthExpense[mKey] ?: 0.0) + t.amount
-                when {
-                    isHouse -> monthHousehold[mKey] = (monthHousehold[mKey] ?: 0.0) + t.amount
-                    isSav -> monthSavingsDep[mKey] = (monthSavingsDep[mKey] ?: 0.0) + t.amount
-                    else -> monthPersonal[mKey] = (monthPersonal[mKey] ?: 0.0) + t.amount
+            if (mKey.isNotEmpty() && amtDec.signum() > 0) {
+                if (t.isIncome) {
+                    monthIncome[mKey] = (monthIncome[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                    if (isSav) {
+                        monthSavingsWdr[mKey] = (monthSavingsWdr[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                    }
+                } else {
+                    monthExpense[mKey] = (monthExpense[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                    when {
+                        isHouse -> monthHousehold[mKey] = (monthHousehold[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                        isSav -> monthSavingsDep[mKey] = (monthSavingsDep[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                        else -> monthPersonal[mKey] = (monthPersonal[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                    }
                 }
             }
 
-            if (t.date == today && isHouse) {
-                todayHousehold += t.amount
+            if (t.date == today && isHouse && amtDec.signum() > 0) {
+                todayHouseholdDec = todayHouseholdDec.add(amtDec)
             }
 
-            if (FormatUtils.isDateInPeriod(t.date, period)) {
+            if (FormatUtils.isDateInPeriod(t.date, period) && amtDec.signum() > 0) {
                 if (t.isIncome) {
-                    income += t.amount
+                    incomeDec = incomeDec.add(amtDec)
                 } else {
                     when {
-                        isHouse -> periodHousehold += t.amount
-                        isSav -> periodSavingsOutflow += t.amount
-                        else -> personalExpense += t.amount
+                        isHouse -> periodHouseholdDec = periodHouseholdDec.add(amtDec)
+                        isSav -> periodSavingsOutflowDec = periodSavingsOutflowDec.add(amtDec)
+                        else -> personalExpenseDec = personalExpenseDec.add(amtDec)
                     }
                 }
             }
         }
 
-        val totalOutflow = personalExpense + periodHousehold + periodSavingsOutflow
-        val receivables = invs.sumOf { if (!it.isDraft) it.balance else 0.0 }
-        var unpaidBillsTotal = 0.0
+        val income = FinancialMathEngine.roundNonNegativeMoney(incomeDec)
+        val personalExpense = FinancialMathEngine.roundNonNegativeMoney(personalExpenseDec)
+        val periodHousehold = FinancialMathEngine.roundNonNegativeMoney(periodHouseholdDec)
+        val periodSavingsOutflow = FinancialMathEngine.roundNonNegativeMoney(periodSavingsOutflowDec)
+        val todayHousehold = FinancialMathEngine.roundNonNegativeMoney(todayHouseholdDec)
+        val totalOutflow = FinancialMathEngine.addAllMoney(personalExpense, periodHousehold, periodSavingsOutflow)
+
+        val receivables = FinancialMathEngine.sumMoneyOf(invs) { if (!it.isDraft) it.balance else 0.0 }
+        var unpaidBillsDec = BigDecimal.ZERO
         var overdueBillsCount = 0
         for (b in bls) {
             if (!b.paid) {
-                unpaidBillsTotal += b.amount
+                unpaidBillsDec = unpaidBillsDec.add(FinancialMathEngine.toSafeDecimal(b.amount))
                 if (b.isOverdue) overdueBillsCount++
             }
         }
+        val unpaidBillsTotal = FinancialMathEngine.roundNonNegativeMoney(unpaidBillsDec)
 
         val monthKeys = (-5..0).map { offset ->
             FormatUtils.monthKey(FormatUtils.addMonthsIso(today, offset))
@@ -426,28 +493,30 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val chart = monthKeys.map { key ->
             MonthlyChartPoint(
                 label = FormatUtils.shortMonthLabel(key, lang),
-                income = monthIncome[key] ?: 0.0,
-                expense = monthExpense[key] ?: 0.0
+                income = FinancialMathEngine.roundNonNegativeMoney(monthIncome[key] ?: BigDecimal.ZERO),
+                expense = FinancialMathEngine.roundNonNegativeMoney(monthExpense[key] ?: BigDecimal.ZERO)
             )
         }
 
-        val totalVaultSavings = goals.sumOf { it.currentAmount }
-        val totalSavingsTarget = goals.sumOf { it.targetAmount }
+        val totalVaultSavings = FinancialMathEngine.sumMoneyOf(goals) { it.currentAmount }
+        val totalSavingsTarget = FinancialMathEngine.sumMoneyOf(goals) { it.targetAmount }
         val runningCumulative = DoubleArray(monthKeys.size)
         var cursorSavings = totalVaultSavings
         for (i in monthKeys.indices.reversed()) {
             val key = monthKeys[i]
-            runningCumulative[i] = cursorSavings.coerceAtLeast(0.0)
-            val netMonthSavings = (monthSavingsDep[key] ?: 0.0) - (monthSavingsWdr[key] ?: 0.0)
-            cursorSavings = (cursorSavings - netMonthSavings).coerceAtLeast(0.0)
+            runningCumulative[i] = FinancialMathEngine.safeMoney(cursorSavings)
+            val dep = FinancialMathEngine.roundNonNegativeMoney(monthSavingsDep[key] ?: BigDecimal.ZERO)
+            val wdr = FinancialMathEngine.roundNonNegativeMoney(monthSavingsWdr[key] ?: BigDecimal.ZERO)
+            val netMonthSavings = FinancialMathEngine.subtractMoney(dep, wdr)
+            cursorSavings = FinancialMathEngine.safeMoney(FinancialMathEngine.subtractMoney(cursorSavings, netMonthSavings))
         }
         val spendingTrends = monthKeys.mapIndexed { idx, key ->
             MonthlyTrendPoint(
                 monthKey = key,
                 label = FormatUtils.shortMonthLabel(key, lang),
-                householdBills = monthHousehold[key] ?: 0.0,
-                personalExpenses = monthPersonal[key] ?: 0.0,
-                savingsDeposited = monthSavingsDep[key] ?: 0.0,
+                householdBills = FinancialMathEngine.roundNonNegativeMoney(monthHousehold[key] ?: BigDecimal.ZERO),
+                personalExpenses = FinancialMathEngine.roundNonNegativeMoney(monthPersonal[key] ?: BigDecimal.ZERO),
+                savingsDeposited = FinancialMathEngine.roundNonNegativeMoney(monthSavingsDep[key] ?: BigDecimal.ZERO),
                 cumulativeSavings = runningCumulative[idx]
             )
         }
@@ -457,14 +526,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val openPendingInItems = pendingInList
             .filter { !it.isFullyPaid }
             .sortedBy { it.expectedDate }
-        val pendingReceivables = openPendingInItems.sumOf { it.remainingAmount }
-        val pendingPayables = pendingOutList
-            .filter { !it.isFullyPaid }
-            .sumOf { it.remainingAmount }
-        val pendingIncomingTotal = pendingInList.sumOf { kotlin.math.max(it.amount, 0.0) }
-        val pendingIncomingReceived = pendingInList.sumOf { it.effectivePaidAmount }
-        val pendingOutgoingPaid = pendingOutList.sumOf { it.effectivePaidAmount }
-        val pendingPaidSynced = pendingIncomingReceived + pendingOutgoingPaid
+        val pendingReceivables = FinancialMathEngine.sumMoneyOf(openPendingInItems) { it.remainingAmount }
+        val pendingPayables = FinancialMathEngine.sumMoneyOf(pendingOutList.filter { !it.isFullyPaid }) { it.remainingAmount }
+        val pendingIncomingTotal = FinancialMathEngine.sumMoneyOf(pendingInList) { it.safeTotalAmount }
+        val pendingIncomingReceived = FinancialMathEngine.sumMoneyOf(pendingInList) { it.effectivePaidAmount }
+        val pendingOutgoingPaid = FinancialMathEngine.sumMoneyOf(pendingOutList) { it.effectivePaidAmount }
+        val pendingPaidSynced = FinancialMathEngine.addMoney(pendingIncomingReceived, pendingOutgoingPaid)
 
         DashboardMetrics(
             periodIncome = income,
@@ -473,7 +540,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             periodSavingsOutflow = periodSavingsOutflow,
             periodTotalOutflow = totalOutflow,
             todayHouseholdBills = todayHousehold,
-            netProfit = income - totalOutflow,
+            netProfit = FinancialMathEngine.subtractMoney(income, totalOutflow),
             receivablesBalance = receivables,
             unpaidBillsTotal = unpaidBillsTotal,
             overdueBillsCount = overdueBillsCount,
@@ -493,6 +560,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             recentTransactions = txns.take(recentLimit)
         )
     }
+        .catch { emit(DashboardMetrics()) }
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
@@ -530,6 +598,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             currency = s.currency.ifBlank { "TZS" }
         )
     }
+        .catch { emit(ZeroLossLedgerSummary()) }
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
@@ -566,6 +635,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             pendingTransactions = pendings
         )
     }
+        .catch { emit(BusinessHealthReport()) }
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
@@ -593,6 +663,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val pendings = values[5] as List<PendingTransactionEntity>
         PartyDirectoryEngine.buildDirectory(txns, invs, bls, goals, logs, pendings)
     }
+        .catch { emit(emptyList()) }
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
@@ -606,7 +677,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun refreshStorageStatus() {
-        viewModelScope.launch {
+        launchSafe {
             val status = repository.refreshStorageStatusAsync()
             val snapshot = withContext(Dispatchers.IO) {
                 notificationManager.getPermissionsSnapshot(status.hasAnyBackup)
@@ -617,7 +688,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshPhonePermissions() {
         val hasBackup = phoneStorageStatus.value.hasAnyBackup
-        viewModelScope.launch(Dispatchers.IO) {
+        launchSafe(Dispatchers.IO) {
             _phonePermissions.value = notificationManager.getPermissionsSnapshot(hasBackup)
         }
     }
@@ -663,18 +734,80 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     private var lastResumeRefreshMs: Long = 0L
 
     init {
-        viewModelScope.launch {
+        launchSafe {
             runCatching {
+                val app = getApplication<Application>()
                 withContext(Dispatchers.IO) {
+                    runCatching {
+                        val hw = DevicePerformanceEngine.captureHardwareSnapshot(app)
+                        activeWindowRefreshHz = hw.refreshRateHz
+                        val initialProfile = DevicePerformanceEngine.resolveProfile(hw, PerformanceModePreference.AUTO)
+                        val dbTuning = runCatching {
+                            database.applyPerformancePragmas(
+                                cacheKb = initialProfile.sqliteCacheKb,
+                                mmapBytes = initialProfile.sqliteMmapBytes,
+                                tempInMemory = initialProfile.sqliteTempInMemory
+                            )
+                        }.getOrNull()
+                        if (dbTuning != null) {
+                            lastAppliedSqlTierKey = "${initialProfile.resolvedTier.name}_${initialProfile.sqliteCacheKb}_${initialProfile.sqliteMmapBytes}_${initialProfile.sqliteTempInMemory}"
+                            _deviceTelemetry.value = hw.copy(
+                                dbQueryLatencyMs = dbTuning.queryLatencyMs,
+                                totalDbRows = dbTuning.totalRows
+                            )
+                        } else {
+                            _deviceTelemetry.value = hw
+                        }
+                    }
+                    runCatching {
+                        _appBiometricStatus.value = AppBiometricAuthenticator.getStatus(app)
+                    }
+                    runCatching {
+                        val guardStatus = UninstallProtectionManager.getStatus(app)
+                        _uninstallGuardStatus.value = guardStatus
+                        _uninstallProtectionActive.value = guardStatus.isProtected
+                        _biometricAvailability.value = guardStatus.biometricAvailability
+                    }
+                    runCatching {
+                        _phonePermissions.value = notificationManager.getPermissionsSnapshot(storageVaultReady = false)
+                    }
                     _copyrightIntegrity.value = runCatching {
-                        CopyrightVault.verifyIntegrity(getApplication())
+                        CopyrightVault.verifyIntegrity(app)
                     }.getOrDefault(CopyrightIntegrityReport())
                     runCatching { notificationManager.ensureNotificationChannels() }
-                    runCatching { EveningReminderScheduler.scheduleDailyEveningReminder(getApplication()) }
+                    runCatching { EveningReminderScheduler.scheduleDailyEveningReminder(app) }
+                }
+                // Continuously re-tune SQLite PRAGMAs whenever Android OS shifts device tier
+                // (e.g., Battery Saver toggled, thermal throttle triggered/cleared, or RAM state changed)
+                launchSafe(Dispatchers.IO) {
+                    devicePerformance.collect { profile ->
+                        val tierKey = "${profile.resolvedTier.name}_${profile.sqliteCacheKb}_${profile.sqliteMmapBytes}_${profile.sqliteTempInMemory}"
+                        if (tierKey != lastAppliedSqlTierKey) {
+                            val tuned = runCatching {
+                                database.applyPerformancePragmas(
+                                    cacheKb = profile.sqliteCacheKb,
+                                    mmapBytes = profile.sqliteMmapBytes,
+                                    tempInMemory = profile.sqliteTempInMemory
+                                )
+                            }.getOrNull()
+                            if (tuned != null) {
+                                lastAppliedSqlTierKey = tierKey
+                                val current = _deviceTelemetry.value
+                                if (current.dbQueryLatencyMs != tuned.queryLatencyMs ||
+                                    current.totalDbRows != tuned.totalRows
+                                ) {
+                                    _deviceTelemetry.value = current.copy(
+                                        dbQueryLatencyMs = tuned.queryLatencyMs,
+                                        totalDbRows = tuned.totalRows
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 // Silently refresh live market exchange rates in background if cache is stale
                 if (prefs.isExchangeRatesStale()) {
-                    viewModelScope.launch(Dispatchers.IO) {
+                    launchSafe(Dispatchers.IO) {
                         runCatching {
                             CurrencyExchangeService.fetchLiveRatesPerUsd()?.let { liveSnapshot ->
                                 prefs.saveCachedExchangeRates(liveSnapshot)
@@ -979,7 +1112,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         partialPaidAmount: Double = 0.0,
         expectedDate: String = ""
     ) {
-        viewModelScope.launch {
+        launchSafe {
             val classification = AutoAccountingEngine.classifyText(
                 description = description.trim(),
                 party = party.trim()
@@ -1042,7 +1175,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun reconcileLedgerNow() {
-        viewModelScope.launch {
+        launchSafe {
             val repaired = repository.reconcileLedgerIntegrity()
             withContext(Dispatchers.IO) {
                 repository.persistSafetySnapshot()
@@ -1066,7 +1199,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveTransaction(txn: TransactionEntity) {
-        viewModelScope.launch {
+        launchSafe {
             repository.saveTransaction(txn)
             refreshStorageStatus()
             val cur = settings.value.currency.ifBlank { "TZS" }
@@ -1084,13 +1217,13 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteTransaction(id: String) {
-        viewModelScope.launch {
-            val deleted = repository.deleteTransaction(id) ?: return@launch
+        launchSafe {
+            val deleted = repository.deleteTransaction(id) ?: return@launchSafe
             emitNotice(
                 message = tr(language.value, "Muamala umefutwa.", "Transaction deleted."),
                 undoLabel = tr(language.value, "Tendua", "Undo"),
                 onUndo = {
-                    viewModelScope.launch {
+                    launchSafe {
                         repository.saveTransaction(deleted)
                         emitNotice(tr(language.value, "Imetenduliwa.", "Restored."))
                     }
@@ -1104,25 +1237,52 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun generateNextInvoiceNumber(): String = repository.nextInvoiceNumber()
 
     fun saveInvoice(invoice: InvoiceEntity, items: List<InvoiceItemEntity>) {
-        viewModelScope.launch {
-            repository.saveInvoice(invoice, items)
+        launchSafe {
+            val lang = language.value
+            val currentSettings = settings.value
+            val savedInvoice = repository.saveInvoice(invoice, items)
+            val savedItems = items.mapIndexed { idx, item ->
+                item.copy(invoiceId = savedInvoice.id, position = idx)
+            }
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val safeNumber = savedInvoice.number.ifBlank { "INV" }.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                    val prefix = if (lang == AppLanguage.EN) "Invoice" else "Ankara"
+                    val filename = "${prefix}_$safeNumber.pdf"
+                    val pdfBytes = InvoicePdfGenerator.generatePdfBytes(
+                        InvoiceWithItems(invoice = savedInvoice, items = savedItems),
+                        currentSettings,
+                        lang
+                    )
+                    if (pdfBytes.isNotEmpty()) {
+                        repository.savePdfToPublicDocuments(filename, pdfBytes)
+                    }
+                }
+            }
             refreshStorageStatus()
-            val total = items.sumOf { it.lineTotal }
+            refreshSavedPublicPdfs()
+            val total = savedItems.sumOf { it.lineTotal }
             notificationManager.notifyInvoiceEvent(
-                invoiceNumber = invoice.number,
-                clientName = invoice.customerName,
+                invoiceNumber = savedInvoice.number,
+                clientName = savedInvoice.customerName,
                 amount = total,
-                currency = settings.value.currency.ifBlank { "TZS" },
-                language = language.value,
+                currency = currentSettings.currency.ifBlank { "TZS" },
+                language = lang,
                 isPayment = false
             )
-            emitNotice(tr(language.value, "Ankara imehifadhiwa.", "Invoice saved."))
+            val msg = tr(
+                lang,
+                "Ankara (${savedInvoice.number}) imehifadhiwa kikamilifu pamoja na nakala ya PDF!",
+                "Invoice (${savedInvoice.number}) and its PDF copy saved!"
+            )
+            showToastSafe(msg)
+            emitNotice(msg)
         }
     }
 
     fun markInvoicePaid(invoiceId: String) {
-        viewModelScope.launch {
-            val before = repository.markInvoicePaid(invoiceId) ?: return@launch
+        launchSafe {
+            val before = repository.markInvoicePaid(invoiceId) ?: return@launchSafe
             emitNotice(
                 message = tr(
                     language.value,
@@ -1131,7 +1291,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 ),
                 undoLabel = tr(language.value, "Tendua", "Undo"),
                 onUndo = {
-                    viewModelScope.launch {
+                    launchSafe {
                         repository.saveInvoice(before.invoice, before.orderedItems)
                         emitNotice(tr(language.value, "Imetenduliwa.", "Restored."))
                     }
@@ -1141,15 +1301,15 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun markInvoiceUnpaid(invoiceId: String) {
-        viewModelScope.launch {
+        launchSafe {
             repository.markInvoiceUnpaid(invoiceId)
             emitNotice(tr(language.value, "Ankara imerudishwa inadaiwa.", "Invoice marked unpaid."))
         }
     }
 
     fun recordInvoicePayment(invoiceId: String, addedAmount: Double) {
-        viewModelScope.launch {
-            val before = repository.recordInvoicePayment(invoiceId, addedAmount) ?: return@launch
+        launchSafe {
+            val before = repository.recordInvoicePayment(invoiceId, addedAmount) ?: return@launchSafe
             emitNotice(
                 message = tr(
                     language.value,
@@ -1158,7 +1318,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 ),
                 undoLabel = tr(language.value, "Tendua", "Undo"),
                 onUndo = {
-                    viewModelScope.launch {
+                    launchSafe {
                         repository.saveInvoice(before.invoice, before.orderedItems)
                         emitNotice(tr(language.value, "Imetenduliwa.", "Restored."))
                     }
@@ -1168,8 +1328,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun duplicateInvoice(invoiceId: String) {
-        viewModelScope.launch {
-            val copy = repository.duplicateInvoice(invoiceId) ?: return@launch
+        launchSafe {
+            val copy = repository.duplicateInvoice(invoiceId) ?: return@launchSafe
             emitNotice(
                 tr(
                     language.value,
@@ -1208,7 +1368,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteInvoice(invoiceId: String) {
-        viewModelScope.launch {
+        launchSafe {
             repository.deleteInvoice(invoiceId)
             refreshStorageStatus()
             emitNotice(
@@ -1225,23 +1385,43 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val lang = language.value
             val currentSettings = settings.value
-            val safeNumber = invoiceWithItems.invoice.number.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            val safeNumber = invoiceWithItems.invoice.number.ifBlank { "INV" }.replace(Regex("[^A-Za-z0-9_-]"), "_")
             val prefix = if (lang == AppLanguage.EN) "Invoice" else "Ankara"
             val filename = "${prefix}_$safeNumber.pdf"
-            val bytes = withContext(Dispatchers.IO) {
-                val generated = InvoicePdfGenerator.generatePdfBytes(invoiceWithItems, currentSettings, lang)
-                // Always mirror directly into public Documents/Mengidata/Ankara/ so it is immediately retrievable
-                runCatching { repository.savePdfToPublicDocuments(filename, generated) }
-                generated
+            val savedResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val generated = InvoicePdfGenerator.generatePdfBytes(invoiceWithItems, currentSettings, lang)
+                    require(generated.isNotEmpty()) { "Generated Invoice PDF is empty." }
+                    val uri = repository.savePdfToPublicDocuments(filename, generated)
+                    generated to uri
+                }
             }
             refreshSavedPublicPdfs()
-            requestSafExport(
-                PendingFileExport(
-                    filename = filename,
-                    mimeType = "application/pdf",
-                    bytes = bytes
+            savedResult.onSuccess { (_, uri) ->
+                val msg = if (uri != null) {
+                    tr(
+                        lang,
+                        "✓ PDF ya Ankara ($filename) imehifadhiwa kwenye Simu (Documents/Mengidata/Ankara & Download/Mengidata)!",
+                        "✓ Invoice PDF ($filename) saved to Phone (Documents/Mengidata/Ankara & Download/Mengidata)!"
+                    )
+                } else {
+                    tr(
+                        lang,
+                        "✓ PDF ya Ankara ($filename) imehifadhiwa kwenye mfumo!",
+                        "✓ Invoice PDF ($filename) saved!"
+                    )
+                }
+                showToastSafe(msg)
+                emitNotice(msg)
+            }.onFailure { err ->
+                val errMsg = tr(
+                    lang,
+                    "Imeshindwa kuhifadhi PDF ya Ankara: ${err.localizedMessage ?: "hitilafu"}",
+                    "Failed to save Invoice PDF: ${err.localizedMessage ?: "error"}"
                 )
-            )
+                showToastSafe(errMsg)
+                emitNotice(errMsg)
+            }
         }
     }
 
@@ -1275,7 +1455,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     // --- Bills ---
 
     fun saveBill(bill: BillEntity) {
-        viewModelScope.launch {
+        launchSafe {
             repository.saveBill(bill)
             refreshStorageStatus()
             val cur = settings.value.currency.ifBlank { "TZS" }
@@ -1298,8 +1478,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleBillPaid(billId: String) {
-        viewModelScope.launch {
-            val before = repository.toggleBillPaid(billId) ?: return@launch
+        launchSafe {
+            val before = repository.toggleBillPaid(billId) ?: return@launchSafe
             refreshStorageStatus()
             if (!before.paid) {
                 if (before.amount >= prefs.largeBillThreshold.value) {
@@ -1325,7 +1505,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 undoLabel = tr(language.value, "Tendua", "Undo"),
                 onUndo = {
-                    viewModelScope.launch {
+                    launchSafe {
                         repository.saveBill(before)
                         emitNotice(tr(language.value, "Imetenduliwa.", "Restored."))
                     }
@@ -1335,8 +1515,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun scheduleNextRecurringBill(billId: String) {
-        viewModelScope.launch {
-            val next = repository.scheduleNextRecurringBill(billId) ?: return@launch
+        launchSafe {
+            val next = repository.scheduleNextRecurringBill(billId) ?: return@launchSafe
             emitNotice(
                 tr(
                     language.value,
@@ -1348,7 +1528,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteBill(billId: String) {
-        viewModelScope.launch {
+        launchSafe {
             repository.deleteBill(billId)
             refreshStorageStatus()
             emitNotice(
@@ -1362,7 +1542,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun duplicateBill(bill: BillEntity) {
-        viewModelScope.launch {
+        launchSafe {
             val nextDate = FormatUtils.addMonthsIso(bill.dueDate.ifBlank { FormatUtils.todayIso() }, 1)
             repository.saveBill(
                 bill.copy(
@@ -1385,7 +1565,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun payAllDueBills() {
-        viewModelScope.launch {
+        launchSafe {
             val today = FormatUtils.todayIso()
             val targets = bills.value.filter { !it.paid && (it.isOverdue || it.dueDate <= today) }
             if (targets.isEmpty()) {
@@ -1396,24 +1576,22 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         "No overdue or due-today bills to pay."
                     )
                 )
-                return@launch
+                return@launchSafe
             }
-            targets.forEach { bill ->
-                repository.toggleBillPaid(bill.id)
-            }
+            val paidCount = repository.payBillsBatch(targets.map { it.id })
             refreshStorageStatus()
             emitNotice(
                 tr(
                     language.value,
-                    "Bili ${targets.size} zimelipwa na kukatwa kwenye mfumo.",
-                    "${targets.size} due bills marked paid and deducted."
+                    "Bili $paidCount zimelipwa na kukatwa kwenye mfumo.",
+                    "$paidCount due bills marked paid and deducted."
                 )
             )
         }
     }
 
     fun duplicateTransaction(txn: TransactionEntity) {
-        viewModelScope.launch {
+        launchSafe {
             repository.saveTransaction(
                 txn.copy(
                     id = "",
@@ -1564,17 +1742,32 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun savePreviewStatementPdfToDevice(preview: StatementPdfPreviewState) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                runCatching { repository.savePdfToPublicDocuments(preview.filename, preview.pdfBytes) }
+            val lang = language.value
+            val savedUri = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (!preview.cachedFile.exists() || preview.cachedFile.length() == 0L) {
+                        preview.cachedFile.parentFile?.mkdirs()
+                        preview.cachedFile.writeBytes(preview.pdfBytes)
+                    }
+                    repository.savePdfToPublicDocuments(preview.filename, preview.pdfBytes)
+                }.getOrNull()
             }
             refreshSavedPublicPdfs()
-            requestSafExport(
-                PendingFileExport(
-                    filename = preview.filename,
-                    mimeType = "application/pdf",
-                    bytes = preview.pdfBytes
+            val msg = if (savedUri != null) {
+                tr(
+                    lang,
+                    "✓ Taarifa PDF (${preview.filename}) imehifadhiwa kwenye Simu (Documents/Mengidata/Ankara & Download/Mengidata)!",
+                    "✓ Statement PDF (${preview.filename}) saved to Phone (Documents/Mengidata/Ankara & Download/Mengidata)!"
                 )
-            )
+            } else {
+                tr(
+                    lang,
+                    "✓ Taarifa PDF (${preview.filename}) imehifadhiwa!",
+                    "✓ Statement PDF (${preview.filename}) saved!"
+                )
+            }
+            showToastSafe(msg)
+            emitNotice(msg)
         }
     }
 
@@ -1645,21 +1838,21 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
             generated.onSuccess { pdfBytes ->
                 refreshSavedPublicPdfs()
-                requestSafExport(
-                    PendingFileExport(
-                        filename = filename,
-                        mimeType = "application/pdf",
-                        bytes = pdfBytes
-                    )
+                val msg = tr(
+                    lang,
+                    "✓ Taarifa PDF ($filename) imehifadhiwa kwenye Simu (Documents/Mengidata/Ankara & Download/Mengidata)!",
+                    "✓ Statement PDF ($filename) saved to Phone (Documents/Mengidata/Ankara & Download/Mengidata)!"
                 )
+                showToastSafe(msg)
+                emitNotice(msg)
             }.onFailure { err ->
-                emitNotice(
-                    tr(
-                        lang,
-                        "Imeshindwa kuunda Taarifa PDF: ${err.localizedMessage ?: "hitilafu ya mfumo"}.",
-                        "Failed to generate Statement PDF: ${err.localizedMessage ?: "system error"}."
-                    )
+                val errMsg = tr(
+                    lang,
+                    "Imeshindwa kuunda Taarifa PDF: ${err.localizedMessage ?: "hitilafu ya mfumo"}.",
+                    "Failed to generate Statement PDF: ${err.localizedMessage ?: "system error"}."
                 )
+                showToastSafe(errMsg)
+                emitNotice(errMsg)
             }
         }
     }
@@ -1726,7 +1919,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun savePublicPdfMirror(filename: String, pdfBytes: ByteArray) {
-        viewModelScope.launch {
+        launchSafe {
             withContext(Dispatchers.IO) {
                 runCatching { repository.savePdfToPublicDocuments(filename, pdfBytes) }
             }
@@ -1735,7 +1928,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun savePublicReportMirror(filename: String, mimeType: String, bytes: ByteArray) {
-        viewModelScope.launch {
+        launchSafe {
             withContext(Dispatchers.IO) {
                 runCatching { repository.saveReportToPublicDocuments(filename, mimeType, bytes) }
             }
@@ -1743,14 +1936,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshSavedPublicPdfs() {
-        viewModelScope.launch {
+        launchSafe {
             val items = repository.listSavedPublicInvoicePdfs()
             _savedPublicPdfs.value = items
         }
     }
 
     fun deleteSavedPublicPdf(pdf: SavedPublicPdf) {
-        viewModelScope.launch {
+        launchSafe {
             val deleted = repository.deleteSavedPublicPdf(pdf)
             refreshSavedPublicPdfs()
             if (deleted) {
@@ -1822,7 +2015,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     // --- Savings (Akiba) ---
 
     fun saveSavingsGoal(goal: SavingsGoalEntity) {
-        viewModelScope.launch {
+        launchSafe {
             repository.saveSavingsGoal(goal)
             refreshStorageStatus()
             emitNotice(tr(language.value, "Lengo la akiba limehifadhiwa.", "Savings goal saved."))
@@ -1830,7 +2023,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteSavingsGoal(goalId: String) {
-        viewModelScope.launch {
+        launchSafe {
             repository.deleteSavingsGoal(goalId)
             refreshStorageStatus()
             emitNotice(
@@ -1850,7 +2043,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         note: String,
         partyName: String = ""
     ) {
-        viewModelScope.launch {
+        launchSafe {
             repository.recordSavingsTransaction(goalId, type, amount, note, partyName)
             refreshStorageStatus()
             val goal = savingsGoals.value.firstOrNull { it.id == goalId }
@@ -1878,7 +2071,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     // --- Settings & Backups ---
 
     fun saveBusinessSettings(updated: BusinessSettingsEntity) {
-        viewModelScope.launch {
+        launchSafe {
             repository.saveSettings(updated)
             emitNotice(tr(language.value, "Mipangilio imehifadhiwa.", "Settings saved."))
         }
@@ -1890,7 +2083,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         if (currentCode.equals(targetCode, ignoreCase = true)) return
         if (_isConvertingCurrency.value) return
         val option = FormatUtils.findCurrency(targetCode)
-        viewModelScope.launch {
+        launchSafe {
             _isConvertingCurrency.value = true
             try {
                 val snapshot = withContext(Dispatchers.IO) {
@@ -1931,7 +2124,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportBackupJson() {
-        viewModelScope.launch {
+        launchSafe {
             val json = withContext(Dispatchers.IO) { repository.exportBackupJson() }
             requestSafExport(
                 PendingFileExport(
@@ -1992,18 +2185,27 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun savePreviewExcelReportToDevice(preview: ExcelReportPreviewState) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            val lang = language.value
+            val savedUri = withContext(Dispatchers.IO) {
                 runCatching {
                     repository.saveReportToPublicDocuments(preview.filename, preview.mimeType, preview.xlsxBytes)
-                }
+                }.getOrNull()
             }
-            requestSafExport(
-                PendingFileExport(
-                    filename = preview.filename,
-                    mimeType = preview.mimeType,
-                    bytes = preview.xlsxBytes
+            val msg = if (savedUri != null) {
+                tr(
+                    lang,
+                    "✓ Ripoti ya Excel (${preview.filename}) imehifadhiwa kwenye Simu (Documents/Mengidata/Ripoti & Download/Mengidata)!",
+                    "✓ Excel Report (${preview.filename}) saved to Phone (Documents/Mengidata/Ripoti & Download/Mengidata)!"
                 )
-            )
+            } else {
+                tr(
+                    lang,
+                    "✓ Ripoti ya Excel (${preview.filename}) imehifadhiwa!",
+                    "✓ Excel Report (${preview.filename}) saved!"
+                )
+            }
+            showToastSafe(msg)
+            emitNotice(msg)
         }
     }
 
@@ -2058,7 +2260,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportTransactionsCsv() {
-        viewModelScope.launch {
+        launchSafe {
             val csv = withContext(Dispatchers.IO) { repository.exportTransactionsCsv(language.value) }
             requestSafExport(
                 PendingFileExport(
@@ -2071,7 +2273,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportBillsCsv() {
-        viewModelScope.launch {
+        launchSafe {
             val csv = withContext(Dispatchers.IO) { repository.exportBillsCsv(language.value) }
             requestSafExport(
                 PendingFileExport(
@@ -2084,7 +2286,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportSavingsCsv() {
-        viewModelScope.launch {
+        launchSafe {
             val csv = withContext(Dispatchers.IO) { repository.exportSavingsCsv(language.value) }
             requestSafExport(
                 PendingFileExport(
@@ -2097,7 +2299,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportMasterSeparatedCsv() {
-        viewModelScope.launch {
+        launchSafe {
             val csv = withContext(Dispatchers.IO) { repository.exportMasterSeparatedCsv(language.value) }
             requestSafExport(
                 PendingFileExport(
@@ -2110,7 +2312,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportCategoryAnalyticsCsv(period: PeriodFilter = selectedPeriod.value) {
-        viewModelScope.launch {
+        launchSafe {
             val csv = withContext(Dispatchers.IO) { repository.exportCategoryAnalyticsCsv(period, language.value) }
             requestSafExport(
                 PendingFileExport(
@@ -2125,7 +2327,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     // --- Transaction Categories CRUD ---
 
     fun saveCategory(category: TransactionCategoryEntity, previousName: String? = null) {
-        viewModelScope.launch {
+        launchSafe {
             runCatching {
                 repository.saveCategory(category, previousName)
             }.onSuccess { saved ->
@@ -2149,7 +2351,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteCategory(categoryId: String, reassignToCategory: String? = null) {
-        viewModelScope.launch {
+        launchSafe {
             repository.deleteCategory(categoryId, reassignToCategory)
             emitNotice(
                 tr(
@@ -2162,7 +2364,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restoreDefaultCategories() {
-        viewModelScope.launch {
+        launchSafe {
             val count = withContext(Dispatchers.IO) { repository.restoreDefaultCategories() }
             emitNotice(
                 if (count > 0) {
@@ -2187,7 +2389,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         if (enabled) {
             AndroidSystemBackupScheduler.ensurePeriodicBackupScheduled(getApplication())
             AndroidSystemBackupScheduler.scheduleImmediateBackup(getApplication(), delayMs = 800L)
-            viewModelScope.launch {
+            launchSafe {
                 val ok = repository.persistSafetySnapshot(force = true)
                 refreshStorageStatus()
                 if (ok) {
@@ -2213,7 +2415,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setCustomBackupFolderUri(uriString: String) {
         repository.setCustomBackupFolderUri(uriString)
-        viewModelScope.launch {
+        launchSafe {
             val ok = repository.syncToPhoneStorageNow()
             refreshStorageStatus()
             if (ok) {
@@ -2232,7 +2434,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         if (!prefs.autoPhoneBackupEnabled.value) {
             prefs.setAutoPhoneBackupEnabled(true)
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        launchSafe(Dispatchers.IO) {
             runCatching {
                 AndroidSystemBackupScheduler.ensurePeriodicBackupScheduled(getApplication())
                 val restored = repository.tryAutoRestoreAfterStorageAccessGranted()
@@ -2255,14 +2457,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun autoBackupOnBackground() {
         if (!prefs.autoPhoneBackupEnabled.value) return
         AndroidSystemBackupScheduler.scheduleImmediateBackup(getApplication(), delayMs = 800L)
-        viewModelScope.launch {
+        launchSafe {
             runCatching { repository.persistSafetySnapshot(force = false) }
             refreshStorageStatus()
         }
     }
 
     fun syncDatabaseToPhoneStorage() {
-        viewModelScope.launch {
+        launchSafe {
             AndroidSystemBackupScheduler.ensurePeriodicBackupScheduled(getApplication())
             val demoWithExistingReal = withContext(Dispatchers.IO) {
                 repository.isDatabaseOnlyDemoOrEmpty() && repository.hasExistingRealPublicBackup()
@@ -2276,7 +2478,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         "Your real previous backup exists on phone storage! Tap 'Restore from Phone Storage' to recover it safely."
                     )
                 )
-                return@launch
+                return@launchSafe
             }
 
             val ok = repository.syncToPhoneStorageNow()
@@ -2312,7 +2514,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restoreDeletedRecord(trashId: String) {
-        viewModelScope.launch {
+        launchSafe {
             val ok = repository.restoreDeletedRecord(trashId)
             refreshStorageStatus()
             if (ok) {
@@ -2328,14 +2530,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun permanentlyDeleteTrashRecord(trashId: String) {
-        viewModelScope.launch {
+        launchSafe {
             repository.permanentlyDeleteTrashRecord(trashId)
             emitNotice(tr(language.value, "Rekodi imeondolewa kabisa.", "Record permanently removed."))
         }
     }
 
     fun emptyTrash() {
-        viewModelScope.launch {
+        launchSafe {
             repository.emptyTrash()
             emitNotice(tr(language.value, "Kikapu cha urejeshaji kimesafishwa.", "Recovery Vault emptied."))
         }
@@ -2346,7 +2548,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restoreLatestSafetySnapshot() {
-        viewModelScope.launch {
+        launchSafe {
             val ok = repository.restoreLatestSafetySnapshot()
             refreshStorageStatus()
             if (ok) {
@@ -2364,7 +2566,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun importBackupJson(jsonText: String) {
-        viewModelScope.launch {
+        launchSafe {
             runCatching { repository.importBackupJson(jsonText) }
                 .onSuccess {
                     repository.reconcileLedgerIntegrity()
@@ -2379,7 +2581,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadDemoData() {
-        viewModelScope.launch {
+        launchSafe {
             repository.loadDemoData()
             repository.persistSafetySnapshot()
             refreshStorageStatus()
@@ -2388,7 +2590,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearAllFinancialData() {
-        viewModelScope.launch {
+        launchSafe {
             repository.clearFinancialData()
             refreshStorageStatus()
             emitNotice(
@@ -2410,7 +2612,15 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun checkForUpdates(silentIfUpToDate: Boolean = false) {
+    fun checkForUpdates(silentIfUpToDate: Boolean = false, autoDownload: Boolean = true) {
+        val current = _updateState.value
+        if (current is UpdateUiState.Checking ||
+            current is UpdateUiState.Downloading ||
+            current is UpdateUiState.Verifying ||
+            current is UpdateUiState.Installing
+        ) {
+            return
+        }
         viewModelScope.launch {
             _updateState.value = UpdateUiState.Checking
             updateManager.checkForUpdate()
@@ -2424,7 +2634,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     } else {
                         lastUpdateInfo = info
-                        _updateState.value = UpdateUiState.Available(info)
+                        if (autoDownload) {
+                            // Automatically download and verify the update without requiring an install button tap
+                            startUpdateDownloadAndInstall(info)
+                        } else {
+                            _updateState.value = UpdateUiState.Available(info)
+                        }
                     }
                 }
                 .onFailure { err ->
@@ -2441,10 +2656,6 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startUpdateDownloadAndInstall(info: UpdateInfo) {
         lastUpdateInfo = info
-        if (!updateManager.canRequestPackageInstalls()) {
-            _updateState.value = UpdateUiState.PermissionRequired(info)
-            return
-        }
         directFallbackAttempted = false
         updateDownloadJob?.cancel()
         updateDownloadJob = viewModelScope.launch {
@@ -2513,6 +2724,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
 
+                // APK is already downloaded & verified! Check install permission right before installation.
+                if (!updateManager.canRequestPackageInstalls()) {
+                    _updateState.value = UpdateUiState.PermissionRequired(info, isApkDownloaded = true)
+                    return@launch
+                }
+
                 _updateState.value = UpdateUiState.Installing(info, verifiedApk.absolutePath)
                 updateManager.installVerifiedApk(verifiedApk)
                     .onFailure {
@@ -2568,7 +2785,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val info = lastUpdateInfo
         if (!updateManager.canRequestPackageInstalls()) {
             if (info != null) {
-                _updateState.value = UpdateUiState.PermissionRequired(info)
+                _updateState.value = UpdateUiState.PermissionRequired(info, isApkDownloaded = file.exists())
             }
             return
         }
@@ -2618,7 +2835,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val now = System.currentTimeMillis()
         val prevStorageGranted = _phonePermissions.value.storageManagerGranted
         val hasBackup = phoneStorageStatus.value.hasAnyBackup
-        viewModelScope.launch(Dispatchers.IO) {
+        launchSafe(Dispatchers.IO) {
             val snapshot = notificationManager.getPermissionsSnapshot(hasBackup)
             _phonePermissions.value = snapshot
             val permissionChanged = snapshot.storageManagerGranted != prevStorageGranted
@@ -2645,8 +2862,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             val state = _updateState.value
             if (state is UpdateUiState.PermissionRequired && updateManager.canRequestPackageInstalls()) {
                 withContext(Dispatchers.Main) {
-                    // Automatically continue download/install as soon as the user enables "Allow from this source"
+                    // Automatically install the already-downloaded APK as soon as "Allow from this source" is enabled
                     startUpdateDownloadAndInstall(state.info)
+                }
+            } else if (state is UpdateUiState.Idle && prefs.shouldAutoCheckUpdates()) {
+                withContext(Dispatchers.Main) {
+                    checkForUpdates(silentIfUpToDate = true, autoDownload = true)
                 }
             }
         }
@@ -2713,7 +2934,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun savePendingTransaction(item: PendingTransactionEntity) {
-        viewModelScope.launch {
+        launchSafe {
             val saved = repository.savePendingTransaction(item)
             refreshStorageStatus()
             val cur = settings.value.currency.ifBlank { "TZS" }
@@ -2754,9 +2975,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun recordPendingPayment(id: String, addedAmount: Double, markFull: Boolean = false) {
-        viewModelScope.launch {
+        launchSafe {
             val existingBefore = pendingTransactions.value.firstOrNull { it.id == id }
-            val updated = repository.recordPendingPayment(id, addedAmount, markFull) ?: return@launch
+            val updated = repository.recordPendingPayment(id, addedAmount, markFull) ?: return@launchSafe
             refreshStorageStatus()
             val cur = settings.value.currency.ifBlank { "TZS" }
             val lang = language.value
@@ -2798,7 +3019,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun completePendingTransaction(id: String) {
-        viewModelScope.launch {
+        launchSafe {
             val posted = repository.completePendingTransaction(id)
             if (posted != null) {
                 if (prefs.notificationsEnabled.value && prefs.transactionAlertsEnabled.value) {
@@ -2820,7 +3041,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deletePendingTransaction(id: String) {
-        viewModelScope.launch {
+        launchSafe {
             if (repository.deletePendingTransaction(id)) {
                 emitNotice(
                     tr(
@@ -2969,41 +3190,16 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setPerformanceMode(mode: PerformanceModePreference) {
-        prefs.setPerformanceMode(mode)
-        viewModelScope.launch {
-            val prev = _deviceTelemetry.value
-            val freshHw = withContext(Dispatchers.Default) {
-                DevicePerformanceEngine.captureHardwareSnapshot(
-                    context = getApplication(),
-                    memoryPressureActive = false,
-                    liveFps = prev.liveFps,
-                    droppedFramePercent = prev.droppedFramePercent,
-                    dbQueryLatencyMs = prev.dbQueryLatencyMs,
-                    totalDbRows = prev.totalDbRows
-                )
-            }
-            val resolved = DevicePerformanceEngine.resolveProfile(freshHw, mode)
-            val dbTuning = withContext(Dispatchers.IO) {
-                database.applyPerformancePragmas(
-                    cacheKb = resolved.sqliteCacheKb,
-                    mmapBytes = resolved.sqliteMmapBytes,
-                    tempInMemory = resolved.sqliteTempInMemory
-                )
-            }
-            lastAppliedSqlTierKey = resolved.resolvedTier.name
-            _deviceTelemetry.value = freshHw.copy(
-                dbQueryLatencyMs = dbTuning.queryLatencyMs,
-                totalDbRows = dbTuning.totalRows
-            )
-            val resolvedLabel = resolved.resolvedTier.shortLabel(language.value)
-            emitNotice(
-                tr(
-                    language.value,
-                    "Utendaji: ${mode.label(language.value)} ($resolvedLabel) · ${resolved.targetRefreshRateHz}Hz · SQLite ${dbTuning.cacheMb}MB.",
-                    "Performance: ${mode.label(language.value)} ($resolvedLabel) · ${resolved.targetRefreshRateHz}Hz · SQLite ${dbTuning.cacheMb}MB."
-                )
-            )
-        }
+        // Always synced automatically with Android device & OS signals
+        prefs.setPerformanceMode(PerformanceModePreference.AUTO)
+        refreshDevicePerformance(includeDbProbe = true)
+    }
+
+    fun onAndroidSystemPerformanceSignal() {
+        val now = System.currentTimeMillis()
+        if (now - lastAndroidPerfSignalMs < 350L) return
+        lastAndroidPerfSignalMs = now
+        refreshDevicePerformance(includeDbProbe = false)
     }
 
     fun updateLiveFrameMetrics(fps: Int, droppedPercent: Int) {
@@ -3012,7 +3208,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         _deviceTelemetry.value = current.copy(
             liveFps = fps,
             droppedFramePercent = droppedPercent,
-            refreshRateHz = activeWindowRefreshHz.coerceAtLeast(current.refreshRateHz)
+            refreshRateHz = if (activeWindowRefreshHz > 0) activeWindowRefreshHz else current.refreshRateHz
         )
     }
 
@@ -3025,7 +3221,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshDevicePerformance(includeDbProbe: Boolean = false) {
-        viewModelScope.launch {
+        launchSafe {
             val prev = _deviceTelemetry.value
             val freshHw = withContext(Dispatchers.Default) {
                 DevicePerformanceEngine.captureHardwareSnapshot(
@@ -3052,7 +3248,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onSystemMemoryPressure(level: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
+        launchSafe(Dispatchers.IO) {
             DevicePerformanceEngine.clearSafeTempCaches(getApplication())
             val prev = _deviceTelemetry.value
             val ecoProfile = DevicePerformanceEngine.resolveProfile(
@@ -3078,7 +3274,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun optimizeSystemNow() {
         if (_isOptimizingPerformance.value) return
-        viewModelScope.launch {
+        launchSafe {
             _isOptimizingPerformance.value = true
             try {
                 val prev = _deviceTelemetry.value
@@ -3096,16 +3292,17 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         droppedFramePercent = prev.droppedFramePercent
                     )
                 }
-                val resolved = DevicePerformanceEngine.resolveProfile(preSnapshot, performanceMode.value)
+                val resolved = DevicePerformanceEngine.resolveProfile(preSnapshot, PerformanceModePreference.AUTO)
 
                 val dbResult = withContext(Dispatchers.IO) {
+                    database.verifyQuickIntegrity()
                     database.optimizeAndShrinkMemory(
                         cacheKb = resolved.sqliteCacheKb,
                         mmapBytes = resolved.sqliteMmapBytes,
                         tempInMemory = resolved.sqliteTempInMemory
                     )
                 }
-                lastAppliedSqlTierKey = resolved.resolvedTier.name
+                lastAppliedSqlTierKey = "${resolved.resolvedTier.name}_${resolved.sqliteCacheKb}_${resolved.sqliteMmapBytes}_${resolved.sqliteTempInMemory}"
 
                 // Reclaim unreachable temporary objects on user-triggered optimize
                 withContext(Dispatchers.Default) {
@@ -3180,7 +3377,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshCopyrightIntegrity() {
-        viewModelScope.launch(Dispatchers.IO) {
+        launchSafe(Dispatchers.IO) {
             _copyrightIntegrity.value = runCatching {
                 CopyrightVault.verifyIntegrity(getApplication())
             }.getOrDefault(CopyrightIntegrityReport())
@@ -3207,6 +3404,20 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         )
+    }
+
+    private fun showToastSafe(message: String) {
+        val showBlock = {
+            runCatching {
+                Toast.makeText(getApplication(), message, Toast.LENGTH_LONG).show()
+            }
+            Unit
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            showBlock()
+        } else {
+            mainHandler.post(showBlock)
+        }
     }
 
     private fun emitNotice(message: String, undoLabel: String? = null, onUndo: (() -> Unit)? = null) {

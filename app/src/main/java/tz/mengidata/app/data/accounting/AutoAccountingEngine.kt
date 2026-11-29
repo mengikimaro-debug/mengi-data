@@ -838,106 +838,134 @@ object AutoAccountingEngine {
         val txnIds = txnsById.keys
 
         // Verify zero-loss sync integrity for paid bills, paid invoices & paid/partial pending transactions (including amount/type drift)
-        val missingBillLinks = bills.count { it.paid && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds) }
-        val missingInvoiceLinks = invoices.count {
-            !it.isDraft && it.invoice.amountPaid > 0.005 &&
-                (it.invoice.linkedTxnId.isNullOrBlank() || it.invoice.linkedTxnId !in txnIds)
+        val missingBillLinks = bills.count { b ->
+            val amt = FinancialMathEngine.safeMoney(b.amount)
+            val linked = b.linkedTxnId?.let { txnsById[it] }
+            b.paid && (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - amt) > 0.005)
+        }
+        val missingInvoiceLinks = invoices.count { inv ->
+            val paidAmt = FinancialMathEngine.safeMoney(inv.invoice.amountPaid)
+            val linked = inv.invoice.linkedTxnId?.let { txnsById[it] }
+            !inv.isDraft && paidAmt > 0.005 &&
+                (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - paidAmt) > 0.005)
         }
         val missingPendingLinks = pendingTransactions.count { p ->
             val paid = p.effectivePaidAmount
             val linked = p.linkedTxnId?.let { txnsById[it] }
-            (paid > 0.005 && (linked == null || abs(linked.amount - paid) > 0.005 || linked.type != p.type)) ||
+            (paid > 0.005 && (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - paid) > 0.005 || linked.type != p.type)) ||
                 (paid <= 0.005 && linked != null && linked.source == "pending")
         }
-        val pendingPaidSynced = pendingTransactions.sumOf { it.effectivePaidAmount }
+        val pendingPaidSynced = FinancialMathEngine.sumMoneyOf(pendingTransactions) { it.effectivePaidAmount }
         val pendingIncomingItems = pendingTransactions.filter { it.isIncome }
         val pendingOutgoingItems = pendingTransactions.filter { !it.isIncome }
-        val pendingIncomingTotal = pendingIncomingItems.sumOf { max(it.amount, 0.0) }
-        val pendingIncomingReceived = pendingIncomingItems.sumOf { it.effectivePaidAmount }
+        val pendingIncomingTotal = FinancialMathEngine.sumMoneyOf(pendingIncomingItems) { it.amount }
+        val pendingIncomingReceived = FinancialMathEngine.sumMoneyOf(pendingIncomingItems) { it.effectivePaidAmount }
         val pendingIncomingCount = pendingIncomingItems.count { !it.isFullyPaid }
-        val pendingOutgoingTotal = pendingOutgoingItems.sumOf { max(it.amount, 0.0) }
-        val pendingOutgoingPaid = pendingOutgoingItems.sumOf { it.effectivePaidAmount }
+        val pendingOutgoingTotal = FinancialMathEngine.sumMoneyOf(pendingOutgoingItems) { it.amount }
+        val pendingOutgoingPaid = FinancialMathEngine.sumMoneyOf(pendingOutgoingItems) { it.effectivePaidAmount }
         val pendingOutgoingCount = pendingOutgoingItems.count { !it.isFullyPaid }
-        val pendingRemainingReceivable = pendingIncomingItems.filter { !it.isFullyPaid }.sumOf { it.remainingAmount }
-        val pendingRemainingPayable = pendingOutgoingItems.filter { !it.isFullyPaid }.sumOf { it.remainingAmount }
+        val pendingRemainingReceivable = FinancialMathEngine.sumMoneyOf(pendingIncomingItems.filter { !it.isFullyPaid }) { it.remainingAmount }
+        val pendingRemainingPayable = FinancialMathEngine.sumMoneyOf(pendingOutgoingItems.filter { !it.isFullyPaid }) { it.remainingAmount }
 
-        val operatingIncome = transactions
-            .filter { it.isIncome && it.source != "savings" }
-            .sumOf { it.amount }
+        val operatingIncome = FinancialMathEngine.sumMoneyOf(
+            transactions.filter { it.isIncome && it.source != "savings" }
+        ) { it.amount }
 
-        val savingsWithdrawalsTxn = transactions
-            .filter { it.isIncome && it.source == "savings" }
-            .sumOf { it.amount }
+        val savingsWithdrawalsTxn = FinancialMathEngine.sumMoneyOf(
+            transactions.filter { it.isIncome && it.source == "savings" }
+        ) { it.amount }
 
-        val totalMoneyIn = operatingIncome + savingsWithdrawalsTxn
+        val totalMoneyIn = FinancialMathEngine.addMoney(operatingIncome, savingsWithdrawalsTxn)
 
         // Household Bills — clearly tagged and tracked
         val householdTxns = transactions.filter { isHouseholdTransaction(it) }
         val unsyncedPaidHouseholdBills = bills.filter {
             it.paid && isHouseholdBill(it) && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds)
         }
-        val totalHouseholdBills = householdTxns.sumOf { it.amount } + unsyncedPaidHouseholdBills.sumOf { it.amount }
-        val todayHouseholdBills = householdTxns.filter { it.date == today }.sumOf { it.amount } +
-            unsyncedPaidHouseholdBills.filter { it.paidDate == today || it.dueDate == today }.sumOf { it.amount }
+        val totalHouseholdBills = FinancialMathEngine.addMoney(
+            FinancialMathEngine.sumMoneyOf(householdTxns) { it.amount },
+            FinancialMathEngine.sumMoneyOf(unsyncedPaidHouseholdBills) { it.amount }
+        )
+        val todayHouseholdBills = FinancialMathEngine.addMoney(
+            FinancialMathEngine.sumMoneyOf(householdTxns.filter { it.date == today }) { it.amount },
+            FinancialMathEngine.sumMoneyOf(
+                unsyncedPaidHouseholdBills.filter { it.paidDate == today || it.dueDate == today }
+            ) { it.amount }
+        )
         val householdBillsCount = householdTxns.size + unsyncedPaidHouseholdBills.size
 
         // Personal / System Direct Expenses (EXCLUDING household, bills, savings)
-        val directExpenses = transactions
-            .filter { !it.isIncome && it.source != "bill" && !isSavingsTransaction(it) && !isHouseholdTransaction(it) }
-            .sumOf { it.amount }
+        val directExpenses = FinancialMathEngine.sumMoneyOf(
+            transactions.filter { !it.isIncome && it.source != "bill" && !isSavingsTransaction(it) && !isHouseholdTransaction(it) }
+        ) { it.amount }
 
         // Personal / Business Bills Paid (EXCLUDING household bills)
-        val billsPaidViaTxns = transactions
-            .filter { !it.isIncome && it.source == "bill" && !isHouseholdTransaction(it) && !isSavingsTransaction(it) }
-            .sumOf { it.amount }
+        val billsPaidViaTxns = FinancialMathEngine.sumMoneyOf(
+            transactions.filter { !it.isIncome && it.source == "bill" && !isHouseholdTransaction(it) && !isSavingsTransaction(it) }
+        ) { it.amount }
 
-        val unsyncedPaidBills = bills
-            .filter { it.paid && !isHouseholdBill(it) && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds) }
-            .sumOf { it.amount }
-        val totalBillsPaid = billsPaidViaTxns + unsyncedPaidBills
-        val totalBillsUnpaid = bills.filter { !it.paid }.sumOf { it.amount }
+        val unsyncedPaidBills = FinancialMathEngine.sumMoneyOf(
+            bills.filter { it.paid && !isHouseholdBill(it) && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds) }
+        ) { it.amount }
+        val totalBillsPaid = FinancialMathEngine.addMoney(billsPaidViaTxns, unsyncedPaidBills)
+        val totalBillsUnpaid = FinancialMathEngine.sumMoneyOf(bills.filter { !it.paid }) { it.amount }
 
-        val savingsDepositsViaTxns = transactions
-            .filter { !it.isIncome && isSavingsTransaction(it) }
-            .sumOf { it.amount }
-        val savingsDepositsFromLogs = savingsLogs.filter { it.type == "deposit" }.sumOf { it.amount }
+        val savingsDepositsViaTxns = FinancialMathEngine.sumMoneyOf(
+            transactions.filter { !it.isIncome && isSavingsTransaction(it) }
+        ) { it.amount }
+        val savingsDepositsFromLogs = FinancialMathEngine.sumMoneyOf(
+            savingsLogs.filter { it.type == "deposit" }
+        ) { it.amount }
         val totalSavingsDeposited = max(savingsDepositsViaTxns, savingsDepositsFromLogs)
-        val netSavingsBalance = savingsGoals.sumOf { it.currentAmount }
+        val netSavingsBalance = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
 
         // Zero-loss total money out includes every bucket (Personal, Bills, Household, Savings) so cash balance never loses a shilling
-        val totalMoneyOut = directExpenses + totalBillsPaid + totalHouseholdBills + savingsDepositsViaTxns
-        val verifiedCashBalance = totalMoneyIn - totalMoneyOut
-        val totalNetWorthWithSavings = verifiedCashBalance + netSavingsBalance
+        val totalMoneyOut = FinancialMathEngine.addAllMoney(
+            directExpenses,
+            totalBillsPaid,
+            totalHouseholdBills,
+            savingsDepositsViaTxns
+        )
+        val verifiedCashBalance = FinancialMathEngine.subtractMoney(totalMoneyIn, totalMoneyOut)
+        val totalNetWorthWithSavings = FinancialMathEngine.addSigned(verifiedCashBalance, netSavingsBalance)
 
-        val todayMoneyIn = transactions
-            .filter { it.isIncome && it.date == today }
-            .sumOf { it.amount }
-        val todayExpensesTotal = transactions
-            .filter { !it.isIncome && it.source != "bill" && !isSavingsTransaction(it) && !isHouseholdTransaction(it) && it.date == today }
-            .sumOf { it.amount }
+        val todayMoneyIn = FinancialMathEngine.sumMoneyOf(
+            transactions.filter { it.isIncome && it.date == today }
+        ) { it.amount }
+        val todayExpensesTotal = FinancialMathEngine.sumMoneyOf(
+            transactions.filter { !it.isIncome && it.source != "bill" && !isSavingsTransaction(it) && !isHouseholdTransaction(it) && it.date == today }
+        ) { it.amount }
 
         // High Bill Today detection (for personal/business bills — excluding household bills)
         val nonHouseholdBills = bills.filter { !isHouseholdBill(it) }
         val todayBills = nonHouseholdBills.filter { b ->
             b.dueDate == today || b.paidDate == today || (b.createdAt == today && !b.paid)
         }
-        val todayBillsTotal = todayBills.sumOf { it.amount }
-        val averageBillAmount = if (nonHouseholdBills.isNotEmpty()) nonHouseholdBills.sumOf { it.amount } / nonHouseholdBills.size else 0.0
-        val highBillThreshold = max(100_000.0, averageBillAmount * 1.25)
+        val todayBillsTotal = FinancialMathEngine.sumMoneyOf(todayBills) { it.amount }
+        val averageBillAmount = if (nonHouseholdBills.isNotEmpty()) {
+            FinancialMathEngine.divideMoney(
+                FinancialMathEngine.sumMoneyOf(nonHouseholdBills) { it.amount },
+                nonHouseholdBills.size.toDouble()
+            )
+        } else {
+            0.0
+        }
+        val highBillThreshold = max(100_000.0, FinancialMathEngine.multiplyMoney(averageBillAmount, 1.25))
 
         val highBillIds = mutableSetOf<String>()
         nonHouseholdBills.forEach { b ->
+            val cleanAmt = FinancialMathEngine.safeMoney(b.amount)
             val isToday = b.dueDate == today || b.paidDate == today || b.createdAt == today
-            if (isToday && (b.amount >= highBillThreshold || todayBillsTotal >= highBillThreshold)) {
+            if (isToday && (cleanAmt >= highBillThreshold || todayBillsTotal >= highBillThreshold)) {
                 highBillIds += b.id
-            } else if (b.isOverdue && b.amount >= highBillThreshold) {
+            } else if (b.isOverdue && cleanAmt >= highBillThreshold) {
                 highBillIds += b.id
             }
         }
 
         val isTodayBillHigh = todayBills.isNotEmpty() && (
             todayBillsTotal >= highBillThreshold ||
-                (todayMoneyIn > 0.0 && todayBillsTotal > todayMoneyIn * 0.5)
+                (todayMoneyIn > 0.0 && todayBillsTotal > FinancialMathEngine.multiplyMoney(todayMoneyIn, 0.5))
             )
 
         val highBillAlertSw = if (isTodayBillHigh) {

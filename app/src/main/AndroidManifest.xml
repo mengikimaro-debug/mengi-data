@@ -26,6 +26,7 @@
         android:maxSdkVersion="32" />
 
     <application
+        android:name=".MengiApplication"
         android:allowBackup="true"
         android:backupAgent=".backup.VaultAndroidBackupAgent"
         android:fullBackupOnly="true"

@@ -36,13 +36,31 @@ abstract class MengiDatabase : RoomDatabase() {
     /**
      * Flushes SQLite Write-Ahead Log frames cleanly into `mengidata_room.db`
      * so Android System Backup & phone mirrors always capture every committed transaction.
+     * Skips safely if a transaction is currently open on this connection.
      */
     fun checkpointWal() {
         runCatching {
-            openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
-                cursor.moveToFirst()
+            val db = openHelper.writableDatabase
+            if (!db.inTransaction()) {
+                db.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
+                    cursor.moveToFirst()
+                }
             }
         }
+    }
+
+    /**
+     * Runs SQLite's lightweight `PRAGMA quick_check` to confirm database B-tree integrity
+     * without blocking active transactions.
+     */
+    fun verifyQuickIntegrity(): Boolean {
+        return runCatching {
+            val db = openHelper.readableDatabase
+            if (db.inTransaction()) return@runCatching true
+            db.query("PRAGMA quick_check").use { cursor ->
+                cursor.moveToFirst() && cursor.getString(0).equals("ok", ignoreCase = true)
+            }
+        }.getOrDefault(false)
     }
 
     data class DbTuningResult(
@@ -231,6 +249,14 @@ abstract class MengiDatabase : RoomDatabase() {
             }
         }
 
+        private val STABILITY_CALLBACK = object : Callback() {
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                super.onOpen(db)
+                runCatching { db.query("PRAGMA busy_timeout = 8000").use { it.moveToFirst() } }
+                runCatching { db.execSQL("PRAGMA foreign_keys = ON") }
+            }
+        }
+
         @Volatile
         private var INSTANCE: MengiDatabase? = null
 
@@ -242,6 +268,7 @@ abstract class MengiDatabase : RoomDatabase() {
                     DB_NAME
                 )
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addCallback(STABILITY_CALLBACK)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)

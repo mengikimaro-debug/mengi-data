@@ -3,6 +3,7 @@ package tz.mengidata.app.data.export
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
+import tz.mengidata.app.data.accounting.FinancialMathEngine
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.BusinessSettingsEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
@@ -94,7 +95,7 @@ object ColorReportExporter {
             .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
         val goalsMap = savingsGoals.associateBy { it.id }
 
-        val pendingRemaining = pendingTransactions.sumOf { it.remainingAmount }
+        val pendingRemaining = FinancialMathEngine.sumMoneyOf(pendingTransactions) { it.remainingAmount }
         val pendingOpenCount = pendingTransactions.count { !it.isFullyPaid }
         val highBillAlertText = if (summary.isTodayBillHigh) {
             tr(language, summary.highBillAlertSw, summary.highBillAlertEn)
@@ -333,17 +334,21 @@ object ColorReportExporter {
             ExcelCellModel.text(tr(language, "Njia", "Method"), ExcelCellStyle.HEADER),
             isHeader = true
         )
-        var runningBalance = 0.0
+        val chronologicalBalances = FinancialMathEngine.computeChronologicalRunningBalances(pureTransactions)
+        val pureTotalIn = FinancialMathEngine.sumMoneyOf(pureTransactions.filter { it.isIncome }) { it.amount }
+        val pureTotalOut = FinancialMathEngine.sumMoneyOf(pureTransactions.filter { !it.isIncome }) { it.amount }
+        val pureNetBalance = FinancialMathEngine.subtractMoney(pureTotalIn, pureTotalOut)
         pureTransactions.forEachIndexed { idx, t ->
             val z = zebra(idx)
             val isIn = t.isIncome
-            val inAmt = if (isIn) t.amount else 0.0
-            val outAmt = if (!isIn) t.amount else 0.0
-            runningBalance += (inAmt - outAmt)
+            val cleanAmt = FinancialMathEngine.safeMoney(t.amount)
+            val inAmt = if (isIn) cleanAmt else 0.0
+            val outAmt = if (!isIn) cleanAmt else 0.0
+            val rowBalance = chronologicalBalances[t.id] ?: 0.0
             val bucket = if (isIn) AutoBucket.MONEY_IN else AutoBucket.EXPENSE
             val textSt = if (isIn) ExcelCellStyle.MONEY_IN else ExcelCellStyle.EXPENSE
             val numSt = if (isIn) ExcelCellStyle.MONEY_IN_NUM else ExcelCellStyle.EXPENSE_NUM
-            val balSt = if (runningBalance >= 0) ExcelCellStyle.MONEY_IN_NUM else ExcelCellStyle.EXPENSE_NUM
+            val balSt = if (rowBalance >= 0) ExcelCellStyle.MONEY_IN_NUM else ExcelCellStyle.EXPENSE_NUM
             txnBody += row(
                 ExcelCellModel.text(t.date, z),
                 ExcelCellModel.text(bucket.label(language), textSt),
@@ -352,7 +357,7 @@ object ColorReportExporter {
                 ExcelCellModel.text(FormatUtils.localizedCategory(t.category, language), z),
                 moneyCell(inAmt, if (inAmt > 0) ExcelCellStyle.MONEY_IN_NUM else numSt.let { z }),
                 moneyCell(outAmt, if (outAmt > 0) ExcelCellStyle.EXPENSE_NUM else z),
-                moneyCell(runningBalance, balSt),
+                moneyCell(rowBalance, balSt),
                 ExcelCellModel.text(FormatUtils.localizedMethod(t.method, language), z)
             )
         }
@@ -362,9 +367,9 @@ object ColorReportExporter {
             ExcelCellModel.text("", ExcelCellStyle.TOTAL),
             ExcelCellModel.text("", ExcelCellStyle.TOTAL),
             ExcelCellModel.text("", ExcelCellStyle.TOTAL),
-            moneyCell(pureTransactions.filter { it.isIncome }.sumOf { it.amount }, ExcelCellStyle.TOTAL_NUM),
-            moneyCell(pureTransactions.filter { !it.isIncome }.sumOf { it.amount }, ExcelCellStyle.TOTAL_NUM),
-            moneyCell(runningBalance, ExcelCellStyle.TOTAL_NUM),
+            moneyCell(pureTotalIn, ExcelCellStyle.TOTAL_NUM),
+            moneyCell(pureTotalOut, ExcelCellStyle.TOTAL_NUM),
+            moneyCell(pureNetBalance, ExcelCellStyle.TOTAL_NUM),
             ExcelCellModel.text(tr(language, "Imetenganishwa na Bili", "Separated from Bills"), ExcelCellStyle.TOTAL)
         )
         val txnSheet = buildSheet(
@@ -427,7 +432,7 @@ object ColorReportExporter {
             ExcelCellModel.text("", ExcelCellStyle.TOTAL),
             ExcelCellModel.text("", ExcelCellStyle.TOTAL),
             ExcelCellModel.text(tr(language, "Jumla", "Total"), ExcelCellStyle.TOTAL),
-            moneyCell(bills.sumOf { it.amount }, ExcelCellStyle.TOTAL_NUM),
+            moneyCell(FinancialMathEngine.sumMoneyOf(bills) { it.amount }, ExcelCellStyle.TOTAL_NUM),
             ExcelCellModel.text("", ExcelCellStyle.TOTAL),
             ExcelCellModel.text(
                 if (summary.isTodayBillHigh) tr(language, "TAHADHARI LEO", "HIGH TODAY") else tr(language, "HALI SAWA", "NORMAL"),
@@ -570,8 +575,8 @@ object ColorReportExporter {
             ExcelCellModel.text("${pendingTransactions.size} ${tr(language, "rekodi", "entries")}", ExcelCellStyle.TOTAL),
             ExcelCellModel.text("", ExcelCellStyle.TOTAL),
             ExcelCellModel.text("", ExcelCellStyle.TOTAL),
-            moneyCell(pendingTransactions.sumOf { it.amount }, ExcelCellStyle.TOTAL_NUM),
-            moneyCell(pendingTransactions.sumOf { it.effectivePaidAmount }, ExcelCellStyle.TOTAL_NUM),
+            moneyCell(FinancialMathEngine.sumMoneyOf(pendingTransactions) { it.amount }, ExcelCellStyle.TOTAL_NUM),
+            moneyCell(FinancialMathEngine.sumMoneyOf(pendingTransactions) { it.effectivePaidAmount }, ExcelCellStyle.TOTAL_NUM),
             moneyCell(pendingRemaining, ExcelCellStyle.TOTAL_NUM),
             ExcelCellModel.text(tr(language, "Inajumuisha Nusu Malipo", "Includes Partial Auto-Sync"), ExcelCellStyle.TOTAL)
         )
@@ -869,12 +874,16 @@ object ColorReportExporter {
             XmlCell(tr(language, "Maana ya Rangi", "Color Indicator"), "Header")
         ))
 
-        var runningBalance = 0.0
+        val xmlChronoBalances = FinancialMathEngine.computeChronologicalRunningBalances(pureTransactions)
+        val xmlPureIn = FinancialMathEngine.sumMoneyOf(pureTransactions.filter { it.isIncome }) { it.amount }
+        val xmlPureOut = FinancialMathEngine.sumMoneyOf(pureTransactions.filter { !it.isIncome }) { it.amount }
+        val xmlPureNet = FinancialMathEngine.subtractMoney(xmlPureIn, xmlPureOut)
         pureTransactions.forEach { t ->
             val isIn = t.isIncome
-            val inAmt = if (isIn) t.amount else 0.0
-            val outAmt = if (!isIn) t.amount else 0.0
-            runningBalance += (inAmt - outAmt)
+            val cleanAmt = FinancialMathEngine.safeMoney(t.amount)
+            val inAmt = if (isIn) cleanAmt else 0.0
+            val outAmt = if (!isIn) cleanAmt else 0.0
+            val rowBalance = xmlChronoBalances[t.id] ?: 0.0
             val bucket = if (isIn) AutoBucket.MONEY_IN else AutoBucket.EXPENSE
             val textStyle = if (isIn) "MoneyIn" else "ExpenseOrange"
             val numStyle = if (isIn) "MoneyInNum" else "ExpenseOrangeNum"
@@ -886,7 +895,7 @@ object ColorReportExporter {
                 XmlCell(FormatUtils.localizedCategory(t.category, language), textStyle),
                 XmlCell(inAmt, numStyle),
                 XmlCell(outAmt, numStyle),
-                XmlCell(runningBalance, numStyle),
+                XmlCell(rowBalance, numStyle),
                 XmlCell(FormatUtils.localizedMethod(t.method, language), textStyle),
                 XmlCell(bucket.colorMeaning(language), textStyle)
             ))
@@ -897,9 +906,9 @@ object ColorReportExporter {
             XmlCell("", "TotalRow"),
             XmlCell("", "TotalRow"),
             XmlCell("", "TotalRow"),
-            XmlCell(pureTransactions.filter { it.isIncome }.sumOf { it.amount }, "TotalRowNum"),
-            XmlCell(pureTransactions.filter { !it.isIncome }.sumOf { it.amount }, "TotalRowNum"),
-            XmlCell(runningBalance, "TotalRowNum"),
+            XmlCell(xmlPureIn, "TotalRowNum"),
+            XmlCell(xmlPureOut, "TotalRowNum"),
+            XmlCell(xmlPureNet, "TotalRowNum"),
             XmlCell("", "TotalRow"),
             XmlCell(tr(language, "Miamala imetenganishwa na Bili", "Separated from Bills"), "TotalRow")
         ))
@@ -966,7 +975,7 @@ object ColorReportExporter {
             XmlCell("", "TotalRow"),
             XmlCell("", "TotalRow"),
             XmlCell(tr(language, "Zilizolipwa / Zinazodaiwa", "Paid / Unpaid"), "TotalRow"),
-            XmlCell(bills.sumOf { it.amount }, "TotalRowNum"),
+            XmlCell(FinancialMathEngine.sumMoneyOf(bills) { it.amount }, "TotalRowNum"),
             XmlCell("", "TotalRow"),
             XmlCell(
                 if (summary.isTodayBillHigh) {
@@ -1093,9 +1102,9 @@ object ColorReportExporter {
             XmlCell("${pendingTransactions.size}", "TotalRow"),
             XmlCell("", "TotalRow"),
             XmlCell("", "TotalRow"),
-            XmlCell(pendingTransactions.sumOf { it.amount }, "TotalRowNum"),
-            XmlCell(pendingTransactions.sumOf { it.effectivePaidAmount }, "TotalRowNum"),
-            XmlCell(pendingTransactions.sumOf { it.remainingAmount }, "TotalRowNum"),
+            XmlCell(FinancialMathEngine.sumMoneyOf(pendingTransactions) { it.amount }, "TotalRowNum"),
+            XmlCell(FinancialMathEngine.sumMoneyOf(pendingTransactions) { it.effectivePaidAmount }, "TotalRowNum"),
+            XmlCell(FinancialMathEngine.sumMoneyOf(pendingTransactions) { it.remainingAmount }, "TotalRowNum"),
             XmlCell(tr(language, "Auto-Sync Imewashwa", "Auto-Synced"), "TotalRow")
         ))
         sb.append("  </Table>\n </Worksheet>\n")
@@ -1121,12 +1130,13 @@ object ColorReportExporter {
                 "Date,Auto_Bucket,Direction,Description,Party,Category,Money_In,Money_Out,Running_Balance,Method,Reference,Color_Hex,Color_Meaning\n"
             )
         )
-        var running = 0.0
+        val csvChronoBalances = FinancialMathEngine.computeChronologicalRunningBalances(pureTransactions)
         pureTransactions.forEach { t ->
             val isIn = t.isIncome
-            val inAmt = if (isIn) t.amount else 0.0
-            val outAmt = if (!isIn) t.amount else 0.0
-            running += (inAmt - outAmt)
+            val cleanAmt = FinancialMathEngine.safeMoney(t.amount)
+            val inAmt = if (isIn) cleanAmt else 0.0
+            val outAmt = if (!isIn) cleanAmt else 0.0
+            val rowBalance = csvChronoBalances[t.id] ?: 0.0
             val bucket = if (isIn) AutoBucket.MONEY_IN else AutoBucket.EXPENSE
             sb.append(csv(t.date)).append(',')
                 .append(csv(bucket.label(language))).append(',')
@@ -1136,7 +1146,7 @@ object ColorReportExporter {
                 .append(csv(FormatUtils.localizedCategory(t.category, language))).append(',')
                 .append(num(inAmt)).append(',')
                 .append(num(outAmt)).append(',')
-                .append(num(running)).append(',')
+                .append(num(rowBalance)).append(',')
                 .append(csv(FormatUtils.localizedMethod(t.method, language))).append(',')
                 .append(csv(t.reference)).append(',')
                 .append(csv(bucket.colorHex)).append(',')

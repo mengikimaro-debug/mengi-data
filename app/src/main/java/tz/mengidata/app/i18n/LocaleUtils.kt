@@ -96,8 +96,17 @@ object FormatUtils {
         return date.plusMonths(months.toLong()).format(isoDateFormatter)
     }
 
-    fun monthKey(isoDate: String): String =
-        if (isoDate.length >= 7) isoDate.substring(0, 7) else todayIso().substring(0, 7)
+    private val isoMonthPrefixRegex = Regex("^\\d{4}-(0[1-9]|1[0-2])")
+    private val isoDatePrefixRegex = Regex("^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])")
+
+    fun monthKey(isoDate: String): String {
+        val clean = isoDate.trim()
+        return if (clean.length >= 7 && isoMonthPrefixRegex.containsMatchIn(clean)) {
+            clean.substring(0, 7)
+        } else {
+            todayIso().substring(0, 7)
+        }
+    }
 
     fun shortMonthLabel(monthKey: String, lang: AppLanguage): String {
         val monthNum = if (monthKey.length >= 2) monthKey.substring(monthKey.length - 2).toIntOrNull() else null
@@ -174,8 +183,9 @@ object FormatUtils {
 
     fun isDateInPeriod(isoDate: String, period: PeriodFilter): Boolean {
         if (period == PeriodFilter.ALL) return true
-        if (isoDate.length < 10) return false
-        val datePart = isoDate.substring(0, 10)
+        val clean = isoDate.trim()
+        if (clean.length < 10 || !isoDatePrefixRegex.containsMatchIn(clean)) return false
+        val datePart = clean.substring(0, 10)
         val today = LocalDate.now()
         return when (period) {
             PeriodFilter.DAY -> datePart == today.format(isoDateFormatter)
@@ -191,8 +201,9 @@ object FormatUtils {
     }
 
     fun isOverdue(dueDateIso: String): Boolean {
-        if (dueDateIso.isBlank()) return false
-        return dueDateIso < todayIso()
+        val clean = dueDateIso.trim()
+        if (clean.length < 10 || !isoDatePrefixRegex.containsMatchIn(clean)) return false
+        return clean.substring(0, 10) < todayIso()
     }
 
     private fun parseLocalDateFast(iso: String): LocalDate? {
