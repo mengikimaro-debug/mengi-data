@@ -36,7 +36,8 @@ object CurrencyExchangeService {
 
     private val LIVE_ENDPOINTS = listOf(
         "https://open.er-api.com/v6/latest/USD",
-        "https://api.exchangerate-api.com/v4/latest/USD"
+        "https://api.exchangerate-api.com/v4/latest/USD",
+        "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json"
     )
 
     private const val CONNECT_TIMEOUT_MS = 3_500
@@ -44,8 +45,8 @@ object CurrencyExchangeService {
     private const val MAX_RESPONSE_BYTES = 256 * 1024
 
     /**
-     * Fetches real-time exchange rates relative to 1 USD from public HTTPS market feeds.
-     * Returns null if offline or unreachable so caller can seamlessly fall back to cached rates.
+     * Fetches real-time exchange rates relative to 1 USD from 3 independent public HTTPS market feeds.
+     * Enforces strict HTTPS even after redirects and returns null if offline so caller falls back cleanly.
      */
     fun fetchLiveRatesPerUsd(): ExchangeRateSnapshot? {
         for (endpoint in LIVE_ENDPOINTS) {
@@ -62,6 +63,7 @@ object CurrencyExchangeService {
                 }
                 try {
                     val code = conn.responseCode
+                    if (!"https".equals(conn.url?.protocol, ignoreCase = true)) return@runCatching null
                     if (code !in 200..299) return@runCatching null
                     val body = readBoundedUtf8(conn.inputStream, MAX_RESPONSE_BYTES) ?: return@runCatching null
                     parseRatesJson(body)
@@ -96,17 +98,21 @@ object CurrencyExchangeService {
     }
 
     /**
-     * Parses a JSON object containing a `"rates"` map (or flat currency map) into a validated
-     * map of all supported currencies per 1 USD.
+     * Parses a JSON object containing a `"rates"` map, `"usd"` lowercase CDN map, or flat currency map
+     * into a validated map of all supported currencies per 1 USD.
      */
     fun parseRatesJson(json: String): Map<String, Double>? {
         if (json.isBlank()) return null
         return runCatching {
             val root = Json.parseToJsonElement(json).jsonObject
-            val ratesObj = (root["rates"] as? JsonObject) ?: root
+            val ratesObj = (root["rates"] as? JsonObject)
+                ?: (root["usd"] as? JsonObject)
+                ?: root
             val result = LinkedHashMap<String, Double>()
             for (option in FormatUtils.supportedCurrencies) {
-                val value = ratesObj[option.code]?.jsonPrimitive?.doubleOrNull
+                val rawPrimitive = ratesObj[option.code]
+                    ?: ratesObj[option.code.lowercase(Locale.ROOT)]
+                val value = rawPrimitive?.jsonPrimitive?.doubleOrNull
                 if (value != null && value.isFinite() && value > 0.0) {
                     result[option.code] = value
                 }

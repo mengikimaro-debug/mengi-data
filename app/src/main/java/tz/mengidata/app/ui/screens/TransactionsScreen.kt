@@ -281,7 +281,6 @@ fun TransactionsScreen(
         ) {
             item(key = "header") {
                 OneUiScreenHeader(
-                    eyebrow = tr(language, "Kitabu cha Fedha", "Cash Ledger"),
                     title = tr(language, "Miamala", "Transactions"),
                     trailing = {
                         Surface(
@@ -534,12 +533,7 @@ fun TransactionsScreen(
                         EmptyStateCard(
                             icon = Icons.Rounded.AccountBalanceWallet,
                             title = tr(language, "Hakuna malipo yanayosubiri", "No pending payments"),
-                            subtitle = tr(
-                                language,
-                                "Hifadhi malipo yanayosubiri pamoja na jina, simu, eneo na kiasi kilicholipwa.",
-                                "Track pending payments with name, phone, location, and partial or full payment status."
-                            ),
-                            actionLabel = tr(language, "Ongeza Malipo Yanayosubiri", "Add Pending Payment"),
+                            actionLabel = tr(language, "Ongeza", "Add"),
                             onAction = {
                                 editingPending = null
                                 showPendingEditor = true
@@ -909,12 +903,7 @@ fun TransactionsScreen(
                     item(key = "empty") {
                         EmptyStateCard(
                             icon = Icons.Rounded.AccountBalanceWallet,
-                            title = tr(language, "Hakuna miamala", "No transactions found"),
-                            subtitle = tr(
-                                language,
-                                "Ongeza muamala mpya wa mapato, matumizi, bili ya nyumbani au akiba.",
-                                "Add a new income, expense, household bill, or savings entry."
-                            ),
+                            title = tr(language, "Hakuna miamala", "No transactions"),
                             actionLabel = tr(language, "Ongeza Muamala", "Add Transaction"),
                             onAction = {
                                 editingTxn = null

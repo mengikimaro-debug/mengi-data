@@ -180,7 +180,6 @@ fun InvoicesScreen(
         ) {
             item(key = "header") {
                 OneUiScreenHeader(
-                    eyebrow = tr(language, "Ankara za Biashara & PDF", "Business Invoicing & PDF"),
                     title = tr(language, "Ankara", "Invoices")
                 )
             }
@@ -286,7 +285,7 @@ fun InvoicesScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = tr(language, "Hifadhi ya PDF za Ankara (Simu)", "Saved PDF Invoices (Phone Storage)"),
+                                    text = tr(language, "PDF za Ankara", "Saved PDFs"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -371,8 +370,7 @@ fun InvoicesScreen(
                 item(key = "empty") {
                     EmptyStateCard(
                         icon = Icons.Rounded.Description,
-                        title = tr(language, "Hakuna ankara", "No invoices yet"),
-                        subtitle = tr(language, "Unda ankara ya kitaalamu na pakua PDF kwa mteja wako.", "Create a branded invoice and export a clean PDF."),
+                        title = tr(language, "Hakuna ankara", "No invoices"),
                         actionLabel = tr(language, "Unda Ankara", "Create Invoice"),
                         onAction = {
                             editingInvoice = null
@@ -1540,12 +1538,7 @@ private fun SavedPublicPdfsSheet(
             if (savedPdfs.isEmpty()) {
                 item(key = "saved_pdfs_empty") {
                     EmptyStateCard(
-                        title = tr(language, "Hakuna PDF iliyohifadhiwa bado", "No saved PDFs yet"),
-                        subtitle = tr(
-                            language,
-                            "Fungua ankara yoyote na bonyeza 'Hifadhi PDF' ili ihifadhiwe moja kwa moja kwenye Documents/Mengidata/Ankara.",
-                            "Open any invoice and tap 'Save PDF' to store it directly in Documents/Mengidata/Ankara."
-                        ),
+                        title = tr(language, "Hakuna PDF bado", "No saved PDFs"),
                         icon = Icons.Rounded.PictureAsPdf
                     )
                 }

@@ -208,59 +208,73 @@ class AppUpdateManager(private val context: Context) {
     }
 
     suspend fun checkForUpdate(): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
-        runCatching {
-            val connection = openHttpsConnection(
-                GITHUB_API_LATEST_RELEASE,
-                connectTimeoutMs = 8_000,
-                readTimeoutMs = 10_000
-            )
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            try {
-                val code = connection.responseCode
-                if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-                    throw IllegalStateException("Hakuna release ya umma iliyochapishwa kwenye GitHub bado.")
-                }
-                if (code !in 200..299) {
-                    throw IllegalStateException("GitHub haipatikani sasa (HTTP $code).")
-                }
-                val bodyText = readUtf8Bounded(connection.inputStream, MAX_JSON_BYTES)
-                val release = JSONObject(bodyText)
-                val tagVersion = normalizeVersion(release.optString("tag_name", ""))
-                if (tagVersion.isEmpty()) {
-                    throw IllegalStateException("Release ya GitHub haina namba ya toleo sahihi.")
-                }
-
-                if (compareVersions(tagVersion, currentVersionName) <= 0) {
-                    return@runCatching null // Already up to date
-                }
-
-                val apkAsset = findApkAsset(release.optJSONArray("assets"))
-                    ?: throw IllegalStateException("Toleo $tagVersion halina faili la APK bado.")
-
-                val downloadUrl = apkAsset.optString("browser_download_url", "")
-                val assetName = apkAsset.optString("name", "Mengidata.apk")
-                val size = apkAsset.optLong("size", 0L)
-                val uri = Uri.parse(downloadUrl)
-
-                if (!"https".equals(uri.scheme, ignoreCase = true) ||
-                    uri.host !in ALLOWED_INITIAL_HOSTS ||
-                    size <= 0L || size > MAX_APK_BYTES
-                ) {
-                    throw IllegalStateException("Anwani au ukubwa wa APK ya release si salama.")
-                }
-
-                UpdateInfo(
-                    version = tagVersion,
-                    releaseNotes = release.optString("body", "").trim(),
-                    downloadUrl = downloadUrl,
-                    assetName = assetName,
-                    expectedSizeBytes = size,
-                    htmlReleaseUrl = release.optString("html_url", RELEASES_PAGE_URL)
+        var lastError: Throwable? = null
+        for (attempt in 0..1) {
+            val attemptResult = runCatching {
+                val connection = openHttpsConnection(
+                    GITHUB_API_LATEST_RELEASE,
+                    connectTimeoutMs = 8_000,
+                    readTimeoutMs = 10_000
                 )
-            } finally {
-                connection.disconnect()
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                try {
+                    val code = connection.responseCode
+                    if (code == HttpURLConnection.HTTP_NOT_FOUND) {
+                        throw IllegalStateException("Hakuna release ya umma iliyochapishwa kwenye GitHub bado.")
+                    }
+                    if (code !in 200..299) {
+                        throw IllegalStateException("GitHub haipatikani sasa (HTTP $code).")
+                    }
+                    val bodyText = readUtf8Bounded(connection.inputStream, MAX_JSON_BYTES)
+                    val release = JSONObject(bodyText)
+                    val tagVersion = normalizeVersion(release.optString("tag_name", ""))
+                    if (tagVersion.isEmpty()) {
+                        throw IllegalStateException("Release ya GitHub haina namba ya toleo sahihi.")
+                    }
+
+                    if (compareVersions(tagVersion, currentVersionName) <= 0) {
+                        return@runCatching null // Already up to date
+                    }
+
+                    val apkAsset = findApkAsset(release.optJSONArray("assets"))
+                        ?: throw IllegalStateException("Toleo $tagVersion halina faili la APK bado.")
+
+                    val downloadUrl = apkAsset.optString("browser_download_url", "")
+                    val assetName = apkAsset.optString("name", "Mengidata.apk")
+                    val size = apkAsset.optLong("size", 0L)
+                    val uri = Uri.parse(downloadUrl)
+
+                    if (!"https".equals(uri.scheme, ignoreCase = true) ||
+                        uri.host !in ALLOWED_INITIAL_HOSTS ||
+                        size <= 0L || size > MAX_APK_BYTES
+                    ) {
+                        throw IllegalStateException("Anwani au ukubwa wa APK ya release si salama.")
+                    }
+
+                    UpdateInfo(
+                        version = tagVersion,
+                        releaseNotes = release.optString("body", "").trim(),
+                        downloadUrl = downloadUrl,
+                        assetName = assetName,
+                        expectedSizeBytes = size,
+                        htmlReleaseUrl = release.optString("html_url", RELEASES_PAGE_URL)
+                    )
+                } finally {
+                    connection.disconnect()
+                }
+            }
+            if (attemptResult.isSuccess) return@withContext attemptResult
+            val err = attemptResult.exceptionOrNull()
+            lastError = err
+            // Do not retry deterministic domain validation failures
+            if (err is IllegalStateException || err is CancellationException) {
+                return@withContext attemptResult
+            }
+            if (attempt == 0) {
+                delay(450L)
             }
         }
+        Result.failure(lastError ?: IllegalStateException("Imeshindwa kukagua sasisho."))
     }
 
     private data class ResolvedDownloadTarget(

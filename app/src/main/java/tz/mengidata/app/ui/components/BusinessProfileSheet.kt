@@ -108,23 +108,13 @@ fun BusinessProfileSheet(
                         modifier = Modifier.size(22.dp)
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tr(language, "Taarifa za Biashara & Ankara", "Business Profile & Invoice Defaults"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = tr(
-                            language,
-                            "Zinaonekana kwenye ankara za PDF na risiti.",
-                            "Printed on your PDF invoices and business headers."
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = tr(language, "Taarifa za Biashara & Ankara", "Business Profile & Invoices"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
             }
 
             Spacer(Modifier.height(4.dp))

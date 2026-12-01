@@ -589,7 +589,7 @@ fun PeriodSelectorRow(
 fun EmptyStateCard(
     icon: ImageVector,
     title: String,
-    subtitle: String,
+    subtitle: String = "",
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -621,11 +621,13 @@ fun EmptyStateCard(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (actionLabel != null && onAction != null) {
                 Spacer(Modifier.height(4.dp))
                 Button(

@@ -263,8 +263,7 @@ fun GlobalSearchSheet(
             if (results.isEmpty()) {
                 EmptyStateCard(
                     icon = Icons.Rounded.Search,
-                    title = tr(language, "Hakuna matokeo", "No matching records"),
-                    subtitle = tr(language, "Jaribu kutafuta kwa jina la mteja, kundi, au namba ya ankara.", "Try searching by customer name, category, or invoice number.")
+                    title = tr(language, "Hakuna matokeo", "No matching records")
                 )
             } else {
                 LazyColumn(

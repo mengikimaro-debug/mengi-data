@@ -27,7 +27,11 @@ class EveningReminderReceiver : BroadcastReceiver() {
         val action = intent?.action ?: return
         val appCtx = context.applicationContext
 
-        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+        if (action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED
+        ) {
             runCatching { EveningReminderScheduler.scheduleDailyEveningReminder(appCtx) }
             runCatching { AndroidSystemBackupScheduler.ensurePeriodicBackupScheduled(appCtx) }
             return
@@ -48,6 +52,8 @@ class EveningReminderReceiver : BroadcastReceiver() {
                 withTimeoutOrNull(8_000L) {
                     val app = MengiApplication.fromOrNull(appCtx)
                     val prefs = app?.prefs ?: AppPreferences(appCtx)
+                    if (!prefs.notificationsEnabled.value) return@withTimeoutOrNull
+
                     val db = app?.database ?: MengiDatabase.getInstance(appCtx)
                     val notifier = app?.notificationManager ?: MengiNotificationManager(appCtx)
                     runCatching { notifier.ensureNotificationChannels() }
@@ -57,27 +63,31 @@ class EveningReminderReceiver : BroadcastReceiver() {
                     val currency = settings.currency.ifBlank { "TZS" }
                     val language = prefs.language.value
 
-                    val pendingTxns = runCatching { db.pendingTransactionDao().getAll() }
-                        .getOrDefault(emptyList())
-                    if (pendingTxns.isNotEmpty()) {
-                        runCatching {
-                            notifier.notifyPendingTransactionsReminder(
-                                pendingItems = pendingTxns,
-                                currency = currency,
-                                language = language
-                            )
+                    if (prefs.transactionAlertsEnabled.value) {
+                        val pendingTxns = runCatching { db.pendingTransactionDao().getAll() }
+                            .getOrDefault(emptyList())
+                        if (pendingTxns.isNotEmpty()) {
+                            runCatching {
+                                notifier.notifyPendingTransactionsReminder(
+                                    pendingItems = pendingTxns,
+                                    currency = currency,
+                                    language = language
+                                )
+                            }
                         }
                     }
 
-                    val bills = runCatching { db.billDao().getAll() }
-                        .getOrDefault(emptyList())
-                    if (bills.any { !it.paid }) {
-                        runCatching {
-                            notifier.notifyUnpaidBillsEveningReminder(
-                                bills = bills,
-                                currency = currency,
-                                language = language
-                            )
+                    if (prefs.billAlertsEnabled.value) {
+                        val bills = runCatching { db.billDao().getAll() }
+                            .getOrDefault(emptyList())
+                        if (bills.any { !it.paid }) {
+                            runCatching {
+                                notifier.notifyUnpaidBillsEveningReminder(
+                                    bills = bills,
+                                    currency = currency,
+                                    language = language
+                                )
+                            }
                         }
                     }
                 }

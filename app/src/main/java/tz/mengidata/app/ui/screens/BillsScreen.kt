@@ -231,7 +231,6 @@ fun BillsScreen(
         ) {
             item(key = "header", contentType = "header") {
                 OneUiScreenHeader(
-                    eyebrow = tr(language, "Uchambuzi wa Bili Kila Siku", "Daily Bills & Spending"),
                     title = tr(language, "Bili", "Bills"),
                     trailing = {
                         Row(
@@ -454,22 +453,9 @@ fun BillsScreen(
                     EmptyStateCard(
                         icon = if (isHouseholdTab) Icons.Rounded.Home else Icons.AutoMirrored.Rounded.ReceiptLong,
                         title = if (isHouseholdTab) {
-                            tr(language, "Hakuna bili ya nyumbani", "No household bills yet")
+                            tr(language, "Hakuna bili ya nyumbani", "No household bills")
                         } else {
-                            tr(language, "Hakuna bili binafsi", "No personal bills yet")
-                        },
-                        subtitle = if (isHouseholdTab) {
-                            tr(
-                                language,
-                                "Bili na matumizi ya nyumbani hupangwa kiotomatiki kwa kila siku hapa.",
-                                "Household bills and expenses are automatically grouped per day here."
-                            )
-                        } else {
-                            tr(
-                                language,
-                                "Bili na matumizi yako binafsi hupangwa kiotomatiki kwa kila siku hapa.",
-                                "Your personal bills and daily expenses are automatically grouped per day here."
-                            )
+                            tr(language, "Hakuna bili binafsi", "No personal bills")
                         },
                         actionLabel = if (isHouseholdTab) {
                             tr(language, "Ongeza Bili ya Nyumbani", "Add Household Bill")

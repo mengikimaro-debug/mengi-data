@@ -71,18 +71,69 @@ abstract class MengiDatabase : RoomDatabase() {
         val totalRows: Int = 0
     )
 
+    data class DatabaseDiagnostics(
+        val integrityOk: Boolean = true,
+        val sizeBytes: Long = 0L,
+        val pageCount: Int = 0,
+        val freelistPages: Int = 0,
+        val walModeActive: Boolean = true
+    ) {
+        val sizeKb: Long get() = (sizeBytes / 1024L).coerceAtLeast(0L)
+    }
+
     /**
-     * Safely measures database read latency and returns the active tier's SQLite memory budget.
-     * Avoids mutating connection-level PRAGMAs (temp_store, synchronous, mmap_size) that throw
-     * SQLiteException when Room is concurrently executing a transaction on startup.
+     * Reads real-time SQLite health diagnostics (B-tree quick_check, page footprint,
+     * freelist pages, and WAL journal mode) safely without blocking active transactions.
+     */
+    fun readDiagnostics(): DatabaseDiagnostics {
+        return runCatching {
+            val db = openHelper.readableDatabase
+            if (db.inTransaction()) return@runCatching DatabaseDiagnostics()
+            val integrityOk = db.query("PRAGMA quick_check").use { c ->
+                c.moveToFirst() && c.getString(0).equals("ok", ignoreCase = true)
+            }
+            val pageCount = db.query("PRAGMA page_count").use { c ->
+                if (c.moveToFirst()) c.getInt(0).coerceAtLeast(0) else 0
+            }
+            val pageSize = db.query("PRAGMA page_size").use { c ->
+                if (c.moveToFirst()) c.getInt(0).coerceAtLeast(0) else 4096
+            }
+            val freelist = db.query("PRAGMA freelist_count").use { c ->
+                if (c.moveToFirst()) c.getInt(0).coerceAtLeast(0) else 0
+            }
+            val walMode = db.query("PRAGMA journal_mode").use { c ->
+                c.moveToFirst() && c.getString(0).equals("wal", ignoreCase = true)
+            }
+            DatabaseDiagnostics(
+                integrityOk = integrityOk,
+                sizeBytes = pageCount.toLong() * pageSize.toLong(),
+                pageCount = pageCount,
+                freelistPages = freelist,
+                walModeActive = walMode
+            )
+        }.getOrDefault(DatabaseDiagnostics())
+    }
+
+    /**
+     * Safely applies connection-level SQLite page cache and memory-mapped I/O budgets
+     * when no transaction is open, then measures real database query latency.
      */
     fun applyPerformancePragmas(
         cacheKb: Int,
         mmapBytes: Long,
-        @Suppress("UNUSED_PARAMETER") tempInMemory: Boolean
+        tempInMemory: Boolean
     ): DbTuningResult {
         val safeCacheKb = cacheKb.coerceIn(1024, 32768)
         val safeMmap = mmapBytes.coerceIn(0L, 128L * 1024L * 1024L)
+        runCatching {
+            val db = openHelper.writableDatabase
+            if (!db.inTransaction()) {
+                runCatching { db.query("PRAGMA cache_size = -$safeCacheKb").use { it.moveToFirst() } }
+                runCatching { db.query("PRAGMA mmap_size = $safeMmap").use { it.moveToFirst() } }
+                val tempStore = if (tempInMemory) "MEMORY" else "DEFAULT"
+                runCatching { db.query("PRAGMA temp_store = $tempStore").use { it.moveToFirst() } }
+            }
+        }
         val (latencyMs, rows) = probeQueryLatency()
         return DbTuningResult(
             cacheMb = (safeCacheKb / 1024).coerceAtLeast(1),
@@ -94,7 +145,9 @@ abstract class MengiDatabase : RoomDatabase() {
     }
 
     /**
-     * Performs safe, non-blocking SQLite WAL checkpoint and measures database query latency.
+     * Performs safe, non-blocking SQLite WAL checkpoint, runs SQLite query-planner
+     * optimization (`PRAGMA optimize`), reclaims unused SQLite heap (`PRAGMA shrink_memory`),
+     * and applies active tier memory budgets.
      */
     fun optimizeAndShrinkMemory(
         cacheKb: Int,
@@ -105,6 +158,8 @@ abstract class MengiDatabase : RoomDatabase() {
             val db = openHelper.writableDatabase
             if (!db.inTransaction()) {
                 db.query("PRAGMA wal_checkpoint(PASSIVE)").use { it.moveToFirst() }
+                runCatching { db.query("PRAGMA optimize").use { it.moveToFirst() } }
+                runCatching { db.query("PRAGMA shrink_memory").use { it.moveToFirst() } }
                 true
             } else {
                 false
@@ -253,6 +308,8 @@ abstract class MengiDatabase : RoomDatabase() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 super.onOpen(db)
                 runCatching { db.query("PRAGMA busy_timeout = 8000").use { it.moveToFirst() } }
+                runCatching { db.query("PRAGMA synchronous = NORMAL").use { it.moveToFirst() } }
+                runCatching { db.query("PRAGMA temp_store = MEMORY").use { it.moveToFirst() } }
                 runCatching { db.execSQL("PRAGMA foreign_keys = ON") }
             }
         }

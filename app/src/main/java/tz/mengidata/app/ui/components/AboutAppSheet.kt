@@ -22,24 +22,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Copyright
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -70,78 +60,10 @@ import tz.mengidata.app.security.CopyrightIntegrityReport
 import tz.mengidata.app.security.CopyrightVault
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
-private data class AboutWorkflowStep(
-    val stepNumber: Int,
-    val icon: ImageVector,
-    val titleSw: String,
-    val titleEn: String,
-    val bodySw: String,
-    val bodyEn: String
-)
-
 private const val FOUNDER_NAME = "Mr Reg Kimaro"
 private const val FOUNDER_PHONE_DISPLAY = "+255 675 160 551"
 private const val FOUNDER_PHONE_E164 = "+255675160551"
 private const val FOUNDER_WHATSAPP_URL = "https://wa.me/255675160551"
-
-private val AboutWorkflowSteps = listOf(
-    AboutWorkflowStep(
-        stepNumber = 1,
-        icon = Icons.Rounded.Home,
-        titleSw = "Dashibodi & Muhtasari wa Papo Hapo",
-        titleEn = "Dashboard & Instant Financial Overview",
-        bodySw = "Ukifungua app unaona mara moja salio lako halisi (Zero-Loss Ledger), jumla ya mapato, matumizi, bili na akiba. Unaweza pia kutumia 'Ingiza Haraka' (Smart Auto-Entry) ambapo mfumo unatambua kiotomatiki kama muamala ni Mapato, Matumizi, Bili ya Nyumbani, Bili Binafsi, au Akiba.",
-        bodyEn = "Upon opening the app, you immediately see your verified cash balance (Zero-Loss Ledger), income, expenses, bills, and savings. Smart Auto-Entry automatically classifies entries into Income, Expenses, Household Bills, Personal Bills, or Savings."
-    ),
-    AboutWorkflowStep(
-        stepNumber = 2,
-        icon = Icons.Rounded.AccountBalanceWallet,
-        titleSw = "Ledger & Malipo Yanayosubiri",
-        titleEn = "Cash Ledger & Pending Payments",
-        bodySw = "Sehemu ya Ledger inahifadhi historia yote ya fedha iliyopangwa kwa siku, makundi na ripoti za PDF/CSV. Ndani ya bar ya Ledger pia kuna sehemu ya 'Inayosubiri' kwa ajili ya malipo yanayosubiri — rekodi jina, namba ya simu (unaweza kupiga simu moja kwa moja), eneo, maelezo ya muamala, na fuatilia kama hajalipa, amelipa nusu (mfumo ukionyesha bado kiasi gani), au kalipa kiasi chote, kisha hamishia kwenye Ledger kuu.",
-        bodyEn = "The Ledger records all income and expenses grouped by day and category with PDF/CSV exports. Inside the Ledger bar, the Pending section tracks pending payments with name, tap-to-call phone number, location, full notes, and payment status (Unpaid, Partial with exact remaining balance, or Paid in Full), with one-tap posting to the main Ledger."
-    ),
-    AboutWorkflowStep(
-        stepNumber = 3,
-        icon = Icons.AutoMirrored.Rounded.ReceiptLong,
-        titleSw = "Bili: Household Bill dhidi ya Personal Bill",
-        titleEn = "Bills: Household vs Personal Comparison",
-        bodySw = "Ndani ya bar ya Bili, mfumo unatenganisha kiotomatiki Bili za Nyumbani (Household Bill) na Bili Binafsi (Personal Bill), kila moja ikiwa na orodha yake ya matumizi kwa kila siku (per day). Unaweza kulinganisha mara moja kundi lipi liko juu, kulipa bili kwa mguso mmoja (inaingia kwenye Ledger kiotomatiki), na kupata onyo bili kubwa inapoingizwa.",
-        bodyEn = "Inside the Bills bar, Household Bills and Personal Bills are separated into dedicated per-day lists so you can compare which category is higher at a glance, mark bills paid with automatic ledger sync, and receive large-bill warnings."
-    ),
-    AboutWorkflowStep(
-        stepNumber = 4,
-        icon = Icons.Rounded.Description,
-        titleSw = "Ankara za Wateja (Invoices & PDF)",
-        titleEn = "Customer Invoices & PDF Sharing",
-        bodySw = "Tengeneza ankara za kitaalamu zenye jina la biashara yako, nembo, bidhaa, punguzo na VAT. Fuatilia wateja waliolipa nusu au waliokamilisha, pakua PDF, na tuma risiti au ankara kwa mteja moja kwa moja kupitia WhatsApp au barua pepe.",
-        bodyEn = "Create professional customer invoices with your business details, line items, discounts, and VAT. Track partial or full client payments, export crisp PDFs, and share them directly."
-    ),
-    AboutWorkflowStep(
-        stepNumber = 5,
-        icon = Icons.Rounded.Savings,
-        titleSw = "Akiba & Malengo (Savings Vault)",
-        titleEn = "Savings Goals & Vault",
-        bodySw = "Weka malengo ya akiba (kama mfuko wa dharura, kodi au upanuzi wa biashara), fuatilia asilimia ya maendeleo, na weka au toa akiba huku mfumo ukihakikisha kila shilingi inasawazishwa na kitabu cha fedha bila upotevu.",
-        bodyEn = "Create savings goals (emergency fund, rent, or expansion), monitor progress percentages, and record deposits or withdrawals synchronized cleanly with your zero-loss cash ledger."
-    ),
-    AboutWorkflowStep(
-        stepNumber = 6,
-        icon = Icons.Rounded.NotificationsActive,
-        titleSw = "Vikumbusho vya Mfumo wa Android (Auto)",
-        titleEn = "Automatic Android System Notifications",
-        bodySw = "App inaungana moja kwa moja na mfumo wa taarifa za Android wa simu yako kukukumbusha kiotomatiki kila siku jioni (Saa 1:00 Jioni / 19:00) kuhusu malipo yanayosubiri pamoja na bili ambazo bado hazijalipwa — hata app ikiwa imefungwa au simu ikizimwa na kuwashwa tena.",
-        bodyEn = "Integrates directly with Android System Notifications to automatically remind you every evening at 7:00 PM about pending payments and unpaid bills—even when the app is closed or after a device reboot."
-    ),
-    AboutWorkflowStep(
-        stepNumber = 7,
-        icon = Icons.Rounded.Security,
-        titleSw = "100% Offline, Biometric, Hatimiliki & Ufanisi",
-        titleEn = "100% Offline, Biometrics, Copyright & Speed",
-        bodySw = "Taarifa zako zote zinahifadhiwa salama kwenye simu yako bila kuhitaji intaneti, zikiwa na ulinzi wa Biometric (Alama ya Kidole / Uso), PIN Lock, Privacy Mask, Anti-Screenshot (FLAG_SECURE), Hatimiliki & Ulinzi wa Nakala, Recovery Vault, nakala ya hifadhi ya simu, na injini ya ufanisi inayorekebisha kasi kulingana na simu yoyote.",
-        bodyEn = "All records stay private and 100% offline on your device with AndroidX Biometric App Lock (Fingerprint / Face), 4-Digit PIN Lock, Privacy Mask, FLAG_SECURE anti-screenshot guard, Copyright & Anti-Clone verification, Recovery Vault, phone storage backups, and a Device-Adaptive Performance Engine."
-    )
-)
 
 /**
  * Matte Android 17 "About App" bottom sheet triggered from the slide drawer below Settings,
@@ -261,47 +183,6 @@ fun AboutAppSheet(
                                         )
                                     }
                                 }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = tr(
-                                        language,
-                                        "Mfumo Kamili wa Usimamizi wa Fedha za Biashara & Binafsi",
-                                        "Complete Business & Personal Finance Management Suite"
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (colors.isDark) Color(0xFFB5C3D2) else Color(0xFFCFD9E6)
-                                )
-                            }
-                        }
-
-                        Surface(
-                            color = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
-                            border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B394A) else Color(0xFF354961)),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.VerifiedUser,
-                                    contentDescription = null,
-                                    tint = if (colors.isDark) Color(0xFF8AAEE0) else Color(0xFFECEAE3),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = tr(
-                                        language,
-                                        "Hesabu Salama (Zero-Loss) · Bila Intaneti 100% · Kasi kwa Simu Yoyote",
-                                        "Zero-Loss Accounting · 100% Offline · Adaptive Speed for Every Phone"
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
-                                )
                             }
                         }
                     }
@@ -503,16 +384,6 @@ fun AboutAppSheet(
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = colors.cardBorder)
-                Spacer(Modifier.height(10.dp))
-
-                Text(
-                    text = CopyrightVault.prohibitionStatement(language),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 Spacer(Modifier.height(12.dp))
 
                 OutlinedButton(
@@ -535,77 +406,6 @@ fun AboutAppSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-            }
-
-            // Full End-to-End Guide Section
-            Text(
-                text = tr(
-                    language,
-                    "Jinsi App Inavyofanya Kazi (Mwanzo Mwisho)",
-                    "How VaultLedger Works (Start to Finish)"
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-
-            AboutWorkflowSteps.forEach { step ->
-                MengiCard(contentPadding = 14.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = step.icon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
-                                ) {
-                                    Text(
-                                        text = "${step.stepNumber}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Text(
-                                    text = if (language == AppLanguage.EN) step.titleEn else step.titleSw,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Text(
-                                text = if (language == AppLanguage.EN) step.bodyEn else step.bodySw,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
                 }
             }
 

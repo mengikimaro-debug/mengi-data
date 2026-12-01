@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.view.Choreographer
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -43,6 +44,64 @@ class MainActivity : FragmentActivity() {
     private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
     private var powerSaveReceiver: BroadcastReceiver? = null
     private var displayListener: DisplayManager.DisplayListener? = null
+
+    private var frameMonitorActive: Boolean = false
+    private var frameWindowStartNs: Long = 0L
+    private var lastFrameTimeNs: Long = 0L
+    private var frameCountInWindow: Int = 0
+    private var jankyFramesInWindow: Int = 0
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!frameMonitorActive) return
+            if (frameWindowStartNs == 0L) {
+                frameWindowStartNs = frameTimeNanos
+                lastFrameTimeNs = frameTimeNanos
+                frameCountInWindow = 0
+                jankyFramesInWindow = 0
+            } else {
+                val deltaNs = frameTimeNanos - lastFrameTimeNs
+                lastFrameTimeNs = frameTimeNanos
+                frameCountInWindow++
+                // Compute frame budget dynamically from current display refresh rate
+                val displayHz = runCatching { display?.refreshRate }.getOrNull()
+                    ?.takeIf { it >= 30f && it <= 240f } ?: 60f
+                val budgetNs = (1_000_000_000.0 / displayHz).toLong()
+                if (deltaNs > (budgetNs * 1.65).toLong()) {
+                    jankyFramesInWindow++
+                }
+                val windowElapsedNs = frameTimeNanos - frameWindowStartNs
+                if (windowElapsedNs >= 1_500_000_000L && frameCountInWindow > 0) {
+                    val measuredFps = ((frameCountInWindow * 1_000_000_000.0) / windowElapsedNs)
+                        .roundToInt()
+                        .coerceIn(15, displayHz.roundToInt().coerceAtLeast(60))
+                    val droppedPct = ((jankyFramesInWindow * 100) / frameCountInWindow).coerceIn(0, 100)
+                    runCatching { viewModel.updateLiveFrameMetrics(measuredFps, droppedPct) }
+                    frameWindowStartNs = frameTimeNanos
+                    frameCountInWindow = 0
+                    jankyFramesInWindow = 0
+                }
+            }
+            if (frameMonitorActive) {
+                runCatching { Choreographer.getInstance().postFrameCallback(this) }
+            }
+        }
+    }
+
+    private fun startLiveFrameMonitor() {
+        if (frameMonitorActive) return
+        frameMonitorActive = true
+        frameWindowStartNs = 0L
+        lastFrameTimeNs = 0L
+        frameCountInWindow = 0
+        jankyFramesInWindow = 0
+        runCatching { Choreographer.getInstance().postFrameCallback(frameCallback) }
+    }
+
+    private fun stopLiveFrameMonitor() {
+        if (!frameMonitorActive) return
+        frameMonitorActive = false
+        runCatching { Choreographer.getInstance().removeFrameCallback(frameCallback) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -186,10 +245,16 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        startLiveFrameMonitor()
         runCatching { viewModel.onResumeCheckInstallPermission() }
         runCatching { viewModel.refreshDevicePerformance(includeDbProbe = false) }
         runCatching { viewModel.refreshCopyrightIntegrity() }
         runCatching { viewModel.refreshAppBiometricStatus() }
+    }
+
+    override fun onPause() {
+        stopLiveFrameMonitor()
+        super.onPause()
     }
 
     override fun onTrimMemory(level: Int) {

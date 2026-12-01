@@ -114,8 +114,8 @@ fun BillsComparisonOverviewCard(
             verdictIcon = Icons.Rounded.AutoAwesome
             verdictText = tr(
                 language,
-                "Mfumo utalinganisha kiotomatiki ukiongeza bili au matumizi",
-                "System will auto-compare once bills or expenses are logged"
+                "Ongeza bili au matumizi",
+                "Add bills or expenses"
             )
         }
     }
@@ -131,7 +131,7 @@ fun BillsComparisonOverviewCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = tr(language, "Ulinganisho wa Matumizi · Auto", "Spending Comparison · Auto"),
+                text = tr(language, "Ulinganisho", "Comparison"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

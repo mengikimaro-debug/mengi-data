@@ -139,18 +139,11 @@ fun BusinessHealthScoreCard(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Column {
-                    Text(
-                        text = tr(language, "Afya ya Biashara", "Business Health"),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = tr(language, "Uchambuzi wa papo hapo", "Live financial intelligence"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = tr(language, "Afya ya Biashara", "Business Health"),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
             StatusPill(
                 text = report.grade.label(language),
@@ -448,8 +441,8 @@ fun RecognizedNameSuggestionsBar(
                         Icons.Rounded.Home,
                         tr(
                             language,
-                            "Jina limetambuliwa: $trimmedQuery — Bili ya Nyumbani (litahifadhiwa kama Bili ya Nyumbani).",
-                            "Name recognized: $trimmedQuery — Household Bill (will be saved under Household Bills)."
+                            "$trimmedQuery · Bili ya Nyumbani",
+                            "$trimmedQuery · Household Bill"
                         )
                     )
                 }
@@ -461,11 +454,7 @@ fun RecognizedNameSuggestionsBar(
                         colors.income,
                         colors.income,
                         Icons.Rounded.CheckCircle,
-                        tr(
-                            language,
-                            "Jina limetambuliwa: ${matched.name} (${matched.role.label(language)}$suffix)",
-                            "Recognized contact: ${matched.name} (${matched.role.label(language)}$suffix)"
-                        )
+                        "${matched.name} (${matched.role.label(language)}$suffix)"
                     )
                 }
                 else -> {
@@ -474,11 +463,7 @@ fun RecognizedNameSuggestionsBar(
                         MaterialTheme.colorScheme.primary,
                         MaterialTheme.colorScheme.onPrimaryContainer,
                         Icons.Rounded.AutoAwesome,
-                        tr(
-                            language,
-                            "Jina jipya \"$trimmedQuery\" — litatambuliwa na kuhifadhiwa kiotomatiki kwenye mfumo mzima.",
-                            "New name \"$trimmedQuery\" — will be saved and recognized automatically across the app."
-                        )
+                        tr(language, "Jina jipya: $trimmedQuery", "New name: $trimmedQuery")
                     )
                 }
             }
@@ -585,8 +570,8 @@ fun PartyDirectorySheet(
                     Text(
                         text = tr(
                             language,
-                            "Majina ${parties.size} (Miamala, Zinazosubiri, Bili, Akiba, Ankara) · Madai: ${FormatUtils.formatCompactMoney(totalOwed, currency)}",
-                            "${parties.size} names (Transactions, Pending, Bills, Savings, Invoices) · Receivables: ${FormatUtils.formatCompactMoney(totalOwed, currency)}"
+                            "Majina ${parties.size} · Madai: ${FormatUtils.formatCompactMoney(totalOwed, currency)}",
+                            "${parties.size} names · Receivables: ${FormatUtils.formatCompactMoney(totalOwed, currency)}"
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -633,12 +618,7 @@ fun PartyDirectorySheet(
             if (filtered.isEmpty()) {
                 EmptyStateCard(
                     icon = Icons.Rounded.Groups,
-                    title = tr(language, "Hakuna jina lililopatikana", "No names found"),
-                    subtitle = tr(
-                        language,
-                        "Andika jina lolote kwenye Miamala, Bili, Akiba au Ankara ili litambuliwe hapa kiotomatiki.",
-                        "Enter any name in Transactions, Bills, Savings, or Invoices to recognize it here automatically."
-                    )
+                    title = tr(language, "Hakuna jina lililopatikana", "No names found")
                 )
             } else {
                 LazyColumn(

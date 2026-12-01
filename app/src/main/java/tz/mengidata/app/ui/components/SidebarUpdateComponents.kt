@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
@@ -471,17 +470,10 @@ fun UpdateScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(10.dp))
-
                         val descriptionText = when (updateState) {
-                            is UpdateUiState.Available -> {
-                                val sizeStr = formatCompactSize(updateState.info.expectedSizeBytes)
-                                tr(
-                                    language,
-                                    "Sasisho jipya ($sizeStr) linajumuisha maboresho ya kasi na ulinzi wa kumbukumbu zako.",
-                                    "New release ($sizeStr) includes speed improvements with 100% zero-loss data preservation."
-                                )
-                            }
+                            is UpdateUiState.Available -> if (updateState.info.expectedSizeBytes > 0L) {
+                                formatCompactSize(updateState.info.expectedSizeBytes)
+                            } else ""
                             is UpdateUiState.Downloading -> {
                                 val done = formatCompactSize(updateState.downloadedBytes)
                                 val total = if (updateState.totalBytes > 0L) formatCompactSize(updateState.totalBytes) else "..."
@@ -489,29 +481,28 @@ fun UpdateScreen(
                             }
                             is UpdateUiState.Installing -> tr(
                                 language,
-                                "Bonyeza 'Install / Update' kwenye dirisha la Android lililofunguka.",
-                                "Tap 'Install / Update' on the Android system prompt to finish."
+                                "Bonyeza 'Install / Update' kwenye dirisha la Android.",
+                                "Tap 'Install / Update' on the Android prompt."
                             )
                             is UpdateUiState.PermissionRequired -> tr(
                                 language,
-                                "Washa ruhusa ya 'Install unknown apps' ili VaultLedger isakinishe sasisho moja kwa moja.",
-                                "Enable 'Install unknown apps' so VaultLedger can install updates directly."
+                                "Ruhusu 'Install unknown apps' kwa VaultLedger.",
+                                "Allow 'Install unknown apps' for VaultLedger."
                             )
                             is UpdateUiState.Error -> updateState.message
-                            else -> tr(
-                                language,
-                                "Miamala, ankara, bili na akiba zako zote zinahifadhiwa salama 100% wakati wa kila sasisho.",
-                                "All your transactions, invoices, bills, and savings remain 100% safe across every update."
-                            )
+                            else -> ""
                         }
 
-                        Text(
-                            text = descriptionText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
+                        if (descriptionText.isNotBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = descriptionText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            )
+                        }
 
                         Spacer(Modifier.height(22.dp))
 
@@ -731,69 +722,60 @@ fun UpdateScreen(
                 }
             }
 
-            // 2. What's New / Release Notes Card (Pending update notes or current installed version notes)
-            val displayNotesVersion = activeInfo?.takeIf { it.releaseNotes.isNotBlank() }?.version ?: BuildConfig.VERSION_NAME
-            val displayNotesBody = activeInfo?.releaseNotes?.trim()?.takeIf { it.isNotBlank() } ?: tr(
-                language,
-                "• PDF Statement Otomatiki & Rangi za Mistari (Horizontal Row Colors): Kila mstari wa ulalo kwenye PDF Statement sasa una rangi yake ya mandharinyuma kulingana na aina ya muamala (Mapato / Income, Bili Kubwa / High Bill, Bili ya Kawaida, Bili ya Nyumbani, Akiba & Matumizi), na mfumo unatambua kiotomatiki miamala iliyolipwa tayari, iliyolipwa nusu, au inayosubiri kuingia.\n• Dashibodi Safi & Mfumo wa Pop-View Small Size / Pop-List: Dashibodi imeboreshwa (kuondoa Pending Income kwenye bar), na sehemu zote za kuongeza taarifa (Bili, Miamala, Miamala Inayosubiri, Akiba, Ankara, Ingizo la Haraka & Ongeza Kundi) pamoja na uchaguzi wa makundi (Pop-List, Gridi, Mstari) zinafunguka kwa udogo katikati ya skrini.\n• Makundi Yote 23 & Aikoni 72: Makundi yote ya biashara na nyumbani pamoja na aikoni 72 kwenye Ongeza Kundi, Excel (.xlsx), PDF, Print & Biometric.",
-                "• Auto-Recognition PDF Statement & Horizontal Row Background Colors: Every horizontal line in the Statement PDF now features a distinct full-width background fill color by transaction type (Income, High Bill, Regular Bill, Household Bill, Savings & Personal Expense) and automatically recognizes settled, partially paid, and awaiting incoming entries.\n• Clean Dashboard & Small-Size Pop-View / Pop-List UI: Streamlined Dashboard bar (Pending Income removed) with compact centered pop-view dialogs for all creation forms and category selectors (Pop-List, Grid, Horizontal).\n• All 23 Restored Categories & 72 Icons: Complete business and household categories with 72 domain-grouped icons, Excel (.xlsx), PDF, Print & Biometric Lock."
-            )
-            item {
-                MengiCard(contentPadding = 20.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+            // 2. Release Notes Card (only shown when a pending update provides release notes)
+            val remoteNotesBody = activeInfo?.releaseNotes?.trim()?.takeIf { it.isNotBlank() }
+            if (remoteNotesBody != null && activeInfo != null) {
+                item {
+                    MengiCard(contentPadding = 20.dp) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = colors.income,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = colors.income,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Maboresho v${activeInfo.version}",
+                                        "What's New in v${activeInfo.version}"
+                                    ),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            if (activeInfo.expectedSizeBytes > 0L) {
+                                StatusPill(
+                                    text = formatCompactSize(activeInfo.expectedSizeBytes),
+                                    containerColor = colors.incomeSoft,
+                                    contentColor = colors.income
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Text(
-                                text = tr(
-                                    language,
-                                    "Maboresho Katika Toleo v$displayNotesVersion",
-                                    "What's New in v$displayNotesVersion"
-                                ),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                text = remoteNotesBody,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(16.dp)
                             )
                         }
-                        if (activeInfo != null && activeInfo.expectedSizeBytes > 0L) {
-                            StatusPill(
-                                text = formatCompactSize(activeInfo.expectedSizeBytes),
-                                containerColor = colors.incomeSoft,
-                                contentColor = colors.income
-                            )
-                        } else {
-                            StatusPill(
-                                text = "Build ${BuildConfig.VERSION_CODE}",
-                                containerColor = colors.incomeSoft,
-                                contentColor = colors.income
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = displayNotesBody,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(16.dp)
-                        )
                     }
                 }
             }
@@ -807,27 +789,15 @@ fun UpdateScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
+                        Text(
+                            text = tr(language, "Pakua Masasisho Kiotomatiki", "Auto-Download Updates"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(end = 12.dp)
-                        ) {
-                            Text(
-                                text = tr(language, "Kagua Masasisho Kiotomatiki", "Auto-Check for Updates"),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Onyesha arifa kwenye Sidebar toleo jipya linapotoka.",
-                                    "Show a badge in the Sidebar when a new version is released."
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        )
                         Switch(
                             checked = autoUpdateEnabled,
                             onCheckedChange = onSetAutoUpdate,
@@ -839,61 +809,7 @@ fun UpdateScreen(
                     HorizontalDivider(color = colors.cardBorder)
                     Spacer(Modifier.height(14.dp))
 
-                    // Row 2: High-Speed Engine Info
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(colors.incomeSoft),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Speed,
-                                    contentDescription = null,
-                                    tint = colors.income,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = tr(language, "Kasi ya Upakuaji (Hyper-Turbo)", "Hyper-Turbo Download Speed"),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = tr(
-                                        language,
-                                        "Hadi 80 MB/s (${devicePerformance.downloadParallelStreams}× Mikondo Sambamba · SHA-256)",
-                                        "Up to 80 MB/s (${devicePerformance.downloadParallelStreams}× Parallel Streams · SHA-256)"
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        StatusPill(
-                            text = "80 MB/s",
-                            containerColor = colors.incomeSoft,
-                            contentColor = colors.income
-                        )
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-                    HorizontalDivider(color = colors.cardBorder)
-                    Spacer(Modifier.height(14.dp))
-
-                    // Row 3: Official GitHub Releases Page Link
+                    // Row 2: Official GitHub Releases Page Link
                     Surface(
                         onClick = onOpenReleasesBrowser,
                         shape = RoundedCornerShape(16.dp),
@@ -918,11 +834,7 @@ fun UpdateScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = tr(
-                                        language,
-                                        "Fungua Ukurasa Rasmi wa GitHub Releases",
-                                        "Open Official GitHub Releases Page"
-                                    ),
+                                    text = "GitHub Releases",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface

@@ -125,8 +125,6 @@ fun UpdateCenterCard(
     onUninstallOldApp: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var showWhatsNew by remember { mutableStateOf(false) }
-
     val targetVersion: String? = when (updateState) {
         is UpdateUiState.Available -> updateState.info.version
         is UpdateUiState.PermissionRequired -> updateState.info.version
@@ -203,28 +201,8 @@ fun UpdateCenterCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ConsoleTagPill(
-                                text = "4× TURBO",
-                                icon = Icons.Rounded.Bolt,
-                                bg = ChampagneGoldSoft,
-                                fg = ChampagneGold,
-                                border = ChampagneGold.copy(alpha = 0.45f)
-                            )
-                            ConsoleTagPill(
-                                text = "SHA-256",
-                                icon = Icons.Rounded.VerifiedUser,
-                                bg = TurboMintSoft,
-                                fg = TurboMint,
-                                border = TurboMint.copy(alpha = 0.4f)
-                            )
-                        }
-
                         Text(
-                            text = tr(language, "Kituo cha Masasisho", "Mengi OTA Console"),
+                            text = tr(language, "Masasisho", "Updates"),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = VaultTextPrimary,
@@ -309,36 +287,7 @@ fun UpdateCenterCard(
                     label = "update_stage_content"
                 ) { state ->
                     when (state) {
-                        is UpdateUiState.Idle -> {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = VaultPanel.copy(alpha = 0.82f),
-                                border = BorderStroke(1.dp, VaultPanelBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Speed,
-                                        contentDescription = null,
-                                        tint = ChampagneGold,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = tr(
-                                            language,
-                                            "Upakuaji wa kasi 4× (Multi-Stream) + uthibitisho wa cheti SHA-256 moja kwa moja kutoka GitHub.",
-                                            "4× Multi-Stream Turbo downloader with automatic SHA-256 verification directly from GitHub."
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = VaultTextMuted
-                                    )
-                                }
-                            }
-                        }
+                        is UpdateUiState.Idle -> Unit
 
                         is UpdateUiState.Checking -> {
                             Surface(
@@ -358,18 +307,11 @@ fun UpdateCenterCard(
                                         tint = ChampagneGold,
                                         modifier = Modifier.size(20.dp)
                                     )
-                                    Column {
-                                        Text(
-                                            text = tr(language, "Inatafuta toleo jipya GitHub...", "Scanning GitHub Releases..."),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = VaultTextPrimary
-                                        )
-                                        Text(
-                                            text = tr(language, "Inalinganisha v${BuildConfig.VERSION_NAME} na seva salama ya HTTPS", "Comparing v${BuildConfig.VERSION_NAME} over strict HTTPS"),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = VaultTextMuted
-                                        )
-                                    }
+                                    Text(
+                                        text = tr(language, "Inatafuta sasisho...", "Checking for updates..."),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = VaultTextPrimary
+                                    )
                                 }
                             }
                         }
@@ -477,11 +419,7 @@ fun UpdateCenterCard(
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text(
-                                            text = tr(
-                                                language,
-                                                "Pakua Haraka (4× Turbo) & Sakinisha",
-                                                "Turbo Download (4×) & Install"
-                                            ),
+                                            text = tr(language, "Pakua & Sakinisha", "Download & Install"),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -578,18 +516,11 @@ fun UpdateCenterCard(
                                         tint = ChampagneGold,
                                         modifier = Modifier.size(22.dp)
                                     )
-                                    Column {
-                                        Text(
-                                            text = tr(language, "Inathibitisha Usalama wa APK...", "Verifying APK Integrity..."),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = VaultTextPrimary
-                                        )
-                                        Text(
-                                            text = tr(language, "Inakagua cheti cha saini SHA-256 na ukubwa halisi.", "Checking SHA-256 certificate & exact byte size."),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = VaultTextMuted
-                                        )
-                                    }
+                                    Text(
+                                        text = tr(language, "Inathibitisha APK...", "Verifying APK..."),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = VaultTextPrimary
+                                    )
                                 }
                             }
                         }
@@ -772,69 +703,7 @@ fun UpdateCenterCard(
                     }
                 }
 
-                // 4. Collapsible "What's New in Current Version" Drawer
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = VaultPanel.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, VaultPanelBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showWhatsNew = !showWhatsNew }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = ChampagneGold,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = tr(
-                                        language,
-                                        "Mpya katika Toleo v${BuildConfig.VERSION_NAME}",
-                                        "What's New in v${BuildConfig.VERSION_NAME}"
-                                    ),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = VaultTextPrimary
-                                )
-                            }
-                            Icon(
-                                imageVector = if (showWhatsNew) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                contentDescription = tr(language, "Fungua maelezo", "Toggle release notes"),
-                                tint = VaultTextMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        AnimatedVisibility(
-                            visible = showWhatsNew,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
-                        ) {
-                            Text(
-                                text = tr(
-                                    language,
-                                    "• Mfumo Imara wa Takwimu na Mahesabu ya Fedha (Zero-Loss): Mahesabu sahihi ya desimali za kibenki kwenye Dashibodi, Ankara, Bili, Akiba, ripoti za PDF na Excel/CSV, ulinzi wa salio la akiba, na uhakiki wa nakala rudufu (backup) bila kupoteza data.\n• Masasisho ya Kiotomatiki (Auto-Download): App sasa inakagua na kupakua toleo jipya kiotomatiki linapopatikana bila kubonyeza kitufe.\n• PDF Statement Otomatiki & Rangi za Mistari: Kila mstari kwenye PDF Statement una rangi yake ya mandharinyuma (Mapato, Bili Kubwa, Bili ya Nyumbani, Akiba & Matumizi) na utambuzi wa malipo yaliyokamilika au yanayosubiri.",
-                                    "• Zero-Loss Financial Statistics & Calculation Engine: Banking-grade decimal precision across Dashboard, Invoices, Bills, Savings, PDF Statements, and Excel/CSV exports with automatic ledger reconciliation and verified backups.\n• Automatic Update Downloads: Automatically checks for and downloads new releases in the background without requiring a manual button tap.\n• Auto-Recognition PDF Statements & Horizontal Row Colors: Full-width color-coded transaction rows with automatic recognition of settled, partial, and pending entries."
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = VaultTextMuted,
-                                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
-                            )
-                        }
-                    }
-                }
-
-                // 5. Auto-Check Toggle Strip
+                // 4. Auto-Download Toggle Strip
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -844,18 +713,12 @@ fun UpdateCenterCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr(language, "Pakua masasisho kiotomatiki", "Auto-download updates"),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = VaultTextPrimary
-                        )
-                        Text(
-                            text = tr(language, "Inakagua na kupakua sasisho jipya yenyewe bila kubonyeza", "Automatically checks & downloads updates when available"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = VaultTextMuted
-                        )
-                    }
+                    Text(
+                        text = tr(language, "Pakua kiotomatiki", "Auto-download updates"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = VaultTextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
                     Switch(
                         checked = autoUpdateEnabled,
                         onCheckedChange = onSetAutoUpdate,

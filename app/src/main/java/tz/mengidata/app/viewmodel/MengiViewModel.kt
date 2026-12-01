@@ -39,6 +39,8 @@ import tz.mengidata.app.system.DevicePerformanceEngine
 import tz.mengidata.app.system.DevicePerformanceProfile
 import tz.mengidata.app.system.OptimizationReport
 import tz.mengidata.app.system.PerformanceModePreference
+import tz.mengidata.app.system.SystemHealthSnapshot
+import tz.mengidata.app.system.SystemStabilityEngine
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.BusinessHealthEngine
@@ -195,6 +197,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _lastOptimizationReport = MutableStateFlow<OptimizationReport?>(null)
     val lastOptimizationReport: StateFlow<OptimizationReport?> = _lastOptimizationReport.asStateFlow()
+
+    private val _systemHealth = MutableStateFlow(SystemHealthSnapshot())
+    val systemHealth: StateFlow<SystemHealthSnapshot> = _systemHealth.asStateFlow()
 
     @Volatile
     private var lastAppliedSqlTierKey: String = ""
@@ -817,6 +822,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val autoRestored = runCatching { repository.ensureInitialized() }.getOrDefault(false)
                 refreshStorageStatus()
+                refreshSystemHealth()
                 refreshSavedPublicPdfs()
                 if (autoRestored) {
                     emitNotice(
@@ -3247,6 +3253,33 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshSystemHealth() {
+        launchSafe(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val dbDiag = runCatching { database.readDiagnostics() }
+                .getOrDefault(MengiDatabase.DatabaseDiagnostics())
+            val storage = phoneStorageStatus.value
+            val backupLayers = listOf(
+                storage.hasInternalBackup,
+                storage.hasPhoneStorageBackup,
+                storage.hasPublicDocumentsBackup,
+                storage.hasDownloadMirrorBackup,
+                storage.hasCustomFolderBackup
+            ).count { it }
+            val hasCrash = SystemStabilityEngine.hasPreviousCrashReport(app)
+            val usedRam = _deviceTelemetry.value.usedRamPercent
+            _systemHealth.value = SystemStabilityEngine.computeSystemHealth(
+                dbIntegrityOk = dbDiag.integrityOk,
+                walModeActive = dbDiag.walModeActive,
+                dbSizeKb = dbDiag.sizeKb,
+                activeBackupLayers = backupLayers,
+                androidSystemBackupArmed = storage.androidSystemBackupArmed,
+                hasPreviousCrashReport = hasCrash,
+                usedRamPercent = usedRam
+            )
+        }
+    }
+
     fun onSystemMemoryPressure(level: Int) {
         launchSafe(Dispatchers.IO) {
             DevicePerformanceEngine.clearSafeTempCaches(getApplication())
@@ -3296,6 +3329,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
                 val dbResult = withContext(Dispatchers.IO) {
                     database.verifyQuickIntegrity()
+                    SystemStabilityEngine.clearLastCrashReport(getApplication())
                     database.optimizeAndShrinkMemory(
                         cacheKb = resolved.sqliteCacheKb,
                         mmapBytes = resolved.sqliteMmapBytes,
@@ -3322,6 +3356,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 _deviceTelemetry.value = freshHw.copy(
                     refreshRateHz = activeWindowRefreshHz.coerceAtLeast(freshHw.refreshRateHz)
                 )
+                refreshSystemHealth()
 
                 val reclaimedHeapMb = (heapBeforeMb - freshHw.appUsedHeapMb).coerceAtLeast(0)
                 val report = OptimizationReport(

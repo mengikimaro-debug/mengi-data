@@ -257,8 +257,8 @@ fun ZeroLossAutoBreakdownCard(
                 Text(
                     text = tr(
                         language,
-                        "Hakuna hesabu inayopotea · ${ledger.totalRecordsCount} rekodi zimehakikiwa",
-                        "Zero-loss ledger · ${ledger.totalRecordsCount} records verified"
+                        "${ledger.totalRecordsCount} rekodi",
+                        "${ledger.totalRecordsCount} records"
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -354,8 +354,8 @@ fun ZeroLossAutoBreakdownCard(
                             Text(
                                 text = tr(
                                     language,
-                                    "Leo: ${FormatUtils.formatCompactMoney(ledger.todayHouseholdBills, currency)} · Imekatwa kwenye mfumo",
-                                    "Today: ${FormatUtils.formatCompactMoney(ledger.todayHouseholdBills, currency)} · Deducted in system"
+                                    "Leo: ${FormatUtils.formatCompactMoney(ledger.todayHouseholdBills, currency)}",
+                                    "Today: ${FormatUtils.formatCompactMoney(ledger.todayHouseholdBills, currency)}"
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = householdTeal.ink,
@@ -388,7 +388,7 @@ fun ZeroLossAutoBreakdownCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = tr(language, "Salio Halisi + Akiba (Jumla ya Mali)", "Verified Cash + Savings (Total)"),
+                        text = tr(language, "Salio + Akiba", "Cash + Savings"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -544,42 +544,35 @@ fun ReportColorLegendStrip(language: AppLanguage) {
         AutoBucket.EXPENSE to tr(language, "Machungwa: Matumizi Yangu", "Orange: My Expenses"),
         AutoBucket.SAVINGS to tr(language, "Bluu: Akiba", "Blue: Savings")
     )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = tr(language, "Mwongozo wa Rangi kwenye Excel/CSV:", "Excel/CSV Color Guide:"),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            items.forEach { (bucket, label) ->
-                val c = bucketVisualColors(bucket)
-                Surface(
-                    shape = CircleShape,
-                    color = c.softBg
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        items.forEach { (bucket, label) ->
+            val c = bucketVisualColors(bucket)
+            Surface(
+                shape = CircleShape,
+                color = c.softBg
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(c.dot)
-                        )
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.ink,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(c.dot)
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.ink,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }

@@ -93,6 +93,7 @@ import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.system.DeviceHardwareSnapshot
 import tz.mengidata.app.system.OptimizationReport
+import tz.mengidata.app.system.SystemHealthSnapshot
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.PinSetupDialog
 import tz.mengidata.app.ui.components.RecoveryVaultSheet
@@ -100,7 +101,6 @@ import tz.mengidata.app.ui.components.ReportColorLegendStrip
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.TypedConfirmDangerDialog
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
-import tz.mengidata.app.ui.theme.ContrastAccessibility
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.LocalMengiThemeState
 import tz.mengidata.app.updater.UpdateInfo
@@ -132,6 +132,7 @@ fun SettingsScreen(
     phoneStorageStatus: PhoneStorageStatus,
     devicePerformance: DevicePerformanceProfile = DevicePerformanceProfile.defaultBalanced(),
     deviceTelemetry: DeviceHardwareSnapshot = devicePerformance.hardware,
+    systemHealth: SystemHealthSnapshot = SystemHealthSnapshot(),
     isOptimizingPerformance: Boolean = false,
     lastOptimizationReport: OptimizationReport? = null,
     onSetPerformanceMode: (PerformanceModePreference) -> Unit = {},
@@ -200,40 +201,20 @@ fun SettingsScreen(
         ) {
             item(key = "header") {
                 OneUiScreenHeader(
-                    eyebrow = tr(language, "Sanidi Mfumo na Usalama", "System & Security"),
                     title = tr(language, "Mipangilio", "Settings")
                 )
             }
 
-            // 1. Samsung One UI 8.5 Appearance, Contrast & Language Grouped Card
+            // 1. Appearance & Language Grouped Card
             item(key = "theme_card") {
                 val themeState = LocalMengiThemeState.current
-                val onSurfaceColor = MaterialTheme.colorScheme.onSurface
-                val surfaceColor = MaterialTheme.colorScheme.surface
-                val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
-                val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
-                val bodyContrast = remember(onSurfaceColor, surfaceColor) {
-                    ContrastAccessibility.contrastRatio(onSurfaceColor, surfaceColor)
-                }
-                val mutedContrast = remember(onSurfaceVariantColor, surfaceVariantColor) {
-                    ContrastAccessibility.contrastRatio(onSurfaceVariantColor, surfaceVariantColor)
-                }
-                val wcagTier = if (themeState.highContrastEnabled && bodyContrast >= 7f) "WCAG AAA" else "WCAG AA"
 
                 MengiCard {
                     OneUiSettingsSectionHeader(
                         icon = Icons.Rounded.Palette,
                         iconBg = colors.limeSoft,
                         iconTint = colors.limeInk,
-                        title = tr(language, "Muonekano wa Mfumo", "Appearance & Language"),
-                        subtitle = tr(language, "Chagua Mfumo, Mwanga, au Giza.", "Choose System, Light, or Dark mode."),
-                        badge = {
-                            StatusPill(
-                                text = "$wcagTier · ${String.format(Locale.US, "%.1f:1", bodyContrast)}",
-                                containerColor = colors.incomeSoft,
-                                contentColor = colors.income
-                            )
-                        }
+                        title = tr(language, "Muonekano na Lugha", "Appearance & Language")
                     )
                     Spacer(Modifier.height(14.dp))
                     val themeModes = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)
@@ -260,26 +241,16 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
-                                text = tr(language, "Rangi za Mandhari ya Simu", "Material You Dynamic Color"),
+                                text = tr(language, "Rangi za Mandhari", "Dynamic Color"),
                                 style = MaterialTheme.typography.titleSmall
                             )
-                            Text(
-                                text = if (themeState.dynamicColorSupported) {
-                                    tr(
-                                        language,
-                                        "Badilisha rangi kulingana na mandhari ya simu (Android 13+) ikiwa na ulinzi wa utofauti.",
-                                        "Adapts colors to your Android 13+ wallpaper with automatic contrast protection."
-                                    )
-                                } else {
-                                    tr(
-                                        language,
-                                        "Inahitaji Android 13+ — inatumia rangi salama za VaultLedger.",
-                                        "Requires Android 13+ — using accessible VaultLedger palette."
-                                    )
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (!themeState.dynamicColorSupported) {
+                                Text(
+                                    text = "Android 13+",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         Switch(
                             checked = themeState.dynamicColorEnabled && themeState.dynamicColorSupported,
@@ -291,7 +262,7 @@ fun SettingsScreen(
 
                     Spacer(Modifier.height(12.dp))
 
-                    // High Contrast Accessibility toggle (WCAG AAA)
+                    // High Contrast Accessibility toggle
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -299,17 +270,8 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
-                                text = tr(language, "Utofauti wa Juu wa Rangi", "High Contrast Mode"),
+                                text = tr(language, "Utofauti wa Juu", "High Contrast"),
                                 style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Huongeza uwazi wa maandishi na mipaka (WCAG AAA ≥ 7:1) kwa Mwanga na Giza.",
-                                    "Boosts text and border readability (WCAG AAA ≥ 7:1) in both Light & Dark modes."
-                                ) + " (${String.format(Locale.US, "%.1f:1", mutedContrast)})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Switch(
@@ -340,6 +302,7 @@ fun SettingsScreen(
                 DevicePerformanceSettingsCard(
                     profile = devicePerformance,
                     telemetry = deviceTelemetry,
+                    systemHealth = systemHealth,
                     isOptimizing = isOptimizingPerformance,
                     lastOptimizationReport = lastOptimizationReport,
                     language = language,
@@ -359,26 +322,10 @@ fun SettingsScreen(
                     else -> tr(language, "Wazi", "Unlocked")
                 }
                 val biometricStatusHint = when (appBiometricStatus) {
-                    AppBiometricStatus.READY -> tr(
-                        language,
-                        "Tayari (Alama ya Kidole / Uso ipo). Huhakiki kabla ya kufungua data za fedha.",
-                        "Ready (Fingerprint / Face enrolled). Verifies before opening financial data."
-                    )
-                    AppBiometricStatus.CREDENTIAL_ONLY -> tr(
-                        language,
-                        "Kifuli cha kifaa (Device Lock) kipo tayari kutumika.",
-                        "Device screen lock credential ready for AndroidX Biometric."
-                    )
-                    AppBiometricStatus.NONE_ENROLLED -> tr(
-                        language,
-                        "Hakuna alama ya kidole iliyosajiliwa. Gusa 'Sajili' hapa chini kuongeza.",
-                        "No biometrics enrolled on this device yet. Enroll in Android Settings."
-                    )
-                    AppBiometricStatus.UNAVAILABLE -> tr(
-                        language,
-                        "Kifaa hiki hakina kihisi cha Biometric au kifuli kinachopatikana.",
-                        "Biometric hardware is unavailable on this device."
-                    )
+                    AppBiometricStatus.READY -> tr(language, "Tayari", "Ready")
+                    AppBiometricStatus.CREDENTIAL_ONLY -> tr(language, "Kifuli cha kifaa", "Device Lock")
+                    AppBiometricStatus.NONE_ENROLLED -> tr(language, "Haijasajiliwa", "Not enrolled")
+                    AppBiometricStatus.UNAVAILABLE -> tr(language, "Haipatikani", "Unavailable")
                 }
 
                 MengiCard {
@@ -387,11 +334,6 @@ fun SettingsScreen(
                         iconBg = MaterialTheme.colorScheme.primaryContainer,
                         iconTint = MaterialTheme.colorScheme.primary,
                         title = tr(language, "Usalama na Faragha", "Security & Privacy"),
-                        subtitle = tr(
-                            language,
-                            "Linda salio na funga programu kwa Biometric (AndroidX) au namba ya siri.",
-                            "Hide balances in public and secure access with AndroidX Biometrics or 4-digit PIN."
-                        ),
                         badge = {
                             StatusPill(
                                 text = lockStatusLabel,
@@ -408,21 +350,11 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = tr(language, "Ficha Salio (Hali ya Faragha)", "Hide Balances (Privacy Mode)"),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Huficha namba za faida na salio kwenye Dashibodi na Menyu.",
-                                    "Masks profit and cash balance totals on Dashboard and Sidebar."
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = tr(language, "Ficha Salio", "Hide Balances"),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp)
+                        )
                         Switch(
                             checked = privacyMaskEnabled,
                             onCheckedChange = onSetPrivacyMask,
@@ -461,7 +393,7 @@ fun SettingsScreen(
                             }
                             Column {
                                 Text(
-                                    text = tr(language, "Kufunga App kwa Biometric (Alama ya Kidole / Uso)", "Biometric App Lock (Fingerprint / Face)"),
+                                    text = tr(language, "Biometric", "Biometric Lock"),
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
@@ -504,21 +436,11 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = tr(language, "Kufunga Programu kwa Namba ya Siri", "4-Digit App PIN Lock"),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Huhitaji namba ya siri unapofungua VaultLedger (usimbaji wa SHA-256).",
-                                    "Requires your 4-digit PIN to open VaultLedger (salted SHA-256)."
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = tr(language, "Namba ya Siri (PIN)", "App PIN Lock"),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp)
+                        )
                         Switch(
                             checked = pinLockEnabled,
                             onCheckedChange = { enable ->
@@ -576,21 +498,11 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = tr(language, "Zuia Kunakili Skrini (Anti-Screenshot)", "Block Screenshots & Screen Recording"),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Huzuia picha za skrini (screenshots) na kurekodi video ya mfumo wako.",
-                                    "Prevents unauthorized screenshots and screen recording via Android FLAG_SECURE."
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = tr(language, "Zuia Screenshot", "Block Screenshots"),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp)
+                        )
                         Switch(
                             checked = antiScreenCopyEnabled,
                             onCheckedChange = onSetAntiScreenCopy,
@@ -607,12 +519,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Copyright,
                         iconBg = colors.incomeSoft,
                         iconTint = colors.income,
-                        title = tr(language, "Hatimiliki & Haki Miliki", "Copyright & Anti-Clone Guard"),
-                        subtitle = tr(
-                            language,
-                            "© ${CopyrightVault.COPYRIGHT_YEARS} ${CopyrightVault.COPYRIGHT_HOLDER} · Ulinzi wa mfumo dhidi ya wizi na unakili.",
-                            "© ${CopyrightVault.COPYRIGHT_YEARS} ${CopyrightVault.COPYRIGHT_HOLDER} · System protection against copying and cloning."
-                        ),
+                        title = tr(language, "Hatimiliki", "Copyright"),
                         badge = {
                             StatusPill(
                                 text = if (copyrightIntegrity.isAuthentic) {
@@ -662,14 +569,6 @@ fun SettingsScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(10.dp))
-
-                    Text(
-                        text = CopyrightVault.prohibitionStatement(language),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
                     Spacer(Modifier.height(12.dp))
 
                     OutlinedButton(
@@ -711,12 +610,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.PhoneAndroid,
                         iconBg = colors.incomeSoft,
                         iconTint = colors.income,
-                        title = tr(language, "Hifadhi ya Data & Urejeshaji", "Data Backup & Recovery"),
-                        subtitle = tr(
-                            language,
-                            "Android System huhifadhi na kurejesha data zako kiotomatiki bila kuhitaji kuwasha chochote.",
-                            "Android System automatically backs up and restores your data in the background."
-                        ),
+                        title = tr(language, "Hifadhi ya Data", "Data Backup"),
                         badge = {
                             StatusPill(
                                 text = if (phoneStorageStatus.isSyncingNow) {
@@ -802,9 +696,9 @@ fun SettingsScreen(
                             Spacer(Modifier.size(8.dp))
                             Text(
                                 text = if (phoneStorageStatus.hasCustomFolderBackup) {
-                                    tr(language, "Badili Folda Maalum ya Simu / SD", "Change Custom Phone / SD Folder")
+                                    tr(language, "Badili Folda", "Change Folder")
                                 } else {
-                                    tr(language, "Chagua Folda ya Ziada (Simu / SD Card)", "Pick Extra Phone / SD Backup Folder")
+                                    tr(language, "Chagua Folda", "Pick Backup Folder")
                                 },
                                 maxLines = 1
                             )
@@ -841,11 +735,7 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(8.dp))
                             Text(
-                                text = tr(
-                                    language,
-                                    "Rejesha kutoka Hifadhi ya Simu",
-                                    "Restore from Phone Storage"
-                                ),
+                                text = tr(language, "Rejesha Hifadhi", "Restore Backup"),
                                 maxLines = 1
                             )
                         }
@@ -880,22 +770,14 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(8.dp))
                             Text(
-                                text = tr(
-                                    language,
-                                    "Fungua & Pakua Ripoti ya Excel (.xlsx — Kurasa 6)",
-                                    "View & Export Excel Report (.xlsx — 6 Tabs)"
-                                ),
+                                text = tr(language, "Ripoti ya Excel (.xlsx)", "Excel Report (.xlsx)"),
                                 textAlign = TextAlign.Center,
                                 maxLines = 2
                             )
                         }
 
                         Text(
-                            text = tr(
-                                language,
-                                "Faili za CSV Zilizotenganishwa (Miamala, Bili na Akiba Kila Kimoja Peke Yake):",
-                                "Separated CSV Exports (Transactions, Bills & Savings Separate):"
-                            ),
+                            text = "CSV",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -975,7 +857,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(8.dp))
-                            Text(tr(language, "Kagua na Sawazisha Hesabu (0% Upotevu)", "Verify & Reconcile Zero-Loss Ledger"))
+                            Text(tr(language, "Kagua Salio", "Verify Ledger"))
                         }
 
                         if (hasSafetySnapshot) {
@@ -1135,7 +1017,7 @@ private fun OneUiSettingsSectionHeader(
     iconBg: Color,
     iconTint: Color,
     title: String,
-    subtitle: String,
+    subtitle: String = "",
     badge: (@Composable () -> Unit)? = null
 ) {
     Row(
@@ -1164,11 +1046,13 @@ private fun OneUiSettingsSectionHeader(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = title, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         if (badge != null) {

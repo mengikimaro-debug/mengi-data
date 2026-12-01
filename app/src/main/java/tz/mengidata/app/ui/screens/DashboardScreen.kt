@@ -172,8 +172,7 @@ fun DashboardScreen(
             // Samsung One UI 8.5 Viewing Area Header + Pill Period Selector
             item(key = "header") {
                 OneUiScreenHeader(
-                    eyebrow = settings.businessName.ifBlank { "VaultLedger" },
-                    title = tr(language, "Dashibodi ya Fedha", "Finance Overview")
+                    title = tr(language, "Dashibodi", "Dashboard")
                 )
                 Spacer(Modifier.height(10.dp))
                 PeriodSelectorRow(
@@ -220,7 +219,7 @@ fun DashboardScreen(
                                     ) {
                                         PulsingStatusDot(color = if (colors.isDark) Color(0xFF8AAEE0) else Color(0xFFA2C0E8), size = 8.dp)
                                         Text(
-                                            text = tr(language, "SALIO HALISI LA MFUMO", "SYSTEM NET BALANCE"),
+                                            text = tr(language, "SALIO", "BALANCE"),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = if (colors.isDark) Color(0xFFBCCAD8) else Color(0xFFD2DCE8)
@@ -249,16 +248,6 @@ fun DashboardScreen(
                                             color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
                                         )
                                     }
-                                    Text(
-                                        text = tr(
-                                            language,
-                                            "Mapato baada ya kukata Matumizi, Bili ya Nyumbani na Akiba",
-                                            "Income after deducting Expenses, Household Bill & Savings"
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (colors.isDark) Color(0xFFB6C3D2) else Color(0xFFCFD9E6)
-                                    )
                                 }
 
                                 // Matte 4-Segment Cashflow Proportion Track (Zero Green)
@@ -371,7 +360,7 @@ fun DashboardScreen(
                                         iconBg = if (colors.isDark) Color(0xFF332A1F) else Color(0xFF33394A),
                                         containerColor = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
                                         borderColor = if (colors.isDark) Color(0xFF2B394A) else Color(0xFF354961),
-                                        label = tr(language, "Akiba (Imekatwa)", "Savings (Deducted)"),
+                                        label = tr(language, "Akiba", "Savings"),
                                         amount = metrics.periodSavingsOutflow,
                                         currency = currency,
                                         masked = privacyMaskEnabled
@@ -452,18 +441,11 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
-                                Text(
-                                    text = tr(language, "Huduma Zote za Mfumo", "All System Services"),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = tr(language, "Fikia ripoti za PDF, Excel, hifadhi ya simu na kikapu kwa mguso mmoja.", "One-tap access to PDF statements, Excel, phone backup & recovery."),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = tr(language, "Huduma", "Tools"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                         Spacer(Modifier.height(12.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -559,17 +541,15 @@ fun DashboardScreen(
                                 icon = Icons.Rounded.Description,
                                 iconBg = colors.warningSoft,
                                 iconTint = colors.warning,
-                                label = tr(language, "Madai & Inayosubiri", "Receivables"),
+                                label = tr(language, "Madai", "Receivables"),
                                 value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.receivablesBalance + metrics.pendingReceivables, currency),
                                 caption = if (metrics.pendingReceivables > 0.005) {
                                     tr(
                                         language,
                                         "Inayosubiri: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency)}",
-                                        "Pending due: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency)}"
+                                        "Pending: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency)}"
                                     )
-                                } else {
-                                    tr(language, "Salio linalodaiwa", "Unpaid invoices")
-                                },
+                                } else "",
                                 onClick = onOpenInvoices
                             )
                             DashboardKpiTile(
@@ -577,7 +557,7 @@ fun DashboardScreen(
                                 icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                                 iconBg = colors.expenseSoft,
                                 iconTint = colors.expense,
-                                label = tr(language, "Bili Zinazodaiwa", "Unpaid Bills"),
+                                label = tr(language, "Bili", "Unpaid Bills"),
                                 value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.unpaidBillsTotal + metrics.pendingPayables, currency),
                                 caption = when {
                                     metrics.overdueBillsCount > 0 ->
@@ -586,9 +566,9 @@ fun DashboardScreen(
                                         tr(
                                             language,
                                             "Inayosubiri: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingPayables, currency)}",
-                                            "Pending out: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingPayables, currency)}"
+                                            "Pending: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingPayables, currency)}"
                                         )
-                                    else -> tr(language, "Hakuna zilizochelewa", "All on schedule")
+                                    else -> ""
                                 },
                                 onClick = onOpenBills
                             )
@@ -602,14 +582,12 @@ fun DashboardScreen(
                                 icon = Icons.Rounded.Savings,
                                 iconBg = colors.incomeSoft,
                                 iconTint = colors.income,
-                                label = tr(language, "Jumla ya Akiba", "Total Savings"),
+                                label = tr(language, "Akiba", "Savings"),
                                 value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.totalSavings, currency),
                                 caption = if (metrics.totalSavingsTarget > 0) {
                                     val pct = ((metrics.totalSavings / metrics.totalSavingsTarget) * 100).toInt().coerceIn(0, 100)
-                                    tr(language, "$pct% ya lengo", "$pct% of target")
-                                } else {
-                                    tr(language, "Malengo ya Akiba", "Savings goals")
-                                },
+                                    "$pct%"
+                                } else "",
                                 onClick = onOpenHub
                             )
                             DashboardKpiTile(
@@ -617,9 +595,9 @@ fun DashboardScreen(
                                 icon = Icons.Rounded.AccountBalanceWallet,
                                 iconBg = colors.limeSoft,
                                 iconTint = colors.limeInk,
-                                label = tr(language, "Pesa Kuingia Leo", "Today's Money In"),
+                                label = tr(language, "Kuingia Leo", "Today In"),
                                 value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(zeroLossLedger.todayMoneyIn, currency),
-                                caption = tr(language, "Miamala yote", "View ledger"),
+                                caption = "",
                                 onClick = onOpenTransactions
                             )
                         }
@@ -670,8 +648,8 @@ fun DashboardScreen(
                                         Text(
                                             text = tr(
                                                 language,
-                                                "Leo: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.todayHouseholdBills, currency)} · Imekatwa kwenye mfumo",
-                                                "Today: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.todayHouseholdBills, currency)} · Deducted in system"
+                                                "Leo: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.todayHouseholdBills, currency)}",
+                                                "Today: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.todayHouseholdBills, currency)}"
                                             ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = householdColors.ink,
@@ -840,11 +818,6 @@ fun DashboardScreen(
                     EmptyStateCard(
                         icon = Icons.Rounded.AccountBalanceWallet,
                         title = tr(language, "Hakuna miamala bado", "No transactions yet"),
-                        subtitle = tr(
-                            language,
-                            "Anza kurekodi mapato au matumizi ya biashara yako.",
-                            "Start logging your business income or expenses."
-                        ),
                         actionLabel = tr(language, "Ongeza Muamala", "Add Transaction"),
                         onAction = onQuickAddTransaction
                     )
@@ -997,14 +970,16 @@ private fun DashboardKpiTile(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = caption,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (caption.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

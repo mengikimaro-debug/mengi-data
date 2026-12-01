@@ -109,22 +109,11 @@ fun RecoveryVaultSheet(
                             modifier = Modifier.size(21.dp)
                         )
                     }
-                    Column {
-                        Text(
-                            text = tr(language, "Kikapu cha Urejeshaji", "Recovery Vault"),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = tr(
-                                language,
-                                "Data zilizofutwa hulindwa hapa — rejesha kwa mguso mmoja.",
-                                "Deleted records are protected here — restore in one tap."
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = tr(language, "Kikapu cha Urejeshaji", "Recovery Vault"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 if (deletedRecords.isNotEmpty()) {
                     TextButton(
@@ -167,15 +156,6 @@ fun RecoveryVaultSheet(
                             text = tr(language, "Hakuna rekodi iliyofutwa", "No deleted records"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = tr(
-                                language,
-                                "Ukifuta muamala, bili, ankara au akiba, itahifadhiwa hapa kwanza badala ya kupotea.",
-                                "Whenever you delete a transaction, bill, invoice, or savings goal, it is safely archived here first."
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

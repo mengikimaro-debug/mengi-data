@@ -1417,6 +1417,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val deviceTelemetry by viewModel.deviceTelemetry.collectAsStateWithLifecycle()
                                         val isOptimizingPerformance by viewModel.isOptimizingPerformance.collectAsStateWithLifecycle()
                                         val lastOptimizationReport by viewModel.lastOptimizationReport.collectAsStateWithLifecycle()
+                                        val systemHealth by viewModel.systemHealth.collectAsStateWithLifecycle()
                                         val summary = tr(
                                             language,
                                             "${transactions.size} miamala · ${invoices.size} ankara · ${bills.size} bili · ${savingsGoals.size} akiba",
@@ -1444,11 +1445,15 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             phoneStorageStatus = phoneStorageStatus,
                                             devicePerformance = devicePerformance,
                                             deviceTelemetry = deviceTelemetry,
+                                            systemHealth = systemHealth,
                                             isOptimizingPerformance = isOptimizingPerformance,
                                             lastOptimizationReport = lastOptimizationReport,
                                             onSetPerformanceMode = viewModel::setPerformanceMode,
                                             onOptimizeSystemNow = viewModel::optimizeSystemNow,
-                                            onRefreshDeviceTelemetry = { viewModel.refreshDevicePerformance(includeDbProbe = false) },
+                                            onRefreshDeviceTelemetry = {
+                                                viewModel.refreshDevicePerformance(includeDbProbe = false)
+                                                viewModel.refreshSystemHealth()
+                                            },
                                             onSetThemeMode = viewModel::setThemeMode,
                                             onSetLanguage = viewModel::setLanguage,
                                             onSetAutoUpdate = viewModel::setAutoUpdateEnabled,

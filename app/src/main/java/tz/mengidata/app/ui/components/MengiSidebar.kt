@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -46,7 +45,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -207,19 +205,17 @@ fun MengiSidebarSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    val subtitle = settings.tagline.ifBlank {
-                                        settings.ownerName.ifBlank {
-                                            tr(language, "Mfumo wa Fedha za Biashara", "Business Finance Suite")
-                                        }
+                                    val subtitle = settings.tagline.ifBlank { settings.ownerName }
+                                    if (subtitle.isNotBlank()) {
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (colors.isDark) Color(0xFFB5C3D2) else Color(0xFFCFD9E6),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
-                                    Text(
-                                        text = subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (colors.isDark) Color(0xFFB5C3D2) else Color(0xFFCFD9E6),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
                             }
                             Row(
@@ -329,13 +325,6 @@ fun MengiSidebarSheet(
 
             // One UI 8.5 Grouped Navigation Squircle Card
             MengiCard(contentPadding = 10.dp) {
-                Text(
-                    text = tr(language, "URAMBAZAJI", "NAVIGATION"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-
                 SidebarPrimaryItems.forEach { item ->
                     val selected = selectedRouteMatch(item.route)
                     val showHighBillBadge = item.route == BillsRoute && zeroLossLedger.isTodayBillHigh
@@ -381,13 +370,6 @@ fun MengiSidebarSheet(
 
             // One UI 8.5 Grouped System / Settings Squircle Card
             MengiCard(contentPadding = 10.dp) {
-                Text(
-                    text = tr(language, "MFUMO", "SYSTEM"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-
                 NavigationDrawerItem(
                     label = {
                         Text(
@@ -702,38 +684,6 @@ fun MengiSidebarSheet(
             }
 
             Spacer(Modifier.weight(1f, fill = true))
-
-            // Zero-Loss Integrity Footer Pill
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = CircleShape,
-                tonalElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.VerifiedUser,
-                        contentDescription = null,
-                        tint = colors.income,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = tr(
-                            language,
-                            "Hesabu salama · Bila Intaneti 100%",
-                            "Zero-Loss Ledger · 100% Offline"
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
 
             Text(
                 text = CopyrightVault.shortNotice(language),

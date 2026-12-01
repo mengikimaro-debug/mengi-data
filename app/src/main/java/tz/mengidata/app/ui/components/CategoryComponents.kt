@@ -489,22 +489,12 @@ fun CategoryAnalyticsCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tr(language, "Uchambuzi wa Makundi", "Category Breakdown"),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = tr(
-                        language,
-                        "Mapato na matumizi kwa makundi ya biashara",
-                        "Grouped business income & expenses"
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = tr(language, "Uchambuzi wa Makundi", "Category Breakdown"),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (onExportCategoryCsv != null) {
                     Surface(

@@ -135,7 +135,6 @@ fun HubScreen(
         ) {
             item(key = "header") {
                 OneUiScreenHeader(
-                    eyebrow = tr(language, "Mfuko wa Malengo", "Savings Vault"),
                     title = tr(language, "Akiba", "Savings"),
                     trailing = {
                         FilledTonalButton(
@@ -211,8 +210,7 @@ fun HubScreen(
                 item(key = "empty_savings") {
                     EmptyStateCard(
                         icon = Icons.Rounded.Savings,
-                        title = tr(language, "Hakuna malengo ya akiba", "No savings goals yet"),
-                        subtitle = tr(language, "Tenga akiba ya dharura, kodi ya pango, au upanuzi wa biashara.", "Ring-fence funds for emergencies, rent, or expansion."),
+                        title = tr(language, "Hakuna malengo ya akiba", "No savings goals"),
                         actionLabel = tr(language, "Ongeza Lengo", "Add Goal"),
                         onAction = {
                             editingGoal = null

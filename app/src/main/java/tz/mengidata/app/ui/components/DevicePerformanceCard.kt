@@ -51,18 +51,20 @@ import tz.mengidata.app.system.DevicePerformanceProfile
 import tz.mengidata.app.system.DevicePerformanceTier
 import tz.mengidata.app.system.OptimizationReport
 import tz.mengidata.app.system.PerformanceModePreference
+import tz.mengidata.app.system.SystemHealthSnapshot
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import java.util.Locale
 
 /**
  * Matte Android 17 Settings card displaying real live device hardware telemetry
- * (FPS, RAM/Heap, Battery Temp/Thermal, Active Display Hz, SQLite Cache & Latency)
- * and actively tuning the Android Window, SQLite PRAGMAs, and Compose Motion Engine.
+ * (Choreographer FPS, RAM/Heap, Battery/Thermal, Active Display Hz, SQLite Cache & Latency,
+ * and System Health / Integrity) automatically synced with the Android OS.
  */
 @Composable
 fun DevicePerformanceSettingsCard(
     profile: DevicePerformanceProfile,
     telemetry: DeviceHardwareSnapshot = profile.hardware,
+    systemHealth: SystemHealthSnapshot = SystemHealthSnapshot(),
     isOptimizing: Boolean = false,
     lastOptimizationReport: OptimizationReport? = null,
     language: AppLanguage,
@@ -140,20 +142,6 @@ fun DevicePerformanceSettingsCard(
         "${telemetry.refreshRateHz} Hz"
     }
 
-    val engineRulesSummary = buildString {
-        val motionLabel = when {
-            profile.animationScale <= 0.01f -> tr(language, "Mwendo: Papo hapo (0ms)", "Motion: Instant (0ms)")
-            profile.resolvedTier == DevicePerformanceTier.BALANCED -> tr(language, "Mwendo: Mwepesi (${profile.navTransitionMs}ms)", "Motion: Crisp (${profile.navTransitionMs}ms)")
-            else -> tr(language, "Mwendo: Spring (${profile.navTransitionMs}ms)", "Motion: Full Spring (${profile.navTransitionMs}ms)")
-        }
-        val dbLabel = if (profile.sqliteMmapMb > 0) {
-            "SQLite ${profile.sqliteCacheMb}MB + ${profile.sqliteMmapMb}MB MMAP"
-        } else {
-            "SQLite ${profile.sqliteCacheMb}MB"
-        }
-        append("${profile.targetRefreshRateHz}Hz · $dbLabel · $motionLabel · ${profile.downloadParallelStreams}× OTA")
-    }
-
     MengiCard(modifier = modifier.testTag("settings_device_performance_card")) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -176,19 +164,10 @@ fun DevicePerformanceSettingsCard(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = tr(language, "Utendaji Kulingana na Simu", "Adaptive Device Engine"),
+                    text = tr(language, "Utendaji wa Simu", "Device Performance"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = tr(
-                        language,
-                        "Hujiendesha kiotomatiki kulingana na simu na mfumo wa Android.",
-                        "Automatically synced with your Android device and system."
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             StatusPill(
@@ -395,20 +374,45 @@ fun DevicePerformanceSettingsCard(
                     }
                 }
 
-                Text(
-                    text = profile.autoSyncReason(language),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                val dbStatusLabel = if (systemHealth.dbIntegrityOk) {
+                    tr(language, "SQLite OK", "SQLite OK")
+                } else {
+                    tr(language, "SQLite Kagua", "SQLite Check")
+                }
+                val dbSizeLabel = if (systemHealth.dbSizeKb >= 1024L) {
+                    String.format(Locale.US, "%.1fMB", systemHealth.dbSizeKb / 1024.0)
+                } else if (systemHealth.dbSizeKb > 0L) {
+                    "${systemHealth.dbSizeKb}KB"
+                } else {
+                    "WAL"
+                }
+                val healthSummaryLine = tr(
+                    language,
+                    "Afya ya Mfumo: ${systemHealth.overallScore}% · $dbStatusLabel ($dbSizeLabel) · Backup ${systemHealth.activeBackupLayers}×",
+                    "System Health: ${systemHealth.overallScore}% · $dbStatusLabel ($dbSizeLabel) · ${systemHealth.activeBackupLayers}× Backup"
                 )
-
-                Text(
-                    text = engineRulesSummary,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_system_health_strip"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = if (systemHealth.overallScore >= 80) colors.income else colors.warning,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = healthSummaryLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (systemHealth.overallScore >= 80) colors.income else colors.warning,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 
@@ -481,9 +485,9 @@ fun DevicePerformanceSettingsCard(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = if (isOptimizing) {
-                    tr(language, "Inaboresha SQLite & RAM...", "Tuning SQLite & RAM...")
+                    tr(language, "Inaboresha...", "Optimizing...")
                 } else {
-                    tr(language, "Boresha Kasi na Safisha Mfumo Sasa", "Optimize Engine & Clean Cache Now")
+                    tr(language, "Boresha Sasa", "Optimize Now")
                 },
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
