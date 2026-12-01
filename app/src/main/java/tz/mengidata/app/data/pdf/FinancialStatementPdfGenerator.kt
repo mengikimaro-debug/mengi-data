@@ -165,10 +165,11 @@ object FinancialStatementPdfGenerator {
         invoices: List<InvoiceWithItems>,
         savingsGoals: List<SavingsGoalEntity>,
         period: PeriodFilter,
-        pendingTransactions: List<PendingTransactionEntity> = emptyList()
+        pendingTransactions: List<PendingTransactionEntity> = emptyList(),
+        selectedPastMonthKey: String? = null
     ): StatementAnalyticsSnapshot {
         val periodTxns = transactions
-            .filter { FormatUtils.isDateInPeriod(it.date, period) }
+            .filter { FormatUtils.isDateInPeriod(it.date, period, selectedPastMonthKey) }
             .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
 
         val incomeTxns = periodTxns.filter { it.isIncome }
@@ -318,7 +319,8 @@ object FinancialStatementPdfGenerator {
         savingsGoals: List<SavingsGoalEntity>,
         period: PeriodFilter,
         language: AppLanguage,
-        pendingTransactions: List<PendingTransactionEntity> = emptyList()
+        pendingTransactions: List<PendingTransactionEntity> = emptyList(),
+        selectedPastMonthKey: String? = null
     ): ByteArray {
         val doc = PdfDocument()
         try {
@@ -326,8 +328,16 @@ object FinancialStatementPdfGenerator {
             val currency = settings.currency.ifBlank { "TZS" }
             val today = FormatUtils.todayIso()
             val businessName = settings.businessName.ifBlank { "VaultLedger" }
-            val periodLabel = if (language == AppLanguage.EN) period.labelEn else period.labelSw
-            val snapshot = computeSnapshot(transactions, bills, invoices, savingsGoals, period, pendingTransactions)
+            val periodLabel = FormatUtils.periodDisplayLabel(period, language, selectedPastMonthKey)
+            val snapshot = computeSnapshot(
+                transactions = transactions,
+                bills = bills,
+                invoices = invoices,
+                savingsGoals = savingsGoals,
+                period = period,
+                pendingTransactions = pendingTransactions,
+                selectedPastMonthKey = selectedPastMonthKey
+            )
             val statementRef = "VL-${today.replace("-", "")}-${period.name.take(3)}"
 
             // Core Vector Paints

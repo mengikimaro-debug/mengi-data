@@ -1143,6 +1143,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
                                         val deletedRecords by viewModel.deletedRecords.collectAsStateWithLifecycle()
                                         val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
+                                        val selectedPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
                                         val updateState by viewModel.updateState.collectAsStateWithLifecycle()
                                         DashboardScreen(
                                             metrics = metrics,
@@ -1156,9 +1157,11 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             privacyMaskEnabled = privacyMaskEnabled,
                                             settings = settings,
                                             selectedPeriod = selectedPeriod,
+                                            selectedPastMonthKey = selectedPastMonthKey,
                                             language = language,
                                             updateState = updateState,
                                             onSelectPeriod = viewModel::setSelectedPeriod,
+                                            onSelectPastMonth = viewModel::setSelectedPastMonthKey,
                                             onOpenTransactions = { navigateTopLevel(TransactionsRoute) },
                                             onOpenPendingTransactions = {
                                                 requestedTxnTab = "pending"
@@ -1205,12 +1208,16 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val categories by viewModel.categories.collectAsStateWithLifecycle()
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
                                         val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
+                                        val selectedPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
+                                        val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
                                         TransactionsScreen(
                                             transactions = transactions,
                                             pendingTransactions = pendingTransactions,
                                             categories = categories,
                                             knownParties = partyDirectory,
                                             selectedPeriod = selectedPeriod,
+                                            selectedPastMonthKey = selectedPastMonthKey,
+                                            completedPastMonths = metrics.completedPastMonths,
                                             currency = settings.currency.ifBlank { "TZS" },
                                             language = language,
                                             openEditorTrigger = quickAddTxnTrigger,
@@ -1218,6 +1225,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             initialTabRequest = requestedTxnTab,
                                             initialPendingFilterRequest = requestedPendingFilter,
                                             onSelectPeriod = viewModel::setSelectedPeriod,
+                                            onSelectPastMonth = viewModel::setSelectedPastMonthKey,
                                             onSaveTransaction = viewModel::saveTransaction,
                                             onDuplicateTransaction = viewModel::duplicateTransaction,
                                             onShareTransactionReceipt = { txn ->

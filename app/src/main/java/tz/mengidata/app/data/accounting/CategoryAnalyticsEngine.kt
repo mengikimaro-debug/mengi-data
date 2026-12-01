@@ -229,9 +229,10 @@ object CategoryAnalyticsEngine {
     fun analyze(
         transactions: List<TransactionEntity>,
         categories: List<TransactionCategoryEntity>,
-        period: PeriodFilter = PeriodFilter.ALL
+        period: PeriodFilter = PeriodFilter.ALL,
+        selectedPastMonthKey: String? = null
     ): CategoryAnalyticsReport {
-        val inPeriod = transactions.filter { FormatUtils.isDateInPeriod(it.date, period) }
+        val inPeriod = transactions.filter { FormatUtils.isDateInPeriod(it.date, period, selectedPastMonthKey) }
         val categoryLookup = categories.associateBy { "${it.type}:${it.name.trim().lowercase()}" }
 
         val incomeTxns = inPeriod.filter { it.isIncome }

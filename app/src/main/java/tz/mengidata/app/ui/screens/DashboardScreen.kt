@@ -1,5 +1,6 @@
 package tz.mengidata.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -87,6 +88,7 @@ import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HighBillTodayAlertBanner
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiScreenHeader
+import tz.mengidata.app.ui.components.PastMonthSelectorRow
 import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.PulsingStatusDot
@@ -114,9 +116,11 @@ fun DashboardScreen(
     privacyMaskEnabled: Boolean,
     settings: BusinessSettingsEntity,
     selectedPeriod: PeriodFilter,
+    selectedPastMonthKey: String = FormatUtils.previousMonthKey(),
     language: AppLanguage,
     updateState: UpdateUiState,
     onSelectPeriod: (PeriodFilter) -> Unit,
+    onSelectPastMonth: (String) -> Unit = {},
     onOpenTransactions: () -> Unit,
     onOpenPendingTransactions: () -> Unit = onOpenTransactions,
     onOpenPendingIncomingTransactions: () -> Unit = onOpenPendingTransactions,
@@ -180,6 +184,16 @@ fun DashboardScreen(
                     language = language,
                     onSelect = onSelectPeriod
                 )
+                AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
+                    Column {
+                        Spacer(Modifier.height(8.dp))
+                        PastMonthSelectorRow(
+                            months = metrics.completedPastMonths,
+                            selectedMonthKey = selectedPastMonthKey,
+                            onSelectMonth = onSelectPastMonth
+                        )
+                    }
+                }
             }
 
             // Matte Android 17 Bento Hero Balance Card (Zero Green / Zero Glow / Zero Glare)
@@ -226,7 +240,9 @@ fun DashboardScreen(
                                         )
                                     }
                                     StatusPill(
-                                        text = if (language == AppLanguage.EN) selectedPeriod.labelEn else selectedPeriod.labelSw,
+                                        text = metrics.activePeriodLabel.ifBlank {
+                                            FormatUtils.periodDisplayLabel(selectedPeriod, language, selectedPastMonthKey)
+                                        },
                                         containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFECEAE3),
                                         contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFF1F2B3A)
                                     )

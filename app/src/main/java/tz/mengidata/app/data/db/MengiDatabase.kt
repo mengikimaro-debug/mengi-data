@@ -130,8 +130,10 @@ abstract class MengiDatabase : RoomDatabase() {
             if (!db.inTransaction()) {
                 runCatching { db.query("PRAGMA cache_size = -$safeCacheKb").use { it.moveToFirst() } }
                 runCatching { db.query("PRAGMA mmap_size = $safeMmap").use { it.moveToFirst() } }
-                val tempStore = if (tempInMemory) "MEMORY" else "DEFAULT"
-                runCatching { db.query("PRAGMA temp_store = $tempStore").use { it.moveToFirst() } }
+                // Note: Never execute PRAGMA temp_store on an open Room connection; SQLite drops all
+                // TEMP tables (including Room's room_table_modification_log) whenever temp_store changes.
+                @Suppress("UNUSED_EXPRESSION")
+                tempInMemory
             }
         }
         val (latencyMs, rows) = probeQueryLatency()
@@ -309,7 +311,8 @@ abstract class MengiDatabase : RoomDatabase() {
                 super.onOpen(db)
                 runCatching { db.query("PRAGMA busy_timeout = 8000").use { it.moveToFirst() } }
                 runCatching { db.query("PRAGMA synchronous = NORMAL").use { it.moveToFirst() } }
-                runCatching { db.query("PRAGMA temp_store = MEMORY").use { it.moveToFirst() } }
+                // Do not call PRAGMA temp_store here: Room creates TEMP TABLE room_table_modification_log
+                // before invoking Callback.onOpen, and changing temp_store immediately wipes TEMP tables.
                 runCatching { db.execSQL("PRAGMA foreign_keys = ON") }
             }
         }

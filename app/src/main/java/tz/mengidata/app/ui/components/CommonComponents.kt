@@ -69,8 +69,8 @@ import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.theme.LocalMengiColors
-
 import tz.mengidata.app.ui.theme.LocalMengiThemeState
+import tz.mengidata.app.viewmodel.PastMonthSummary
 
 // Android 17 Material 3 Expressive Shared Shape Tokens
 val OneUiSheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
@@ -576,6 +576,96 @@ fun PeriodSelectorRow(
                         text = if (language == AppLanguage.EN) period.labelEn else period.labelSw,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = fg,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Horizontal selector for completed calendar months (after a month ends).
+ */
+@Composable
+fun PastMonthSelectorRow(
+    months: List<PastMonthSummary>,
+    selectedMonthKey: String,
+    onSelectMonth: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (months.isEmpty()) return
+    val colors = LocalMengiColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .testTag("past_month_selector_row"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        months.forEach { month ->
+            val isSelected = month.monthKey == selectedMonthKey
+            val bg by animateColorAsState(
+                targetValue = when {
+                    isSelected && colors.isDark -> Color(0xFF334C68)
+                    isSelected -> Color(0xFF2D435C)
+                    colors.isDark -> Color(0xFF131820)
+                    else -> Color(0xFFF3F0E8)
+                },
+                animationSpec = tween(160),
+                label = "past_month_bg"
+            )
+            val fg by animateColorAsState(
+                targetValue = when {
+                    isSelected -> Color(0xFFF5F7FA)
+                    colors.isDark -> Color(0xFFAAB8C8)
+                    else -> Color(0xFF2C3A4C)
+                },
+                animationSpec = tween(160),
+                label = "past_month_fg"
+            )
+            val border = when {
+                isSelected && colors.isDark -> BorderStroke(1.dp, Color(0xFF5D84AE))
+                isSelected -> BorderStroke(1.dp, Color(0xFF2D435C))
+                colors.isDark -> BorderStroke(1.dp, Color(0xFF26303D))
+                else -> BorderStroke(1.dp, Color(0xFFC8CAD2))
+            }
+            Surface(
+                onClick = { onSelectMonth(month.monthKey) },
+                shape = CircleShape,
+                color = bg,
+                border = border,
+                tonalElevation = if (isSelected) 1.dp else 0.dp,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .testTag("past_month_chip_${month.monthKey}")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    if (month.transactionCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        isSelected -> Color(0xFF9AC2EE)
+                                        colors.isDark -> Color(0xFF6B93C0)
+                                        else -> Color(0xFF3F648C)
+                                    }
+                                )
+                        )
+                    }
+                    Text(
+                        text = month.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = fg,
                         maxLines = 1
                     )

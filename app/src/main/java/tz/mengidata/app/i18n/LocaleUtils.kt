@@ -27,7 +27,8 @@ enum class ThemeMode(val key: String) {
 enum class PeriodFilter(val key: String, val labelSw: String, val labelEn: String) {
     DAY("day", "Leo", "Today"),
     WEEK("week", "Wiki", "Week"),
-    MONTH("month", "Mwezi", "Month"),
+    MONTH("month", "Mwezi Huu", "This Month"),
+    LAST_MONTHS("last_months", "Miezi Iliyopita", "Last Months"),
     MONTHS_6("months6", "Miezi 6", "6 Months"),
     YEAR("year", "Mwaka", "Year"),
     ALL("all", "Yote", "All")
@@ -108,11 +109,71 @@ object FormatUtils {
         }
     }
 
+    fun currentMonthKey(reference: LocalDate = LocalDate.now()): String =
+        reference.format(isoDateFormatter).substring(0, 7)
+
+    fun previousMonthKey(reference: LocalDate = LocalDate.now()): String =
+        reference.minusMonths(1).format(isoDateFormatter).substring(0, 7)
+
     fun shortMonthLabel(monthKey: String, lang: AppLanguage): String {
         val monthNum = if (monthKey.length >= 2) monthKey.substring(monthKey.length - 2).toIntOrNull() else null
         if (monthNum == null || monthNum !in 1..12) return monthKey
         val arr = if (lang == AppLanguage.EN) monthsEn else monthsSw
         return arr[monthNum - 1]
+    }
+
+    fun monthYearLabel(monthKey: String, lang: AppLanguage): String {
+        val clean = monthKey.trim()
+        if (clean.length < 7 || !isoMonthPrefixRegex.containsMatchIn(clean)) return clean
+        val monthShort = shortMonthLabel(clean.substring(0, 7), lang)
+        val year = clean.substring(0, 4)
+        return "$monthShort $year"
+    }
+
+    fun completedPastMonthKeys(
+        extraIsoDates: Collection<String> = emptyList(),
+        minMonths: Int = 12,
+        reference: LocalDate = LocalDate.now()
+    ): List<String> {
+        val currentKey = currentMonthKey(reference)
+        val keys = LinkedHashSet<String>(minMonths + 4)
+        for (offset in 1..minMonths.coerceAtLeast(1)) {
+            keys.add(reference.minusMonths(offset.toLong()).format(isoDateFormatter).substring(0, 7))
+        }
+        extraIsoDates.forEach { iso ->
+            val clean = iso.trim()
+            if (clean.length >= 7 && isoMonthPrefixRegex.containsMatchIn(clean)) {
+                val mk = clean.substring(0, 7)
+                if (mk < currentKey) keys.add(mk)
+            }
+        }
+        return keys.sortedDescending()
+    }
+
+    fun periodDisplayLabel(
+        period: PeriodFilter,
+        lang: AppLanguage,
+        selectedPastMonthKey: String? = null,
+        reference: LocalDate = LocalDate.now()
+    ): String {
+        if (period == PeriodFilter.LAST_MONTHS) {
+            val target = resolvePastMonthKey(selectedPastMonthKey, reference)
+            return monthYearLabel(target, lang)
+        }
+        return if (lang == AppLanguage.EN) period.labelEn else period.labelSw
+    }
+
+    fun resolvePastMonthKey(
+        selectedPastMonthKey: String?,
+        reference: LocalDate = LocalDate.now()
+    ): String {
+        val currentKey = currentMonthKey(reference)
+        val candidate = selectedPastMonthKey?.trim()?.take(7).orEmpty()
+        return if (candidate.length == 7 && isoMonthPrefixRegex.containsMatchIn(candidate) && candidate < currentKey) {
+            candidate
+        } else {
+            previousMonthKey(reference)
+        }
     }
 
     fun friendlyDateLabel(isoDate: String, lang: AppLanguage): String {
@@ -181,21 +242,29 @@ object FormatUtils {
         }
     }
 
-    fun isDateInPeriod(isoDate: String, period: PeriodFilter): Boolean {
+    fun isDateInPeriod(
+        isoDate: String,
+        period: PeriodFilter,
+        selectedPastMonthKey: String? = null,
+        reference: LocalDate = LocalDate.now()
+    ): Boolean {
         if (period == PeriodFilter.ALL) return true
         val clean = isoDate.trim()
         if (clean.length < 10 || !isoDatePrefixRegex.containsMatchIn(clean)) return false
         val datePart = clean.substring(0, 10)
-        val today = LocalDate.now()
         return when (period) {
-            PeriodFilter.DAY -> datePart == today.format(isoDateFormatter)
-            PeriodFilter.WEEK -> datePart >= today.minusDays(7).format(isoDateFormatter)
+            PeriodFilter.DAY -> datePart == reference.format(isoDateFormatter)
+            PeriodFilter.WEEK -> datePart >= reference.minusDays(7).format(isoDateFormatter)
             PeriodFilter.MONTH -> {
-                val monthPrefix = today.format(isoDateFormatter).substring(0, 7)
+                val monthPrefix = currentMonthKey(reference)
                 datePart.startsWith(monthPrefix)
             }
-            PeriodFilter.MONTHS_6 -> datePart >= today.minusMonths(6).format(isoDateFormatter)
-            PeriodFilter.YEAR -> datePart.startsWith(today.year.toString())
+            PeriodFilter.LAST_MONTHS -> {
+                val targetMonth = resolvePastMonthKey(selectedPastMonthKey, reference)
+                datePart.startsWith(targetMonth)
+            }
+            PeriodFilter.MONTHS_6 -> datePart >= reference.minusMonths(6).format(isoDateFormatter)
+            PeriodFilter.YEAR -> datePart.startsWith(reference.year.toString())
             PeriodFilter.ALL -> true
         }
     }

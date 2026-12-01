@@ -2474,7 +2474,8 @@ class FinanceRepository(
 
     suspend fun exportCategoryAnalyticsCsv(
         period: PeriodFilter,
-        language: AppLanguage = AppLanguage.SW
+        language: AppLanguage = AppLanguage.SW,
+        selectedPastMonthKey: String? = null
     ): String = withContext(Dispatchers.IO) {
         val settings = settingsDao.getSettings() ?: BusinessSettingsEntity()
         ColorReportExporter.buildCategoryAnalyticsCsv(
@@ -2482,7 +2483,8 @@ class FinanceRepository(
             categories = categoryDao.getAll(),
             period = period,
             currency = settings.currency.ifBlank { "TZS" },
-            language = language
+            language = language,
+            selectedPastMonthKey = selectedPastMonthKey
         )
     }
 

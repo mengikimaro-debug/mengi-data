@@ -73,6 +73,7 @@ import java.io.File
 data class StatementPdfPreviewState(
     val filename: String,
     val period: PeriodFilter,
+    val periodLabel: String = "",
     val pdfBytes: ByteArray,
     val cachedFile: File,
     val entryCount: Int,
@@ -181,7 +182,9 @@ fun StatementPdfPreviewDialog(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val periodName = if (language == AppLanguage.EN) preview.period.labelEn else preview.period.labelSw
+                                val periodName = preview.periodLabel.ifBlank {
+                                    if (language == AppLanguage.EN) preview.period.labelEn else preview.period.labelSw
+                                }
                                 val pagesText = if (pageCount > 0) {
                                     " · $pageCount ${tr(language, "kurasa", "pages")}"
                                 } else {

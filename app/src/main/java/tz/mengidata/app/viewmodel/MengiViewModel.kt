@@ -114,6 +114,17 @@ data class PendingFileExport(
     val bytes: ByteArray
 )
 
+data class PastMonthSummary(
+    val monthKey: String,
+    val label: String,
+    val income: Double = 0.0,
+    val expense: Double = 0.0,
+    val householdBills: Double = 0.0,
+    val savingsOutflow: Double = 0.0,
+    val netBalance: Double = 0.0,
+    val transactionCount: Int = 0
+)
+
 data class DashboardMetrics(
     val periodIncome: Double = 0.0,
     val periodExpense: Double = 0.0,
@@ -138,6 +149,8 @@ data class DashboardMetrics(
     val totalSavingsTarget: Double = 0.0,
     val chartPoints: List<MonthlyChartPoint> = emptyList(),
     val spendingTrendPoints: List<MonthlyTrendPoint> = emptyList(),
+    val completedPastMonths: List<PastMonthSummary> = emptyList(),
+    val activePeriodLabel: String = "",
     val recentTransactions: List<TransactionEntity> = emptyList()
 )
 
@@ -351,12 +364,16 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedPeriod = MutableStateFlow(PeriodFilter.MONTH)
     val selectedPeriod: StateFlow<PeriodFilter> = _selectedPeriod.asStateFlow()
 
+    private val _selectedPastMonthKey = MutableStateFlow(FormatUtils.previousMonthKey())
+    val selectedPastMonthKey: StateFlow<String> = _selectedPastMonthKey.asStateFlow()
+
     val categoryAnalytics: StateFlow<CategoryAnalyticsReport> = combine(
         transactions,
         categories,
-        selectedPeriod
-    ) { txns, cats, period ->
-        CategoryAnalyticsEngine.analyze(txns, cats, period)
+        selectedPeriod,
+        selectedPastMonthKey
+    ) { txns, cats, period, pastMonthKey ->
+        CategoryAnalyticsEngine.analyze(txns, cats, period, pastMonthKey)
     }
         .catch { emit(CategoryAnalyticsReport()) }
         .conflate()
@@ -404,6 +421,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         savingsGoals,
         pendingTransactions,
         selectedPeriod,
+        selectedPastMonthKey,
         language
     ) { values ->
         @Suppress("UNCHECKED_CAST")
@@ -417,7 +435,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         @Suppress("UNCHECKED_CAST")
         val pendings = values[4] as List<PendingTransactionEntity>
         val period = values[5] as PeriodFilter
-        val lang = values[6] as AppLanguage
+        val pastMonthKey = FormatUtils.resolvePastMonthKey(values[6] as String)
+        val lang = values[7] as AppLanguage
         val recentLimit = devicePerformance.value.recentItemsLimit
 
         val today = FormatUtils.todayIso()
@@ -427,13 +446,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         var periodSavingsOutflowDec = BigDecimal.ZERO
         var todayHouseholdDec = BigDecimal.ZERO
 
-        // Single-pass O(N) exact BigDecimal grouping by monthKey for drift-free 6-month charts & trends
+        // Single-pass O(N) exact BigDecimal grouping by monthKey for drift-free charts, trends & past months
         val monthIncome = HashMap<String, BigDecimal>(12)
         val monthExpense = HashMap<String, BigDecimal>(12)
         val monthHousehold = HashMap<String, BigDecimal>(12)
         val monthPersonal = HashMap<String, BigDecimal>(12)
         val monthSavingsDep = HashMap<String, BigDecimal>(12)
         val monthSavingsWdr = HashMap<String, BigDecimal>(12)
+        val monthTxnCount = HashMap<String, Int>(12)
 
         for (t in txns) {
             val amtDec = FinancialMathEngine.toSafeDecimal(t.amount)
@@ -442,6 +462,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             val mKey = FormatUtils.monthKey(t.date)
 
             if (mKey.isNotEmpty() && amtDec.signum() > 0) {
+                monthTxnCount[mKey] = (monthTxnCount[mKey] ?: 0) + 1
                 if (t.isIncome) {
                     monthIncome[mKey] = (monthIncome[mKey] ?: BigDecimal.ZERO).add(amtDec)
                     if (isSav) {
@@ -461,7 +482,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 todayHouseholdDec = todayHouseholdDec.add(amtDec)
             }
 
-            if (FormatUtils.isDateInPeriod(t.date, period) && amtDec.signum() > 0) {
+            if (FormatUtils.isDateInPeriod(t.date, period, pastMonthKey) && amtDec.signum() > 0) {
                 if (t.isIncome) {
                     incomeDec = incomeDec.add(amtDec)
                 } else {
@@ -526,6 +547,35 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+        val completedPastKeys = FormatUtils.completedPastMonthKeys(
+            extraIsoDates = txns.map { it.date },
+            minMonths = 12
+        )
+        val completedPastMonths = completedPastKeys.map { key ->
+            val mInc = FinancialMathEngine.roundNonNegativeMoney(monthIncome[key] ?: BigDecimal.ZERO)
+            val mExp = FinancialMathEngine.roundNonNegativeMoney(monthPersonal[key] ?: BigDecimal.ZERO)
+            val mHouse = FinancialMathEngine.roundNonNegativeMoney(monthHousehold[key] ?: BigDecimal.ZERO)
+            val mSav = FinancialMathEngine.roundNonNegativeMoney(monthSavingsDep[key] ?: BigDecimal.ZERO)
+            val mOutflow = FinancialMathEngine.addAllMoney(mExp, mHouse, mSav)
+            PastMonthSummary(
+                monthKey = key,
+                label = FormatUtils.monthYearLabel(key, lang),
+                income = mInc,
+                expense = mExp,
+                householdBills = mHouse,
+                savingsOutflow = mSav,
+                netBalance = FinancialMathEngine.subtractMoney(mInc, mOutflow),
+                transactionCount = monthTxnCount[key] ?: 0
+            )
+        }
+
+        val activePeriodLabel = FormatUtils.periodDisplayLabel(period, lang, pastMonthKey)
+        val displayedRecent = if (period == PeriodFilter.LAST_MONTHS) {
+            txns.filter { FormatUtils.isDateInPeriod(it.date, period, pastMonthKey) }.take(recentLimit)
+        } else {
+            txns.take(recentLimit)
+        }
+
         val pendingInList = pendings.filter { it.isIncome }
         val pendingOutList = pendings.filter { !it.isIncome }
         val openPendingInItems = pendingInList
@@ -562,7 +612,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             totalSavingsTarget = totalSavingsTarget,
             chartPoints = chart,
             spendingTrendPoints = spendingTrends,
-            recentTransactions = txns.take(recentLimit)
+            completedPastMonths = completedPastMonths,
+            activePeriodLabel = activePeriodLabel,
+            recentTransactions = displayedRecent
         )
     }
         .catch { emit(DashboardMetrics()) }
@@ -941,7 +993,15 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleLanguage() = prefs.toggleLanguage()
 
     fun setSelectedPeriod(period: PeriodFilter) {
+        if (period == PeriodFilter.LAST_MONTHS) {
+            _selectedPastMonthKey.value = FormatUtils.resolvePastMonthKey(_selectedPastMonthKey.value)
+        }
         _selectedPeriod.value = period
+    }
+
+    fun setSelectedPastMonthKey(monthKey: String) {
+        _selectedPastMonthKey.value = FormatUtils.resolvePastMonthKey(monthKey)
+        _selectedPeriod.value = PeriodFilter.LAST_MONTHS
     }
 
     fun setPrivacyMaskEnabled(enabled: Boolean) = prefs.setPrivacyMaskEnabled(enabled)
@@ -1671,6 +1731,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val app = getApplication<Application>()
             val lang = language.value
+            val pastMonthKey = selectedPastMonthKey.value
             val currentSettings = settings.value
             val currentTxns = transactions.value
             val currentBills = bills.value
@@ -1688,12 +1749,18 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         savingsGoals = currentGoals,
                         period = period,
                         language = lang,
-                        pendingTransactions = currentPendings
+                        pendingTransactions = currentPendings,
+                        selectedPastMonthKey = pastMonthKey
                     )
                     require(pdfBytes.isNotEmpty()) { "Generated statement PDF is empty." }
 
                     val prefix = tr(lang, "Mengidata_Taarifa_Fedha", "Mengidata_Financial_Statement")
-                    val filename = "${prefix}_${period.name.lowercase()}_${FormatUtils.todayIso()}.pdf"
+                    val periodToken = if (period == PeriodFilter.LAST_MONTHS) {
+                        FormatUtils.resolvePastMonthKey(pastMonthKey)
+                    } else {
+                        period.name.lowercase()
+                    }
+                    val filename = "${prefix}_${periodToken}_${FormatUtils.todayIso()}.pdf"
 
                     val dir = File(app.cacheDir, "shared_pdfs").apply { if (!exists()) mkdirs() }
                     val cachedFile = File(dir, filename)
@@ -1707,12 +1774,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         invoices = currentInvoices,
                         savingsGoals = currentGoals,
                         period = period,
-                        pendingTransactions = currentPendings
+                        pendingTransactions = currentPendings,
+                        selectedPastMonthKey = pastMonthKey
                     )
 
                     StatementPdfPreviewState(
                         filename = filename,
                         period = period,
+                        periodLabel = FormatUtils.periodDisplayLabel(period, lang, pastMonthKey),
                         pdfBytes = pdfBytes,
                         cachedFile = cachedFile,
                         entryCount = snap.periodTransactions.size,
@@ -1798,7 +1867,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun buildSharePreviewStatementIntent(preview: StatementPdfPreviewState): Intent? {
         val app = getApplication<Application>()
         val lang = language.value
-        val periodName = if (lang == AppLanguage.EN) preview.period.labelEn else preview.period.labelSw
+        val periodName = preview.periodLabel.ifBlank {
+            if (lang == AppLanguage.EN) preview.period.labelEn else preview.period.labelSw
+        }
         return buildSharePdfFileIntent(
             app = app,
             filename = preview.filename,
@@ -1815,6 +1886,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun exportFinancialStatementPdf(period: PeriodFilter = selectedPeriod.value) {
         viewModelScope.launch {
             val lang = language.value
+            val pastMonthKey = selectedPastMonthKey.value
             val currentSettings = settings.value
             val currentTxns = transactions.value
             val currentBills = bills.value
@@ -1822,7 +1894,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             val currentGoals = savingsGoals.value
             val currentPendings = pendingTransactions.value
             val prefix = tr(lang, "Mengidata_Taarifa_Fedha", "Mengidata_Financial_Statement")
-            val filename = "${prefix}_${period.name.lowercase()}_${FormatUtils.todayIso()}.pdf"
+            val periodToken = if (period == PeriodFilter.LAST_MONTHS) {
+                FormatUtils.resolvePastMonthKey(pastMonthKey)
+            } else {
+                period.name.lowercase()
+            }
+            val filename = "${prefix}_${periodToken}_${FormatUtils.todayIso()}.pdf"
 
             val generated = withContext(Dispatchers.IO) {
                 runCatching {
@@ -1834,7 +1911,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         savingsGoals = currentGoals,
                         period = period,
                         language = lang,
-                        pendingTransactions = currentPendings
+                        pendingTransactions = currentPendings,
+                        selectedPastMonthKey = pastMonthKey
                     )
                     require(pdfBytes.isNotEmpty()) { "Generated statement PDF is empty." }
                     runCatching { repository.savePdfToPublicDocuments(filename, pdfBytes) }
@@ -1866,6 +1944,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun buildShareStatementPdfIntent(period: PeriodFilter = selectedPeriod.value): Intent? {
         val app = getApplication<Application>()
         val lang = language.value
+        val pastMonthKey = selectedPastMonthKey.value
         val pdfBytes = runCatching {
             FinancialStatementPdfGenerator.generateStatementPdfBytes(
                 settings = settings.value,
@@ -1875,11 +1954,18 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 savingsGoals = savingsGoals.value,
                 period = period,
                 language = lang,
-                pendingTransactions = pendingTransactions.value
+                pendingTransactions = pendingTransactions.value,
+                selectedPastMonthKey = pastMonthKey
             )
         }.getOrNull() ?: return null
         val prefix = tr(lang, "Mengidata_Taarifa_Fedha", "Mengidata_Financial_Statement")
-        val filename = "${prefix}_${period.name.lowercase()}_${FormatUtils.todayIso()}.pdf"
+        val periodToken = if (period == PeriodFilter.LAST_MONTHS) {
+            FormatUtils.resolvePastMonthKey(pastMonthKey)
+        } else {
+            period.name.lowercase()
+        }
+        val filename = "${prefix}_${periodToken}_${FormatUtils.todayIso()}.pdf"
+        val periodLabel = FormatUtils.periodDisplayLabel(period, lang, pastMonthKey)
         return buildSharePdfFileIntent(
             app = app,
             filename = filename,
@@ -1887,8 +1973,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             subject = "${settings.value.businessName.ifBlank { "Mengidata" }} · ${tr(lang, "Taarifa ya Fedha", "Financial Statement")}",
             bodyText = tr(
                 lang,
-                "Taarifa ya fedha ya PDF (${period.labelSw}) kutoka ${settings.value.businessName.ifBlank { "Mengidata" }}.",
-                "Financial statement PDF (${period.labelEn}) from ${settings.value.businessName.ifBlank { "Mengidata" }}."
+                "Taarifa ya fedha ya PDF ($periodLabel) kutoka ${settings.value.businessName.ifBlank { "Mengidata" }}.",
+                "Financial statement PDF ($periodLabel) from ${settings.value.businessName.ifBlank { "Mengidata" }}."
             )
         )
     }
@@ -2319,10 +2405,18 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportCategoryAnalyticsCsv(period: PeriodFilter = selectedPeriod.value) {
         launchSafe {
-            val csv = withContext(Dispatchers.IO) { repository.exportCategoryAnalyticsCsv(period, language.value) }
+            val pastMonthKey = selectedPastMonthKey.value
+            val csv = withContext(Dispatchers.IO) {
+                repository.exportCategoryAnalyticsCsv(period, language.value, pastMonthKey)
+            }
+            val periodToken = if (period == PeriodFilter.LAST_MONTHS) {
+                "_${FormatUtils.resolvePastMonthKey(pastMonthKey)}"
+            } else {
+                ""
+            }
             requestSafExport(
                 PendingFileExport(
-                    filename = "Mengidata_Uchambuzi_Makundi_${FormatUtils.todayIso()}.csv",
+                    filename = "Mengidata_Uchambuzi_Makundi${periodToken}_${FormatUtils.todayIso()}.csv",
                     mimeType = "text/csv",
                     bytes = csv.toByteArray(Charsets.UTF_8)
                 )

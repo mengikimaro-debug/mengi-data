@@ -110,6 +110,7 @@ import tz.mengidata.app.ui.components.OneUiFloatingFab
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiSheetShape
+import tz.mengidata.app.ui.components.PastMonthSelectorRow
 import tz.mengidata.app.ui.components.PendingPaymentUpdateSheet
 import tz.mengidata.app.ui.components.PendingTransactionEditorSheet
 import tz.mengidata.app.ui.components.PendingConversationListCard
@@ -124,6 +125,7 @@ import tz.mengidata.app.ui.components.categoryIconForKey
 import tz.mengidata.app.ui.components.categoryIconForName
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import tz.mengidata.app.viewmodel.PastMonthSummary
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -133,6 +135,8 @@ fun TransactionsScreen(
     categories: List<TransactionCategoryEntity>,
     knownParties: List<PartySummary> = emptyList(),
     selectedPeriod: PeriodFilter,
+    selectedPastMonthKey: String = FormatUtils.previousMonthKey(),
+    completedPastMonths: List<PastMonthSummary> = emptyList(),
     currency: String,
     language: AppLanguage,
     openEditorTrigger: Int,
@@ -140,6 +144,7 @@ fun TransactionsScreen(
     initialTabRequest: String = "list",
     initialPendingFilterRequest: String = "all",
     onSelectPeriod: (PeriodFilter) -> Unit,
+    onSelectPastMonth: (String) -> Unit = {},
     onSaveTransaction: (TransactionEntity) -> Unit,
     onDuplicateTransaction: (TransactionEntity) -> Unit = {},
     onShareTransactionReceipt: (TransactionEntity) -> Unit = {},
@@ -220,18 +225,33 @@ fun TransactionsScreen(
         (fromTxns + fromDb).distinct()
     }
 
-    val analyticsReport = remember(transactions, categories, selectedPeriod, activeTab) {
+    val effectivePastMonths = remember(completedPastMonths, transactions, language) {
+        if (completedPastMonths.isNotEmpty()) {
+            completedPastMonths
+        } else {
+            val counts = transactions.groupingBy { FormatUtils.monthKey(it.date) }.eachCount()
+            FormatUtils.completedPastMonthKeys(transactions.map { it.date }, minMonths = 12).map { key ->
+                PastMonthSummary(
+                    monthKey = key,
+                    label = FormatUtils.monthYearLabel(key, language),
+                    transactionCount = counts[key] ?: 0
+                )
+            }
+        }
+    }
+
+    val analyticsReport = remember(transactions, categories, selectedPeriod, selectedPastMonthKey, activeTab) {
         if (activeTab == "analytics") {
-            CategoryAnalyticsEngine.analyze(transactions, categories, selectedPeriod)
+            CategoryAnalyticsEngine.analyze(transactions, categories, selectedPeriod, selectedPastMonthKey)
         } else {
             null
         }
     }
 
-    val filtered = remember(transactions, search, typeFilter, categoryFilter, selectedPeriod) {
+    val filtered = remember(transactions, search, typeFilter, categoryFilter, selectedPeriod, selectedPastMonthKey) {
         val q = search.trim().lowercase()
         transactions.filter { txn ->
-            val periodOk = FormatUtils.isDateInPeriod(txn.date, selectedPeriod)
+            val periodOk = FormatUtils.isDateInPeriod(txn.date, selectedPeriod, selectedPastMonthKey)
             val bucket = AutoAccountingEngine.classifyTransaction(txn)
             val matchesType = when (typeFilter) {
                 "all" -> true
@@ -373,11 +393,20 @@ fun TransactionsScreen(
 
             if (activeTab != "pending") {
                 item(key = "ledger_period_selector") {
-                    PeriodSelectorRow(
-                        selected = selectedPeriod,
-                        language = language,
-                        onSelect = onSelectPeriod
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PeriodSelectorRow(
+                            selected = selectedPeriod,
+                            language = language,
+                            onSelect = onSelectPeriod
+                        )
+                        AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
+                            PastMonthSelectorRow(
+                                months = effectivePastMonths,
+                                selectedMonthKey = selectedPastMonthKey,
+                                onSelectMonth = onSelectPastMonth
+                            )
+                        }
+                    }
                 }
             }
 

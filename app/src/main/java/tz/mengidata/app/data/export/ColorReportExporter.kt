@@ -1377,11 +1377,12 @@ object ColorReportExporter {
         categories: List<TransactionCategoryEntity>,
         period: PeriodFilter,
         currency: String,
-        language: AppLanguage
+        language: AppLanguage,
+        selectedPastMonthKey: String? = null
     ): String {
-        val report = CategoryAnalyticsEngine.analyze(transactions, categories, period)
+        val report = CategoryAnalyticsEngine.analyze(transactions, categories, period, selectedPastMonthKey)
         val sb = StringBuilder(UTF8_BOM)
-        val periodLabel = if (language == AppLanguage.EN) period.labelEn else period.labelSw
+        val periodLabel = FormatUtils.periodDisplayLabel(period, language, selectedPastMonthKey)
 
         sb.append(csv(tr(language, "RIPOTI YA UCHAMBUZI WA MAKUNDI", "CATEGORY ANALYTICAL REPORT"))).append(',')
         sb.append(csv(periodLabel)).append(',')
