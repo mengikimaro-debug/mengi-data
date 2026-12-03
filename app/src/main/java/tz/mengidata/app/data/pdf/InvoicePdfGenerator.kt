@@ -82,9 +82,15 @@ object InvoicePdfGenerator {
     fun generatePdfBytes(
         invoiceWithItems: InvoiceWithItems,
         settings: BusinessSettingsEntity,
-        language: AppLanguage = AppLanguage.SW
+        language: AppLanguage = AppLanguage.SW,
+        pageFormat: PdfPageFormat = PdfPageFormat.A4_STANDARD
     ): ByteArray {
-        val doc = PdfDocument()
+        val doc = AdaptivePdfDocumentSession(
+            requestedFormat = pageFormat,
+            baseWidth = PAGE_WIDTH,
+            baseHeight = PAGE_HEIGHT,
+            defaultBgColor = Color.WHITE
+        )
         val inv = invoiceWithItems.invoice
         val currency = settings.currency.ifBlank { "TZS" }
         val businessName = settings.businessName.ifBlank { "Mengidata" }
@@ -194,8 +200,7 @@ object InvoicePdfGenerator {
         val rightMuted = Paint(inkMuted).apply { textAlign = Paint.Align.RIGHT }
 
         var pageNumber = 1
-        var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
-        var canvas = page.canvas
+        var canvas = doc.startAdaptivePage(pageNumber, Color.WHITE)
 
         fun drawSoftCardShadow(c: Canvas, rect: RectF, radius: Float) {
             val s1 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(12, 14, 24, 33) }
@@ -579,10 +584,9 @@ object InvoicePdfGenerator {
                 // Close outer table card border on current page
                 canvas.drawRoundRect(RectF(MARGIN, tableBlockTop, PAGE_WIDTH - MARGIN, y), 10f, 10f, itemsBorderPaint)
                 drawFooter(canvas, pageNumber)
-                doc.finishPage(page)
+                doc.finishCurrentPage(language)
                 pageNumber++
-                page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
-                canvas = page.canvas
+                canvas = doc.startAdaptivePage(pageNumber, Color.WHITE)
                 tableBlockTop = 56f
                 y = drawContinuationHeader(canvas)
             }
@@ -639,10 +643,9 @@ object InvoicePdfGenerator {
         val wordsBoxH = 22f + (wordsLines.size * 12f)
         if (y + wordsBoxH + 220f > PAGE_HEIGHT - 50f) {
             drawFooter(canvas, pageNumber)
-            doc.finishPage(page)
+            doc.finishCurrentPage(language)
             pageNumber++
-            page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
-            canvas = page.canvas
+            canvas = doc.startAdaptivePage(pageNumber, Color.WHITE)
             canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 44f, navyPaint)
             canvas.drawRect(0f, 41.5f, PAGE_WIDTH.toFloat(), 44f, goldPaint)
             canvas.drawText(businessName.take(40), MARGIN, 27f, Paint(brandWhitePaint).apply { textSize = 12f })
@@ -908,12 +911,8 @@ object InvoicePdfGenerator {
         }
 
         drawFooter(canvas, pageNumber)
-        doc.finishPage(page)
-
-        val out = ByteArrayOutputStream()
-        doc.writeTo(out)
-        doc.close()
-        return out.toByteArray()
+        doc.finishCurrentPage(language)
+        return doc.toByteArrayAndClose()
     }
 
     /** Draws ultra-crisp 8pt vector icons directly onto the PDF Canvas (phone, mail, pin, wallet). */

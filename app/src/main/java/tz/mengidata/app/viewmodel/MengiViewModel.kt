@@ -72,6 +72,7 @@ import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.data.pdf.FinancialStatementPdfGenerator
 import tz.mengidata.app.data.pdf.InvoicePdfGenerator
+import tz.mengidata.app.data.pdf.PdfPageFormat
 import java.io.File
 import tz.mengidata.app.data.currency.CurrencyExchangeService
 import tz.mengidata.app.data.prefs.AppPreferences
@@ -84,6 +85,7 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.ExcelReportPreviewState
 import tz.mengidata.app.ui.components.MonthlyChartPoint
 import tz.mengidata.app.ui.components.MonthlyTrendPoint
+import tz.mengidata.app.ui.components.PdfDocumentKind
 import tz.mengidata.app.ui.components.StatementPdfPreviewState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -1985,7 +1987,11 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun openStatementPdfPreview(period: PeriodFilter = selectedPeriod.value) {
+    fun openStatementPdfPreview(
+        period: PeriodFilter = selectedPeriod.value,
+        requestedFormat: PdfPageFormat = PdfPageFormat.AUTO_DEVICE,
+        screenWidthDp: Int = 411
+    ) {
         viewModelScope.launch {
             val app = getApplication<Application>()
             val lang = language.value
@@ -1996,6 +2002,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             val currentInvoices = invoices.value
             val currentGoals = savingsGoals.value
             val currentPendings = pendingTransactions.value
+            val effectiveFormat = PdfPageFormat.resolveEffectiveFormat(requestedFormat, screenWidthDp)
 
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -2008,7 +2015,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         period = period,
                         language = lang,
                         pendingTransactions = currentPendings,
-                        selectedPastMonthKey = pastMonthKey
+                        selectedPastMonthKey = pastMonthKey,
+                        pageFormat = effectiveFormat
                     )
                     require(pdfBytes.isNotEmpty()) { "Generated statement PDF is empty." }
 
@@ -2018,7 +2026,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         period.name.lowercase()
                     }
-                    val filename = "${prefix}_${periodToken}_${FormatUtils.todayIso()}.pdf"
+                    val formatSuffix = if (requestedFormat == PdfPageFormat.AUTO_DEVICE || effectiveFormat == PdfPageFormat.A4_STANDARD) {
+                        ""
+                    } else {
+                        "_${effectiveFormat.key}"
+                    }
+                    val filename = "${prefix}_${periodToken}${formatSuffix}_${FormatUtils.todayIso()}.pdf"
 
                     val dir = File(app.cacheDir, "shared_pdfs").apply { if (!exists()) mkdirs() }
                     val cachedFile = File(dir, filename)
@@ -2036,10 +2049,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         selectedPastMonthKey = pastMonthKey
                     )
 
+                    val periodLabel = FormatUtils.periodDisplayLabel(period, lang, pastMonthKey)
+
                     StatementPdfPreviewState(
                         filename = filename,
                         period = period,
-                        periodLabel = FormatUtils.periodDisplayLabel(period, lang, pastMonthKey),
+                        periodLabel = periodLabel,
                         pdfBytes = pdfBytes,
                         cachedFile = cachedFile,
                         entryCount = snap.periodTransactions.size,
@@ -2049,7 +2064,13 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         awaitingIncomingAmount = snap.pendingIncomingRemaining + snap.receivablesAmount,
                         awaitingOutgoingCount = snap.pendingOutgoingCount + snap.unpaidBillsCount,
                         awaitingOutgoingAmount = snap.pendingOutgoingRemaining + snap.unpaidBillsAmount,
-                        currency = currentSettings.currency.ifBlank { "TZS" }
+                        currency = currentSettings.currency.ifBlank { "TZS" },
+                        documentKind = PdfDocumentKind.STATEMENT,
+                        documentTitleSw = "Taarifa ya Fedha (PDF)",
+                        documentTitleEn = "Financial Statement PDF",
+                        subtitleInfo = periodLabel,
+                        pageFormat = requestedFormat,
+                        canRegenerateFormat = true
                     )
                 }
             }
@@ -2066,6 +2087,154 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
+        }
+    }
+
+    fun openInvoicePdfPreview(
+        invoiceWithItems: InvoiceWithItems,
+        requestedFormat: PdfPageFormat = PdfPageFormat.AUTO_DEVICE,
+        screenWidthDp: Int = 411
+    ) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val lang = language.value
+            val currentSettings = settings.value
+            val effectiveFormat = PdfPageFormat.resolveEffectiveFormat(requestedFormat, screenWidthDp)
+
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val pdfBytes = InvoicePdfGenerator.generatePdfBytes(
+                        invoiceWithItems = invoiceWithItems,
+                        settings = currentSettings,
+                        language = lang,
+                        pageFormat = effectiveFormat
+                    )
+                    require(pdfBytes.isNotEmpty()) { "Generated invoice PDF is empty." }
+
+                    val safeNumber = invoiceWithItems.invoice.number.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                    val filePrefix = if (lang == AppLanguage.EN) "Invoice" else "Ankara"
+                    val formatSuffix = if (requestedFormat == PdfPageFormat.AUTO_DEVICE || effectiveFormat == PdfPageFormat.A4_STANDARD) {
+                        ""
+                    } else {
+                        "_${effectiveFormat.key}"
+                    }
+                    val filename = "${filePrefix}_${safeNumber}${formatSuffix}.pdf"
+
+                    val dir = File(app.cacheDir, "shared_pdfs").apply { if (!exists()) mkdirs() }
+                    val cachedFile = File(dir, filename)
+                    cachedFile.writeBytes(pdfBytes)
+
+                    runCatching { repository.savePdfToPublicDocuments(filename, pdfBytes) }
+
+                    val curr = currentSettings.currency.ifBlank { "TZS" }
+                    val customer = invoiceWithItems.invoice.customerName.ifBlank { "—" }
+                    val totalText = FormatUtils.formatMoney(invoiceWithItems.total, curr)
+
+                    StatementPdfPreviewState(
+                        filename = filename,
+                        period = selectedPeriod.value,
+                        periodLabel = "#${invoiceWithItems.invoice.number}",
+                        pdfBytes = pdfBytes,
+                        cachedFile = cachedFile,
+                        entryCount = invoiceWithItems.orderedItems.size,
+                        fileSizeKb = ((pdfBytes.size + 1023) / 1024).coerceAtLeast(1),
+                        currency = curr,
+                        documentKind = PdfDocumentKind.INVOICE,
+                        documentTitleSw = "Ankara #${invoiceWithItems.invoice.number} (PDF)",
+                        documentTitleEn = "Invoice #${invoiceWithItems.invoice.number} PDF",
+                        subtitleInfo = "$customer · $totalText",
+                        invoiceId = invoiceWithItems.invoice.id,
+                        pageFormat = requestedFormat,
+                        canRegenerateFormat = true
+                    )
+                }
+            }
+
+            result.onSuccess { preview ->
+                refreshSavedPublicPdfs()
+                _statementPdfPreview.value = preview
+            }.onFailure { err ->
+                emitNotice(
+                    tr(
+                        lang,
+                        "Imeshindwa kufungua Ankara PDF: ${err.localizedMessage ?: "hitilafu ya mfumo"}.",
+                        "Failed to open Invoice PDF: ${err.localizedMessage ?: "system error"}."
+                    )
+                )
+            }
+        }
+    }
+
+    fun openSavedPublicPdfPreview(savedPdf: SavedPublicPdf) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = when {
+                        !savedPdf.absolutePath.isNullOrBlank() && File(savedPdf.absolutePath).exists() -> {
+                            File(savedPdf.absolutePath).readBytes()
+                        }
+                        savedPdf.contentUri != null -> {
+                            app.contentResolver.openInputStream(savedPdf.contentUri)?.use { it.readBytes() }
+                                ?: ByteArray(0)
+                        }
+                        else -> ByteArray(0)
+                    }
+                    require(bytes.isNotEmpty()) { "Saved PDF is empty." }
+
+                    val safeName = if (savedPdf.displayName.endsWith(".pdf", ignoreCase = true)) {
+                        savedPdf.displayName
+                    } else {
+                        "${savedPdf.displayName}.pdf"
+                    }
+                    val dir = File(app.cacheDir, "shared_pdfs").apply { if (!exists()) mkdirs() }
+                    val cachedFile = File(dir, safeName)
+                    cachedFile.writeBytes(bytes)
+
+                    StatementPdfPreviewState(
+                        filename = safeName,
+                        pdfBytes = bytes,
+                        cachedFile = cachedFile,
+                        fileSizeKb = ((bytes.size + 1023) / 1024).coerceAtLeast(1),
+                        documentKind = PdfDocumentKind.SAVED_PUBLIC_PDF,
+                        documentTitleSw = safeName,
+                        documentTitleEn = safeName,
+                        subtitleInfo = savedPdf.locationLabel.ifBlank { "Documents/Mengidata/Ankara" },
+                        pageFormat = PdfPageFormat.A4_STANDARD,
+                        canRegenerateFormat = false
+                    )
+                }
+            }
+
+            result.onSuccess { preview ->
+                _statementPdfPreview.value = preview
+            }.onFailure {
+                notifyNoPdfViewer()
+            }
+        }
+    }
+
+    fun changePreviewPdfFormat(newFormat: PdfPageFormat, screenWidthDp: Int) {
+        val current = _statementPdfPreview.value ?: return
+        if (!current.canRegenerateFormat) return
+        when (current.documentKind) {
+            PdfDocumentKind.STATEMENT -> {
+                openStatementPdfPreview(
+                    period = current.period,
+                    requestedFormat = newFormat,
+                    screenWidthDp = screenWidthDp
+                )
+            }
+            PdfDocumentKind.INVOICE -> {
+                val targetInv = invoices.value.firstOrNull { it.invoice.id == current.invoiceId }
+                    ?: return
+                openInvoicePdfPreview(
+                    invoiceWithItems = targetInv,
+                    requestedFormat = newFormat,
+                    screenWidthDp = screenWidthDp
+                )
+            }
+            PdfDocumentKind.SAVED_PUBLIC_PDF -> Unit
         }
     }
 

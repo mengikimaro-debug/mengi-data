@@ -1315,7 +1315,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onSaveCategory = viewModel::saveCategory,
                                             onDeleteCategory = { viewModel.deleteCategory(it) },
                                             onRestoreDefaultCategories = viewModel::restoreDefaultCategories,
-                                            onExportStatementPdf = viewModel::openStatementPdfPreview,
+                                            onExportStatementPdf = { period -> viewModel.openStatementPdfPreview(period) },
                                             onExportTransactionsCsv = viewModel::exportTransactionsCsv,
                                             onExportCategoryAnalyticsCsv = viewModel::exportCategoryAnalyticsCsv
                                         )
@@ -1364,23 +1364,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onMarkUnpaid = viewModel::markInvoiceUnpaid,
                                             onDeleteInvoice = viewModel::deleteInvoice,
                                             onOpenPdf = { inv ->
-                                                scope.launch {
-                                                    viewModel.suppressAutoLockTemporarily(45_000L)
-                                                    val viewIntent = withContext(Dispatchers.IO) {
-                                                        viewModel.buildViewInvoicePdfIntent(inv)
-                                                    }
-                                                    if (viewIntent != null) {
-                                                        val chooser = Intent.createChooser(viewIntent, null).apply {
-                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                        }
-                                                        val opened = runCatching {
-                                                            context.startActivity(chooser)
-                                                        }.isSuccess
-                                                        if (!opened) viewModel.notifyNoPdfViewer()
-                                                    } else {
-                                                        viewModel.notifyNoPdfViewer()
-                                                    }
-                                                }
+                                                viewModel.openInvoicePdfPreview(inv)
                                             },
                                             onExportPdf = viewModel::exportInvoicePdf,
                                             onPrintPdf = { inv -> viewModel.printInvoicePdf(context, inv) },
@@ -1389,19 +1373,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onRequestManageStoragePermission = requestManageStoragePermission,
                                             onRefreshSavedPublicPdfs = viewModel::refreshSavedPublicPdfs,
                                             onOpenSavedPublicPdf = { pdf ->
-                                                viewModel.suppressAutoLockTemporarily(45_000L)
-                                                val viewIntent = viewModel.buildViewSavedPublicPdfIntent(pdf)
-                                                if (viewIntent != null) {
-                                                    val chooser = Intent.createChooser(viewIntent, null).apply {
-                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                    }
-                                                    val opened = runCatching {
-                                                        context.startActivity(chooser)
-                                                    }.isSuccess
-                                                    if (!opened) viewModel.notifyNoPdfViewer()
-                                                } else {
-                                                    viewModel.notifyNoPdfViewer()
-                                                }
+                                                viewModel.openSavedPublicPdfPreview(pdf)
                                             },
                                             onShareSavedPublicPdf = { pdf ->
                                                 viewModel.suppressAutoLockTemporarily(45_000L)
@@ -1714,6 +1686,9 @@ fun MengiApp(viewModel: MengiViewModel) {
             StatementPdfPreviewDialog(
                 preview = preview,
                 language = language,
+                onSelectFormat = { newFormat, screenWidthDp ->
+                    viewModel.changePreviewPdfFormat(newFormat, screenWidthDp)
+                },
                 onSaveToDevice = {
                     viewModel.savePreviewStatementPdfToDevice(preview)
                 },

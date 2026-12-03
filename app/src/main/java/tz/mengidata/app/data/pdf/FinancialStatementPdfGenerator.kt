@@ -323,11 +323,17 @@ object FinancialStatementPdfGenerator {
         period: PeriodFilter,
         language: AppLanguage,
         pendingTransactions: List<PendingTransactionEntity> = emptyList(),
-        selectedPastMonthKey: String? = null
+        selectedPastMonthKey: String? = null,
+        pageFormat: PdfPageFormat = PdfPageFormat.A4_STANDARD
     ): ByteArray {
-        val doc = PdfDocument()
+        val pal = StatementPalette()
+        val doc = AdaptivePdfDocumentSession(
+            requestedFormat = pageFormat,
+            baseWidth = PAGE_WIDTH,
+            baseHeight = PAGE_HEIGHT,
+            defaultBgColor = pal.paperAlabaster
+        )
         try {
-            val pal = StatementPalette()
             val currency = settings.currency.ifBlank { "TZS" }
             val today = FormatUtils.todayIso()
             val businessName = settings.businessName.ifBlank { "VaultLedger" }
@@ -402,8 +408,7 @@ object FinancialStatementPdfGenerator {
             }
 
             var pageNumber = 1
-            var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
-            var canvas = page.canvas
+            var canvas = doc.startAdaptivePage(pageNumber, pal.paperAlabaster)
 
             fun drawPaperAndArchitecturalSpine(c: Canvas) {
                 fillPaint.color = pal.paperAlabaster
@@ -502,10 +507,9 @@ object FinancialStatementPdfGenerator {
 
             fun startNewPageWithMasthead(subtitle: String, withLedgerHeaders: Boolean): Float {
                 drawFooter(canvas, pageNumber)
-                doc.finishPage(page)
+                doc.finishCurrentPage(language)
                 pageNumber++
-                page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
-                canvas = page.canvas
+                canvas = doc.startAdaptivePage(pageNumber, pal.paperAlabaster)
                 drawPaperAndArchitecturalSpine(canvas)
 
                 val runTitle = Paint(heroSerifTitlePaint).apply { textSize = 13.5f }
@@ -1670,14 +1674,11 @@ object FinancialStatementPdfGenerator {
             )
 
             drawFooter(canvas, pageNumber)
-            doc.finishPage(page)
+            doc.finishCurrentPage(language)
 
-            return ByteArrayOutputStream().use { baos ->
-                doc.writeTo(baos)
-                baos.toByteArray()
-            }
+            return doc.toByteArrayAndClose()
         } finally {
-            runCatching { doc.close() }
+            doc.close()
         }
     }
 
