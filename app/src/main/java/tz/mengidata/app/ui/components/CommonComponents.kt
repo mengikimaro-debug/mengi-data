@@ -295,7 +295,12 @@ fun OneUiFloatingNavBar(
 ) {
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
-    val dockHorizontalPad = if (perf.isCompactScreen) 8.dp else 16.dp
+    val dockHorizontalPad = when {
+        tabs.size >= 6 -> 6.dp
+        perf.isCompactScreen -> 8.dp
+        else -> 16.dp
+    }
+    val isDenseDock = tabs.size >= 6 || perf.isCompactScreen
     val dockColorMs = perf.scaledDuration(180)
     Box(
         modifier = modifier
@@ -312,13 +317,13 @@ fun OneUiFloatingNavBar(
             shadowElevation = if (colors.isDark) 6.dp else 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 520.dp)
+                .widthIn(max = 560.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (perf.isCompactScreen) 4.dp else 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(if (perf.isCompactScreen) 2.dp else 4.dp),
+                    .padding(horizontal = if (isDenseDock) 4.dp else 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isDenseDock) 1.dp else 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabs.forEach { tab ->
@@ -368,7 +373,7 @@ fun OneUiFloatingNavBar(
                             .clip(CircleShape)
                             .background(pillColor)
                             .clickable(onClick = tab.onClick)
-                            .padding(vertical = 7.dp, horizontal = 2.dp)
+                            .padding(vertical = 7.dp, horizontal = 1.dp)
                             .testTag(tab.testTag),
                         contentAlignment = Alignment.Center
                     ) {
@@ -381,13 +386,13 @@ fun OneUiFloatingNavBar(
                                 contentDescription = tab.label,
                                 tint = contentColor,
                                 modifier = Modifier
-                                    .size(21.dp)
+                                    .size(if (isDenseDock) 20.dp else 21.dp)
                                     .scale(iconScale)
                             )
                             Text(
                                 text = tab.label,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
+                                    fontSize = if (isDenseDock) 10.sp else 11.sp,
                                     letterSpacing = 0.sp
                                 ),
                                 fontWeight = if (tab.selected) FontWeight.Bold else FontWeight.SemiBold,

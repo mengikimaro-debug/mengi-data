@@ -137,6 +137,7 @@ fun TransactionsScreen(
     selectedPeriod: PeriodFilter,
     selectedPastMonthKey: String = FormatUtils.previousMonthKey(),
     completedPastMonths: List<PastMonthSummary> = emptyList(),
+    dependsBalance: Double = 0.0,
     currency: String,
     language: AppLanguage,
     openEditorTrigger: Int,
@@ -1049,6 +1050,7 @@ fun TransactionsScreen(
             initial = editingTxn,
             categories = categories,
             knownParties = knownParties,
+            dependsBalance = dependsBalance,
             currency = currency,
             language = language,
             onDismiss = {
@@ -1508,6 +1510,7 @@ private fun TransactionEditorSheet(
     initial: TransactionEntity?,
     categories: List<TransactionCategoryEntity>,
     knownParties: List<PartySummary>,
+    dependsBalance: Double = 0.0,
     currency: String = "TZS",
     language: AppLanguage,
     onDismiss: () -> Unit,
@@ -1658,12 +1661,18 @@ private fun TransactionEditorSheet(
                                 0 -> {
                                     isHouseholdSelected = false
                                     type = "income"
+                                    if (AutoAccountingEngine.isDependsMethod(method)) {
+                                        method = FormatUtils.paymentMethods.first()
+                                    }
                                     val incomeNames = categories.filter { it.isIncome }.map { it.name }.ifEmpty { FormatUtils.incomeCategories }
                                     if (category !in incomeNames) category = incomeNames.first()
                                 }
                                 1 -> {
                                     isHouseholdSelected = false
                                     type = "expense"
+                                    if (initial == null && dependsBalance > 0.005) {
+                                        method = AutoAccountingEngine.DEPENDS_CHANNEL
+                                    }
                                     val expenseNames = categories.filter { !it.isIncome }.map { it.name }.ifEmpty { FormatUtils.expenseCategories }
                                     if (category !in expenseNames || category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
                                         category = expenseNames.first()
@@ -1672,6 +1681,9 @@ private fun TransactionEditorSheet(
                                 else -> {
                                     isHouseholdSelected = true
                                     type = "expense"
+                                    if (AutoAccountingEngine.isDependsMethod(method)) {
+                                        method = "M-Pesa"
+                                    }
                                     category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
                                     if (description.isBlank()) {
                                         description = tr(language, "Bili ya Nyumbani", "Household Bill")
@@ -1948,13 +1960,43 @@ private fun TransactionEditorSheet(
                         }
                     }
 
-                    // Compact Payment Method Strip
+                    val isPersonalExpenseNow = type == "expense" && !isHouseholdSelected && !isPendingEntry
+                    if (initial == null && isPersonalExpenseNow && dependsBalance > 0.005) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.warningSoft,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("txn_depends_auto_banner")
+                        ) {
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Depends (${FormatUtils.formatMoney(dependsBalance, currency)}): Matumizi binafsi yatakatwa kwenye Depends kiotomatiki — siyo Wallet.",
+                                    "Depends (${FormatUtils.formatMoney(dependsBalance, currency)}): Personal spending auto-deducts from Depends — not Wallet."
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.warning,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    // Compact Payment Method Strip (includes Depends for personal expenses)
+                    val editorMethods = remember(isPersonalExpenseNow) {
+                        if (isPersonalExpenseNow) {
+                            listOf(AutoAccountingEngine.DEPENDS_CHANNEL) + FormatUtils.paymentMethods
+                        } else {
+                            FormatUtils.paymentMethods
+                        }
+                    }
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FormatUtils.paymentMethods.forEach { m ->
+                        editorMethods.forEach { m ->
                             val selectedMethod = FormatUtils.samePaymentMethod(method, m)
                             Surface(
                                 onClick = { method = m },

@@ -71,6 +71,7 @@ import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.BusinessHealthReport
 import tz.mengidata.app.data.accounting.CategoryAnalyticsReport
 import tz.mengidata.app.data.accounting.PartySummary
+import tz.mengidata.app.data.accounting.WalletSnapshot
 import tz.mengidata.app.data.accounting.ZeroLossLedgerSummary
 import tz.mengidata.app.data.db.BusinessSettingsEntity
 import tz.mengidata.app.data.db.PendingTransactionEntity
@@ -106,6 +107,7 @@ import tz.mengidata.app.viewmodel.DashboardMetrics
 @Composable
 fun DashboardScreen(
     metrics: DashboardMetrics,
+    walletSnapshot: WalletSnapshot = WalletSnapshot(),
     zeroLossLedger: ZeroLossLedgerSummary,
     categoryAnalytics: CategoryAnalyticsReport,
     categories: List<TransactionCategoryEntity> = emptyList(),
@@ -121,6 +123,7 @@ fun DashboardScreen(
     updateState: UpdateUiState,
     onSelectPeriod: (PeriodFilter) -> Unit,
     onSelectPastMonth: (String) -> Unit = {},
+    onOpenWallet: () -> Unit = {},
     onOpenTransactions: () -> Unit,
     onOpenPendingTransactions: () -> Unit = onOpenTransactions,
     onOpenPendingIncomingTransactions: () -> Unit = onOpenPendingTransactions,
@@ -442,6 +445,95 @@ fun DashboardScreen(
                                         Text(tr(language, "Ankara", "Invoices"), maxLines = 1, fontWeight = FontWeight.Bold)
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Live System-Wide Wallet Bar (1-Tap to Wallet)
+            item(key = "dashboard_wallet_bar") {
+                PremiumReveal(delayMillis = 15) {
+                    Surface(
+                        onClick = onOpenWallet,
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        tonalElevation = 1.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dashboard_wallet_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.incomeSoft,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AccountBalanceWallet,
+                                        contentDescription = tr(language, "Wallet", "Wallet"),
+                                        tint = colors.income,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = tr(language, "Wallet", "Wallet"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    StatusPill(
+                                        text = if (walletSnapshot.dependsBalance > 0.005 && !privacyMaskEnabled) {
+                                            "Depends: ${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}"
+                                        } else {
+                                            "${walletSnapshot.activeChannelsCount.coerceAtLeast(1)} ${tr(language, "njia", "accts")}"
+                                        },
+                                        containerColor = if (walletSnapshot.dependsBalance > 0.005) colors.warningSoft else colors.subtleSurface,
+                                        contentColor = if (walletSnapshot.dependsBalance > 0.005) colors.warning else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = if (privacyMaskEnabled) {
+                                        "••••••"
+                                    } else {
+                                        "+${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyIn, currency)}  ·  -${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyOut, currency)}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(walletSnapshot.totalBalance, currency),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (walletSnapshot.totalBalance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = tr(language, "Fungua →", "Open →"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }

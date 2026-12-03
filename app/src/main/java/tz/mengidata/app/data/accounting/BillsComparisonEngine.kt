@@ -186,6 +186,7 @@ object BillsComparisonEngine {
         // 2. Unlinked ledger expense transactions (auto-pulled per day, zero duplicates)
         for (txn in transactions) {
             if (txn.isIncome) continue
+            if (AutoAccountingEngine.isWalletTransfer(txn)) continue
             if (AutoAccountingEngine.isSavingsTransaction(txn)) continue
             if (txn.id in linkedTxnIds) continue
             if (txn.source == "bill" && txn.linkedId != null && txn.linkedId in billIds) continue

@@ -88,10 +88,15 @@ object ColorReportExporter {
         )
 
         val pureTransactions = transactions
-            .filter { it.source != "bill" && it.source != "savings" && !AutoAccountingEngine.isHouseholdTransaction(it) }
+            .filter {
+                !AutoAccountingEngine.isWalletTransfer(it) &&
+                    it.source != "bill" &&
+                    it.source != "savings" &&
+                    !AutoAccountingEngine.isHouseholdTransaction(it)
+            }
             .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
         val householdTransactions = transactions
-            .filter { AutoAccountingEngine.isHouseholdTransaction(it) }
+            .filter { !AutoAccountingEngine.isWalletTransfer(it) && AutoAccountingEngine.isHouseholdTransaction(it) }
             .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
         val goalsMap = savingsGoals.associateBy { it.id }
 
@@ -636,10 +641,15 @@ object ColorReportExporter {
 
         // Strictly separate direct transactions (excluding bills, savings, and household bills)
         val pureTransactions = transactions
-            .filter { it.source != "bill" && it.source != "savings" && !AutoAccountingEngine.isHouseholdTransaction(it) }
+            .filter {
+                !AutoAccountingEngine.isWalletTransfer(it) &&
+                    it.source != "bill" &&
+                    it.source != "savings" &&
+                    !AutoAccountingEngine.isHouseholdTransaction(it)
+            }
             .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
         val householdTransactions = transactions
-            .filter { AutoAccountingEngine.isHouseholdTransaction(it) }
+            .filter { !AutoAccountingEngine.isWalletTransfer(it) && AutoAccountingEngine.isHouseholdTransaction(it) }
             .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
 
         val goalsMap = savingsGoals.associateBy { it.id }
@@ -1120,7 +1130,12 @@ object ColorReportExporter {
         language: AppLanguage
     ): String {
         val pureTransactions = transactions
-            .filter { it.source != "bill" && it.source != "savings" && !AutoAccountingEngine.isHouseholdTransaction(it) }
+            .filter {
+                !AutoAccountingEngine.isWalletTransfer(it) &&
+                    it.source != "bill" &&
+                    it.source != "savings" &&
+                    !AutoAccountingEngine.isHouseholdTransaction(it)
+            }
             .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
         val sb = StringBuilder(UTF8_BOM)
         sb.append(

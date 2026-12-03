@@ -169,7 +169,10 @@ object FinancialStatementPdfGenerator {
         selectedPastMonthKey: String? = null
     ): StatementAnalyticsSnapshot {
         val periodTxns = transactions
-            .filter { FormatUtils.isDateInPeriod(it.date, period, selectedPastMonthKey) }
+            .filter {
+                !AutoAccountingEngine.isWalletTransfer(it) &&
+                    FormatUtils.isDateInPeriod(it.date, period, selectedPastMonthKey)
+            }
             .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
 
         val incomeTxns = periodTxns.filter { it.isIncome }

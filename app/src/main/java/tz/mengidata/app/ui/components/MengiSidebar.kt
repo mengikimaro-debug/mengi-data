@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -87,6 +88,7 @@ import tz.mengidata.app.ui.navigation.DashboardRoute
 import tz.mengidata.app.ui.navigation.HubRoute
 import tz.mengidata.app.ui.navigation.InvoicesRoute
 import tz.mengidata.app.ui.navigation.TransactionsRoute
+import tz.mengidata.app.ui.navigation.WalletRoute
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.LocalMengiThemeState
 import tz.mengidata.app.updater.UpdateInfo
@@ -102,7 +104,8 @@ private data class SidebarNavItem(
 
 private val SidebarPrimaryItems = listOf(
     SidebarNavItem(DashboardRoute, "Dashibodi", "Home", Icons.Rounded.Home, "drawer_dashboard"),
-    SidebarNavItem(TransactionsRoute, "Miamala", "Ledger", Icons.Rounded.AccountBalanceWallet, "drawer_transactions"),
+    SidebarNavItem(WalletRoute, "Wallet", "Wallet", Icons.Rounded.AccountBalanceWallet, "drawer_wallet"),
+    SidebarNavItem(TransactionsRoute, "Miamala", "Ledger", Icons.Rounded.SwapHoriz, "drawer_transactions"),
     SidebarNavItem(InvoicesRoute, "Ankara", "Invoices", Icons.Rounded.Description, "drawer_invoices"),
     SidebarNavItem(BillsRoute, "Bili", "Bills", Icons.AutoMirrored.Rounded.ReceiptLong, "drawer_bills"),
     SidebarNavItem(HubRoute, "Akiba", "Savings", Icons.Rounded.Savings, "drawer_hub")

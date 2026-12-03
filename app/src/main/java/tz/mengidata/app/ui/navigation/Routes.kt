@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 data object DashboardRoute
 
 @Serializable
+data object WalletRoute
+
+@Serializable
 data object TransactionsRoute
 
 @Serializable

@@ -50,6 +50,8 @@ import tz.mengidata.app.data.accounting.CategoryAnalyticsReport
 import tz.mengidata.app.data.accounting.FinancialMathEngine
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartySummary
+import tz.mengidata.app.data.accounting.WalletEngine
+import tz.mengidata.app.data.accounting.WalletSnapshot
 import tz.mengidata.app.data.accounting.ZeroLossLedgerSummary
 import java.math.BigDecimal
 import tz.mengidata.app.data.db.BillEntity
@@ -456,6 +458,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val monthTxnCount = HashMap<String, Int>(12)
 
         for (t in txns) {
+            if (AutoAccountingEngine.isWalletTransfer(t)) continue
             val amtDec = FinancialMathEngine.toSafeDecimal(t.amount)
             val isHouse = AutoAccountingEngine.isHouseholdTransaction(t)
             val isSav = !isHouse && AutoAccountingEngine.isSavingsTransaction(t)
@@ -622,6 +625,21 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardMetrics())
+
+    val walletSnapshot: StateFlow<WalletSnapshot> = combine(
+        transactions,
+        savingsGoals
+    ) { txns, goals ->
+        WalletEngine.computeSnapshot(
+            transactions = txns,
+            savingsGoals = goals
+        )
+    }
+        .catch { emit(WalletSnapshot()) }
+        .conflate()
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WalletSnapshot())
 
     val zeroLossLedger: StateFlow<ZeroLossLedgerSummary> = combine(
         transactions,
@@ -1266,6 +1284,10 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveTransaction(txn: TransactionEntity) {
         launchSafe {
+            val isNewPersonal = txn.id.isBlank() &&
+                !txn.isIncome &&
+                AutoAccountingEngine.isPersonalExpenseCandidate(txn)
+            val preDependsBalance = if (isNewPersonal) walletSnapshot.value.dependsBalance else 0.0
             repository.saveTransaction(txn)
             refreshStorageStatus()
             val cur = settings.value.currency.ifBlank { "TZS" }
@@ -1278,7 +1300,24 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 notificationManager.notifyTransactionSaved(txn, cur, language.value)
             }
-            emitNotice(tr(language.value, "Muamala umehifadhiwa.", "Transaction saved."))
+            val noticeMsg = when {
+                isNewPersonal && (AutoAccountingEngine.isDependsMethod(txn.method) || preDependsBalance >= txn.amount - 0.005) -> {
+                    tr(
+                        language.value,
+                        "Imekatwa kwenye Depends (${FormatUtils.formatMoney(txn.amount, cur)}) — Wallet haijakatwa.",
+                        "Deducted from Depends (${FormatUtils.formatMoney(txn.amount, cur)}) — Wallet untouched."
+                    )
+                }
+                isNewPersonal && preDependsBalance > 0.005 -> {
+                    tr(
+                        language.value,
+                        "Depends imekatwa (${FormatUtils.formatCompactMoney(preDependsBalance, cur)}) na ziada kwenye Wallet.",
+                        "Deducted ${FormatUtils.formatCompactMoney(preDependsBalance, cur)} from Depends and remainder from Wallet."
+                    )
+                }
+                else -> tr(language.value, "Muamala umehifadhiwa.", "Transaction saved.")
+            }
+            emitNotice(noticeMsg)
         }
     }
 
@@ -1674,6 +1713,174 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     "Transaction duplicated for today."
                 )
             )
+        }
+    }
+
+    fun depositToWallet(
+        amount: Double,
+        channel: String,
+        description: String,
+        party: String = "",
+        date: String = FormatUtils.todayIso()
+    ) {
+        launchSafe {
+            val saved = repository.depositToWallet(amount, channel, description, party, date)
+            if (saved != null) {
+                refreshStorageStatus()
+                val cur = settings.value.currency.ifBlank { "TZS" }
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Imeingia kwenye Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}",
+                        "Added to Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}"
+                    )
+                )
+            }
+        }
+    }
+
+    fun withdrawFromWallet(
+        amount: Double,
+        channel: String,
+        description: String,
+        party: String = "",
+        category: String = "Matumizi mengine",
+        date: String = FormatUtils.todayIso()
+    ) {
+        launchSafe {
+            val saved = repository.withdrawFromWallet(amount, channel, description, party, category, date)
+            if (saved != null) {
+                refreshStorageStatus()
+                val cur = settings.value.currency.ifBlank { "TZS" }
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Imetoka kwenye Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}",
+                        "Withdrawn from Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}"
+                    )
+                )
+            }
+        }
+    }
+
+    fun transferBetweenWallets(
+        fromChannel: String,
+        toChannel: String,
+        amount: Double,
+        note: String = "",
+        date: String = FormatUtils.todayIso()
+    ) {
+        launchSafe {
+            val ok = repository.transferBetweenWallets(fromChannel, toChannel, amount, note, date)
+            if (ok) {
+                refreshStorageStatus()
+                val cur = settings.value.currency.ifBlank { "TZS" }
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Uhamisho umekamilika: ${FormatUtils.formatMoney(amount, cur)} ($fromChannel → $toChannel)",
+                        "Transfer complete: ${FormatUtils.formatMoney(amount, cur)} ($fromChannel → $toChannel)"
+                    )
+                )
+            }
+        }
+    }
+
+    fun withdrawFromWalletToDepends(
+        amount: Double,
+        fromChannel: String,
+        note: String = "",
+        date: String = FormatUtils.todayIso()
+    ) {
+        launchSafe {
+            val ok = repository.withdrawFromWalletToDepends(amount, fromChannel, note, date)
+            if (ok) {
+                refreshStorageStatus()
+                val cur = settings.value.currency.ifBlank { "TZS" }
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Imetoka Wallet ($fromChannel) kwenda Depends: ${FormatUtils.formatMoney(amount, cur)}",
+                        "Moved from Wallet ($fromChannel) to Depends: ${FormatUtils.formatMoney(amount, cur)}"
+                    )
+                )
+            }
+        }
+    }
+
+    fun spendFromDepends(
+        amount: Double,
+        description: String,
+        category: String = "Matumizi mengine",
+        party: String = "",
+        date: String = FormatUtils.todayIso()
+    ) {
+        launchSafe {
+            val saved = repository.spendFromDepends(amount, description, category, party, date)
+            if (saved != null) {
+                refreshStorageStatus()
+                val cur = settings.value.currency.ifBlank { "TZS" }
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Matumizi binafsi yamekatwa kwenye Depends: ${FormatUtils.formatMoney(saved.amount, cur)}",
+                        "Personal expense deducted from Depends: ${FormatUtils.formatMoney(saved.amount, cur)}"
+                    )
+                )
+            }
+        }
+    }
+
+    fun returnDependsToWallet(
+        amount: Double,
+        toChannel: String,
+        note: String = "",
+        date: String = FormatUtils.todayIso()
+    ) {
+        launchSafe {
+            val ok = repository.returnDependsToWallet(amount, toChannel, note, date)
+            if (ok) {
+                refreshStorageStatus()
+                val cur = settings.value.currency.ifBlank { "TZS" }
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Imerudishwa kutoka Depends kwenda $toChannel: ${FormatUtils.formatMoney(amount, cur)}",
+                        "Returned from Depends to $toChannel: ${FormatUtils.formatMoney(amount, cur)}"
+                    )
+                )
+            }
+        }
+    }
+
+    fun withdrawFromWalletForHouseholdBill(
+        amount: Double,
+        channel: String,
+        description: String,
+        payee: String = "",
+        existingBillId: String? = null,
+        date: String = FormatUtils.todayIso()
+    ) {
+        launchSafe {
+            val saved = repository.withdrawFromWalletForHouseholdBill(
+                amount = amount,
+                channel = channel,
+                description = description,
+                payee = payee,
+                existingBillId = existingBillId,
+                date = date
+            )
+            if (saved != null) {
+                refreshStorageStatus()
+                val cur = settings.value.currency.ifBlank { "TZS" }
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Bili ya Nyumbani imelipwa kutoka Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}",
+                        "Household Bill paid from Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}"
+                    )
+                )
+            }
         }
     }
 

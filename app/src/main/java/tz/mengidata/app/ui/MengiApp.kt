@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -108,6 +109,7 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 import tz.mengidata.app.R
 import tz.mengidata.app.backup.AndroidSystemBackupScheduler
+import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AboutAppSheet
@@ -129,12 +131,14 @@ import tz.mengidata.app.ui.navigation.InvoicesRoute
 import tz.mengidata.app.ui.navigation.SettingsRoute
 import tz.mengidata.app.ui.navigation.TransactionsRoute
 import tz.mengidata.app.ui.navigation.UpdateRoute
+import tz.mengidata.app.ui.navigation.WalletRoute
 import tz.mengidata.app.ui.screens.BillsScreen
 import tz.mengidata.app.ui.screens.DashboardScreen
 import tz.mengidata.app.ui.screens.HubScreen
 import tz.mengidata.app.ui.screens.InvoicesScreen
 import tz.mengidata.app.ui.screens.SettingsScreen
 import tz.mengidata.app.ui.screens.TransactionsScreen
+import tz.mengidata.app.ui.screens.WalletScreen
 import tz.mengidata.app.security.AppBiometricAuthenticator
 import tz.mengidata.app.security.AppBiometricStatus
 import tz.mengidata.app.security.BiometricAuthOutcome
@@ -160,7 +164,8 @@ private data class TopLevelDestination(
 
 private val PrimaryDestinations = listOf(
     TopLevelDestination(DashboardRoute, "Dashibodi", "Home", Icons.Rounded.Home, "nav_dashboard"),
-    TopLevelDestination(TransactionsRoute, "Miamala", "Ledger", Icons.Rounded.AccountBalanceWallet, "nav_transactions"),
+    TopLevelDestination(WalletRoute, "Wallet", "Wallet", Icons.Rounded.AccountBalanceWallet, "nav_wallet"),
+    TopLevelDestination(TransactionsRoute, "Miamala", "Ledger", Icons.Rounded.SwapHoriz, "nav_transactions"),
     TopLevelDestination(InvoicesRoute, "Ankara", "Invoices", Icons.Rounded.Description, "nav_invoices"),
     TopLevelDestination(BillsRoute, "Bili", "Bills", Icons.AutoMirrored.Rounded.ReceiptLong, "nav_bills"),
     TopLevelDestination(HubRoute, "Akiba", "Savings", Icons.Rounded.Savings, "nav_hub")
@@ -1136,6 +1141,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                 ) {
                                     composable<DashboardRoute> {
                                         val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
+                                        val walletSnapshot by viewModel.walletSnapshot.collectAsStateWithLifecycle()
                                         val zeroLossLedger by viewModel.zeroLossLedger.collectAsStateWithLifecycle()
                                         val categoryAnalytics by viewModel.categoryAnalytics.collectAsStateWithLifecycle()
                                         val categories by viewModel.categories.collectAsStateWithLifecycle()
@@ -1147,6 +1153,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val updateState by viewModel.updateState.collectAsStateWithLifecycle()
                                         DashboardScreen(
                                             metrics = metrics,
+                                            walletSnapshot = walletSnapshot,
                                             zeroLossLedger = zeroLossLedger,
                                             categoryAnalytics = categoryAnalytics,
                                             categories = categories,
@@ -1162,6 +1169,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             updateState = updateState,
                                             onSelectPeriod = viewModel::setSelectedPeriod,
                                             onSelectPastMonth = viewModel::setSelectedPastMonthKey,
+                                            onOpenWallet = { navigateTopLevel(WalletRoute) },
                                             onOpenTransactions = { navigateTopLevel(TransactionsRoute) },
                                             onOpenPendingTransactions = {
                                                 requestedTxnTab = "pending"
@@ -1202,6 +1210,46 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         )
                                     }
 
+                                    composable<WalletRoute> {
+                                        val walletSnapshot by viewModel.walletSnapshot.collectAsStateWithLifecycle()
+                                        val allBills by viewModel.bills.collectAsStateWithLifecycle()
+                                        val unpaidHouseholdBills = remember(allBills) {
+                                            allBills.filter { !it.paid && AutoAccountingEngine.isHouseholdBill(it) }
+                                        }
+                                        WalletScreen(
+                                            snapshot = walletSnapshot,
+                                            unpaidHouseholdBills = unpaidHouseholdBills,
+                                            currency = settings.currency.ifBlank { "TZS" },
+                                            language = language,
+                                            privacyMaskEnabled = privacyMaskEnabled,
+                                            onDepositToWallet = { amt, ch, desc, party ->
+                                                viewModel.depositToWallet(amt, ch, desc, party)
+                                            },
+                                            onWithdrawFromWallet = { amt, ch, desc, party ->
+                                                viewModel.withdrawFromWallet(amt, ch, desc, party)
+                                            },
+                                            onWithdrawToDepends = { amt, fromCh, note ->
+                                                viewModel.withdrawFromWalletToDepends(amt, fromCh, note)
+                                            },
+                                            onSpendFromDepends = { amt, desc, cat, party ->
+                                                viewModel.spendFromDepends(amt, desc, cat, party)
+                                            },
+                                            onReturnDependsToWallet = { amt, toCh, note ->
+                                                viewModel.returnDependsToWallet(amt, toCh, note)
+                                            },
+                                            onWithdrawForHouseholdBill = { amt, ch, desc, payee, existingBillId ->
+                                                viewModel.withdrawFromWalletForHouseholdBill(amt, ch, desc, payee, existingBillId)
+                                            },
+                                            onTransferBetweenWallets = { from, to, amt, note ->
+                                                viewModel.transferBetweenWallets(from, to, amt, note)
+                                            },
+                                            onOpenTransactions = { navigateTopLevel(TransactionsRoute) },
+                                            onOpenInvoices = { navigateTopLevel(InvoicesRoute) },
+                                            onOpenBills = { navigateTopLevel(BillsRoute) },
+                                            onOpenSavings = { navigateTopLevel(HubRoute) }
+                                        )
+                                    }
+
                                     composable<TransactionsRoute> {
                                         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
                                         val pendingTransactions by viewModel.pendingTransactions.collectAsStateWithLifecycle()
@@ -1210,6 +1258,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
                                         val selectedPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
                                         val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
+                                        val walletSnapshot by viewModel.walletSnapshot.collectAsStateWithLifecycle()
                                         TransactionsScreen(
                                             transactions = transactions,
                                             pendingTransactions = pendingTransactions,
@@ -1218,6 +1267,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             selectedPeriod = selectedPeriod,
                                             selectedPastMonthKey = selectedPastMonthKey,
                                             completedPastMonths = metrics.completedPastMonths,
+                                            dependsBalance = walletSnapshot.dependsBalance,
                                             currency = settings.currency.ifBlank { "TZS" },
                                             language = language,
                                             openEditorTrigger = quickAddTxnTrigger,

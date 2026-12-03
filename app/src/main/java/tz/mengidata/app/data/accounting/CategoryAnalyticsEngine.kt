@@ -232,7 +232,10 @@ object CategoryAnalyticsEngine {
         period: PeriodFilter = PeriodFilter.ALL,
         selectedPastMonthKey: String? = null
     ): CategoryAnalyticsReport {
-        val inPeriod = transactions.filter { FormatUtils.isDateInPeriod(it.date, period, selectedPastMonthKey) }
+        val inPeriod = transactions.filter {
+            !AutoAccountingEngine.isWalletTransfer(it) &&
+                FormatUtils.isDateInPeriod(it.date, period, selectedPastMonthKey)
+        }
         val categoryLookup = categories.associateBy { "${it.type}:${it.name.trim().lowercase()}" }
 
         val incomeTxns = inPeriod.filter { it.isIncome }

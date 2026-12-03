@@ -24,6 +24,7 @@ import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.FinancialMathEngine
+import tz.mengidata.app.data.accounting.WalletEngine
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.BusinessSettingsEntity
 import tz.mengidata.app.data.db.DeletedRecordEntity
@@ -801,6 +802,7 @@ class FinanceRepository(
     // --- Transactions ---
 
     suspend fun saveTransaction(txn: TransactionEntity) {
+        val isNew = txn.id.isBlank()
         val sanitizedAmount = SystemStabilityEngine.safeMoney(txn.amount)
         val sanitizedDate = SystemStabilityEngine.sanitizeIsoDate(txn.date)
         val normalizedType = if (txn.type == "expense") "expense" else "income"
@@ -811,8 +813,8 @@ class FinanceRepository(
             amount = sanitizedAmount,
             description = txn.description.trim(),
             party = txn.party.trim(),
-            method = txn.method.ifBlank { "Cash" },
-            createdAt = if (txn.id.isBlank()) FormatUtils.nowIsoTimestamp() else txn.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
+            method = FormatUtils.normalizePaymentMethod(txn.method.ifBlank { "Taslimu" }),
+            createdAt = if (isNew) FormatUtils.nowIsoTimestamp() else txn.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
         )
         val clean = when {
             !withId.isIncome && AutoAccountingEngine.isHouseholdTransaction(withId) -> {
@@ -834,7 +836,77 @@ class FinanceRepository(
             else -> withId
         }
         db.withTransaction {
-            txnDao.upsert(clean)
+            val isPersonalCandidate = isNew &&
+                sanitizedAmount > 0.005 &&
+                AutoAccountingEngine.isPersonalExpenseCandidate(clean)
+
+            if (isPersonalCandidate) {
+                val explicitDepends = AutoAccountingEngine.isDependsMethod(clean.method) ||
+                    clean.source == AutoAccountingEngine.DEPENDS_SOURCE
+                val liveDependsBalance = WalletEngine.computeDependsBalance(txnDao.getAll())
+
+                when {
+                    explicitDepends -> {
+                        txnDao.upsert(
+                            clean.copy(
+                                method = AutoAccountingEngine.DEPENDS_CHANNEL,
+                                source = AutoAccountingEngine.DEPENDS_SOURCE,
+                                notes = clean.notes.ifBlank {
+                                    "Matumizi binafsi — yamekatwa kwenye Depends (siyo Wallet)."
+                                }
+                            )
+                        )
+                    }
+                    liveDependsBalance >= sanitizedAmount - 0.005 -> {
+                        // Automatically deduct personal spending from Depends instead of Wallet
+                        txnDao.upsert(
+                            clean.copy(
+                                method = AutoAccountingEngine.DEPENDS_CHANNEL,
+                                source = AutoAccountingEngine.DEPENDS_SOURCE,
+                                notes = clean.notes.ifBlank {
+                                    "Imekatwa kiotomatiki kwenye Depends (Inasubiri Matumizi Binafsi)."
+                                }
+                            )
+                        )
+                    }
+                    liveDependsBalance > 0.005 -> {
+                        // Partial Depends coverage: exhaust Depends first, then only remainder from Wallet
+                        val fromDepends = FinancialMathEngine.safeMoney(liveDependsBalance)
+                        val fromWallet = FinancialMathEngine.subtractMoney(sanitizedAmount, fromDepends)
+                        val baseDesc = clean.description.ifBlank { "Matumizi binafsi" }
+                        txnDao.upsert(
+                            clean.copy(
+                                amount = fromDepends,
+                                method = AutoAccountingEngine.DEPENDS_CHANNEL,
+                                source = AutoAccountingEngine.DEPENDS_SOURCE,
+                                description = "$baseDesc (Depends)",
+                                notes = clean.notes.ifBlank {
+                                    "Sehemu imekatwa kwenye Depends; salio limekatwa kwenye Wallet (${clean.method})."
+                                }
+                            )
+                        )
+                        if (fromWallet > 0.005) {
+                            txnDao.upsert(
+                                clean.copy(
+                                    id = "txn_${UUID.randomUUID()}",
+                                    amount = fromWallet,
+                                    description = "$baseDesc (${clean.method})",
+                                    notes = clean.notes.ifBlank {
+                                        "Salio la ziada baada ya Depends kuisha — limekatwa kwenye Wallet (${clean.method})."
+                                    },
+                                    createdAt = FormatUtils.nowIsoTimestamp()
+                                )
+                            )
+                        }
+                    }
+                    else -> {
+                        txnDao.upsert(clean)
+                    }
+                }
+            } else {
+                txnDao.upsert(clean)
+            }
+
             if (clean.source == "pending" && !clean.linkedId.isNullOrBlank()) {
                 pendingTxnDao.getById(clean.linkedId)?.let { linkedPending ->
                     val clampedPaid = clean.amount.coerceIn(0.0, max(linkedPending.amount, clean.amount))
@@ -914,12 +986,318 @@ class FinanceRepository(
                             }
                         }
                     }
+                    AutoAccountingEngine.WALLET_TRANSFER_SOURCE -> {
+                        txnDao.getById(linkedId)?.let { pairedLeg ->
+                            if (pairedLeg.source == AutoAccountingEngine.WALLET_TRANSFER_SOURCE) {
+                                txnDao.deleteById(pairedLeg.id)
+                            }
+                        }
+                    }
                 }
             }
             found
         } ?: return null
         scheduleAutoBackup()
         return existing
+    }
+
+    // --- Unified System Wallet Actions (Deposit, Withdraw, Internal Transfer) ---
+
+    suspend fun depositToWallet(
+        amount: Double,
+        channel: String,
+        description: String,
+        party: String = "",
+        date: String = FormatUtils.todayIso()
+    ): TransactionEntity? {
+        val safeAmount = SystemStabilityEngine.safeMoney(amount)
+        if (safeAmount <= 0.005) return null
+        val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
+        val txn = TransactionEntity(
+            id = "txn_${UUID.randomUUID()}",
+            type = "income",
+            date = cleanDate,
+            description = description.trim().ifBlank { "Kuweka Pesa ($normalizedChannel)" },
+            party = party.trim(),
+            category = "Mapato mengine",
+            amount = safeAmount,
+            method = normalizedChannel,
+            reference = "WAL-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}",
+            notes = "Pesa imeingia moja kwa moja kwenye Wallet ($normalizedChannel).",
+            source = AutoAccountingEngine.WALLET_SOURCE,
+            createdAt = FormatUtils.nowIsoTimestamp()
+        )
+        db.withTransaction {
+            txnDao.upsert(txn)
+        }
+        scheduleAutoBackup()
+        return txn
+    }
+
+    suspend fun withdrawFromWallet(
+        amount: Double,
+        channel: String,
+        description: String,
+        party: String = "",
+        category: String = "Matumizi mengine",
+        date: String = FormatUtils.todayIso()
+    ): TransactionEntity? {
+        val safeAmount = SystemStabilityEngine.safeMoney(amount)
+        if (safeAmount <= 0.005) return null
+        val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
+        val txn = TransactionEntity(
+            id = "txn_${UUID.randomUUID()}",
+            type = "expense",
+            date = cleanDate,
+            description = description.trim().ifBlank { "Kutoa Pesa ($normalizedChannel)" },
+            party = party.trim(),
+            category = category.trim().ifBlank { "Matumizi mengine" },
+            amount = safeAmount,
+            method = normalizedChannel,
+            reference = "WAL-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}",
+            notes = "Pesa imetoka moja kwa moja kwenye Wallet ($normalizedChannel).",
+            source = AutoAccountingEngine.WALLET_SOURCE,
+            createdAt = FormatUtils.nowIsoTimestamp()
+        )
+        db.withTransaction {
+            txnDao.upsert(txn)
+        }
+        scheduleAutoBackup()
+        return txn
+    }
+
+    suspend fun transferBetweenWallets(
+        fromChannel: String,
+        toChannel: String,
+        amount: Double,
+        note: String = "",
+        date: String = FormatUtils.todayIso()
+    ): Boolean {
+        val safeAmount = SystemStabilityEngine.safeMoney(amount)
+        val cleanFrom = FormatUtils.normalizePaymentMethod(fromChannel)
+        val cleanTo = FormatUtils.normalizePaymentMethod(toChannel)
+        if (safeAmount <= 0.005 || cleanFrom.equals(cleanTo, ignoreCase = true)) return false
+
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
+        val outId = "txn_${UUID.randomUUID()}"
+        val inId = "txn_${UUID.randomUUID()}"
+        val ref = "TRF-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}"
+        val nowTs = FormatUtils.nowIsoTimestamp()
+        val cleanNote = note.trim()
+        val desc = if (cleanNote.isNotBlank()) "$cleanFrom → $cleanTo · $cleanNote" else "Hamisha: $cleanFrom → $cleanTo"
+
+        db.withTransaction {
+            txnDao.upsert(
+                TransactionEntity(
+                    id = outId,
+                    type = "expense",
+                    date = cleanDate,
+                    description = desc,
+                    party = cleanTo,
+                    category = "Uhamisho wa Wallet",
+                    amount = safeAmount,
+                    method = cleanFrom,
+                    reference = ref,
+                    notes = cleanNote.ifBlank { "Uhamisho wa ndani kutoka $cleanFrom kwenda $cleanTo." },
+                    source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                    linkedId = inId,
+                    createdAt = nowTs
+                )
+            )
+            txnDao.upsert(
+                TransactionEntity(
+                    id = inId,
+                    type = "income",
+                    date = cleanDate,
+                    description = desc,
+                    party = cleanFrom,
+                    category = "Uhamisho wa Wallet",
+                    amount = safeAmount,
+                    method = cleanTo,
+                    reference = ref,
+                    notes = cleanNote.ifBlank { "Uhamisho wa ndani kutoka $cleanFrom kwenda $cleanTo." },
+                    source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                    linkedId = outId,
+                    createdAt = nowTs
+                )
+            )
+        }
+        scheduleAutoBackup()
+        return true
+    }
+
+    /**
+     * Withdraws money out of a Wallet channel into the "Depends (Inasubiri Matumizi Binafsi)" reserve.
+     * The chosen Wallet channel decreases immediately; personal expenses later deduct from Depends
+     * instead of touching the Wallet again.
+     */
+    suspend fun withdrawFromWalletToDepends(
+        amount: Double,
+        fromChannel: String,
+        note: String = "",
+        date: String = FormatUtils.todayIso()
+    ): Boolean {
+        val safeAmount = SystemStabilityEngine.safeMoney(amount)
+        val cleanFrom = FormatUtils.normalizePaymentMethod(fromChannel)
+        if (safeAmount <= 0.005 || AutoAccountingEngine.isDependsMethod(cleanFrom)) return false
+
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
+        val outId = "txn_${UUID.randomUUID()}"
+        val inId = "txn_${UUID.randomUUID()}"
+        val ref = "DEP-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}"
+        val nowTs = FormatUtils.nowIsoTimestamp()
+        val cleanNote = note.trim()
+        val descOut = if (cleanNote.isNotBlank()) "Depends: $cleanNote ($cleanFrom)" else "Wallet → Depends ($cleanFrom)"
+        val descIn = if (cleanNote.isNotBlank()) "Depends: $cleanNote" else "Depends · Inasubiri Matumizi Binafsi"
+
+        db.withTransaction {
+            txnDao.upsert(
+                TransactionEntity(
+                    id = outId,
+                    type = "expense",
+                    date = cleanDate,
+                    description = descOut,
+                    party = AutoAccountingEngine.DEPENDS_CHANNEL,
+                    category = "Depends (Matumizi Binafsi)",
+                    amount = safeAmount,
+                    method = cleanFrom,
+                    reference = ref,
+                    notes = cleanNote.ifBlank { "Imetolewa kwenye Wallet ($cleanFrom) kuwekwa Depends kwa matumizi binafsi." },
+                    source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                    linkedId = inId,
+                    createdAt = nowTs
+                )
+            )
+            txnDao.upsert(
+                TransactionEntity(
+                    id = inId,
+                    type = "income",
+                    date = cleanDate,
+                    description = descIn,
+                    party = cleanFrom,
+                    category = "Depends (Matumizi Binafsi)",
+                    amount = safeAmount,
+                    method = AutoAccountingEngine.DEPENDS_CHANNEL,
+                    reference = ref,
+                    notes = cleanNote.ifBlank { "Pesa inasubiri matumizi binafsi kutoka Wallet ($cleanFrom)." },
+                    source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                    linkedId = outId,
+                    createdAt = nowTs
+                )
+            )
+        }
+        scheduleAutoBackup()
+        return true
+    }
+
+    /**
+     * Records a personal expense directly from the Depends reserve without touching Wallet channels.
+     */
+    suspend fun spendFromDepends(
+        amount: Double,
+        description: String,
+        category: String = "Matumizi mengine",
+        party: String = "",
+        date: String = FormatUtils.todayIso()
+    ): TransactionEntity? {
+        val safeAmount = SystemStabilityEngine.safeMoney(amount)
+        if (safeAmount <= 0.005) return null
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
+        val txn = TransactionEntity(
+            id = "txn_${UUID.randomUUID()}",
+            type = "expense",
+            date = cleanDate,
+            description = description.trim().ifBlank { "Matumizi Binafsi (Depends)" },
+            party = party.trim(),
+            category = category.trim().ifBlank { "Matumizi mengine" },
+            amount = safeAmount,
+            method = AutoAccountingEngine.DEPENDS_CHANNEL,
+            reference = "DEP-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}",
+            notes = "Matumizi binafsi — yamekatwa kwenye Depends (siyo Wallet).",
+            source = AutoAccountingEngine.DEPENDS_SOURCE,
+            createdAt = FormatUtils.nowIsoTimestamp()
+        )
+        db.withTransaction {
+            txnDao.upsert(txn)
+        }
+        scheduleAutoBackup()
+        return txn
+    }
+
+    /**
+     * Returns unused cash from Depends back into a chosen Wallet channel.
+     */
+    suspend fun returnDependsToWallet(
+        amount: Double,
+        toChannel: String,
+        note: String = "",
+        date: String = FormatUtils.todayIso()
+    ): Boolean {
+        val cleanTo = FormatUtils.normalizePaymentMethod(toChannel)
+        if (AutoAccountingEngine.isDependsMethod(cleanTo)) return false
+        return transferBetweenWallets(
+            fromChannel = AutoAccountingEngine.DEPENDS_CHANNEL,
+            toChannel = cleanTo,
+            amount = amount,
+            note = note.trim().ifBlank { "Rudisha Depends → $cleanTo" },
+            date = date
+        )
+    }
+
+    /**
+     * Withdraws money from a Wallet channel specifically for a Household Bill (Bili ya Nyumbani),
+     * automatically syncing both the Household Bills module and the Wallet/Ledger transaction.
+     */
+    suspend fun withdrawFromWalletForHouseholdBill(
+        amount: Double,
+        channel: String,
+        description: String,
+        payee: String = "",
+        existingBillId: String? = null,
+        date: String = FormatUtils.todayIso()
+    ): BillEntity? {
+        val safeAmount = SystemStabilityEngine.safeMoney(amount)
+        val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
+        val savedBill = db.withTransaction {
+            if (!existingBillId.isNullOrBlank()) {
+                val existing = billDao.getById(existingBillId)
+                if (existing != null) {
+                    val effectiveAmount = if (safeAmount > 0.005) safeAmount else SystemStabilityEngine.safeMoney(existing.amount)
+                    val updated = existing.copy(
+                        name = description.trim().ifBlank { existing.name },
+                        payee = payee.trim().ifBlank { existing.payee },
+                        category = AutoAccountingEngine.HOUSEHOLD_CATEGORY,
+                        amount = effectiveAmount,
+                        paid = true,
+                        paidDate = cleanDate,
+                        method = normalizedChannel
+                    )
+                    return@withTransaction saveBillLocked(updated)
+                }
+            }
+            if (safeAmount <= 0.005) return@withTransaction null
+            saveBillLocked(
+                BillEntity(
+                    id = "",
+                    name = description.trim().ifBlank { "Bili ya Nyumbani" },
+                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY,
+                    payee = payee.trim(),
+                    amount = safeAmount,
+                    dueDate = cleanDate,
+                    paid = true,
+                    paidDate = cleanDate,
+                    method = normalizedChannel,
+                    recurring = false,
+                    notes = "Imelipwa moja kwa moja kutoka Wallet ($normalizedChannel).",
+                    createdAt = FormatUtils.nowIsoTimestamp()
+                )
+            )
+        } ?: return null
+        scheduleAutoBackup()
+        return savedBill
     }
 
     // --- Invoices (with atomic linked-transaction sync) ---
@@ -1154,7 +1532,7 @@ class FinanceRepository(
             amount = SystemStabilityEngine.safeMoney(bill.amount),
             dueDate = SystemStabilityEngine.sanitizeIsoDate(bill.dueDate),
             paidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(bill.paidDate),
-            method = bill.method.ifBlank { "Benki" },
+            method = FormatUtils.normalizePaymentMethod(bill.method.ifBlank { "Benki" }),
             createdAt = if (isNew) FormatUtils.nowIsoTimestamp() else bill.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
         )
         val linkedId = syncBillTransactionLocked(base)
@@ -1257,7 +1635,7 @@ class FinanceRepository(
                 party = bill.payee.trim(),
                 category = if (isHousehold) AutoAccountingEngine.HOUSEHOLD_CATEGORY else bill.category,
                 amount = bill.amount,
-                method = bill.method.ifBlank { "Benki" },
+                method = FormatUtils.normalizePaymentMethod(bill.method.ifBlank { "Benki" }),
                 reference = "",
                 notes = if (isHousehold) {
                     "Bili ya Nyumbani — imetenganishwa na matumizi binafsi."
@@ -1326,10 +1704,12 @@ class FinanceRepository(
         type: String,
         amount: Double,
         note: String,
-        partyName: String = ""
+        partyName: String = "",
+        method: String = "M-Pesa"
     ) {
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         if (safeAmount <= 0.0) return
+        val normalizedMethod = FormatUtils.normalizePaymentMethod(method.ifBlank { "M-Pesa" })
         db.withTransaction {
             val goal = savingsDao.getGoalById(goalId) ?: return@withTransaction
             recordSavingsTransactionLocked(
@@ -1338,7 +1718,7 @@ class FinanceRepository(
                 amount = safeAmount,
                 note = note.trim(),
                 date = FormatUtils.todayIso(),
-                method = "M-Pesa",
+                method = normalizedMethod,
                 partyName = partyName.trim()
             )
         }

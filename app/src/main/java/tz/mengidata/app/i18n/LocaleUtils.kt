@@ -399,6 +399,7 @@ object FormatUtils {
             "lipa namba", "lipanamba", "selcom", "masterpass" -> "Lipa Namba"
             "card", "kadi", "visa", "mastercard" -> "Kadi"
             "cheque", "check", "hundi" -> "Hundi"
+            "depends", "depend", "depends (binafsi)", "depends (personal)", "depends (matumizi binafsi)" -> "Depends"
             else -> clean.ifBlank { "Taslimu" }
         }
     }
@@ -421,6 +422,8 @@ object FormatUtils {
         "lipa namba", "lipanamba" -> tr(lang, "Lipa Namba", "Merchant Till (Lipa Namba)")
         "card", "kadi" -> tr(lang, "Kadi", "Card")
         "hundi", "cheque", "check" -> tr(lang, "Hundi", "Cheque")
+        "depends", "depend", "depends (binafsi)", "depends (personal)", "depends (matumizi binafsi)" ->
+            tr(lang, "Depends (Binafsi)", "Depends (Personal)")
         else -> code
     }
 
