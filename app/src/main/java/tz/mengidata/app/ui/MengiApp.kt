@@ -46,10 +46,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Copyright
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -128,6 +126,7 @@ import tz.mengidata.app.ui.navigation.BillsRoute
 import tz.mengidata.app.ui.navigation.DashboardRoute
 import tz.mengidata.app.ui.navigation.HubRoute
 import tz.mengidata.app.ui.navigation.InvoicesRoute
+import tz.mengidata.app.ui.navigation.NetworkFeesRoute
 import tz.mengidata.app.ui.navigation.SettingsRoute
 import tz.mengidata.app.ui.navigation.TransactionsRoute
 import tz.mengidata.app.ui.navigation.UpdateRoute
@@ -136,6 +135,7 @@ import tz.mengidata.app.ui.screens.BillsScreen
 import tz.mengidata.app.ui.screens.DashboardScreen
 import tz.mengidata.app.ui.screens.HubScreen
 import tz.mengidata.app.ui.screens.InvoicesScreen
+import tz.mengidata.app.ui.screens.NetworkFeesScreen
 import tz.mengidata.app.ui.screens.SettingsScreen
 import tz.mengidata.app.ui.screens.TransactionsScreen
 import tz.mengidata.app.ui.screens.WalletScreen
@@ -166,9 +166,7 @@ private val PrimaryDestinations = listOf(
     TopLevelDestination(DashboardRoute, "Dashibodi", "Home", Icons.Rounded.Home, "nav_dashboard"),
     TopLevelDestination(WalletRoute, "Wallet", "Wallet", Icons.Rounded.AccountBalanceWallet, "nav_wallet"),
     TopLevelDestination(TransactionsRoute, "Miamala", "Ledger", Icons.Rounded.SwapHoriz, "nav_transactions"),
-    TopLevelDestination(InvoicesRoute, "Ankara", "Invoices", Icons.Rounded.Description, "nav_invoices"),
-    TopLevelDestination(BillsRoute, "Bili", "Bills", Icons.AutoMirrored.Rounded.ReceiptLong, "nav_bills"),
-    TopLevelDestination(HubRoute, "Akiba", "Savings", Icons.Rounded.Savings, "nav_hub")
+    TopLevelDestination(BillsRoute, "Bili", "Bills", Icons.AutoMirrored.Rounded.ReceiptLong, "nav_bills")
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -799,7 +797,8 @@ fun MengiApp(viewModel: MengiViewModel) {
         val currentDestination = navBackStackEntry?.destination
         val isSettings = currentDestination?.hasRoute(SettingsRoute::class) == true
         val isUpdateScreen = currentDestination?.hasRoute(UpdateRoute::class) == true
-        val isSecondaryFullScreen = isSettings || isUpdateScreen
+        val isNetworkFeesScreen = currentDestination?.hasRoute(NetworkFeesRoute::class) == true
+        val isSecondaryFullScreen = isSettings || isUpdateScreen || isNetworkFeesScreen
 
         fun navigateTopLevel(route: Any) {
             navController.navigate(route) {
@@ -822,6 +821,14 @@ fun MengiApp(viewModel: MengiViewModel) {
         fun openUpdateScreen() {
             if (!isUpdateScreen) {
                 navController.navigate(UpdateRoute) {
+                    launchSingleTop = true
+                }
+            }
+        }
+
+        fun openNetworkFees() {
+            if (!isNetworkFeesScreen) {
+                navController.navigate(NetworkFeesRoute) {
                     launchSingleTop = true
                 }
             }
@@ -860,6 +867,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                 val drawerLedger by viewModel.zeroLossLedger.collectAsStateWithLifecycle()
                 val drawerUpdateState by viewModel.updateState.collectAsStateWithLifecycle()
                 val drawerParties by viewModel.partyDirectory.collectAsStateWithLifecycle()
+                val drawerInvoices by viewModel.invoices.collectAsStateWithLifecycle()
+                val drawerNetworkFees by viewModel.networkFeeSummary.collectAsStateWithLifecycle()
                 val isConvertingCurrency by viewModel.isConvertingCurrency.collectAsStateWithLifecycle()
                 MengiSidebarSheet(
                     settings = settings,
@@ -869,12 +878,19 @@ fun MengiApp(viewModel: MengiViewModel) {
                     privacyMaskEnabled = privacyMaskEnabled,
                     isConvertingCurrency = isConvertingCurrency,
                     partyCount = drawerParties.size,
+                    invoicesCount = drawerInvoices.size,
+                    networkFeesTotal = drawerNetworkFees.totalAllTime,
                     selectedRouteMatch = { route -> currentDestination?.hasRoute(route::class) == true },
+                    isNetworkFeesSelected = isNetworkFeesScreen,
                     isUpdateSelected = isUpdateScreen,
                     isSettingsSelected = isSettings,
                     onSelectDestination = { route ->
                         scope.launch { drawerState.close() }
                         navigateTopLevel(route)
+                    },
+                    onOpenNetworkFees = {
+                        scope.launch { drawerState.close() }
+                        openNetworkFees()
                     },
                     onSelectCurrency = { code ->
                         viewModel.setCurrency(code)
@@ -984,6 +1000,14 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         isUpdateScreen -> {
                                             Text(
                                                 text = tr(language, "Masasisho ya App", "Software Update"),
+                                                style = MaterialTheme.typography.titleLarge,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        isNetworkFeesScreen -> {
+                                            Text(
+                                                text = tr(language, "Makato ya Mitandao & Benki", "Network & Bank Fees"),
                                                 style = MaterialTheme.typography.titleLarge,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -1225,11 +1249,11 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onDepositToWallet = { amt, ch, desc, party ->
                                                 viewModel.depositToWallet(amt, ch, desc, party)
                                             },
-                                            onWithdrawFromWallet = { amt, ch, desc, party ->
-                                                viewModel.withdrawFromWallet(amt, ch, desc, party)
+                                            onWithdrawFromWallet = { amt, ch, desc, party, fee ->
+                                                viewModel.withdrawFromWallet(amt, ch, desc, party, feeAmount = fee)
                                             },
-                                            onWithdrawToDepends = { amt, fromCh, note ->
-                                                viewModel.withdrawFromWalletToDepends(amt, fromCh, note)
+                                            onWithdrawToDepends = { amt, fromCh, note, fee ->
+                                                viewModel.withdrawFromWalletToDepends(amt, fromCh, note, feeAmount = fee)
                                             },
                                             onSpendFromDepends = { amt, desc, cat, party ->
                                                 viewModel.spendFromDepends(amt, desc, cat, party)
@@ -1237,12 +1261,13 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onReturnDependsToWallet = { amt, toCh, note ->
                                                 viewModel.returnDependsToWallet(amt, toCh, note)
                                             },
-                                            onWithdrawForHouseholdBill = { amt, ch, desc, payee, existingBillId ->
-                                                viewModel.withdrawFromWalletForHouseholdBill(amt, ch, desc, payee, existingBillId)
+                                            onWithdrawForHouseholdBill = { amt, ch, desc, payee, existingBillId, fee ->
+                                                viewModel.withdrawFromWalletForHouseholdBill(amt, ch, desc, payee, existingBillId, feeAmount = fee)
                                             },
-                                            onTransferBetweenWallets = { from, to, amt, note ->
-                                                viewModel.transferBetweenWallets(from, to, amt, note)
+                                            onTransferBetweenWallets = { from, to, amt, note, fee ->
+                                                viewModel.transferBetweenWallets(from, to, amt, note, feeAmount = fee)
                                             },
+                                            onOpenNetworkFees = { openNetworkFees() },
                                             onOpenTransactions = { navigateTopLevel(TransactionsRoute) },
                                             onOpenInvoices = { navigateTopLevel(InvoicesRoute) },
                                             onOpenBills = { navigateTopLevel(BillsRoute) },
@@ -1276,7 +1301,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             initialPendingFilterRequest = requestedPendingFilter,
                                             onSelectPeriod = viewModel::setSelectedPeriod,
                                             onSelectPastMonth = viewModel::setSelectedPastMonthKey,
-                                            onSaveTransaction = viewModel::saveTransaction,
+                                            onSaveTransaction = { txn, fee -> viewModel.saveTransaction(txn, fee) },
                                             onDuplicateTransaction = viewModel::duplicateTransaction,
                                             onShareTransactionReceipt = { txn ->
                                                 val send = viewModel.buildShareTransactionReceiptIntent(txn)
@@ -1433,6 +1458,22 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onDeleteGoal = viewModel::deleteSavingsGoal,
                                             onRecordSavingsTxn = viewModel::recordSavingsTransaction,
                                             onExportSavingsCsv = viewModel::exportSavingsCsv
+                                        )
+                                    }
+
+                                    composable<NetworkFeesRoute> {
+                                        val transactions by viewModel.transactions.collectAsStateWithLifecycle()
+                                        val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
+                                        NetworkFeesScreen(
+                                            transactions = transactions,
+                                            completedPastMonths = metrics.completedPastMonths,
+                                            currency = settings.currency.ifBlank { "TZS" },
+                                            language = language,
+                                            privacyMaskEnabled = privacyMaskEnabled,
+                                            onRecordNetworkFee = { amt, ch, desc, date ->
+                                                viewModel.recordNetworkFee(amt, ch, desc, date)
+                                            },
+                                            onDeleteTransaction = viewModel::deleteTransaction
                                         )
                                     }
 

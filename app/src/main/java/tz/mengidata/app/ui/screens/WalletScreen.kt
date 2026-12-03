@@ -95,12 +95,13 @@ fun WalletScreen(
     language: AppLanguage,
     privacyMaskEnabled: Boolean,
     onDepositToWallet: (amount: Double, channel: String, description: String, party: String) -> Unit,
-    onWithdrawFromWallet: (amount: Double, channel: String, description: String, party: String) -> Unit,
-    onWithdrawToDepends: (amount: Double, fromChannel: String, note: String) -> Unit,
+    onWithdrawFromWallet: (amount: Double, channel: String, description: String, party: String, feeAmount: Double) -> Unit,
+    onWithdrawToDepends: (amount: Double, fromChannel: String, note: String, feeAmount: Double) -> Unit,
     onSpendFromDepends: (amount: Double, description: String, category: String, party: String) -> Unit,
     onReturnDependsToWallet: (amount: Double, toChannel: String, note: String) -> Unit,
-    onWithdrawForHouseholdBill: (amount: Double, channel: String, description: String, payee: String, existingBillId: String?) -> Unit,
-    onTransferBetweenWallets: (fromChannel: String, toChannel: String, amount: Double, note: String) -> Unit,
+    onWithdrawForHouseholdBill: (amount: Double, channel: String, description: String, payee: String, existingBillId: String?, feeAmount: Double) -> Unit,
+    onTransferBetweenWallets: (fromChannel: String, toChannel: String, amount: Double, note: String, feeAmount: Double) -> Unit,
+    onOpenNetworkFees: () -> Unit = {},
     onOpenTransactions: () -> Unit,
     onOpenInvoices: () -> Unit,
     onOpenBills: () -> Unit,
@@ -604,6 +605,7 @@ fun WalletScreen(
                                     onClick = {
                                         when (src.sourceKey) {
                                             "depends" -> flowFilter = "depends"
+                                            "network_fee" -> onOpenNetworkFees()
                                             "invoice" -> onOpenInvoices()
                                             "bill", "household" -> onOpenBills()
                                             "savings" -> onOpenSavings()
@@ -736,16 +738,16 @@ fun WalletScreen(
             currency = currency,
             language = language,
             onDismiss = { withdrawSheetMode = null },
-            onWithdrawToDepends = { amount, fromChannel, note ->
-                onWithdrawToDepends(amount, fromChannel, note)
+            onWithdrawToDepends = { amount, fromChannel, note, feeAmount ->
+                onWithdrawToDepends(amount, fromChannel, note, feeAmount)
                 withdrawSheetMode = null
             },
-            onWithdrawForHouseholdBill = { amount, channel, desc, payee, billId ->
-                onWithdrawForHouseholdBill(amount, channel, desc, payee, billId)
+            onWithdrawForHouseholdBill = { amount, channel, desc, payee, billId, feeAmount ->
+                onWithdrawForHouseholdBill(amount, channel, desc, payee, billId, feeAmount)
                 withdrawSheetMode = null
             },
-            onWithdrawGeneral = { amount, channel, desc, party ->
-                onWithdrawFromWallet(amount, channel, desc, party)
+            onWithdrawGeneral = { amount, channel, desc, party, feeAmount ->
+                onWithdrawFromWallet(amount, channel, desc, party, feeAmount)
                 withdrawSheetMode = null
             }
         )
@@ -783,8 +785,8 @@ fun WalletScreen(
             currency = currency,
             language = language,
             onDismiss = { showTransferSheet = false },
-            onConfirm = { from, to, amount, note ->
-                onTransferBetweenWallets(from, to, amount, note)
+            onConfirm = { from, to, amount, note, feeAmount ->
+                onTransferBetweenWallets(from, to, amount, note, feeAmount)
                 showTransferSheet = false
             }
         )

@@ -65,6 +65,7 @@ data class WalletSnapshot(
     val outflowSources: List<WalletSourceFlow> = emptyList(),
     val transactions: List<TransactionEntity> = emptyList(),
     val dependsTransactions: List<TransactionEntity> = emptyList(),
+    val totalNetworkFees: Double = 0.0,
     val totalTransferVolume: Double = 0.0,
     val transferCount: Int = 0,
     val activeChannelsCount: Int = 0
@@ -208,6 +209,7 @@ object WalletEngine {
                 totalOutDec = totalOutDec.add(amtDec)
                 if (isToday) todayOutDec = todayOutDec.add(amtDec)
                 when {
+                    AutoAccountingEngine.isNetworkFeeTransaction(t) -> addOutflowSource("network_fee", amtDec)
                     AutoAccountingEngine.isDependsSpend(t) -> addOutflowSource("depends", amtDec)
                     AutoAccountingEngine.isHouseholdTransaction(t) -> addOutflowSource("household", amtDec)
                     AutoAccountingEngine.isSavingsTransaction(t) -> addOutflowSource("savings", amtDec)
@@ -319,6 +321,14 @@ object WalletEngine {
                 isInflow = false
             ),
             WalletSourceFlow(
+                sourceKey = "network_fee",
+                labelSw = "Makato ya Mitandao & Benki",
+                labelEn = "Network & Bank Fees",
+                amount = FinancialMathEngine.roundNonNegativeMoney(outflowAmt["network_fee"] ?: BigDecimal.ZERO),
+                count = outflowCnt["network_fee"] ?: 0,
+                isInflow = false
+            ),
+            WalletSourceFlow(
                 sourceKey = "manual",
                 labelSw = "Matumizi Yangu",
                 labelEn = "My Expenses",
@@ -389,6 +399,7 @@ object WalletEngine {
             outflowSources = outflowSources,
             transactions = sortedTxns,
             dependsTransactions = dependsTxns,
+            totalNetworkFees = FinancialMathEngine.roundNonNegativeMoney(outflowAmt["network_fee"] ?: BigDecimal.ZERO),
             totalTransferVolume = FinancialMathEngine.roundNonNegativeMoney(transferOutDec),
             transferCount = transferOutCount,
             activeChannelsCount = channels.count { it.transactionCount > 0 }
@@ -396,6 +407,7 @@ object WalletEngine {
     }
 
     fun sourceBadgeLabel(txn: TransactionEntity, language: AppLanguage): String = when {
+        AutoAccountingEngine.isNetworkFeeTransaction(txn) -> tr(language, "Makato", "Fee")
         AutoAccountingEngine.isDependsAllocation(txn) -> tr(language, "Depends (Subiri)", "Depends (Reserve)")
         AutoAccountingEngine.isDependsSpend(txn) -> tr(language, "Depends", "Depends")
         AutoAccountingEngine.isWalletTransfer(txn) -> tr(language, "Uhamisho", "Transfer")

@@ -48,6 +48,8 @@ import tz.mengidata.app.data.accounting.BusinessHealthReport
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.CategoryAnalyticsReport
 import tz.mengidata.app.data.accounting.FinancialMathEngine
+import tz.mengidata.app.data.accounting.NetworkFeeEngine
+import tz.mengidata.app.data.accounting.NetworkFeeSummary
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartySummary
 import tz.mengidata.app.data.accounting.WalletEngine
@@ -640,6 +642,19 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WalletSnapshot())
+
+    val networkFeeSummary: StateFlow<NetworkFeeSummary> = transactions
+        .map { txns ->
+            NetworkFeeEngine.computeSummary(
+                transactions = txns,
+                period = PeriodFilter.ALL
+            )
+        }
+        .catch { emit(NetworkFeeSummary()) }
+        .conflate()
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NetworkFeeSummary())
 
     val zeroLossLedger: StateFlow<ZeroLossLedgerSummary> = combine(
         transactions,
@@ -1282,13 +1297,13 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveTransaction(txn: TransactionEntity) {
+    fun saveTransaction(txn: TransactionEntity, feeAmount: Double = 0.0) {
         launchSafe {
             val isNewPersonal = txn.id.isBlank() &&
                 !txn.isIncome &&
                 AutoAccountingEngine.isPersonalExpenseCandidate(txn)
             val preDependsBalance = if (isNewPersonal) walletSnapshot.value.dependsBalance else 0.0
-            repository.saveTransaction(txn)
+            repository.saveTransaction(txn, feeAmount = feeAmount)
             refreshStorageStatus()
             val cur = settings.value.currency.ifBlank { "TZS" }
             if (!txn.isIncome && txn.amount >= prefs.largeBillThreshold.value) {
@@ -1299,6 +1314,11 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 )
             } else {
                 notificationManager.notifyTransactionSaved(txn, cur, language.value)
+            }
+            val feeNote = if (feeAmount > 0.005) {
+                " (+${tr(language.value, "Makato", "Fee")}: ${FormatUtils.formatMoney(feeAmount, cur)})"
+            } else {
+                ""
             }
             val noticeMsg = when {
                 isNewPersonal && (AutoAccountingEngine.isDependsMethod(txn.method) || preDependsBalance >= txn.amount - 0.005) -> {
@@ -1315,7 +1335,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         "Deducted ${FormatUtils.formatCompactMoney(preDependsBalance, cur)} from Depends and remainder from Wallet."
                     )
                 }
-                else -> tr(language.value, "Muamala umehifadhiwa.", "Transaction saved.")
+                else -> tr(language.value, "Muamala umehifadhiwa$feeNote.", "Transaction saved$feeNote.")
             }
             emitNotice(noticeMsg)
         }
@@ -1745,18 +1765,20 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         description: String,
         party: String = "",
         category: String = "Matumizi mengine",
-        date: String = FormatUtils.todayIso()
+        date: String = FormatUtils.todayIso(),
+        feeAmount: Double = 0.0
     ) {
         launchSafe {
-            val saved = repository.withdrawFromWallet(amount, channel, description, party, category, date)
+            val saved = repository.withdrawFromWallet(amount, channel, description, party, category, date, feeAmount)
             if (saved != null) {
                 refreshStorageStatus()
                 val cur = settings.value.currency.ifBlank { "TZS" }
+                val feePart = if (feeAmount > 0.005) " + ${tr(language.value, "Makato", "Fee")} ${FormatUtils.formatMoney(feeAmount, cur)}" else ""
                 emitNotice(
                     tr(
                         language.value,
-                        "Imetoka kwenye Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}",
-                        "Withdrawn from Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}"
+                        "Imetoka kwenye Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}$feePart",
+                        "Withdrawn from Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}$feePart"
                     )
                 )
             }
@@ -1768,18 +1790,20 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         toChannel: String,
         amount: Double,
         note: String = "",
-        date: String = FormatUtils.todayIso()
+        date: String = FormatUtils.todayIso(),
+        feeAmount: Double = 0.0
     ) {
         launchSafe {
-            val ok = repository.transferBetweenWallets(fromChannel, toChannel, amount, note, date)
+            val ok = repository.transferBetweenWallets(fromChannel, toChannel, amount, note, date, feeAmount)
             if (ok) {
                 refreshStorageStatus()
                 val cur = settings.value.currency.ifBlank { "TZS" }
+                val feePart = if (feeAmount > 0.005) " · ${tr(language.value, "Makato", "Fee")}: ${FormatUtils.formatMoney(feeAmount, cur)}" else ""
                 emitNotice(
                     tr(
                         language.value,
-                        "Uhamisho umekamilika: ${FormatUtils.formatMoney(amount, cur)} ($fromChannel → $toChannel)",
-                        "Transfer complete: ${FormatUtils.formatMoney(amount, cur)} ($fromChannel → $toChannel)"
+                        "Uhamisho umekamilika: ${FormatUtils.formatMoney(amount, cur)} ($fromChannel → $toChannel)$feePart",
+                        "Transfer complete: ${FormatUtils.formatMoney(amount, cur)} ($fromChannel → $toChannel)$feePart"
                     )
                 )
             }
@@ -1790,18 +1814,20 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         amount: Double,
         fromChannel: String,
         note: String = "",
-        date: String = FormatUtils.todayIso()
+        date: String = FormatUtils.todayIso(),
+        feeAmount: Double = 0.0
     ) {
         launchSafe {
-            val ok = repository.withdrawFromWalletToDepends(amount, fromChannel, note, date)
+            val ok = repository.withdrawFromWalletToDepends(amount, fromChannel, note, date, feeAmount)
             if (ok) {
                 refreshStorageStatus()
                 val cur = settings.value.currency.ifBlank { "TZS" }
+                val feePart = if (feeAmount > 0.005) " · ${tr(language.value, "Makato", "Fee")}: ${FormatUtils.formatMoney(feeAmount, cur)}" else ""
                 emitNotice(
                     tr(
                         language.value,
-                        "Imetoka Wallet ($fromChannel) kwenda Depends: ${FormatUtils.formatMoney(amount, cur)}",
-                        "Moved from Wallet ($fromChannel) to Depends: ${FormatUtils.formatMoney(amount, cur)}"
+                        "Imetoka Wallet ($fromChannel) kwenda Depends: ${FormatUtils.formatMoney(amount, cur)}$feePart",
+                        "Moved from Wallet ($fromChannel) to Depends: ${FormatUtils.formatMoney(amount, cur)}$feePart"
                     )
                 )
             }
@@ -1859,7 +1885,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         description: String,
         payee: String = "",
         existingBillId: String? = null,
-        date: String = FormatUtils.todayIso()
+        date: String = FormatUtils.todayIso(),
+        feeAmount: Double = 0.0
     ) {
         launchSafe {
             val saved = repository.withdrawFromWalletForHouseholdBill(
@@ -1868,16 +1895,40 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 description = description,
                 payee = payee,
                 existingBillId = existingBillId,
-                date = date
+                date = date,
+                feeAmount = feeAmount
             )
+            if (saved != null) {
+                refreshStorageStatus()
+                val cur = settings.value.currency.ifBlank { "TZS" }
+                val feePart = if (feeAmount > 0.005) " + ${tr(language.value, "Makato", "Fee")} ${FormatUtils.formatMoney(feeAmount, cur)}" else ""
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Bili ya Nyumbani imelipwa kutoka Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}$feePart",
+                        "Household Bill paid from Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}$feePart"
+                    )
+                )
+            }
+        }
+    }
+
+    fun recordNetworkFee(
+        amount: Double,
+        channel: String,
+        description: String = "",
+        date: String = FormatUtils.todayIso()
+    ) {
+        launchSafe {
+            val saved = repository.recordNetworkFee(amount, channel, description, date)
             if (saved != null) {
                 refreshStorageStatus()
                 val cur = settings.value.currency.ifBlank { "TZS" }
                 emitNotice(
                     tr(
                         language.value,
-                        "Bili ya Nyumbani imelipwa kutoka Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}",
-                        "Household Bill paid from Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}"
+                        "Makato ya ${saved.method} yamerekodiwa: ${FormatUtils.formatMoney(saved.amount, cur)}",
+                        "${saved.method} fee recorded: ${FormatUtils.formatMoney(saved.amount, cur)}"
                     )
                 )
             }

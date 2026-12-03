@@ -17,9 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -31,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +46,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import tz.mengidata.app.data.accounting.FeeChannelType
+import tz.mengidata.app.data.accounting.FeeOperationType
+import tz.mengidata.app.data.accounting.NetworkFeeEngine
+import tz.mengidata.app.data.accounting.TanzaniaTariffSchedule
 import tz.mengidata.app.data.accounting.WalletChannelBalance
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.i18n.AppLanguage
@@ -51,6 +58,7 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiSheetShape
+import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
@@ -181,6 +189,285 @@ fun WalletDepositSheet(
     }
 }
 
+@Composable
+fun NetworkBankFeeInputSection(
+    channel: String,
+    mainAmount: Double,
+    feeText: String,
+    onFeeTextChange: (String) -> Unit,
+    currency: String,
+    language: AppLanguage,
+    defaultOperation: FeeOperationType = FeeOperationType.CASH_OUT,
+    compact: Boolean = false
+) {
+    val channelType = NetworkFeeEngine.classifyChannel(channel)
+    if (channelType == FeeChannelType.NONE) return
+
+    val colors = LocalMengiColors.current
+    val localizedChannel = FormatUtils.localizedMethod(channel, language)
+    var operationType by remember(defaultOperation) { mutableStateOf(defaultOperation) }
+    var autoMode by remember(channel, defaultOperation) { mutableStateOf(true) }
+
+    val quote = remember(channel, mainAmount, operationType, currency) {
+        TanzaniaTariffSchedule.quote(
+            channel = channel,
+            amount = mainAmount,
+            operationType = operationType,
+            currency = currency
+        )
+    }
+
+    LaunchedEffect(autoMode, quote.totalFee, mainAmount, channel, operationType, currency) {
+        if (autoMode) {
+            val autoText = if (mainAmount > 0.0 && quote.totalFee > 0.0) {
+                FormatUtils.formatEditableAmount(quote.totalFee, currency)
+            } else {
+                ""
+            }
+            if (feeText != autoText) {
+                onFeeTextChange(autoText)
+            }
+        }
+    }
+
+    val parsedFee = (feeText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+
+    Surface(
+        shape = RoundedCornerShape(if (compact) 14.dp else 16.dp),
+        color = colors.expenseSoft.copy(alpha = if (colors.isDark) 0.36f else 0.52f),
+        border = BorderStroke(1.dp, colors.cardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("network_fee_input_section")
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = if (compact) 10.dp else 12.dp,
+                vertical = if (compact) 8.dp else 10.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = if (channelType == FeeChannelType.BANK) {
+                            Icons.Rounded.AccountBalance
+                        } else {
+                            Icons.Rounded.PhoneAndroid
+                        },
+                        contentDescription = null,
+                        tint = colors.expense,
+                        modifier = Modifier.size(if (compact) 15.dp else 17.dp)
+                    )
+                    Text(
+                        text = if (channelType == FeeChannelType.BANK) {
+                            tr(language, "Makato ya Benki ($localizedChannel)", "Bank Fee ($localizedChannel)")
+                        } else {
+                            tr(language, "Makato ya Mtandao ($localizedChannel)", "Network Fee ($localizedChannel)")
+                        },
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                StatusPill(
+                    text = if (autoMode) {
+                        tr(language, "Auto TZ", "Auto TZ")
+                    } else {
+                        tr(language, "Haririwa", "Custom")
+                    },
+                    containerColor = if (autoMode) MaterialTheme.colorScheme.primaryContainer else colors.expenseSoft,
+                    contentColor = if (autoMode) MaterialTheme.colorScheme.primary else colors.expense
+                )
+            }
+
+            // Operation selector: Cash-Out (Agent/ATM) vs Same Network vs Other Network/Bank
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FeeOperationType.entries.forEach { op ->
+                    FilterChip(
+                        selected = operationType == op,
+                        onClick = {
+                            operationType = op
+                            autoMode = true
+                        },
+                        shape = CircleShape,
+                        label = {
+                            Text(
+                                text = TanzaniaTariffSchedule.shortOperationLabel(op, language),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (operationType == op) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.testTag("network_fee_op_${op.name.lowercase()}")
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = feeText,
+                onValueChange = { input ->
+                    if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                        autoMode = false
+                        onFeeTextChange(input)
+                    }
+                },
+                label = {
+                    Text(
+                        text = tr(language, "Makato Automatic ($currency)", "Automatic Fee ($currency)"),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                },
+                placeholder = {
+                    Text(
+                        text = if (quote.totalFee > 0.0) {
+                            FormatUtils.formatEditableAmount(quote.totalFee, currency)
+                        } else {
+                            "0"
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                textStyle = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+                singleLine = true,
+                shape = OneUiFieldShape,
+                colors = oneUiTextFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("network_fee_amount_input")
+            )
+
+            // Quick Auto vs Zero chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = autoMode,
+                    onClick = {
+                        autoMode = true
+                        val autoText = if (mainAmount > 0.0 && quote.totalFee > 0.0) {
+                            FormatUtils.formatEditableAmount(quote.totalFee, currency)
+                        } else {
+                            ""
+                        }
+                        onFeeTextChange(autoText)
+                    },
+                    shape = CircleShape,
+                    label = {
+                        Text(
+                            text = if (mainAmount > 0.0) {
+                                "${tr(language, "Auto", "Auto")}: ${FormatUtils.formatCompactMoney(quote.totalFee, currency)}"
+                            } else {
+                                tr(language, "Auto (Viwango vya TZ)", "Auto (TZ Tariffs)")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    },
+                    modifier = Modifier.testTag("network_fee_suggest_chip")
+                )
+                FilterChip(
+                    selected = !autoMode && parsedFee <= 0.0,
+                    onClick = {
+                        autoMode = false
+                        onFeeTextChange("")
+                    },
+                    shape = CircleShape,
+                    label = {
+                        Text(
+                            text = tr(language, "Hakuna (0)", "None (0)"),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+                )
+            }
+
+            // Official operator fee + Government Levy breakdown
+            if (mainAmount > 0.0 && autoMode && quote.totalFee > 0.0) {
+                val breakdownText = if (quote.governmentLevy > 0.005) {
+                    tr(
+                        language,
+                        "Ada ya $localizedChannel: ${FormatUtils.formatMoney(quote.operatorFee, currency)} + Tozo ya Serikali: ${FormatUtils.formatMoney(quote.governmentLevy, currency)}",
+                        "$localizedChannel Fee: ${FormatUtils.formatMoney(quote.operatorFee, currency)} + Govt Levy: ${FormatUtils.formatMoney(quote.governmentLevy, currency)}"
+                    )
+                } else if (quote.matchedTier != null) {
+                    tr(
+                        language,
+                        "Daraja: ${FormatUtils.formatCompactMoney(quote.matchedTier.minAmount.toDouble(), currency)} – ${FormatUtils.formatCompactMoney(quote.matchedTier.maxAmount.toDouble(), currency)}",
+                        "Tier: ${FormatUtils.formatCompactMoney(quote.matchedTier.minAmount.toDouble(), currency)} – ${FormatUtils.formatCompactMoney(quote.matchedTier.maxAmount.toDouble(), currency)}"
+                    )
+                } else {
+                    ""
+                }
+                if (breakdownText.isNotBlank()) {
+                    Text(
+                        text = breakdownText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (quote.exceedsSingleLimit && quote.maxTransactionLimit > 0L) {
+                Text(
+                    text = tr(
+                        language,
+                        "Angalizo: Kikomo cha muamala mmoja ($localizedChannel) ni ${FormatUtils.formatMoney(quote.maxTransactionLimit.toDouble(), currency)}.",
+                        "Note: Single transaction limit for $localizedChannel is ${FormatUtils.formatMoney(quote.maxTransactionLimit.toDouble(), currency)}."
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.warning
+                )
+            }
+
+            if (parsedFee > 0.0) {
+                Text(
+                    text = if (mainAmount > 0.0) {
+                        tr(
+                            language,
+                            "Jumla inayokatwa $localizedChannel: ${FormatUtils.formatMoney(mainAmount + parsedFee, currency)} (Makato: ${FormatUtils.formatMoney(parsedFee, currency)})",
+                            "Total deducted from $localizedChannel: ${FormatUtils.formatMoney(mainAmount + parsedFee, currency)} (Fee: ${FormatUtils.formatMoney(parsedFee, currency)})"
+                        )
+                    } else {
+                        tr(
+                            language,
+                            "Makato yatarekodiwa kiotomatiki kwenye Makato ya Mitandao & Benki.",
+                            "Fee will be logged automatically under Network & Bank Fees."
+                        )
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.expense
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WalletWithdrawSheet(
@@ -192,9 +479,9 @@ fun WalletWithdrawSheet(
     currency: String,
     language: AppLanguage,
     onDismiss: () -> Unit,
-    onWithdrawToDepends: (amount: Double, fromChannel: String, note: String) -> Unit,
-    onWithdrawForHouseholdBill: (amount: Double, channel: String, description: String, payee: String, existingBillId: String?) -> Unit,
-    onWithdrawGeneral: (amount: Double, channel: String, description: String, party: String) -> Unit
+    onWithdrawToDepends: (amount: Double, fromChannel: String, note: String, feeAmount: Double) -> Unit,
+    onWithdrawForHouseholdBill: (amount: Double, channel: String, description: String, payee: String, existingBillId: String?, feeAmount: Double) -> Unit,
+    onWithdrawGeneral: (amount: Double, channel: String, description: String, party: String, feeAmount: Double) -> Unit
 ) {
     val colors = LocalMengiColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -209,6 +496,7 @@ fun WalletWithdrawSheet(
     }
     var selectedChannel by remember { mutableStateOf(FormatUtils.normalizePaymentMethod(initialChannel)) }
     var amountText by remember { mutableStateOf("") }
+    var feeText by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var party by remember { mutableStateOf("") }
     var selectedHouseholdBillId by remember { mutableStateOf<String?>(null) }
@@ -329,7 +617,12 @@ fun WalletWithdrawSheet(
                 FormatUtils.paymentMethods.forEach { ch ->
                     FilterChip(
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
-                        onClick = { selectedChannel = ch },
+                        onClick = {
+                            selectedChannel = ch
+                            if (!NetworkFeeEngine.hasFeeByDefault(ch)) {
+                                feeText = ""
+                            }
+                        },
                         shape = CircleShape,
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
@@ -396,6 +689,16 @@ fun WalletWithdrawSheet(
                     .testTag("wallet_withdraw_amount_input")
             )
 
+            val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+            NetworkBankFeeInputSection(
+                channel = selectedChannel,
+                mainAmount = parsedAmount,
+                feeText = feeText,
+                onFeeTextChange = { feeText = it },
+                currency = currency,
+                language = language
+            )
+
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
@@ -436,20 +739,25 @@ fun WalletWithdrawSheet(
                 )
             }
 
-            val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+            val parsedFee = if (NetworkFeeEngine.hasFeeByDefault(selectedChannel)) {
+                (feeText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+            } else {
+                0.0
+            }
             Button(
                 onClick = {
                     if (parsedAmount > 0.0) {
                         when (modeIndex) {
-                            0 -> onWithdrawToDepends(parsedAmount, selectedChannel, description)
+                            0 -> onWithdrawToDepends(parsedAmount, selectedChannel, description, parsedFee)
                             1 -> onWithdrawForHouseholdBill(
                                 parsedAmount,
                                 selectedChannel,
                                 description,
                                 party,
-                                selectedHouseholdBillId
+                                selectedHouseholdBillId,
+                                parsedFee
                             )
-                            else -> onWithdrawGeneral(parsedAmount, selectedChannel, description, party)
+                            else -> onWithdrawGeneral(parsedAmount, selectedChannel, description, party, parsedFee)
                         }
                     }
                 },
@@ -744,7 +1052,7 @@ fun WalletTransferSheet(
     currency: String,
     language: AppLanguage,
     onDismiss: () -> Unit,
-    onConfirm: (fromChannel: String, toChannel: String, amount: Double, note: String) -> Unit
+    onConfirm: (fromChannel: String, toChannel: String, amount: Double, note: String, feeAmount: Double) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val startFrom = FormatUtils.normalizePaymentMethod(initialFrom)
@@ -752,6 +1060,7 @@ fun WalletTransferSheet(
     var fromChannel by remember { mutableStateOf(startFrom) }
     var toChannel by remember { mutableStateOf(startTo) }
     var amountText by remember { mutableStateOf("") }
+    var feeText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
 
     ModalBottomSheet(
@@ -789,7 +1098,12 @@ fun WalletTransferSheet(
                 FormatUtils.paymentMethods.forEach { ch ->
                     FilterChip(
                         selected = FormatUtils.samePaymentMethod(fromChannel, ch),
-                        onClick = { fromChannel = ch },
+                        onClick = {
+                            fromChannel = ch
+                            if (!NetworkFeeEngine.hasFeeByDefault(ch)) {
+                                feeText = ""
+                            }
+                        },
                         shape = CircleShape,
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
@@ -835,6 +1149,20 @@ fun WalletTransferSheet(
                     .testTag("wallet_transfer_amount_input")
             )
 
+            val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+            val transferOp = remember(fromChannel, toChannel) {
+                TanzaniaTariffSchedule.defaultOperationForTransfer(fromChannel, toChannel)
+            }
+            NetworkBankFeeInputSection(
+                channel = fromChannel,
+                mainAmount = parsedAmount,
+                feeText = feeText,
+                onFeeTextChange = { feeText = it },
+                currency = currency,
+                language = language,
+                defaultOperation = transferOp
+            )
+
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
@@ -845,12 +1173,16 @@ fun WalletTransferSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+            val parsedFee = if (NetworkFeeEngine.hasFeeByDefault(fromChannel)) {
+                (feeText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+            } else {
+                0.0
+            }
             val differentChannels = !FormatUtils.samePaymentMethod(fromChannel, toChannel)
             Button(
                 onClick = {
                     if (parsedAmount > 0.0 && differentChannels) {
-                        onConfirm(fromChannel, toChannel, parsedAmount, note)
+                        onConfirm(fromChannel, toChannel, parsedAmount, note, parsedFee)
                     }
                 },
                 enabled = parsedAmount > 0.0 && differentChannels,

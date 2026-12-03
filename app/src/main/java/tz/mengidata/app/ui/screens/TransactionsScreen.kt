@@ -89,6 +89,7 @@ import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
+import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartyRole
 import tz.mengidata.app.data.accounting.PartySummary
@@ -146,7 +147,7 @@ fun TransactionsScreen(
     initialPendingFilterRequest: String = "all",
     onSelectPeriod: (PeriodFilter) -> Unit,
     onSelectPastMonth: (String) -> Unit = {},
-    onSaveTransaction: (TransactionEntity) -> Unit,
+    onSaveTransaction: (TransactionEntity, Double) -> Unit,
     onDuplicateTransaction: (TransactionEntity) -> Unit = {},
     onShareTransactionReceipt: (TransactionEntity) -> Unit = {},
     onDeleteTransaction: (String) -> Unit,
@@ -1061,8 +1062,8 @@ fun TransactionsScreen(
                 categoryManagerInitialType = activeType
                 showCategoryManager = true
             },
-            onSave = { txn ->
-                onSaveTransaction(txn)
+            onSave = { txn, feeAmount ->
+                onSaveTransaction(txn, feeAmount)
                 showEditor = false
                 editingTxn = null
             },
@@ -1515,7 +1516,7 @@ private fun TransactionEditorSheet(
     language: AppLanguage,
     onDismiss: () -> Unit,
     onOpenCategoryManager: (activeType: String) -> Unit,
-    onSave: (TransactionEntity) -> Unit,
+    onSave: (TransactionEntity, Double) -> Unit,
     onSavePending: (PendingTransactionEntity) -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
@@ -1566,6 +1567,7 @@ private fun TransactionEditorSheet(
     var date by rememberSaveable(keyId) { mutableStateOf(initial?.date ?: FormatUtils.todayIso()) }
     var reference by rememberSaveable(keyId) { mutableStateOf(initial?.reference ?: "") }
     var notes by rememberSaveable(keyId) { mutableStateOf(initial?.notes ?: "") }
+    var feeText by rememberSaveable(keyId) { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
     val hasUnsavedInput = description.isNotBlank() || amountText.isNotBlank() || party.isNotBlank() || notes.isNotBlank() || reference.isNotBlank()
     val detected = remember(description, category, party, type, isHouseholdSelected, learnedHouseholdNames) {
@@ -1999,7 +2001,12 @@ private fun TransactionEditorSheet(
                         editorMethods.forEach { m ->
                             val selectedMethod = FormatUtils.samePaymentMethod(method, m)
                             Surface(
-                                onClick = { method = m },
+                                onClick = {
+                                    method = m
+                                    if (!NetworkFeeEngine.hasFeeByDefault(m)) {
+                                        feeText = ""
+                                    }
+                                },
                                 shape = CircleShape,
                                 color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
                                 border = BorderStroke(
@@ -2021,6 +2028,18 @@ private fun TransactionEditorSheet(
                                 }
                             }
                         }
+                    }
+
+                    if (initial == null && type == "expense" && !isPendingEntry && NetworkFeeEngine.hasFeeByDefault(method)) {
+                        NetworkBankFeeInputSection(
+                            channel = method,
+                            mainAmount = amountText.toDoubleOrNull() ?: 0.0,
+                            feeText = feeText,
+                            onFeeTextChange = { feeText = it },
+                            currency = currency,
+                            language = language,
+                            compact = true
+                        )
                     }
 
                     // Compact side-by-side Reference & Notes row
@@ -2185,6 +2204,11 @@ private fun TransactionEditorSheet(
                                     )
                                 )
                             } else {
+                                val parsedFee = if (initial == null && type == "expense" && NetworkFeeEngine.hasFeeByDefault(method)) {
+                                    (feeText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+                                } else {
+                                    0.0
+                                }
                                 onSave(
                                     (initial ?: TransactionEntity(id = "", type = type, date = date, description = cleanDesc)).copy(
                                         type = type,
@@ -2197,7 +2221,8 @@ private fun TransactionEditorSheet(
                                         reference = reference.trim(),
                                         notes = notes.trim(),
                                         source = resolvedSource
-                                    )
+                                    ),
+                                    parsedFee
                                 )
                             }
                         },

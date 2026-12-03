@@ -801,9 +801,10 @@ class FinanceRepository(
 
     // --- Transactions ---
 
-    suspend fun saveTransaction(txn: TransactionEntity) {
+    suspend fun saveTransaction(txn: TransactionEntity, feeAmount: Double = 0.0) {
         val isNew = txn.id.isBlank()
         val sanitizedAmount = SystemStabilityEngine.safeMoney(txn.amount)
+        val safeFee = SystemStabilityEngine.safeMoney(feeAmount)
         val sanitizedDate = SystemStabilityEngine.sanitizeIsoDate(txn.date)
         val normalizedType = if (txn.type == "expense") "expense" else "income"
         val withId = txn.copy(
@@ -905,6 +906,16 @@ class FinanceRepository(
                 }
             } else {
                 txnDao.upsert(clean)
+            }
+
+            if (isNew && safeFee > 0.005 && !clean.isIncome && !AutoAccountingEngine.isDependsMethod(clean.method)) {
+                insertNetworkFeeLocked(
+                    feeAmount = safeFee,
+                    channel = clean.method,
+                    contextLabel = clean.description.ifBlank { clean.category },
+                    date = clean.date,
+                    linkedTxnId = clean.id
+                )
             }
 
             if (clean.source == "pending" && !clean.linkedId.isNullOrBlank()) {
@@ -1035,13 +1046,64 @@ class FinanceRepository(
         return txn
     }
 
+    private suspend fun insertNetworkFeeLocked(
+        feeAmount: Double,
+        channel: String,
+        contextLabel: String,
+        date: String,
+        linkedTxnId: String? = null
+    ): TransactionEntity? {
+        val safeFee = SystemStabilityEngine.safeMoney(feeAmount)
+        val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
+        if (safeFee <= 0.005 || AutoAccountingEngine.isDependsMethod(normalizedChannel)) return null
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
+        val cleanLabel = contextLabel.trim()
+        val feeTxn = TransactionEntity(
+            id = "txn_fee_${UUID.randomUUID()}",
+            type = "expense",
+            date = cleanDate,
+            description = if (cleanLabel.isNotBlank()) "Makato ($normalizedChannel): $cleanLabel" else "Makato ya $normalizedChannel",
+            party = normalizedChannel,
+            category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
+            amount = safeFee,
+            method = normalizedChannel,
+            reference = "FEE-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}",
+            notes = "Makato ya mtandao/benki ($normalizedChannel) yamerekodiwa kiotomatiki.",
+            source = AutoAccountingEngine.NETWORK_FEE_SOURCE,
+            linkedId = linkedTxnId,
+            createdAt = FormatUtils.nowIsoTimestamp()
+        )
+        txnDao.upsert(feeTxn)
+        return feeTxn
+    }
+
+    suspend fun recordNetworkFee(
+        amount: Double,
+        channel: String,
+        description: String = "",
+        date: String = FormatUtils.todayIso()
+    ): TransactionEntity? {
+        val saved = db.withTransaction {
+            insertNetworkFeeLocked(
+                feeAmount = amount,
+                channel = channel,
+                contextLabel = description,
+                date = date,
+                linkedTxnId = null
+            )
+        } ?: return null
+        scheduleAutoBackup()
+        return saved
+    }
+
     suspend fun withdrawFromWallet(
         amount: Double,
         channel: String,
         description: String,
         party: String = "",
         category: String = "Matumizi mengine",
-        date: String = FormatUtils.todayIso()
+        date: String = FormatUtils.todayIso(),
+        feeAmount: Double = 0.0
     ): TransactionEntity? {
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         if (safeAmount <= 0.005) return null
@@ -1063,6 +1125,13 @@ class FinanceRepository(
         )
         db.withTransaction {
             txnDao.upsert(txn)
+            insertNetworkFeeLocked(
+                feeAmount = feeAmount,
+                channel = normalizedChannel,
+                contextLabel = txn.description,
+                date = cleanDate,
+                linkedTxnId = txn.id
+            )
         }
         scheduleAutoBackup()
         return txn
@@ -1073,7 +1142,8 @@ class FinanceRepository(
         toChannel: String,
         amount: Double,
         note: String = "",
-        date: String = FormatUtils.todayIso()
+        date: String = FormatUtils.todayIso(),
+        feeAmount: Double = 0.0
     ): Boolean {
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         val cleanFrom = FormatUtils.normalizePaymentMethod(fromChannel)
@@ -1123,6 +1193,13 @@ class FinanceRepository(
                     createdAt = nowTs
                 )
             )
+            insertNetworkFeeLocked(
+                feeAmount = feeAmount,
+                channel = cleanFrom,
+                contextLabel = desc,
+                date = cleanDate,
+                linkedTxnId = outId
+            )
         }
         scheduleAutoBackup()
         return true
@@ -1137,7 +1214,8 @@ class FinanceRepository(
         amount: Double,
         fromChannel: String,
         note: String = "",
-        date: String = FormatUtils.todayIso()
+        date: String = FormatUtils.todayIso(),
+        feeAmount: Double = 0.0
     ): Boolean {
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         val cleanFrom = FormatUtils.normalizePaymentMethod(fromChannel)
@@ -1186,6 +1264,13 @@ class FinanceRepository(
                     linkedId = outId,
                     createdAt = nowTs
                 )
+            )
+            insertNetworkFeeLocked(
+                feeAmount = feeAmount,
+                channel = cleanFrom,
+                contextLabel = descOut,
+                date = cleanDate,
+                linkedTxnId = outId
             )
         }
         scheduleAutoBackup()
@@ -1256,13 +1341,14 @@ class FinanceRepository(
         description: String,
         payee: String = "",
         existingBillId: String? = null,
-        date: String = FormatUtils.todayIso()
+        date: String = FormatUtils.todayIso(),
+        feeAmount: Double = 0.0
     ): BillEntity? {
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
         val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
         val savedBill = db.withTransaction {
-            if (!existingBillId.isNullOrBlank()) {
+            val resultBill = if (!existingBillId.isNullOrBlank()) {
                 val existing = billDao.getById(existingBillId)
                 if (existing != null) {
                     val effectiveAmount = if (safeAmount > 0.005) safeAmount else SystemStabilityEngine.safeMoney(existing.amount)
@@ -1275,26 +1361,40 @@ class FinanceRepository(
                         paidDate = cleanDate,
                         method = normalizedChannel
                     )
-                    return@withTransaction saveBillLocked(updated)
+                    saveBillLocked(updated)
+                } else null
+            } else {
+                if (safeAmount <= 0.005) {
+                    null
+                } else {
+                    saveBillLocked(
+                        BillEntity(
+                            id = "",
+                            name = description.trim().ifBlank { "Bili ya Nyumbani" },
+                            category = AutoAccountingEngine.HOUSEHOLD_CATEGORY,
+                            payee = payee.trim(),
+                            amount = safeAmount,
+                            dueDate = cleanDate,
+                            paid = true,
+                            paidDate = cleanDate,
+                            method = normalizedChannel,
+                            recurring = false,
+                            notes = "Imelipwa moja kwa moja kutoka Wallet ($normalizedChannel).",
+                            createdAt = FormatUtils.nowIsoTimestamp()
+                        )
+                    )
                 }
             }
-            if (safeAmount <= 0.005) return@withTransaction null
-            saveBillLocked(
-                BillEntity(
-                    id = "",
-                    name = description.trim().ifBlank { "Bili ya Nyumbani" },
-                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY,
-                    payee = payee.trim(),
-                    amount = safeAmount,
-                    dueDate = cleanDate,
-                    paid = true,
-                    paidDate = cleanDate,
-                    method = normalizedChannel,
-                    recurring = false,
-                    notes = "Imelipwa moja kwa moja kutoka Wallet ($normalizedChannel).",
-                    createdAt = FormatUtils.nowIsoTimestamp()
+            if (resultBill != null) {
+                insertNetworkFeeLocked(
+                    feeAmount = feeAmount,
+                    channel = normalizedChannel,
+                    contextLabel = resultBill.name,
+                    date = cleanDate,
+                    linkedTxnId = resultBill.linkedTxnId
                 )
-            )
+            }
+            resultBill
         } ?: return null
         scheduleAutoBackup()
         return savedBill

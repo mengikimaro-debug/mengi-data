@@ -175,6 +175,13 @@ object AutoAccountingEngine {
     const val WALLET_TRANSFER_SOURCE = "wallet_transfer"
     const val DEPENDS_CHANNEL = "Depends"
     const val DEPENDS_SOURCE = "depends"
+    const val NETWORK_FEE_SOURCE = "network_fee"
+    const val NETWORK_FEE_CATEGORY = "Makato ya benki & simu"
+
+    private val networkFeeKeywords = listOf(
+        "makato", "tozo", "charges", "charge", "bank fee", "mobile fee",
+        "transaction fee", "withdrawal fee", "service fee", "sms fee", "makato ya"
+    )
 
     fun isWalletTransfer(txn: TransactionEntity): Boolean = txn.source == WALLET_TRANSFER_SOURCE
 
@@ -187,11 +194,22 @@ object AutoAccountingEngine {
     fun isDependsSpend(txn: TransactionEntity): Boolean =
         !txn.isIncome && !isWalletTransfer(txn) && (txn.source == DEPENDS_SOURCE || isDependsMethod(txn.method))
 
+    fun isNetworkFeeTransaction(txn: TransactionEntity): Boolean {
+        if (txn.isIncome || isWalletTransfer(txn)) return false
+        if (txn.source == NETWORK_FEE_SOURCE) return true
+        if (txn.category.equals(NETWORK_FEE_CATEGORY, ignoreCase = true)) return true
+        val normCat = txn.category.trim().lowercase(Locale.ROOT)
+        if (normCat == "bank & mobile fees" || normCat == "transaction fees") return true
+        val normDesc = txn.description.trim().lowercase(Locale.ROOT)
+        return networkFeeKeywords.any { normDesc.contains(it) }
+    }
+
     fun isPersonalExpenseCandidate(txn: TransactionEntity): Boolean =
         !txn.isIncome &&
             !isWalletTransfer(txn) &&
             !isHouseholdTransaction(txn) &&
             !isSavingsTransaction(txn) &&
+            !isNetworkFeeTransaction(txn) &&
             txn.source != "bill" &&
             txn.source != "pending" &&
             txn.source != WALLET_SOURCE

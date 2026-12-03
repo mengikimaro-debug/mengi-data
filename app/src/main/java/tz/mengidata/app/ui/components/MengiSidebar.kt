@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -120,10 +121,14 @@ fun MengiSidebarSheet(
     privacyMaskEnabled: Boolean = false,
     isConvertingCurrency: Boolean = false,
     partyCount: Int = 0,
+    invoicesCount: Int = 0,
+    networkFeesTotal: Double = 0.0,
     selectedRouteMatch: (Any) -> Boolean,
+    isNetworkFeesSelected: Boolean = false,
     isUpdateSelected: Boolean = false,
     isSettingsSelected: Boolean,
     onSelectDestination: (Any) -> Unit,
+    onOpenNetworkFees: () -> Unit = {},
     onSelectCurrency: (String) -> Unit = {},
     onOpenAutoAccounting: () -> Unit = {},
     onOpenPartyDirectory: () -> Unit = {},
@@ -347,21 +352,77 @@ fun MengiSidebarSheet(
                                 contentDescription = if (language == AppLanguage.EN) item.labelEn else item.labelSw
                             )
                         },
-                        badge = if (showHighBillBadge) {
-                            {
-                                Surface(
-                                    color = colors.expense,
-                                    shape = CircleShape
-                                ) {
-                                    Text(
-                                        text = tr(language, "Juu", "High"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
+                        badge = when {
+                            showHighBillBadge -> {
+                                {
+                                    Surface(
+                                        color = colors.expense,
+                                        shape = CircleShape
+                                    ) {
+                                        Text(
+                                            text = tr(language, "Juu", "High"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
                                 }
                             }
-                        } else null,
+                            item.route == InvoicesRoute && invoicesCount > 0 -> {
+                                {
+                                    Surface(
+                                        color = if (selected) {
+                                            Color.White.copy(alpha = 0.16f)
+                                        } else {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        },
+                                        shape = CircleShape
+                                    ) {
+                                        Text(
+                                            text = "$invoicesCount",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) Color.White else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            item.route == HubRoute -> {
+                                {
+                                    Surface(
+                                        color = if (selected) {
+                                            Color.White.copy(alpha = 0.16f)
+                                        } else if (zeroLossLedger.netSavingsBalance > 0.005) {
+                                            colors.incomeSoft
+                                        } else {
+                                            colors.subtleSurface
+                                        },
+                                        shape = CircleShape
+                                    ) {
+                                        Text(
+                                            text = if (privacyMaskEnabled) {
+                                                "••••"
+                                            } else {
+                                                FormatUtils.formatCompactMoney(zeroLossLedger.netSavingsBalance, currency)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) {
+                                                Color.White
+                                            } else if (zeroLossLedger.netSavingsBalance > 0.005) {
+                                                colors.income
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            else -> null
+                        },
                         shape = CircleShape,
                         colors = itemColors,
                         modifier = Modifier
@@ -369,6 +430,63 @@ fun MengiSidebarSheet(
                             .testTag(item.tag)
                     )
                 }
+
+                // Dedicated Slide Bar option for Mobile Network & Bank Fees (Makato ya Mitandao & Benki)
+                NavigationDrawerItem(
+                    label = {
+                        Text(
+                            text = tr(language, "Makato ya Mitandao & Benki", "Network & Bank Fees"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (isNetworkFeesSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    selected = isNetworkFeesSelected,
+                    onClick = onOpenNetworkFees,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Percent,
+                            contentDescription = tr(language, "Makato ya Mitandao & Benki", "Network & Bank Fees")
+                        )
+                    },
+                    badge = {
+                        Surface(
+                            color = if (isNetworkFeesSelected) {
+                                Color.White.copy(alpha = 0.16f)
+                            } else if (networkFeesTotal > 0.005) {
+                                colors.expenseSoft
+                            } else {
+                                colors.subtleSurface
+                            },
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = if (privacyMaskEnabled) {
+                                    "••••"
+                                } else {
+                                    FormatUtils.formatCompactMoney(networkFeesTotal, currency)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isNetworkFeesSelected) {
+                                    Color.White
+                                } else if (networkFeesTotal > 0.005) {
+                                    colors.expense
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    },
+                    shape = CircleShape,
+                    colors = itemColors,
+                    modifier = Modifier
+                        .padding(vertical = 2.dp)
+                        .testTag("drawer_network_fees_item")
+                )
             }
 
             // One UI 8.5 Grouped System / Settings Squircle Card
