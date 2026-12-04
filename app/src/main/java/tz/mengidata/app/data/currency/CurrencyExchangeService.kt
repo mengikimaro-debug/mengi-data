@@ -72,7 +72,7 @@ object CurrencyExchangeService {
                 }
             }.getOrNull()
 
-            if (parsed != null && parsed.size >= FormatUtils.supportedCurrencies.size) {
+            if (parsed != null && parsed.size >= DEFAULT_RATES_PER_USD.size) {
                 return ExchangeRateSnapshot(
                     ratesPerUsd = parsed,
                     updatedAtMillis = System.currentTimeMillis(),
@@ -109,29 +109,29 @@ object CurrencyExchangeService {
                 ?: (root["usd"] as? JsonObject)
                 ?: root
             val result = LinkedHashMap<String, Double>()
-            for (option in FormatUtils.supportedCurrencies) {
-                val rawPrimitive = ratesObj[option.code]
-                    ?: ratesObj[option.code.lowercase(Locale.ROOT)]
+            for (code in DEFAULT_RATES_PER_USD.keys) {
+                val rawPrimitive = ratesObj[code]
+                    ?: ratesObj[code.lowercase(Locale.ROOT)]
                 val value = rawPrimitive?.jsonPrimitive?.doubleOrNull
                 if (value != null && value.isFinite() && value > 0.0) {
-                    result[option.code] = value
+                    result[code] = value
                 }
             }
             if (!result.containsKey("USD") && result.isNotEmpty()) {
                 result["USD"] = 1.0
             }
-            val allPresent = FormatUtils.supportedCurrencies.all { (result[it.code] ?: 0.0) > 0.0 }
+            val allPresent = DEFAULT_RATES_PER_USD.keys.all { (result[it] ?: 0.0) > 0.0 }
             if (allPresent) result else null
         }.getOrNull()
     }
 
     fun serializeRatesJson(rates: Map<String, Double>): String {
         val entries = LinkedHashMap<String, JsonPrimitive>()
-        for (option in FormatUtils.supportedCurrencies) {
-            val value = rates[option.code]?.takeIf { it.isFinite() && it > 0.0 }
-                ?: DEFAULT_RATES_PER_USD[option.code]
+        for (code in DEFAULT_RATES_PER_USD.keys) {
+            val value = rates[code]?.takeIf { it.isFinite() && it > 0.0 }
+                ?: DEFAULT_RATES_PER_USD[code]
                 ?: 1.0
-            entries[option.code] = JsonPrimitive(value)
+            entries[code] = JsonPrimitive(value)
         }
         return JsonObject(entries).toString()
     }
@@ -145,8 +145,8 @@ object CurrencyExchangeService {
         toCode: String,
         ratesPerUsd: Map<String, Double>
     ): Double {
-        val from = FormatUtils.normalizeCurrencyCode(fromCode)
-        val to = FormatUtils.normalizeCurrencyCode(toCode)
+        val from = fromCode.trim().uppercase(Locale.ROOT).takeIf { it in DEFAULT_RATES_PER_USD } ?: "TZS"
+        val to = toCode.trim().uppercase(Locale.ROOT).takeIf { it in DEFAULT_RATES_PER_USD } ?: "TZS"
         if (from == to) return 1.0
         val fromRate = ratesPerUsd[from]?.takeIf { it.isFinite() && it > 0.0 }
             ?: DEFAULT_RATES_PER_USD[from]

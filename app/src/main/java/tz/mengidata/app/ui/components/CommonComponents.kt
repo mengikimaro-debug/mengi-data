@@ -56,6 +56,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -930,3 +931,53 @@ fun ConfirmActionDialog(
         }
     )
 }
+
+/**
+ * Subtle matte architectural geometric arc depth for v5.0 Hero cards.
+ * Draws static hairline rings and a quiet corner accent with zero glow and zero GPU churn.
+ */
+@Composable
+fun HeroArchitecturalBackdrop(
+    modifier: Modifier = Modifier,
+    ringColor: Color = Color(0xFFFFFFFF),
+    accentTint: Color = Color(0xFF9FB9D9)
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val anchor = Offset(w * 0.92f, h * 0.14f)
+        val strokeThin = 1.dp.toPx()
+
+        drawCircle(
+            color = accentTint.copy(alpha = 0.09f),
+            radius = h * 0.62f,
+            center = anchor
+        )
+        drawCircle(
+            color = ringColor.copy(alpha = 0.08f),
+            radius = h * 0.44f,
+            center = anchor,
+            style = Stroke(width = strokeThin)
+        )
+        drawCircle(
+            color = ringColor.copy(alpha = 0.055f),
+            radius = h * 0.78f,
+            center = anchor,
+            style = Stroke(width = strokeThin)
+        )
+        drawCircle(
+            color = ringColor.copy(alpha = 0.04f),
+            radius = h * 1.12f,
+            center = anchor,
+            style = Stroke(width = strokeThin)
+        )
+        // Subtle diagonal architectural hairline at bottom-left for balance
+        drawLine(
+            color = ringColor.copy(alpha = 0.045f),
+            start = Offset(0f, h * 0.86f),
+            end = Offset(w * 0.36f, h),
+            strokeWidth = strokeThin
+        )
+    }
+}
+

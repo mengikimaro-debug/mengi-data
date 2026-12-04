@@ -19,7 +19,8 @@ data class IdentityCheckResult(
     val conflictEntityLabelSw: String = "",
     val conflictEntityLabelEn: String = "",
     val conflictExistingName: String = "",
-    val suggestions: List<String> = emptyList()
+    val suggestions: List<String> = emptyList(),
+    val autoResolvedName: String = candidateRaw
 )
 
 /**
@@ -131,6 +132,11 @@ object UniqueIdentityGuard {
             if (isSameIdentity(clean, cat.name) || isSameIdentity(clean, swName) || isSameIdentity(clean, enName)) {
                 val typeSw = if (cat.type.equals("income", ignoreCase = true)) "Kundi la Mapato" else "Kundi la Matumizi"
                 val typeEn = if (cat.type.equals("income", ignoreCase = true)) "Income Category" else "Expense Category"
+                val nextSuggestions = buildUniqueSuggestions(
+                    baseName = clean,
+                    takenKeys = takenKeys,
+                    suffixesSw = listOf("Biashara", "Nyumbani", "Binafsi", "Maalum", "Mpya")
+                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -140,11 +146,8 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = typeSw,
                     conflictEntityLabelEn = typeEn,
                     conflictExistingName = cat.name,
-                    suggestions = buildUniqueSuggestions(
-                        baseName = clean,
-                        takenKeys = takenKeys,
-                        suffixesSw = listOf("Biashara", "Nyumbani", "Binafsi", "Maalum", "Mpya")
-                    )
+                    suggestions = nextSuggestions,
+                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
                 )
             }
         }
@@ -152,6 +155,11 @@ object UniqueIdentityGuard {
         // 2. Check against existing Bills (if a bill already uses this exact name)
         for (bill in existingBills) {
             if (isSameIdentity(clean, bill.name)) {
+                val nextSuggestions = buildUniqueSuggestions(
+                    baseName = clean,
+                    takenKeys = takenKeys,
+                    suffixesSw = listOf("Kundi", "Jumla", "Biashara", "Nyumbani")
+                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -161,11 +169,8 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Jina la Bili",
                     conflictEntityLabelEn = "Bill Name",
                     conflictExistingName = bill.name,
-                    suggestions = buildUniqueSuggestions(
-                        baseName = clean,
-                        takenKeys = takenKeys,
-                        suffixesSw = listOf("Kundi", "Jumla", "Biashara", "Nyumbani")
-                    )
+                    suggestions = nextSuggestions,
+                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
                 )
             }
         }
@@ -173,6 +178,11 @@ object UniqueIdentityGuard {
         // 3. Check against existing Savings Goals
         for (goal in existingGoals) {
             if (isSameIdentity(clean, goal.title)) {
+                val nextSuggestions = buildUniqueSuggestions(
+                    baseName = clean,
+                    takenKeys = takenKeys,
+                    suffixesSw = listOf("Kundi", "Bajeti", "Matumizi")
+                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -182,11 +192,8 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Lengo la Akiba",
                     conflictEntityLabelEn = "Savings Goal",
                     conflictExistingName = goal.title,
-                    suggestions = buildUniqueSuggestions(
-                        baseName = clean,
-                        takenKeys = takenKeys,
-                        suffixesSw = listOf("Kundi", "Bajeti", "Matumizi")
-                    )
+                    suggestions = nextSuggestions,
+                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
                 )
             }
         }
@@ -241,6 +248,11 @@ object UniqueIdentityGuard {
 
         for (bill in otherBills) {
             if (isSameIdentity(clean, bill.name)) {
+                val nextSuggestions = buildUniqueSuggestions(
+                    baseName = clean,
+                    takenKeys = takenKeys,
+                    suffixesSw = listOf("Nyumbani", "Ofisi", "Awamu 2", FormatUtils.todayIso().take(7), "Mpya")
+                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -250,17 +262,19 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Bili iliyopo (${bill.category})",
                     conflictEntityLabelEn = "Existing Bill (${bill.category})",
                     conflictExistingName = bill.name,
-                    suggestions = buildUniqueSuggestions(
-                        baseName = clean,
-                        takenKeys = takenKeys,
-                        suffixesSw = listOf("Nyumbani", "Ofisi", "Awamu 2", FormatUtils.todayIso().take(7), "Mpya")
-                    )
+                    suggestions = nextSuggestions,
+                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
                 )
             }
         }
 
         for (goal in existingGoals) {
             if (isSameIdentity(clean, goal.title)) {
+                val nextSuggestions = buildUniqueSuggestions(
+                    baseName = clean,
+                    takenKeys = takenKeys,
+                    suffixesSw = listOf("Bili", "Malipo", "Ofisi", "Nyumbani")
+                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -270,11 +284,8 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Lengo la Akiba",
                     conflictEntityLabelEn = "Savings Goal",
                     conflictExistingName = goal.title,
-                    suggestions = buildUniqueSuggestions(
-                        baseName = clean,
-                        takenKeys = takenKeys,
-                        suffixesSw = listOf("Bili", "Malipo", "Ofisi", "Nyumbani")
-                    )
+                    suggestions = nextSuggestions,
+                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
                 )
             }
         }
@@ -329,6 +340,11 @@ object UniqueIdentityGuard {
 
         for (goal in otherGoals) {
             if (isSameIdentity(clean, goal.title)) {
+                val nextSuggestions = buildUniqueSuggestions(
+                    baseName = clean,
+                    takenKeys = takenKeys,
+                    suffixesSw = listOf("Awamu 2", FormatUtils.todayIso().take(4), "Maalum", "Familia")
+                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -338,17 +354,19 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Lengo la Akiba lililopo",
                     conflictEntityLabelEn = "Existing Savings Goal",
                     conflictExistingName = goal.title,
-                    suggestions = buildUniqueSuggestions(
-                        baseName = clean,
-                        takenKeys = takenKeys,
-                        suffixesSw = listOf("Awamu 2", FormatUtils.todayIso().take(4), "Maalum", "Familia")
-                    )
+                    suggestions = nextSuggestions,
+                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
                 )
             }
         }
 
         for (bill in existingBills) {
             if (isSameIdentity(clean, bill.name)) {
+                val nextSuggestions = buildUniqueSuggestions(
+                    baseName = clean,
+                    takenKeys = takenKeys,
+                    suffixesSw = listOf("Akiba", "Hazina", "Lengo")
+                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -358,11 +376,8 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Jina la Bili",
                     conflictEntityLabelEn = "Bill Name",
                     conflictExistingName = bill.name,
-                    suggestions = buildUniqueSuggestions(
-                        baseName = clean,
-                        takenKeys = takenKeys,
-                        suffixesSw = listOf("Akiba", "Hazina", "Lengo")
-                    )
+                    suggestions = nextSuggestions,
+                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
                 )
             }
         }
@@ -407,6 +422,11 @@ object UniqueIdentityGuard {
 
         for (item in otherInvoices) {
             if (isSameIdentity(clean, item.invoice.number)) {
+                val nextSuggestions = buildUniqueSuggestions(
+                    baseName = clean,
+                    takenKeys = takenKeys,
+                    suffixesSw = listOf("B", "REV2", FormatUtils.todayIso().takeLast(2))
+                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -416,11 +436,8 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Ankara (${item.invoice.customerName})",
                     conflictEntityLabelEn = "Invoice (${item.invoice.customerName})",
                     conflictExistingName = item.invoice.number,
-                    suggestions = buildUniqueSuggestions(
-                        baseName = clean,
-                        takenKeys = takenKeys,
-                        suffixesSw = listOf("B", "REV2", FormatUtils.todayIso().takeLast(2))
-                    )
+                    suggestions = nextSuggestions,
+                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean-2"
                 )
             }
         }
@@ -466,6 +483,11 @@ object UniqueIdentityGuard {
 
         for (txn in others) {
             if (isSameIdentity(clean, txn.description)) {
+                val nextSuggestions = buildUniqueSuggestions(
+                    baseName = clean,
+                    takenKeys = takenKeys,
+                    suffixesSw = listOf(FormatUtils.todayIso(), "Awamu 2", "Mpya")
+                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -475,11 +497,8 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Muamala (${txn.date.take(10)})",
                     conflictEntityLabelEn = "Transaction (${txn.date.take(10)})",
                     conflictExistingName = txn.description,
-                    suggestions = buildUniqueSuggestions(
-                        baseName = clean,
-                        takenKeys = takenKeys,
-                        suffixesSw = listOf(FormatUtils.todayIso(), "Awamu 2", "Mpya")
-                    )
+                    suggestions = nextSuggestions,
+                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
                 )
             }
         }
@@ -524,6 +543,11 @@ object UniqueIdentityGuard {
 
         for (item in others) {
             if (isSameIdentity(clean, item.description)) {
+                val nextSuggestions = buildUniqueSuggestions(
+                    baseName = clean,
+                    takenKeys = takenKeys,
+                    suffixesSw = listOf("Awamu 2", FormatUtils.todayIso().take(7), "Mpya")
+                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -533,11 +557,8 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Muamala unaosubiri (${item.expectedDate})",
                     conflictEntityLabelEn = "Pending Record (${item.expectedDate})",
                     conflictExistingName = item.description,
-                    suggestions = buildUniqueSuggestions(
-                        baseName = clean,
-                        takenKeys = takenKeys,
-                        suffixesSw = listOf("Awamu 2", FormatUtils.todayIso().take(7), "Mpya")
-                    )
+                    suggestions = nextSuggestions,
+                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
                 )
             }
         }
@@ -582,7 +603,7 @@ object UniqueIdentityGuard {
         suffixesSw: List<String>
     ): List<String> {
         val suggestions = mutableListOf<String>()
-        for (num in 2..9) {
+        for (num in 2..99) {
             val candidate = "$baseName $num"
             if (normalizeNameKey(candidate) !in takenKeys && normalizeCompactHandle(candidate) !in takenKeys) {
                 suggestions += candidate

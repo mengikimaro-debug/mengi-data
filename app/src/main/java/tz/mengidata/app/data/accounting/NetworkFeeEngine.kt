@@ -34,6 +34,12 @@ data class NetworkFeeSummary(
     val todayTotal: Double = 0.0,
     val thisMonthTotal: Double = 0.0,
     val totalCount: Int = 0,
+    val cashOutTotal: Double = 0.0,
+    val cashOutCount: Int = 0,
+    val sendTotal: Double = 0.0,
+    val sendCount: Int = 0,
+    val lipaNambaTotal: Double = 0.0,
+    val lipaNambaCount: Int = 0,
     val providers: List<NetworkFeeProviderSummary> = emptyList(),
     val feeTransactions: List<TransactionEntity> = emptyList()
 )
@@ -104,6 +110,49 @@ object NetworkFeeEngine {
         ).totalFee
     }
 
+    /**
+     * Resolves the automatic network/bank fee for any outgoing Wallet or Ledger transaction.
+     * - When [explicitFeeOverride] is null (default automatic mode), automatically computes the exact
+     *   Tanzania tariff fee down to the single shilling for every fee-bearing channel.
+     * - When [explicitFeeOverride] is provided (e.g. 0.0 for zero-fee promo waiver), respects it cleanly.
+     */
+    fun resolveAutomaticFee(
+        channel: String,
+        amount: Double,
+        currency: String = "TZS",
+        operationType: FeeOperationType = FeeOperationType.CASH_OUT,
+        explicitFeeOverride: Double? = null
+    ): TariffQuote {
+        val normChannel = FormatUtils.normalizePaymentMethod(channel)
+        if (!amount.isFinite() || amount <= 0.005 || !hasFeeByDefault(normChannel)) {
+            return TariffQuote(
+                channelKey = normChannel,
+                operationType = operationType,
+                amount = FinancialMathEngine.safeMoney(amount),
+                totalFee = 0.0,
+                isAutoCalculated = true
+            )
+        }
+        if (explicitFeeOverride != null) {
+            val safeOverride = FinancialMathEngine.safeMoney(explicitFeeOverride)
+            return TariffQuote(
+                channelKey = normChannel,
+                operationType = operationType,
+                amount = FinancialMathEngine.safeMoney(amount),
+                operatorFee = safeOverride,
+                governmentLevy = 0.0,
+                totalFee = safeOverride,
+                isAutoCalculated = false
+            )
+        }
+        return TanzaniaTariffSchedule.quote(
+            channel = normChannel,
+            amount = amount,
+            operationType = operationType,
+            currency = currency
+        )
+    }
+
     fun computeSummary(
         transactions: List<TransactionEntity>,
         period: PeriodFilter = PeriodFilter.ALL,
@@ -121,6 +170,12 @@ object NetworkFeeEngine {
         var otherCount = 0
         var todayDec = BigDecimal.ZERO
         var monthDec = BigDecimal.ZERO
+        var cashOutDec = BigDecimal.ZERO
+        var cashOutCount = 0
+        var sendDec = BigDecimal.ZERO
+        var sendCount = 0
+        var lipaNambaDec = BigDecimal.ZERO
+        var lipaNambaCount = 0
 
         val providerAmt = LinkedHashMap<String, BigDecimal>(12)
         val providerCount = HashMap<String, Int>(12)
@@ -163,6 +218,27 @@ object NetworkFeeEngine {
                     otherCount++
                 }
             }
+
+            when (
+                TanzaniaTariffSchedule.detectOperationType(
+                    channel = ch,
+                    description = "${t.description} ${t.party}"
+                )
+            ) {
+                FeeOperationType.PAY_LIPA_NAMBA -> {
+                    lipaNambaDec = lipaNambaDec.add(amt)
+                    lipaNambaCount++
+                }
+                FeeOperationType.SEND_SAME_NETWORK,
+                FeeOperationType.SEND_OTHER_NETWORK -> {
+                    sendDec = sendDec.add(amt)
+                    sendCount++
+                }
+                FeeOperationType.CASH_OUT -> {
+                    cashOutDec = cashOutDec.add(amt)
+                    cashOutCount++
+                }
+            }
         }
 
         val periodTotal = FinancialMathEngine.roundNonNegativeMoney(periodDec)
@@ -195,6 +271,12 @@ object NetworkFeeEngine {
             todayTotal = FinancialMathEngine.roundNonNegativeMoney(todayDec),
             thisMonthTotal = FinancialMathEngine.roundNonNegativeMoney(monthDec),
             totalCount = sortedTxns.size,
+            cashOutTotal = FinancialMathEngine.roundNonNegativeMoney(cashOutDec),
+            cashOutCount = cashOutCount,
+            sendTotal = FinancialMathEngine.roundNonNegativeMoney(sendDec),
+            sendCount = sendCount,
+            lipaNambaTotal = FinancialMathEngine.roundNonNegativeMoney(lipaNambaDec),
+            lipaNambaCount = lipaNambaCount,
             providers = providers,
             feeTransactions = sortedTxns
         )
@@ -205,6 +287,7 @@ object NetworkFeeEngine {
         if (classifyChannel(normMethod) != FeeChannelType.NONE) return normMethod
         val text = "${txn.description} ${txn.party}".lowercase(Locale.ROOT)
         return when {
+            text.contains("lipa namba") || text.contains("lipanamba") || text.contains("tanqr") -> "Lipa Namba"
             text.contains("m-pesa") || text.contains("mpesa") -> "M-Pesa"
             text.contains("tigo") || text.contains("mixx") -> "Tigo Pesa"
             text.contains("airtel") -> "Airtel Money"

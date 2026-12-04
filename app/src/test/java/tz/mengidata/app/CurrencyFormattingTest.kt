@@ -12,60 +12,52 @@ import tz.mengidata.app.i18n.FormatUtils
 class CurrencyFormattingTest {
 
     @Test
-    fun supportedCurrenciesIncludeFiveInternationalPlusTzs() {
+    fun supportedCurrenciesContainOnlyTanzanianShilling() {
         val codes = FormatUtils.supportedCurrencies.map { it.code }
-        assertEquals(listOf("TZS", "USD", "EUR", "GBP", "AED", "CNY"), codes)
+        assertEquals(listOf("TZS"), codes)
 
         val intlCodes = FormatUtils.internationalCurrencies.map { it.code }
-        assertEquals(5, intlCodes.size)
-        assertEquals(listOf("USD", "EUR", "GBP", "AED", "CNY"), intlCodes)
+        assertTrue(intlCodes.isEmpty())
 
-        assertFalse(FormatUtils.findCurrency("TZS").isInternational)
-        assertTrue(FormatUtils.findCurrency("USD").isInternational)
-        assertEquals("د.إ", FormatUtils.findCurrency("AED").symbol)
+        val tzs = FormatUtils.findCurrency("TZS")
+        assertFalse(tzs.isInternational)
+        assertEquals("TSh (TZ)", tzs.symbol)
+        assertEquals("TZS", FormatUtils.findCurrency("USD").code)
     }
 
     @Test
-    fun normalizeCurrencyCodeHandlesCaseWhitespaceAndUnknown() {
-        assertEquals("USD", FormatUtils.normalizeCurrencyCode(" usd "))
-        assertEquals("EUR", FormatUtils.normalizeCurrencyCode("eur"))
-        assertEquals("GBP", FormatUtils.normalizeCurrencyCode("GBP"))
-        assertEquals("AED", FormatUtils.normalizeCurrencyCode("aed"))
-        assertEquals("CNY", FormatUtils.normalizeCurrencyCode("cny"))
+    fun normalizeCurrencyCodeAlwaysResolvesToTzs() {
+        assertEquals("TZS", FormatUtils.normalizeCurrencyCode("TZS"))
+        assertEquals("TZS", FormatUtils.normalizeCurrencyCode(" tzs "))
+        assertEquals("TZS", FormatUtils.normalizeCurrencyCode(" usd "))
+        assertEquals("TZS", FormatUtils.normalizeCurrencyCode("eur"))
+        assertEquals("TZS", FormatUtils.normalizeCurrencyCode("GBP"))
         assertEquals("TZS", FormatUtils.normalizeCurrencyCode(""))
         assertEquals("TZS", FormatUtils.normalizeCurrencyCode("UNKNOWN"))
     }
 
     @Test
-    fun formatMoneyPreservesWholeTzsAndSupportsInternationalDecimals() {
+    fun formatMoneyPreservesWholeTzsCleanly() {
         assertEquals("TZS 50,000", FormatUtils.formatMoney(50000.0, "TZS"))
         assertEquals("-TZS 12,500", FormatUtils.formatMoney(-12500.0, "TZS"))
-
-        assertEquals("USD 1,250", FormatUtils.formatMoney(1250.0, "USD"))
-        assertEquals("USD 1,250.75", FormatUtils.formatMoney(1250.75, "USD"))
-        assertEquals("-EUR 99.50", FormatUtils.formatMoney(-99.5, "EUR"))
-        assertEquals("GBP 0", FormatUtils.formatMoney(-0.0, "GBP"))
-        assertEquals("AED 450.25", FormatUtils.formatMoney(450.25, "AED"))
-        assertEquals("CNY 8,800", FormatUtils.formatMoney(8800.0, "CNY"))
+        assertEquals("TZS 0", FormatUtils.formatMoney(-0.0, "TZS"))
     }
 
     @Test
-    fun formatCompactMoneyUsesActiveCurrencyCode() {
-        assertEquals("USD 2.5M", FormatUtils.formatCompactMoney(2_500_000.0, "USD"))
-        assertEquals("EUR 25K", FormatUtils.formatCompactMoney(25_000.0, "EUR"))
-        assertEquals("GBP 450.50", FormatUtils.formatCompactMoney(450.5, "GBP"))
+    fun formatCompactMoneyUsesTzsCleanly() {
+        assertEquals("TZS 2.5M", FormatUtils.formatCompactMoney(2_500_000.0, "TZS"))
+        assertEquals("TZS 25K", FormatUtils.formatCompactMoney(25_000.0, "TZS"))
+        assertEquals("TZS 451", FormatUtils.formatCompactMoney(450.6, "TZS"))
     }
 
     @Test
-    fun formatEditableAmountPreservesInternationalDecimals() {
+    fun formatEditableAmountFormatsTzsWholeNumbers() {
         assertEquals("50000", FormatUtils.formatEditableAmount(50000.4, "TZS"))
-        assertEquals("18.87", FormatUtils.formatEditableAmount(18.8679, "USD"))
-        assertEquals("125", FormatUtils.formatEditableAmount(125.0, "EUR"))
-        assertEquals("", FormatUtils.formatEditableAmount(0.0, "USD"))
+        assertEquals("", FormatUtils.formatEditableAmount(0.0, "TZS"))
     }
 
     @Test
-    fun conversionFactorIsAccurateAndReversibleAcrossAllCurrencies() {
+    fun conversionFactorIsAccurateAndReversibleAcrossLegacyRateMap() {
         val rates = mapOf(
             "USD" to 1.0,
             "TZS" to 2650.0,
@@ -78,19 +70,7 @@ class CurrencyFormattingTest {
         val inUsd = initialTzs * CurrencyExchangeService.conversionFactor("TZS", "USD", rates)
         assertEquals(100.0, inUsd, 0.0001)
 
-        val inEur = inUsd * CurrencyExchangeService.conversionFactor("USD", "EUR", rates)
-        assertEquals(92.0, inEur, 0.0001)
-
-        val inGbp = inEur * CurrencyExchangeService.conversionFactor("EUR", "GBP", rates)
-        assertEquals(79.0, inGbp, 0.0001)
-
-        val inAed = inGbp * CurrencyExchangeService.conversionFactor("GBP", "AED", rates)
-        assertEquals(367.25, inAed, 0.0001)
-
-        val inCny = inAed * CurrencyExchangeService.conversionFactor("AED", "CNY", rates)
-        assertEquals(725.0, inCny, 0.0001)
-
-        val backToTzs = inCny * CurrencyExchangeService.conversionFactor("CNY", "TZS", rates)
+        val backToTzs = inUsd * CurrencyExchangeService.conversionFactor("USD", "TZS", rates)
         assertEquals(initialTzs, backToTzs, 0.0001)
     }
 
@@ -113,17 +93,14 @@ class CurrencyFormattingTest {
         val parsed = CurrencyExchangeService.parseRatesJson(samplePayload)
         assertNotNull(parsed)
         assertEquals(2680.5, parsed!!["TZS"]!!, 0.0001)
-        assertEquals(0.915, parsed["EUR"]!!, 0.0001)
-        assertEquals(3.6725, parsed["AED"]!!, 0.0001)
 
         assertNull(CurrencyExchangeService.parseRatesJson("{}"))
         assertNull(CurrencyExchangeService.parseRatesJson("not-json"))
     }
 
     @Test
-    fun formatRatePairUsesSymbolsCleanly() {
+    fun formatRatePairUsesTzsSymbolCleanly() {
         val rates = CurrencyExchangeService.DEFAULT_RATES_PER_USD
-        assertEquals("1 $ ≈ 2,650 TSh", CurrencyExchangeService.formatRatePair("TZS", "USD", rates))
-        assertEquals("1 $ ≈ 2,650 TSh", CurrencyExchangeService.formatRatePair("USD", "TZS", rates))
+        assertEquals("1 TSh (TZ)", CurrencyExchangeService.formatRatePair("TZS", "TZS", rates))
     }
 }

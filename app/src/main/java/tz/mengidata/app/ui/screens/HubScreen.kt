@@ -81,6 +81,7 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
+import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiDialogShape
 import tz.mengidata.app.ui.components.OneUiFieldShape
@@ -351,6 +352,7 @@ private fun OneUiSavingsVaultSummaryCard(
                     )
                 )
         ) {
+            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
             Column(
                 modifier = Modifier.padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -707,7 +709,7 @@ private fun SavingsGoalEditorSheet(
                         label = { Text(tr(language, "Jina la Lengo la Kipekee (@handle) *", "Unique Goal Title (@handle) *")) },
                         placeholder = { Text(tr(language, "Mfano: Jina/rentsaving au Akiba ya Kodi", "e.g. Name/rentsaving or Rent Savings")) },
                         singleLine = true,
-                        isError = goalUniqueCheck.isValidLength && !goalUniqueCheck.isAvailable,
+                        isError = false,
                         shape = OneUiFieldShape,
                         colors = oneUiTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("savings_goal_title_input")
@@ -717,6 +719,7 @@ private fun SavingsGoalEditorSheet(
                         language = language,
                         entityTypeSw = "Lengo la Akiba",
                         entityTypeEn = "Savings Goal",
+                        autoResolveMode = true,
                         onSelectSuggestion = { suggested ->
                             title = suggested
                             errorText = null
@@ -802,18 +805,11 @@ private fun SavingsGoalEditorSheet(
                                 errorText = tr(language, "Jaza jina na kiasi cha lengo.", "Enter goal title and valid target amount.")
                                 return@Button
                             }
-                            if (!goalUniqueCheck.isAvailable) {
-                                errorText = tr(
-                                    language,
-                                    "Marufuku jina la lengo kujirudia! '${goalUniqueCheck.conflictExistingName}' tayari linatumika. Chagua jina la kipekee.",
-                                    "Duplicate goal title forbidden! '${goalUniqueCheck.conflictExistingName}' is already in use. Pick a unique title."
-                                )
-                                return@Button
-                            }
                             val parsed = AutoAccountingEngine.parseSlashTag(title)
                             val resolvedTitle = (parsed.suggestedSavingsGoalTitle
                                 ?: AutoAccountingEngine.stripSlashTag(title).ifBlank { title.trim() })
                                 .trim().removePrefix("@").trim()
+                            val finalTitle = if (goalUniqueCheck.isAvailable) resolvedTitle else goalUniqueCheck.autoResolvedName
                             val resolvedNotes = if (
                                 parsed.hasSlashTag &&
                                 parsed.cleanName.isNotBlank() &&
@@ -825,8 +821,8 @@ private fun SavingsGoalEditorSheet(
                                 notes.trim()
                             }
                             onSave(
-                                (initial ?: SavingsGoalEntity(id = "", title = resolvedTitle)).copy(
-                                    title = resolvedTitle,
+                                (initial ?: SavingsGoalEntity(id = "", title = finalTitle)).copy(
+                                    title = finalTitle,
                                     targetAmount = target,
                                     currentAmount = current,
                                     targetDate = targetDate.trim(),
@@ -834,7 +830,7 @@ private fun SavingsGoalEditorSheet(
                                 )
                             )
                         },
-                        enabled = cleanCandidateTitle.length >= 2 && goalUniqueCheck.isAvailable,
+                        enabled = cleanCandidateTitle.length >= 2,
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier

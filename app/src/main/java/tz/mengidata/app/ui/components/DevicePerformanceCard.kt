@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import tz.mengidata.app.BuildConfig
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.system.DeviceHardwareSnapshot
@@ -365,7 +366,7 @@ fun DevicePerformanceSettingsCard(
                         color = colors.incomeSoft
                     ) {
                         Text(
-                            text = tr(language, "AUTO", "AUTO"),
+                            text = "v${BuildConfig.VERSION_NAME} · AUTO",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = colors.income,

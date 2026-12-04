@@ -89,6 +89,7 @@ import tz.mengidata.app.data.accounting.BillCategoryTab
 import tz.mengidata.app.data.accounting.BillLedgerEntry
 import tz.mengidata.app.data.accounting.BillsComparisonEngine
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
+import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartyRole
 import tz.mengidata.app.data.accounting.PartySummary
@@ -97,6 +98,7 @@ import tz.mengidata.app.data.accounting.ZeroLossLedgerSummary
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.data.db.TransactionEntity
+import tz.mengidata.app.ui.components.AutoCategoryMatchPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
@@ -133,7 +135,7 @@ fun BillsScreen(
     knownParties: List<PartySummary> = emptyList(),
     currency: String,
     language: AppLanguage,
-    onSaveBill: (BillEntity) -> Unit,
+    onSaveBill: (BillEntity, Double?) -> Unit,
     onTogglePaid: (String) -> Unit,
     onDuplicateBill: (BillEntity) -> Unit = {},
     onPayAllDueBills: () -> Unit = {},
@@ -555,8 +557,8 @@ fun BillsScreen(
                 showEditor = false
                 editingBill = null
             },
-            onSave = { bill ->
-                onSaveBill(bill)
+            onSave = { bill, feeOverride ->
+                onSaveBill(bill, feeOverride)
                 showEditor = false
                 editingBill = null
             }
@@ -957,7 +959,7 @@ private fun BillEditorSheet(
     language: AppLanguage,
     onOpenCategoryManager: (() -> Unit)? = null,
     onDismiss: () -> Unit,
-    onSave: (BillEntity) -> Unit
+    onSave: (BillEntity, Double?) -> Unit
 ) {
     val colors = LocalMengiColors.current
     val learnedHouseholdNames = remember(knownParties) {
@@ -1017,9 +1019,21 @@ private fun BillEditorSheet(
     var recurring by rememberSaveable(keyId) { mutableStateOf(initial?.recurring ?: false) }
     var paid by rememberSaveable(keyId) { mutableStateOf(initial?.paid ?: false) }
     var notes by rememberSaveable(keyId) { mutableStateOf(initial?.notes ?: "") }
+    var feeText by rememberSaveable(keyId) { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
     val hasUnsavedInput = name.isNotBlank() || amountText.isNotBlank() || payee.isNotBlank() || notes.isNotBlank()
 
+    val autoMatchedCategory = remember(name, availableBillCats) {
+        if (name.isNotBlank()) {
+            CategoryAnalyticsEngine.autoMatchCategoryForText(
+                inputText = name,
+                categories = availableBillCats,
+                preferredType = "expense"
+            )
+        } else {
+            null
+        }
+    }
     val cleanCandidateBillName = remember(name) {
         AutoAccountingEngine.stripSlashTag(name).trim().removePrefix("@").trim()
     }
@@ -1139,7 +1153,13 @@ private fun BillEditorSheet(
                             val selectedPreset = name.equals(presetName, ignoreCase = true)
                             Surface(
                                 onClick = {
-                                    name = presetName
+                                    val presetUnique = UniqueIdentityGuard.checkBillNameAvailability(
+                                        candidateName = presetName,
+                                        existingBills = existingBills,
+                                        existingCategories = categories,
+                                        editingBillId = initial?.id
+                                    )
+                                    name = if (presetUnique.isAvailable) presetName else presetUnique.autoResolvedName
                                     if (presetPayee.isNotBlank() && payee.isBlank()) {
                                         payee = presetPayee
                                     }
@@ -1203,6 +1223,20 @@ private fun BillEditorSheet(
                                     isHouseholdBill = true
                                     category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
                                 }
+                                newVal.isNotBlank() -> {
+                                    val matched = CategoryAnalyticsEngine.autoMatchCategoryForText(
+                                        inputText = newVal,
+                                        categories = availableBillCats,
+                                        preferredType = "expense"
+                                    )
+                                    if (matched != null) {
+                                        category = matched.category.name
+                                        isHouseholdBill = matched.category.name.equals(
+                                            AutoAccountingEngine.HOUSEHOLD_CATEGORY,
+                                            ignoreCase = true
+                                        )
+                                    }
+                                }
                             }
                         },
                         label = { Text(tr(language, "Jina la Bili la Kipekee (@handle) *", "Unique Bill Name (@handle) *"), style = MaterialTheme.typography.labelSmall) },
@@ -1212,7 +1246,7 @@ private fun BillEditorSheet(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         },
-                        isError = billUniqueCheck.isValidLength && !billUniqueCheck.isAvailable,
+                        isError = false,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         singleLine = true,
                         shape = OneUiFieldShape,
@@ -1225,6 +1259,7 @@ private fun BillEditorSheet(
                         language = language,
                         entityTypeSw = "Bili",
                         entityTypeEn = "Bill",
+                        autoResolveMode = true,
                         onSelectSuggestion = { suggested ->
                             name = suggested
                             errorText = null
@@ -1255,6 +1290,12 @@ private fun BillEditorSheet(
                             modifier = Modifier.weight(0.9f)
                         )
                     }
+
+                    AutoCategoryMatchPill(
+                        match = autoMatchedCategory,
+                        language = language,
+                        testTag = "bill_auto_cat_pill"
+                    )
 
                     // Always display Pop-List Bill Category Selector for both Personal and Household Bills
                     CompactCategoryPickerField(
@@ -1397,6 +1438,20 @@ private fun BillEditorSheet(
                         )
                     }
 
+                    if (paid && NetworkFeeEngine.hasFeeByDefault(method)) {
+                        NetworkBankFeeInputSection(
+                            channel = method,
+                            mainAmount = amountText.toDoubleOrNull() ?: 0.0,
+                            feeText = feeText,
+                            onFeeTextChange = { feeText = it },
+                            currency = currency,
+                            language = language,
+                            defaultOperation = tz.mengidata.app.data.accounting.FeeOperationType.SEND_SAME_NETWORK,
+                            contextText = "$name $payee",
+                            compact = true
+                        )
+                    }
+
                     OutlinedTextField(
                         value = notes,
                         onValueChange = { notes = it },
@@ -1437,19 +1492,12 @@ private fun BillEditorSheet(
                                 errorText = tr(language, "Jaza jina la bili na kiasi sahihi.", "Enter bill name and a valid amount.")
                                 return@Button
                             }
-                            if (!billUniqueCheck.isAvailable) {
-                                errorText = tr(
-                                    language,
-                                    "Marufuku jina la bili kujirudia! '${billUniqueCheck.conflictExistingName}' tayari lipo (${billUniqueCheck.conflictEntityLabelSw}). Chagua jina la kipekee ili kulinda hesabu.",
-                                    "Duplicate bill name forbidden! '${billUniqueCheck.conflictExistingName}' is already taken (${billUniqueCheck.conflictEntityLabelEn}). Pick a unique name."
-                                )
-                                return@Button
-                            }
                             val nameSlash = AutoAccountingEngine.parseSlashTag(name)
                             val cleanName = AutoAccountingEngine.stripSlashTag(name).trim().removePrefix("@").trim().ifBlank {
                                 if (isHouseholdBill) tr(language, "Bili ya Nyumbani", "Household Bill")
                                 else tr(language, "Bili", "Bill")
                             }
+                            val finalUniqueName = if (billUniqueCheck.isAvailable) cleanName else billUniqueCheck.autoResolvedName
                             val cleanPayee = AutoAccountingEngine.stripSlashTag(payee).ifBlank {
                                 if (nameSlash.hasSlashTag) nameSlash.cleanName else ""
                             }
@@ -1458,10 +1506,16 @@ private fun BillEditorSheet(
                             } else {
                                 category
                             }
-                            val base = initial ?: BillEntity(id = "", name = cleanName)
+                            val feeOverride: Double? = when {
+                                !paid || !NetworkFeeEngine.hasFeeByDefault(method) -> 0.0
+                                feeText.trim() == "0" -> 0.0
+                                feeText.isBlank() -> null
+                                else -> feeText.toDoubleOrNull()?.coerceAtLeast(0.0)
+                            }
+                            val base = initial ?: BillEntity(id = "", name = finalUniqueName)
                             onSave(
                                 base.copy(
-                                    name = cleanName,
+                                    name = finalUniqueName,
                                     payee = cleanPayee,
                                     category = resolvedCategory,
                                     amount = amt,
@@ -1471,10 +1525,11 @@ private fun BillEditorSheet(
                                     paid = paid,
                                     paidDate = if (paid) base.paidDate.ifBlank { FormatUtils.todayIso() } else "",
                                     notes = notes.trim()
-                                )
+                                ),
+                                feeOverride
                             )
                         },
-                        enabled = cleanCandidateBillName.length >= 2 && billUniqueCheck.isAvailable,
+                        enabled = cleanCandidateBillName.length >= 2,
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier

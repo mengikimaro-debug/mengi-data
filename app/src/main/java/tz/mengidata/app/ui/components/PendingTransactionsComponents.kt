@@ -1518,6 +1518,30 @@ fun PendingTransactionEditorSheet(
     val computedRemaining = (parsedTotal - computedPaid).coerceAtLeast(0.0)
     val hasUnsavedInput = description.isNotBlank() || details.isNotBlank() || amountText.isNotBlank() || party.isNotBlank() || phoneNumber.isNotBlank() || location.isNotBlank()
 
+    val allCategoriesWithDefaults = remember(categories) {
+        val defaults = CategoryAnalyticsEngine.defaultCategories()
+        val seen = categories.map { it.name.trim().lowercase(Locale.ROOT) }.toMutableSet()
+        val combined = categories.toMutableList()
+        defaults.forEach { def ->
+            val key = def.name.trim().lowercase(Locale.ROOT)
+            if (key !in seen) {
+                seen += key
+                combined += def
+            }
+        }
+        combined
+    }
+    val autoMatchedCategory = remember(description, allCategoriesWithDefaults, type) {
+        if (description.isNotBlank()) {
+            CategoryAnalyticsEngine.autoMatchCategoryForText(
+                inputText = description,
+                categories = allCategoriesWithDefaults,
+                preferredType = type
+            )
+        } else {
+            null
+        }
+    }
     val cleanPendingTitle = remember(description) {
         AutoAccountingEngine.stripSlashTag(description).trim().removePrefix("@").trim()
     }
@@ -1645,6 +1669,18 @@ fun PendingTransactionEditorSheet(
                                     }
                                     else -> Unit
                                 }
+                            } else if (newVal.isNotBlank()) {
+                                val matched = CategoryAnalyticsEngine.autoMatchCategoryForText(
+                                    inputText = newVal,
+                                    categories = allCategoriesWithDefaults,
+                                    preferredType = type
+                                )
+                                if (matched != null) {
+                                    if (matched.category.type != type && matched.score >= 85) {
+                                        type = matched.category.type
+                                    }
+                                    category = matched.category.name
+                                }
                             }
                         },
                         label = { Text(tr(language, "Kichwa cha Muamala (@handle) *", "Unique Transaction Title (@handle) *"), style = MaterialTheme.typography.labelSmall) },
@@ -1658,7 +1694,7 @@ fun PendingTransactionEditorSheet(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         },
-                        isError = pendingUniqueCheck.isValidLength && !pendingUniqueCheck.isAvailable,
+                        isError = false,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         singleLine = true,
                         shape = OneUiFieldShape,
@@ -1673,6 +1709,7 @@ fun PendingTransactionEditorSheet(
                         language = language,
                         entityTypeSw = "Muamala Unaosubiri",
                         entityTypeEn = "Pending Record",
+                        autoResolveMode = true,
                         onSelectSuggestion = { suggested ->
                             description = suggested
                             errorText = null
@@ -1708,6 +1745,12 @@ fun PendingTransactionEditorSheet(
                                 .testTag("pending_date_input")
                         )
                     }
+
+                    AutoCategoryMatchPill(
+                        match = autoMatchedCategory,
+                        language = language,
+                        testTag = "pending_auto_cat_pill"
+                    )
 
                     // Pop-List Category Selector placed prominently right below Amount & Date
                     CompactCategoryPickerField(
@@ -1986,14 +2029,6 @@ fun PendingTransactionEditorSheet(
                                 )
                                 return@Button
                             }
-                            if (pendingUniqueCheck.isValidLength && !pendingUniqueCheck.isAvailable) {
-                                errorText = tr(
-                                    language,
-                                    "Marufuku jina kujirudia! '${pendingUniqueCheck.conflictExistingName}' tayari lipo kwenye miamala inayosubiri.",
-                                    "Duplicate name forbidden! '${pendingUniqueCheck.conflictExistingName}' already exists in pending records."
-                                )
-                                return@Button
-                            }
                             val finalPaid = when (paymentMode) {
                                 2 -> amt
                                 1 -> {
@@ -2015,11 +2050,16 @@ fun PendingTransactionEditorSheet(
                                 description = resolvedTitle
                             )
                             val cleanDesc = AutoAccountingEngine.stripSlashTag(resolvedTitle).trim().removePrefix("@").trim().ifBlank { resolvedTitle }
+                            val finalDesc = if (!pendingUniqueCheck.isValidLength || pendingUniqueCheck.isAvailable) {
+                                cleanDesc
+                            } else {
+                                pendingUniqueCheck.autoResolvedName
+                            }
                             val cleanParty = AutoAccountingEngine.stripSlashTag(party).ifBlank { party.trim() }
                             onSave(
                                 base.copy(
                                     type = type,
-                                    description = cleanDesc,
+                                    description = finalDesc,
                                     details = details.trim(),
                                     party = cleanParty,
                                     phoneNumber = phoneNumber.trim(),
@@ -2032,7 +2072,7 @@ fun PendingTransactionEditorSheet(
                                 )
                             )
                         },
-                        enabled = !pendingUniqueCheck.isValidLength || pendingUniqueCheck.isAvailable,
+                        enabled = true,
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier

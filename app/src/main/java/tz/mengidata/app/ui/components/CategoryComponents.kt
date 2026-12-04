@@ -2509,6 +2509,7 @@ fun UniqueHandleStatusBar(
     entityTypeSw: String = "Jina",
     entityTypeEn: String = "Name",
     onSelectSuggestion: ((String) -> Unit)? = null,
+    autoResolveMode: Boolean = false,
     testTag: String = "unique_handle_status_bar"
 ) {
     val colors = LocalMengiColors.current
@@ -2522,17 +2523,25 @@ fun UniqueHandleStatusBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
-                imageVector = Icons.Rounded.Shield,
+                imageVector = if (autoResolveMode) Icons.Rounded.Autorenew else Icons.Rounded.Shield,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(13.dp)
             )
             Text(
-                text = tr(
-                    language,
-                    "Sheria ya @username: Marufuku $entityTypeSw kujirudia ndani ya mfumo ili kulinda hesabu.",
-                    "@username rule: Duplicate $entityTypeEn names are strictly forbidden to protect accounting accuracy."
-                ),
+                text = if (autoResolveMode) {
+                    tr(
+                        language,
+                        "Ulinzi wa jina otomatiki: Mfumo unahakikisha $entityTypeSw halijirudii kiotomatiki.",
+                        "Auto unique name: The system automatically guarantees no duplicate $entityTypeEn."
+                    )
+                } else {
+                    tr(
+                        language,
+                        "Sheria ya @username: Marufuku $entityTypeSw kujirudia ndani ya mfumo ili kulinda hesabu.",
+                        "@username rule: Duplicate $entityTypeEn names are strictly forbidden to protect accounting accuracy."
+                    )
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2540,7 +2549,11 @@ fun UniqueHandleStatusBar(
         return
     }
 
-    val statusColor = if (check.isAvailable) colors.income else colors.expense
+    val statusColor = when {
+        check.isAvailable -> colors.income
+        autoResolveMode -> colors.warning
+        else -> colors.expense
+    }
     val containerColor = statusColor.copy(alpha = if (colors.isDark) 0.20f else 0.11f)
 
     Surface(
@@ -2562,32 +2575,42 @@ fun UniqueHandleStatusBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = if (check.isAvailable) Icons.Rounded.Verified else Icons.Rounded.Lock,
+                    imageVector = when {
+                        check.isAvailable -> Icons.Rounded.Verified
+                        autoResolveMode -> Icons.Rounded.Autorenew
+                        else -> Icons.Rounded.Lock
+                    },
                     contentDescription = null,
                     tint = statusColor,
                     modifier = Modifier.size(16.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (check.isAvailable) {
-                            tr(
+                        text = when {
+                            check.isAvailable -> tr(
                                 language,
                                 "✓ ${check.displayHandle} linapatikana — Jina la kipekee",
                                 "✓ ${check.displayHandle} is available — Unique handle"
                             )
-                        } else {
-                            val conflictLabel = tr(language, check.conflictEntityLabelSw, check.conflictEntityLabelEn)
-                            tr(
+                            autoResolveMode -> tr(
                                 language,
-                                "✕ Marufuku kujirudia! ${check.displayHandle} tayari lipo kwenye $conflictLabel",
-                                "✕ Duplicate forbidden! ${check.displayHandle} is already taken in $conflictLabel"
+                                "⚡ Otomatiki: '${check.conflictExistingName}' lipo tayari — litahifadhiwa kama: ${check.autoResolvedName}",
+                                "⚡ Auto-unique: '${check.conflictExistingName}' exists — will auto-save as: ${check.autoResolvedName}"
                             )
+                            else -> {
+                                val conflictLabel = tr(language, check.conflictEntityLabelSw, check.conflictEntityLabelEn)
+                                tr(
+                                    language,
+                                    "✕ Marufuku kujirudia! ${check.displayHandle} tayari lipo kwenye $conflictLabel",
+                                    "✕ Duplicate forbidden! ${check.displayHandle} is already taken in $conflictLabel"
+                                )
+                            }
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = statusColor
                     )
-                    if (!check.isAvailable) {
+                    if (!check.isAvailable && !autoResolveMode) {
                         Text(
                             text = tr(
                                 language,
@@ -2603,11 +2626,19 @@ fun UniqueHandleStatusBar(
 
             if (!check.isAvailable && check.suggestions.isNotEmpty() && onSelectSuggestion != null) {
                 Text(
-                    text = tr(
-                        language,
-                        "Gusa kutumia jina la kipekee linalopatikana:",
-                        "Tap an available unique alternative:"
-                    ),
+                    text = if (autoResolveMode) {
+                        tr(
+                            language,
+                            "Au chagua jina lingine la haraka:",
+                            "Or pick another unique name:"
+                        )
+                    } else {
+                        tr(
+                            language,
+                            "Gusa kutumia jina la kipekee linalopatikana:",
+                            "Tap an available unique alternative:"
+                        )
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2647,6 +2678,53 @@ fun UniqueHandleStatusBar(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Live automatic category-match indicator displayed whenever the user types any word
+ * matching an existing category (custom or default) or everyday Swahili/English keyword.
+ */
+@Composable
+fun AutoCategoryMatchPill(
+    match: tz.mengidata.app.data.accounting.AutoCategoryMatch?,
+    language: AppLanguage,
+    modifier: Modifier = Modifier,
+    testTag: String = "auto_category_match_pill"
+) {
+    if (match == null) return
+    val accent = accessibleCategoryAccent(match.category.colorHex)
+    val label = FormatUtils.localizedCategory(match.category.name, language)
+    Surface(
+        shape = CircleShape,
+        color = accent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        modifier = modifier.testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = categoryIconForKey(match.category.iconKey),
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = tr(
+                    language,
+                    "⚡ Auto-Kundi: $label",
+                    "⚡ Auto-Category: $label"
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

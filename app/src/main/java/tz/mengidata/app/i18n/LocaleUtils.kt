@@ -47,12 +47,7 @@ fun tr(lang: AppLanguage, sw: String, en: String): String =
 
 object FormatUtils {
     val supportedCurrencies: List<CurrencyOption> = listOf(
-        CurrencyOption("TZS", "TSh", "Shilingi ya Tanzania", "Tanzanian Shilling", isInternational = false),
-        CurrencyOption("USD", "$", "Dola ya Marekani", "US Dollar", isInternational = true),
-        CurrencyOption("EUR", "€", "Yuro ya Ulaya", "Euro", isInternational = true),
-        CurrencyOption("GBP", "£", "Pauni ya Uingereza", "British Pound", isInternational = true),
-        CurrencyOption("AED", "د.إ", "Dirham ya UAE", "UAE Dirham", isInternational = true),
-        CurrencyOption("CNY", "¥", "Yuan ya China", "Chinese Yuan", isInternational = true)
+        CurrencyOption("TZS", "TSh (TZ)", "Shilingi ya Tanzania", "Tanzanian Shilling", isInternational = false)
     )
 
     val internationalCurrencies: List<CurrencyOption>

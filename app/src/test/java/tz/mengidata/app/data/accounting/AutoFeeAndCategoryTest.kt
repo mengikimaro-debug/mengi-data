@@ -1,0 +1,408 @@
+package tz.mengidata.app.data.accounting
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import tz.mengidata.app.data.db.BillEntity
+import tz.mengidata.app.data.db.TransactionCategoryEntity
+import tz.mengidata.app.data.db.TransactionEntity
+
+class AutoFeeAndCategoryTest {
+
+    @Test
+    fun `resolveAutomaticFee computes shilling-accurate Tanzania tariff for M-Pesa, Airtel, sub-min, and multi-chunk`() {
+        // M-Pesa cash out 50,000 TZS (operator + govt levy = exact bracket total)
+        val mpesa50k = NetworkFeeEngine.resolveAutomaticFee(
+            channel = "M-Pesa",
+            amount = 50_000.0,
+            currency = "TZS",
+            operationType = FeeOperationType.CASH_OUT
+        )
+        assertTrue(mpesa50k.isAutoCalculated)
+        assertEquals(1, mpesa50k.chunksCount)
+        assertTrue("Expected positive M-Pesa fee for 50k", mpesa50k.totalFee > 0.0)
+        assertEquals(
+            TanzaniaTariffSchedule.quote("M-Pesa", 50_000.0, FeeOperationType.CASH_OUT, "TZS").totalFee,
+            mpesa50k.totalFee,
+            0.001
+        )
+
+        // Airtel Money 25,000 TZS cash out (statutory levy exemption under 30,000 TZS)
+        val airtel25k = NetworkFeeEngine.resolveAutomaticFee(
+            channel = "Airtel Money",
+            amount = 25_000.0,
+            currency = "TZS",
+            operationType = FeeOperationType.CASH_OUT
+        )
+        assertEquals(0.0, airtel25k.governmentLevy, 0.001)
+        assertTrue(airtel25k.totalFee > 0.0)
+
+        // Sub-minimum amount (50 TZS) still returns a valid auto-calculated quote without error
+        val tinyQuote = NetworkFeeEngine.resolveAutomaticFee(
+            channel = "M-Pesa",
+            amount = 50.0,
+            currency = "TZS",
+            operationType = FeeOperationType.CASH_OUT
+        )
+        assertTrue(tinyQuote.isAutoCalculated)
+        assertEquals(1, tinyQuote.chunksCount)
+        assertTrue(tinyQuote.totalFee >= 0.0)
+
+        // Multi-chunk amount above single M-Pesa transaction limit (7,500,000 = 5,000,000 + 2,500,000)
+        val chunkedQuote = NetworkFeeEngine.resolveAutomaticFee(
+            channel = "M-Pesa",
+            amount = 7_500_000.0,
+            currency = "TZS",
+            operationType = FeeOperationType.CASH_OUT
+        )
+        val chunk1 = TanzaniaTariffSchedule.quote("M-Pesa", 5_000_000.0, FeeOperationType.CASH_OUT, "TZS")
+        val chunk2 = TanzaniaTariffSchedule.quote("M-Pesa", 2_500_000.0, FeeOperationType.CASH_OUT, "TZS")
+        assertEquals(2, chunkedQuote.chunksCount)
+        assertEquals(chunk1.totalFee + chunk2.totalFee, chunkedQuote.totalFee, 0.01)
+
+        // Cash (Taslimu) and Depends have zero network fee
+        assertEquals(0.0, NetworkFeeEngine.resolveAutomaticFee("Taslimu", 50_000.0).totalFee, 0.001)
+        assertEquals(0.0, NetworkFeeEngine.resolveAutomaticFee(AutoAccountingEngine.DEPENDS_CHANNEL, 50_000.0).totalFee, 0.001)
+
+        // Explicit waiver (0.0) overrides automatic tariff
+        val waived = NetworkFeeEngine.resolveAutomaticFee(
+            channel = "M-Pesa",
+            amount = 50_000.0,
+            explicitFeeOverride = 0.0
+        )
+        assertFalse(waived.isAutoCalculated)
+        assertEquals(0.0, waived.totalFee, 0.001)
+    }
+
+    @Test
+    fun `wallet snapshot deducts network fee from exact wallet channel and tracks networkFeesPaid`() {
+        val mpesaFee = NetworkFeeEngine.resolveAutomaticFee("M-Pesa", 50_000.0).totalFee
+        val txns = listOf(
+            TransactionEntity(
+                id = "t_in",
+                type = "income",
+                date = "2026-04-01",
+                description = "Mauzo M-Pesa",
+                category = "Mauzo ya bidhaa",
+                amount = 100_000.0,
+                method = "M-Pesa",
+                source = "manual"
+            ),
+            TransactionEntity(
+                id = "t_out",
+                type = "expense",
+                date = "2026-04-01",
+                description = "Kutoa Pesa M-Pesa",
+                category = "Matumizi mengine",
+                amount = 50_000.0,
+                method = "M-Pesa",
+                source = AutoAccountingEngine.WALLET_SOURCE
+            ),
+            TransactionEntity(
+                id = "t_fee",
+                type = "expense",
+                date = "2026-04-01",
+                description = "Makato ya M-Pesa (Kutoa Pesa M-Pesa)",
+                category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
+                amount = mpesaFee,
+                method = "M-Pesa",
+                source = AutoAccountingEngine.NETWORK_FEE_SOURCE
+            )
+        )
+
+        val snapshot = WalletEngine.computeSnapshot(txns, emptyList(), todayIso = "2026-04-01")
+        val mpesaChannel = snapshot.channels.firstOrNull { it.channelKey == "M-Pesa" }
+        assertNotNull(mpesaChannel)
+        assertEquals(100_000.0 - 50_000.0 - mpesaFee, mpesaChannel!!.balance, 0.01)
+        assertEquals(mpesaFee, mpesaChannel.networkFeesPaid, 0.01)
+        assertEquals(mpesaFee, snapshot.totalNetworkFees, 0.01)
+    }
+
+    @Test
+    fun `autoMatchCategoryForText matches words from custom and default categories automatically`() {
+        val categories = CategoryAnalyticsEngine.defaultCategories() + listOf(
+            TransactionCategoryEntity(
+                id = "custom_vipodozi",
+                name = "Vipodozi & Saluni",
+                type = "expense",
+                colorHex = "#BE185D",
+                iconKey = "spa"
+            ),
+            TransactionCategoryEntity(
+                id = "custom_kilimo",
+                name = "Kilimo cha Mahindi",
+                type = "income",
+                colorHex = "#2C4C70",
+                iconKey = "agriculture"
+            )
+        )
+
+        // Custom category word match
+        val cosmeticsMatch = CategoryAnalyticsEngine.autoMatchCategoryForText(
+            inputText = "Manunuzi ya vipodozi Kariakoo",
+            categories = categories,
+            preferredType = "expense"
+        )
+        assertNotNull(cosmeticsMatch)
+        assertEquals("Vipodozi & Saluni", cosmeticsMatch!!.category.name)
+
+        // Custom income category word match
+        val farmMatch = CategoryAnalyticsEngine.autoMatchCategoryForText(
+            inputText = "Mauzo ya mahindi shambani",
+            categories = categories,
+            preferredType = "income"
+        )
+        assertNotNull(farmMatch)
+        assertEquals("Kilimo cha Mahindi", farmMatch!!.category.name)
+
+        // Default Swahili/Tanzania keyword match (LUKU dukani -> Umeme & maji)
+        val lukuMatch = CategoryAnalyticsEngine.autoMatchCategoryForText(
+            inputText = "LUKU dukani mwezi huu",
+            categories = categories,
+            preferredType = "expense"
+        )
+        assertNotNull(lukuMatch)
+        assertEquals("Umeme & maji", lukuMatch!!.category.name)
+
+        // Direct word inside category name ("nyumbani" -> Bili ya Nyumbani)
+        val householdMatch = CategoryAnalyticsEngine.autoMatchCategoryForText(
+            inputText = "LUKU nyumbani mwezi huu",
+            categories = categories,
+            preferredType = "expense"
+        )
+        assertNotNull(householdMatch)
+        assertEquals("Bili ya Nyumbani", householdMatch!!.category.name)
+
+        // Default rent match
+        val rentMatch = CategoryAnalyticsEngine.autoMatchCategoryForText(
+            inputText = "Malipo ya pango la ofisi",
+            categories = categories,
+            preferredType = "expense"
+        )
+        assertNotNull(rentMatch)
+        assertEquals("Kodi ya pango", rentMatch!!.category.name)
+    }
+
+    @Test
+    fun `unique identity guard auto-resolves duplicate bill names cleanly while keeping category duplicates blocked`() {
+        val bills = listOf(
+            BillEntity(id = "b1", name = "LUKU", category = "Umeme & maji", amount = 30_000.0),
+            BillEntity(id = "b2", name = "LUKU 2", category = "Umeme & maji", amount = 40_000.0)
+        )
+        val billCheck = UniqueIdentityGuard.checkBillNameAvailability(
+            candidateName = "LUKU",
+            existingBills = bills
+        )
+        assertFalse(billCheck.isAvailable)
+        assertEquals("LUKU 3", billCheck.autoResolvedName)
+
+        // Verify the autoResolvedName is itself strictly available
+        val verifyResolved = UniqueIdentityGuard.checkBillNameAvailability(
+            candidateName = billCheck.autoResolvedName,
+            existingBills = bills
+        )
+        assertTrue(verifyResolved.isAvailable)
+
+        // Categories still enforce strict duplicate rejection
+        val cats = listOf(
+            TransactionCategoryEntity(id = "c1", name = "Umeme & maji", type = "expense")
+        )
+        val catCheck = UniqueIdentityGuard.checkCategoryNameAvailability(
+            candidateName = "umeme & maji",
+            existingCategories = cats
+        )
+        assertFalse(catCheck.isAvailable)
+    }
+
+    @Test
+    fun `detectOperationType distinguishes sending money vs cash-out with distinctly different fees`() {
+        // Cash-out at Wakala / ATM -> CASH_OUT
+        assertEquals(
+            FeeOperationType.CASH_OUT,
+            TanzaniaTariffSchedule.detectOperationType(
+                channel = "M-Pesa",
+                description = "Kutoa pesa kwa wakala Kariakoo"
+            )
+        )
+        // Sending money on same network -> SEND_SAME_NETWORK
+        assertEquals(
+            FeeOperationType.SEND_SAME_NETWORK,
+            TanzaniaTariffSchedule.detectOperationType(
+                channel = "M-Pesa",
+                description = "Kutuma pesa kwa Mama"
+            )
+        )
+        // Sending money to another network/bank -> SEND_OTHER_NETWORK
+        assertEquals(
+            FeeOperationType.SEND_OTHER_NETWORK,
+            TanzaniaTariffSchedule.detectOperationType(
+                channel = "M-Pesa",
+                description = "Tuma pesa Airtel Money kwa Juma"
+            )
+        )
+        assertEquals(
+            FeeOperationType.SEND_OTHER_NETWORK,
+            TanzaniaTariffSchedule.detectOperationType(
+                channel = "Tigo Pesa",
+                description = "Malipo CRDB Bank"
+            )
+        )
+
+        // Verify fees for 50,000 TZS are genuinely distinct between Cash-Out vs Send Same vs Send Other
+        for (provider in listOf("M-Pesa", "Tigo Pesa", "Airtel Money", "HaloPesa")) {
+            val cashOutFee = TanzaniaTariffSchedule.quote(provider, 50_000.0, FeeOperationType.CASH_OUT, "TZS").totalFee
+            val sendSameFee = TanzaniaTariffSchedule.quote(provider, 50_000.0, FeeOperationType.SEND_SAME_NETWORK, "TZS").totalFee
+            val sendOtherFee = TanzaniaTariffSchedule.quote(provider, 50_000.0, FeeOperationType.SEND_OTHER_NETWORK, "TZS").totalFee
+            assertTrue("$provider Cash-Out ($cashOutFee) should be higher than Send Same ($sendSameFee)", cashOutFee > sendSameFee)
+            assertTrue("$provider Cash-Out ($cashOutFee) should be higher than Send Other ($sendOtherFee)", cashOutFee > sendOtherFee)
+            assertTrue("$provider Send Other ($sendOtherFee) should be >= Send Same ($sendSameFee)", sendOtherFee >= sendSameFee)
+        }
+    }
+
+    @Test
+    fun `lipa kwa namba is recognized as a distinct service with separate levy-free tariffs`() {
+        // Auto-detection from Swahili/English Lipa kwa Namba phrases and channel
+        assertEquals(
+            FeeOperationType.PAY_LIPA_NAMBA,
+            TanzaniaTariffSchedule.detectOperationType(
+                channel = "M-Pesa",
+                description = "Lipa kwa namba dukani Kariakoo"
+            )
+        )
+        assertEquals(
+            FeeOperationType.PAY_LIPA_NAMBA,
+            TanzaniaTariffSchedule.detectOperationType(
+                channel = "Tigo Pesa",
+                description = "Lipa kwa M-Pesa supermarket"
+            )
+        )
+        assertEquals(
+            FeeOperationType.PAY_LIPA_NAMBA,
+            TanzaniaTariffSchedule.detectOperationType(
+                channel = "Airtel Money",
+                description = "Malipo ya Till number mgahawa"
+            )
+        )
+        assertEquals(
+            FeeOperationType.PAY_LIPA_NAMBA,
+            TanzaniaTariffSchedule.detectOperationType(
+                channel = "CRDB / NMB",
+                description = "Scan TanQR lipa mafuta sheli"
+            )
+        )
+        assertEquals(
+            FeeOperationType.PAY_LIPA_NAMBA,
+            TanzaniaTariffSchedule.detectOperationType(
+                channel = "Lipa Namba",
+                description = ""
+            )
+        )
+        assertEquals(
+            FeeOperationType.PAY_LIPA_NAMBA,
+            TanzaniaTariffSchedule.defaultOperationForTransfer("M-Pesa", "Lipa Namba")
+        )
+
+        // Verify Lipa kwa Namba has 0 govt levy and distinct fees vs Cash-Out and Send across providers
+        for (provider in listOf("M-Pesa", "Tigo Pesa", "Airtel Money", "HaloPesa", "T-Pesa", "Lipa Namba")) {
+            val cashOut = TanzaniaTariffSchedule.quote(provider, 50_000.0, FeeOperationType.CASH_OUT, "TZS")
+            val sendSame = TanzaniaTariffSchedule.quote(provider, 50_000.0, FeeOperationType.SEND_SAME_NETWORK, "TZS")
+            val sendOther = TanzaniaTariffSchedule.quote(provider, 50_000.0, FeeOperationType.SEND_OTHER_NETWORK, "TZS")
+            val lipaNamba = TanzaniaTariffSchedule.quote(provider, 50_000.0, FeeOperationType.PAY_LIPA_NAMBA, "TZS")
+
+            assertEquals("$provider Lipa Namba must have 0 government levy", 0.0, lipaNamba.governmentLevy, 0.001)
+            assertTrue("$provider Lipa Namba fee (${lipaNamba.totalFee}) should be positive for 50k", lipaNamba.totalFee > 0.0)
+            assertTrue(
+                "$provider Lipa Namba (${lipaNamba.totalFee}) should be distinct from & lower than Send Same (${sendSame.totalFee})",
+                lipaNamba.totalFee < sendSame.totalFee
+            )
+            assertTrue(
+                "$provider Lipa Namba (${lipaNamba.totalFee}) should be distinct from & lower than Send Other (${sendOther.totalFee})",
+                lipaNamba.totalFee < sendOther.totalFee
+            )
+            assertTrue(
+                "$provider Lipa Namba (${lipaNamba.totalFee}) should be distinct from & lower than Cash-Out (${cashOut.totalFee})",
+                lipaNamba.totalFee < cashOut.totalFee
+            )
+        }
+
+        // Bank Lipa Namba / TanQR is distinct from ATM Cash-Out, Same-Bank Send (0), and TIPS Interbank
+        val crdbCashOut = TanzaniaTariffSchedule.quote("CRDB / NMB", 50_000.0, FeeOperationType.CASH_OUT, "TZS").totalFee
+        val crdbSame = TanzaniaTariffSchedule.quote("CRDB / NMB", 50_000.0, FeeOperationType.SEND_SAME_NETWORK, "TZS").totalFee
+        val crdbOther = TanzaniaTariffSchedule.quote("CRDB / NMB", 50_000.0, FeeOperationType.SEND_OTHER_NETWORK, "TZS").totalFee
+        val crdbLipa = TanzaniaTariffSchedule.quote("CRDB / NMB", 50_000.0, FeeOperationType.PAY_LIPA_NAMBA, "TZS").totalFee
+        assertTrue(crdbLipa > crdbSame)
+        assertTrue(crdbLipa < crdbOther)
+        assertTrue(crdbLipa < crdbCashOut)
+
+        // Dedicated Lipa Namba profile is present in TanzaniaTariffSchedule.allProfiles()
+        assertNotNull(TanzaniaTariffSchedule.allProfiles().firstOrNull { it.channelKey == "Lipa Namba" })
+    }
+
+    @Test
+    fun `computeSummary separates Cash-Out, Send Money, and Lipa kwa Namba fees accurately`() {
+        val txns = listOf(
+            TransactionEntity(
+                id = "fee_cashout",
+                type = "expense",
+                date = "2026-04-10",
+                description = "Makato ya M-Pesa (Kutoa pesa kwa wakala)",
+                category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
+                amount = 3_273.0,
+                method = "M-Pesa",
+                source = AutoAccountingEngine.NETWORK_FEE_SOURCE
+            ),
+            TransactionEntity(
+                id = "fee_send_same",
+                type = "expense",
+                date = "2026-04-10",
+                description = "Makato ya Tigo Pesa (Kutuma pesa kwa Mama)",
+                category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
+                amount = 720.0,
+                method = "Tigo Pesa",
+                source = AutoAccountingEngine.NETWORK_FEE_SOURCE
+            ),
+            TransactionEntity(
+                id = "fee_send_other",
+                type = "expense",
+                date = "2026-04-10",
+                description = "Makato ya Airtel Money (Tuma pesa kwenda CRDB)",
+                category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
+                amount = 1_125.0,
+                method = "Airtel Money",
+                source = AutoAccountingEngine.NETWORK_FEE_SOURCE
+            ),
+            TransactionEntity(
+                id = "fee_lipa_mpesa",
+                type = "expense",
+                date = "2026-04-10",
+                description = "Makato ya M-Pesa (Lipa kwa Namba dukani)",
+                category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
+                amount = 400.0,
+                method = "M-Pesa",
+                source = AutoAccountingEngine.NETWORK_FEE_SOURCE
+            ),
+            TransactionEntity(
+                id = "fee_lipa_channel",
+                type = "expense",
+                date = "2026-04-10",
+                description = "Malipo ya biashara",
+                category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
+                amount = 350.0,
+                method = "Lipa Namba",
+                source = AutoAccountingEngine.NETWORK_FEE_SOURCE
+            )
+        )
+
+        val summary = NetworkFeeEngine.computeSummary(txns, todayIso = "2026-04-10")
+        assertEquals(5, summary.totalCount)
+        assertEquals(3_273.0 + 720.0 + 1_125.0 + 400.0 + 350.0, summary.totalInPeriod, 0.01)
+        assertEquals(1, summary.cashOutCount)
+        assertEquals(3_273.0, summary.cashOutTotal, 0.01)
+        assertEquals(2, summary.sendCount)
+        assertEquals(720.0 + 1_125.0, summary.sendTotal, 0.01)
+        assertEquals(2, summary.lipaNambaCount)
+        assertEquals(400.0 + 350.0, summary.lipaNambaTotal, 0.01)
+    }
+}

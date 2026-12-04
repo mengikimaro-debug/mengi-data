@@ -22,7 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Copyright
@@ -138,6 +140,7 @@ fun AboutAppSheet(
                             )
                         )
                 ) {
+                    HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
                     Column(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -159,7 +162,7 @@ fun AboutAppSheet(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -183,6 +186,116 @@ fun AboutAppSheet(
                                         )
                                     }
                                 }
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Mfumo Kamili wa Fedha, Wallet & Biashara · Toleo ${BuildConfig.VERSION_NAME}",
+                                        "Complete Ledger, Wallet & Business Suite · Release ${BuildConfig.VERSION_NAME}"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (colors.isDark) Color(0xFFB5C3D2) else Color(0xFFCFD9E6),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // What's New in v5.0 System Highlights Card
+            MengiCard(
+                modifier = Modifier.testTag("about_whats_new_card"),
+                contentPadding = 16.dp
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Maboresho ya Mfumo v${BuildConfig.VERSION_NAME}",
+                                    "What's New in v${BuildConfig.VERSION_NAME}"
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Uboreshaji kamili wa mfumo mzima na kasi ya programu",
+                                    "Full-system financial, visual, and performance upgrade"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    val highlights = listOf(
+                        tr(
+                            language,
+                            "Makato Otomatiki ya TZ (Kutoa, Kutuma & Lipa kwa Namba) kwa kila shilingi",
+                            "Automatic TZ Shilling Fees (Cash-Out, Send & Lipa kwa Namba)"
+                        ),
+                        tr(
+                            language,
+                            "Wallet, Depends na Zero-Loss Ledger iliyoboreshwa kwa uwazi kamili",
+                            "Upgraded Zero-Loss Wallet, Depends & Service Fee Analytics"
+                        ),
+                        tr(
+                            language,
+                            "Majina yasiyorudia (Auto-Unique) & utambuzi wa Kategoria kiotomatiki",
+                            "Auto-Unique Names & Live Auto-Category Matching"
+                        ),
+                        tr(
+                            language,
+                            "PDF inayobadilika (Simu & Kompyuta) na Ripoti ya Rangi ya Excel",
+                            "Flexible Desktop/Mobile PDF & Color Excel Reports"
+                        ),
+                        tr(
+                            language,
+                            "Mwonekano mpya wa Matte M3 Expressive na Injini ya Kasi & Ulinzi",
+                            "Unified Matte M3 Expressive UI & Crash-Guard Stability Engine"
+                        )
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        highlights.forEach { itemText ->
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = colors.income,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(15.dp)
+                                )
+                                Text(
+                                    text = itemText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                         }
                     }

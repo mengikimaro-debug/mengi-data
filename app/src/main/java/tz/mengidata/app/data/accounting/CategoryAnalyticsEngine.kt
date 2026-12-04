@@ -2,8 +2,10 @@ package tz.mengidata.app.data.accounting
 
 import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.data.db.TransactionEntity
+import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
+import java.util.Locale
 import kotlin.math.max
 
 data class CategoryBreakdownItem(
@@ -46,6 +48,12 @@ data class CategoryAnalyticsReport(
     val topExpenseCategory: CategoryBreakdownItem? get() = expenseBreakdown.firstOrNull()
     val netResult: Double get() = FinancialMathEngine.subtractMoney(totalIncome, totalExpense)
 }
+
+data class AutoCategoryMatch(
+    val category: TransactionCategoryEntity,
+    val matchedToken: String,
+    val score: Int
+)
 
 object CategoryAnalyticsEngine {
 
@@ -455,6 +463,195 @@ object CategoryAnalyticsEngine {
         }
         val hashIdx = ((categoryName.trim().lowercase().hashCode() and 0x7FFFFFFF) + index) % paletteHexOptions.size
         return paletteHexOptions[hashIdx]
+    }
+
+    private val autoCategoryStopWords: Set<String> = setOf(
+        "ya", "wa", "la", "na", "za", "kwa", "cha", "vya", "pa", "ku", "ni", "si",
+        "the", "and", "for", "of", "in", "to", "my", "on", "at", "by", "from", "with"
+    )
+
+    private val autoCategorySynonyms: List<Pair<Set<String>, List<String>>> = listOf(
+        setOf("luku", "tanesco", "umeme", "token", "electric", "electricity", "power", "solar") to listOf("Umeme & maji"),
+        setOf("dawasa", "maji", "water", "bomba", "kisima") to listOf("Maji", "Umeme & maji"),
+        setOf("pango", "rent", "nyumba", "chumba", "fremu", "frame", "landlord", "mwenye") to listOf("Kodi ya pango", "Pango & kodi"),
+        setOf("wifi", "bando", "bundle", "vocha", "airtime", "internet", "mtandao", "simu", "fiber", "data", "halotel", "vodacom", "tigo", "airtel", "yas") to listOf("Mtandao & simu", "Internet & simu"),
+        setOf("mshahara", "mishahara", "salary", "salaries", "payroll", "posho", "allowance", "wafanyakazi", "staff") to listOf("Mishahara", "Mshahara & posho"),
+        setOf("mafuta", "petrol", "diesel", "sheli", "shell", "fuel", "total", "oryx", "puma") to listOf("Mafuta & usafiri", "Usafiri"),
+        setOf("usafiri", "nauli", "boda", "bodaboda", "daladala", "bajaji", "uber", "bolt", "taxi", "basi", "transport", "delivery", "mizigo") to listOf("Usafiri", "Usafirishaji & mizigo"),
+        setOf("chakula", "msosi", "lunch", "breakfast", "dinner", "chai", "kahawa", "mchele", "unga", "nyama", "mboga", "soko", "mgahawa", "food", "grocery", "mkate", "sukari") to listOf("Chakula"),
+        setOf("hospitali", "hospital", "dawa", "famasi", "pharmacy", "nhif", "bima", "afya", "clinic", "matibabu", "daktari", "health", "medical") to listOf("Afya & bima"),
+        setOf("tra", "leseni", "kibali", "vibali", "vat", "tax", "license", "permit", "halmashauri", "brela") to listOf("Kodi & vibali", "Kodi & leseni"),
+        setOf("shule", "ada", "chuo", "elimu", "mafunzo", "vitabu", "tuition", "school", "college", "course", "education") to listOf("Elimu & mafunzo"),
+        setOf("mkopo", "marejesho", "rejesho", "riba", "loan", "vicoba", "saccos", "kibubu", "installment") to listOf("Mkopo & marejesho"),
+        setOf("fundi", "garage", "spea", "matengenezo", "ukarabati", "repair", "maintenance", "service") to listOf("Matengenezo", "Ukarabati & vifaa"),
+        setOf("ujenzi", "saruji", "cement", "mabati", "nondo", "mchanga", "kokoto", "matofali", "rangi", "construction") to listOf("Ujenzi & vifaa"),
+        setOf("ulinzi", "mlinzi", "security", "guard", "camera", "cctv") to listOf("Ulinzi & usafi"),
+        setOf("usafi", "sabuni", "taka", "mazingira", "cleaning", "laundry", "fua") to listOf("Usafi & mazingira", "Ulinzi & usafi"),
+        setOf("nguo", "mavazi", "viatu", "saluni", "salon", "nywele", "urembo", "vipodozi", "fashion", "clothes") to listOf("Mavazi & saluni"),
+        setOf("safari", "ndege", "tiketi", "ticket", "hotel", "hoteli", "lodge", "malazi", "flight", "travel") to listOf("Safari & malazi"),
+        setOf("sadaka", "zaka", "mchango", "michango", "harusi", "msiba", "charity", "donation", "kanisa", "msikiti") to listOf("Michango & sadaka", "Ruzuku & michango"),
+        setOf("tangazo", "matangazo", "masoko", "marketing", "ads", "instagram", "facebook", "tiktok", "promo", "bango") to listOf("Masoko & matangazo"),
+        setOf("ofisi", "stationery", "karatasi", "wino", "toner", "printer", "laptop", "computer", "office") to listOf("Vifaa vya ofisi"),
+        setOf("kilimo", "mbegu", "mbolea", "mazao", "mifugo", "kuku", "ngombe", "mbuzi", "shamba", "farm", "agriculture") to listOf("Kilimo & mifugo", "Mazao & mifugo"),
+        setOf("makato", "tozo", "charges", "fee", "fees", "wakala") to listOf("Makato ya benki & simu"),
+        setOf("nyumbani", "familia", "home", "household", "housekeeping") to listOf(AutoAccountingEngine.HOUSEHOLD_CATEGORY, "Bili ya Nyumbani"),
+        setOf("akiba", "saving", "savings", "reserve", "utt", "hisa", "uwekezaji") to listOf("Akiba"),
+        setOf("manunuzi", "stock", "stoo", "jumla", "supplier", "msambazaji", "bidhaa", "inventory") to listOf("Manunuzi ya bidhaa", "Manunuzi / stock"),
+        setOf("mauzo", "sale", "sales", "mteja", "duka", "dukani") to listOf("Mauzo ya bidhaa"),
+        setOf("ankara", "invoice") to listOf("Malipo ya ankara"),
+        setOf("huduma", "service", "services") to listOf("Huduma"),
+        setOf("ushauri", "consulting", "consultant") to listOf("Ushauri"),
+        setOf("kamisheni", "commission") to listOf("Kamisheni"),
+        setOf("zawadi", "bonasi", "bonus", "gift") to listOf("Zawadi & bonasi"),
+        setOf("dstv", "azam", "startimes", "netflix", "subscription") to listOf("Mtandao & simu", "Bili Zangu")
+    )
+
+    private fun tokenizeForAutoCategory(raw: String): List<String> = raw
+        .lowercase(Locale.ROOT)
+        .replace(Regex("[^a-z0-9]+"), " ")
+        .trim()
+        .split(Regex("\\s+"))
+        .filter { token ->
+            token.isNotBlank() &&
+                token !in autoCategoryStopWords &&
+                (token.length >= 3 || token in setOf("tv", "ac"))
+        }
+
+    /**
+     * Automatically matches ANY typed word (from Bill Name, Transaction Description, Pending Title,
+     * or Wallet Withdrawal) against EVERY existing Category in the system (both user-created custom
+     * categories and built-in Swahili/English defaults) plus everyday Tanzania domain keywords.
+     */
+    fun autoMatchCategoryForText(
+        inputText: String,
+        categories: List<TransactionCategoryEntity>,
+        preferredType: String? = null
+    ): AutoCategoryMatch? {
+        val cleaned = AutoAccountingEngine.stripSlashTag(inputText)
+            .trim()
+            .removePrefix("@")
+            .trim()
+        if (cleaned.length < 2 || categories.isEmpty()) return null
+
+        val normInput = cleaned
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val inputTokens = tokenizeForAutoCategory(cleaned)
+        if (normInput.isBlank()) return null
+
+        var bestMatch: AutoCategoryMatch? = null
+
+        for (cat in categories) {
+            val rawName = cat.name.trim()
+            if (rawName.isBlank()) continue
+            val swName = FormatUtils.localizedCategory(rawName, AppLanguage.SW).trim()
+            val enName = FormatUtils.localizedCategory(rawName, AppLanguage.EN).trim()
+
+            val candidateNames = listOf(rawName, swName, enName)
+                .map { it.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").replace(Regex("\\s+"), " ").trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+
+            val catTokens = candidateNames.flatMap { tokenizeForAutoCategory(it) }.distinct()
+
+            var score = 0
+            var matchedToken = ""
+
+            // 1. Exact full category name match or input contains full category name
+            for (cn in candidateNames) {
+                if (normInput == cn) {
+                    if (135 > score) {
+                        score = 135
+                        matchedToken = cn
+                    }
+                } else if (cn.length >= 4 && normInput.contains(cn)) {
+                    if (120 > score) {
+                        score = 120
+                        matchedToken = cn
+                    }
+                } else if (normInput.length >= 4 && cn.contains(normInput)) {
+                    if (110 > score) {
+                        score = 110
+                        matchedToken = normInput
+                    }
+                }
+            }
+
+            // 2. Direct word-to-word match against ANY word inside the category name
+            if (inputTokens.isNotEmpty() && catTokens.isNotEmpty()) {
+                var exactWordHits = 0
+                var bestWord = ""
+                for (t in inputTokens) {
+                    if (t in catTokens) {
+                        exactWordHits++
+                        if (t.length > bestWord.length) bestWord = t
+                    }
+                }
+                if (exactWordHits > 0) {
+                    // Single-word category exact match (e.g. "Maji" for "maji") scores higher than multi-word
+                    val wordScore = 95 + (exactWordHits - 1) * 10 + (if (catTokens.size == 1) 8 else 0)
+                    if (wordScore > score) {
+                        score = wordScore
+                        matchedToken = bestWord
+                    }
+                } else {
+                    // 3. Prefix / stem match (e.g. "mshahara" <-> "mishahara", "matengenez" <-> "matengenezo")
+                    for (t in inputTokens) {
+                        if (t.length < 4) continue
+                        val stemHit = catTokens.firstOrNull { ct ->
+                            ct.length >= 4 && (ct.startsWith(t) || t.startsWith(ct) ||
+                                (t.length >= 5 && ct.length >= 5 && t.take(5) == ct.take(5)))
+                        }
+                        if (stemHit != null && 78 > score) {
+                            score = 78
+                            matchedToken = t
+                        }
+                    }
+                }
+            }
+
+            // 4. Domain synonym match (Swahili + English everyday words -> Category)
+            if (score < 70 && inputTokens.isNotEmpty()) {
+                for ((keywords, targetCategoryNames) in autoCategorySynonyms) {
+                    val hitKeyword = inputTokens.firstOrNull { it in keywords }
+                    if (hitKeyword != null) {
+                        val isTarget = targetCategoryNames.any { target ->
+                            rawName.equals(target, ignoreCase = true) ||
+                                swName.equals(target, ignoreCase = true) ||
+                                enName.equals(target, ignoreCase = true)
+                        }
+                        if (isTarget) {
+                            val synScore = 68 + if (targetCategoryNames.first().equals(rawName, ignoreCase = true)) 4 else 0
+                            if (synScore > score) {
+                                score = synScore
+                                matchedToken = hitKeyword
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (score >= 60) {
+                var finalScore = score
+                if (preferredType != null && cat.type.equals(preferredType, ignoreCase = true)) {
+                    finalScore += 12
+                }
+                if (!cat.isDefault) {
+                    finalScore += 6
+                }
+                if (bestMatch == null || finalScore > bestMatch.score) {
+                    bestMatch = AutoCategoryMatch(
+                        category = cat,
+                        matchedToken = matchedToken.ifBlank { cleaned },
+                        score = finalScore
+                    )
+                }
+            }
+        }
+
+        return bestMatch
     }
 
     private fun buildBreakdown(

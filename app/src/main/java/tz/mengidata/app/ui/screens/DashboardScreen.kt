@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestoreFromTrash
@@ -86,6 +87,7 @@ import tz.mengidata.app.ui.components.BusinessHealthScoreCard
 import tz.mengidata.app.ui.components.CategoryAnalyticsCard
 import tz.mengidata.app.ui.components.CategoryManagerSheet
 import tz.mengidata.app.ui.components.EmptyStateCard
+import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.HighBillTodayAlertBanner
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiScreenHeader
@@ -130,6 +132,7 @@ fun DashboardScreen(
     onOpenInvoices: () -> Unit,
     onOpenBills: () -> Unit,
     onOpenHub: () -> Unit,
+    onOpenNetworkFees: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenPartyDirectory: () -> Unit,
     onOpenRecoveryVault: () -> Unit = {},
@@ -220,6 +223,7 @@ fun DashboardScreen(
                                     )
                                 )
                         ) {
+                            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
                             Column(
                                 modifier = Modifier.padding(22.dp),
                                 verticalArrangement = Arrangement.spacedBy(15.dp)
@@ -617,6 +621,35 @@ fun DashboardScreen(
                                     iconTint = colors.income,
                                     label = tr(language, "Kagua Salio", "Verify Ledger"),
                                     onClick = onReconcileLedger
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ServiceQuickTile(
+                                    modifier = Modifier.weight(1f).testTag("service_network_fees_tile"),
+                                    icon = Icons.Rounded.Percent,
+                                    iconBg = colors.expenseSoft,
+                                    iconTint = colors.expense,
+                                    label = tr(language, "Makato TZ", "TZ Fees"),
+                                    onClick = onOpenNetworkFees
+                                )
+                                ServiceQuickTile(
+                                    modifier = Modifier.weight(1f).testTag("service_bills_tile"),
+                                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                                    iconBg = colors.warningSoft,
+                                    iconTint = colors.warning,
+                                    label = tr(language, "Bili Zote", "Bills"),
+                                    onClick = onOpenBills
+                                )
+                                ServiceQuickTile(
+                                    modifier = Modifier.weight(1f).testTag("service_savings_tile"),
+                                    icon = Icons.Rounded.Savings,
+                                    iconBg = colors.savingsSoft,
+                                    iconTint = colors.savings,
+                                    label = tr(language, "Akiba", "Savings"),
+                                    onClick = onOpenHub
                                 )
                             }
                         }

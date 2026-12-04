@@ -18,7 +18,8 @@ data class WalletChannelBalance(
     val balance: Double = 0.0,
     val todayIn: Double = 0.0,
     val todayOut: Double = 0.0,
-    val transactionCount: Int = 0
+    val transactionCount: Int = 0,
+    val networkFeesPaid: Double = 0.0
 )
 
 /**
@@ -126,6 +127,7 @@ object WalletEngine {
         val channelTodayIn = HashMap<String, BigDecimal>(12)
         val channelTodayOut = HashMap<String, BigDecimal>(12)
         val channelCount = HashMap<String, Int>(12)
+        val channelFees = HashMap<String, BigDecimal>(12)
 
         defaultCoreChannels.forEach { ch ->
             channelIn[ch] = BigDecimal.ZERO
@@ -184,6 +186,9 @@ object WalletEngine {
                     if (isToday) {
                         channelTodayOut[ch] = (channelTodayOut[ch] ?: BigDecimal.ZERO).add(amtDec)
                     }
+                    if (AutoAccountingEngine.isNetworkFeeTransaction(t)) {
+                        channelFees[ch] = (channelFees[ch] ?: BigDecimal.ZERO).add(amtDec)
+                    }
                 }
             }
 
@@ -240,7 +245,8 @@ object WalletEngine {
                 balance = FinancialMathEngine.roundMoney(balDec),
                 todayIn = FinancialMathEngine.roundNonNegativeMoney(channelTodayIn[key] ?: BigDecimal.ZERO),
                 todayOut = FinancialMathEngine.roundNonNegativeMoney(channelTodayOut[key] ?: BigDecimal.ZERO),
-                transactionCount = channelCount[key] ?: 0
+                transactionCount = channelCount[key] ?: 0,
+                networkFeesPaid = FinancialMathEngine.roundNonNegativeMoney(channelFees[key] ?: BigDecimal.ZERO)
             )
         }.sortedWith(
             compareByDescending<WalletChannelBalance> { it.transactionCount > 0 }

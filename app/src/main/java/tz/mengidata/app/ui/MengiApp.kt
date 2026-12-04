@@ -1210,6 +1210,11 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onOpenInvoices = { navigateTopLevel(InvoicesRoute) },
                                             onOpenBills = { navigateTopLevel(BillsRoute) },
                                             onOpenHub = { navigateTopLevel(HubRoute) },
+                                            onOpenNetworkFees = {
+                                                navController.navigate(NetworkFeesRoute) {
+                                                    launchSingleTop = true
+                                                }
+                                            },
                                             onOpenSettings = { navController.navigate(SettingsRoute) },
                                             onOpenPartyDirectory = { showPartyDirectory = true },
                                             onOpenRecoveryVault = { showGlobalRecoveryVault = true },
@@ -1237,20 +1242,22 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     composable<WalletRoute> {
                                         val walletSnapshot by viewModel.walletSnapshot.collectAsStateWithLifecycle()
                                         val allBills by viewModel.bills.collectAsStateWithLifecycle()
+                                        val categories by viewModel.categories.collectAsStateWithLifecycle()
                                         val unpaidHouseholdBills = remember(allBills) {
                                             allBills.filter { !it.paid && AutoAccountingEngine.isHouseholdBill(it) }
                                         }
                                         WalletScreen(
                                             snapshot = walletSnapshot,
                                             unpaidHouseholdBills = unpaidHouseholdBills,
+                                            categories = categories,
                                             currency = settings.currency.ifBlank { "TZS" },
                                             language = language,
                                             privacyMaskEnabled = privacyMaskEnabled,
                                             onDepositToWallet = { amt, ch, desc, party ->
                                                 viewModel.depositToWallet(amt, ch, desc, party)
                                             },
-                                            onWithdrawFromWallet = { amt, ch, desc, party, fee ->
-                                                viewModel.withdrawFromWallet(amt, ch, desc, party, feeAmount = fee)
+                                            onWithdrawFromWallet = { amt, ch, desc, party, cat, fee ->
+                                                viewModel.withdrawFromWallet(amt, ch, desc, party, category = cat, feeAmount = fee)
                                             },
                                             onWithdrawToDepends = { amt, fromCh, note, fee ->
                                                 viewModel.withdrawFromWalletToDepends(amt, fromCh, note, feeAmount = fee)
@@ -1403,7 +1410,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             knownParties = partyDirectory,
                                             currency = settings.currency.ifBlank { "TZS" },
                                             language = language,
-                                            onSaveBill = viewModel::saveBill,
+                                            onSaveBill = { bill, fee -> viewModel.saveBill(bill, fee) },
                                             onTogglePaid = viewModel::toggleBillPaid,
                                             onDuplicateBill = viewModel::duplicateBill,
                                             onPayAllDueBills = viewModel::payAllDueBills,

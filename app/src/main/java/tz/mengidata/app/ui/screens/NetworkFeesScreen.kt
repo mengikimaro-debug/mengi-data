@@ -29,10 +29,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +68,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tz.mengidata.app.data.accounting.FeeChannelType
+import tz.mengidata.app.data.accounting.FeeOperationType
 import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.NetworkFeeProviderSummary
 import tz.mengidata.app.data.accounting.TanzaniaTariffSchedule
@@ -75,6 +80,7 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
+import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
@@ -211,6 +217,7 @@ fun NetworkFeesScreen(
                                     )
                                 )
                         ) {
+                            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
                             Column(
                                 modifier = Modifier.padding(20.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -349,6 +356,23 @@ fun NetworkFeesScreen(
                             onSelectMonth = { selectedPastMonthKey = it }
                         )
                     }
+                }
+            }
+
+            // Service Type Breakdown Strip (Kutoa Pesa vs Kutuma Pesa vs Lipa Namba)
+            if (summary.totalCount > 0) {
+                item(key = "fees_service_breakdown") {
+                    ServiceFeeBreakdownCard(
+                        cashOutTotal = summary.cashOutTotal,
+                        cashOutCount = summary.cashOutCount,
+                        sendTotal = summary.sendTotal,
+                        sendCount = summary.sendCount,
+                        lipaNambaTotal = summary.lipaNambaTotal,
+                        lipaNambaCount = summary.lipaNambaCount,
+                        currency = currency,
+                        language = language,
+                        masked = privacyMaskEnabled
+                    )
                 }
             }
 
@@ -777,6 +801,128 @@ private fun FeeHistoryRow(
     }
 }
 
+@Composable
+private fun ServiceFeeBreakdownCard(
+    cashOutTotal: Double,
+    cashOutCount: Int,
+    sendTotal: Double,
+    sendCount: Int,
+    lipaNambaTotal: Double,
+    lipaNambaCount: Int,
+    currency: String,
+    language: AppLanguage,
+    masked: Boolean
+) {
+    val colors = LocalMengiColors.current
+    MengiCard(
+        contentPadding = 14.dp,
+        modifier = Modifier.testTag("network_fees_service_breakdown_card")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = tr(language, "Makato kwa Aina ya Huduma", "Fees by Service Type"),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ServiceFeeMiniTile(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Rounded.Payments,
+                    tint = colors.expense,
+                    softBg = colors.expenseSoft,
+                    label = tr(language, "Kutoa Pesa", "Cash Out"),
+                    amount = cashOutTotal,
+                    count = cashOutCount,
+                    currency = currency,
+                    masked = masked
+                )
+                ServiceFeeMiniTile(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Rounded.Send,
+                    tint = MaterialTheme.colorScheme.primary,
+                    softBg = MaterialTheme.colorScheme.primaryContainer,
+                    label = tr(language, "Kutuma", "Send Money"),
+                    amount = sendTotal,
+                    count = sendCount,
+                    currency = currency,
+                    masked = masked
+                )
+                ServiceFeeMiniTile(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Rounded.QrCode2,
+                    tint = colors.warning,
+                    softBg = colors.warningSoft,
+                    label = tr(language, "Lipa Namba", "Lipa Namba"),
+                    amount = lipaNambaTotal,
+                    count = lipaNambaCount,
+                    currency = currency,
+                    masked = masked
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceFeeMiniTile(
+    icon: ImageVector,
+    tint: Color,
+    softBg: Color,
+    label: String,
+    amount: Double,
+    count: Int,
+    currency: String,
+    masked: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalMengiColors.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.subtleSurface,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = softBg,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (masked) "••••" else FormatUtils.formatCompactMoney(amount, currency),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = tint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${count}x",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RecordNetworkFeeSheet(
@@ -785,8 +931,12 @@ private fun RecordNetworkFeeSheet(
     onDismiss: () -> Unit,
     onConfirm: (amount: Double, channel: String, description: String, date: String) -> Unit
 ) {
+    val colors = LocalMengiColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var modeIndex by remember { mutableIntStateOf(0) } // 0 = Auto TZ Calculator, 1 = Direct Fee
     var selectedChannel by remember { mutableStateOf(NetworkFeeEngine.feeBearingChannels.first()) }
+    var selectedOpType by remember { mutableStateOf(FeeOperationType.CASH_OUT) }
+    var txnAmountText by remember { mutableStateOf("50000") }
     var amountText by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(FormatUtils.todayIso()) }
@@ -796,6 +946,22 @@ private fun RecordNetworkFeeSheet(
         if (norm == "TZS") listOf(500.0, 1_000.0, 1_500.0, 2_000.0, 3_000.0, 5_000.0)
         else listOf(1.0, 2.0, 5.0, 10.0)
     }
+    val quickTxnAmounts = remember(currency) {
+        val norm = FormatUtils.normalizeCurrencyCode(currency)
+        if (norm == "TZS") listOf(10_000.0, 20_000.0, 50_000.0, 100_000.0, 200_000.0, 500_000.0)
+        else listOf(10.0, 50.0, 100.0, 500.0)
+    }
+
+    val parsedTxnAmount = txnAmountText.toDoubleOrNull() ?: 0.0
+    val autoQuote = remember(selectedChannel, parsedTxnAmount, currency, selectedOpType) {
+        NetworkFeeEngine.resolveAutomaticFee(
+            channel = selectedChannel,
+            amount = parsedTxnAmount,
+            currency = currency,
+            operationType = selectedOpType
+        )
+    }
+    val effectiveFeeAmount = if (modeIndex == 0) autoQuote.totalFee else (amountText.toDoubleOrNull() ?: 0.0)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -817,8 +983,18 @@ private fun RecordNetworkFeeSheet(
                 fontWeight = FontWeight.Bold
             )
 
+            OneUiSegmentedTabs(
+                options = listOf(
+                    tr(language, "Hesabu Otomatiki TZ", "Auto TZ Calculator"),
+                    tr(language, "Weka Moja kwa Moja", "Direct Fee")
+                ),
+                selectedIndex = modeIndex,
+                onSelect = { modeIndex = it },
+                testTags = listOf("record_fee_mode_auto", "record_fee_mode_direct")
+            )
+
             Text(
-                text = tr(language, "Chagua Mtandao wa Simu au Benki", "Select Mobile Network or Bank"),
+                text = tr(language, "Chagua Mtandao wa Simu, Lipa Namba au Benki", "Select Network, Lipa Namba, or Bank"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -833,51 +1009,190 @@ private fun RecordNetworkFeeSheet(
                 NetworkFeeEngine.feeBearingChannels.forEach { ch ->
                     FilterChip(
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
-                        onClick = { selectedChannel = ch },
+                        onClick = {
+                            selectedChannel = ch
+                            if (FormatUtils.samePaymentMethod(ch, "Lipa Namba")) {
+                                selectedOpType = FeeOperationType.PAY_LIPA_NAMBA
+                            }
+                        },
                         shape = CircleShape,
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
             }
 
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { input ->
-                    if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
-                        amountText = input
-                    }
-                },
-                label = { Text("${tr(language, "Kiasi cha Makato", "Fee Amount")} ($currency)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("record_fee_amount_input")
-            )
+            if (modeIndex == 0) {
+                Text(
+                    text = tr(language, "Aina ya Huduma (Makato Tofauti)", "Service Type (Distinct Tariff)"),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val parsedNow = amountText.toDoubleOrNull() ?: 0.0
-                quickAmounts.forEach { preset ->
-                    FilterChip(
-                        selected = kotlin.math.abs(parsedNow - preset) < 0.01,
-                        onClick = { amountText = FormatUtils.formatEditableAmount(preset, currency) },
-                        shape = CircleShape,
-                        label = { Text(FormatUtils.formatCompactMoney(preset, currency), maxLines = 1) }
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FeeOperationType.entries.forEach { op ->
+                        FilterChip(
+                            selected = selectedOpType == op,
+                            onClick = { selectedOpType = op },
+                            shape = CircleShape,
+                            label = { Text(TanzaniaTariffSchedule.shortOperationLabel(op, language), maxLines = 1) },
+                            modifier = Modifier.testTag("record_fee_op_${op.name.lowercase(Locale.ROOT)}")
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = txnAmountText,
+                    onValueChange = { input ->
+                        if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            txnAmountText = input
+                        }
+                    },
+                    label = { Text("${tr(language, "Kiasi cha Muamala", "Transaction Amount")} ($currency)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = OneUiFieldShape,
+                    colors = oneUiTextFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("record_fee_txn_amount_input")
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    quickTxnAmounts.forEach { preset ->
+                        FilterChip(
+                            selected = kotlin.math.abs(parsedTxnAmount - preset) < 0.01,
+                            onClick = { txnAmountText = FormatUtils.formatEditableAmount(preset, currency) },
+                            shape = CircleShape,
+                            label = { Text(FormatUtils.formatCompactMoney(preset, currency), maxLines = 1) }
+                        )
+                    }
+                }
+
+                // Live Auto-Calculated Shilling Breakdown Banner
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.expenseSoft,
+                    border = BorderStroke(1.dp, colors.expense.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("record_fee_auto_quote_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = colors.expense,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = tr(language, "Makato ya Kiotomatiki", "Auto-Calculated Fee"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.expense
+                                )
+                            }
+                            Text(
+                                text = FormatUtils.formatMoney(autoQuote.totalFee, currency),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = colors.expense
+                            )
+                        }
+                        val detailLine = when {
+                            selectedOpType == FeeOperationType.PAY_LIPA_NAMBA -> tr(
+                                language,
+                                "Lipa kwa Namba · Ada ya huduma ${FormatUtils.formatMoney(autoQuote.operatorFee, currency)} · Tozo ya Serikali 0",
+                                "Lipa kwa Namba · Merchant service fee ${FormatUtils.formatMoney(autoQuote.operatorFee, currency)} · Zero govt levy"
+                            )
+                            autoQuote.governmentLevy > 0.0 -> tr(
+                                language,
+                                "Ada ya mtandao ${FormatUtils.formatMoney(autoQuote.operatorFee, currency)} + Tozo ${FormatUtils.formatMoney(autoQuote.governmentLevy, currency)}",
+                                "Operator fee ${FormatUtils.formatMoney(autoQuote.operatorFee, currency)} + Levy ${FormatUtils.formatMoney(autoQuote.governmentLevy, currency)}"
+                            )
+                            else -> tr(
+                                language,
+                                "${TanzaniaTariffSchedule.operationLabel(selectedOpType, language)} · ${FormatUtils.localizedMethod(selectedChannel, language)}",
+                                "${TanzaniaTariffSchedule.operationLabel(selectedOpType, language)} · ${FormatUtils.localizedMethod(selectedChannel, language)}"
+                            )
+                        }
+                        Text(
+                            text = detailLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { input ->
+                        if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            amountText = input
+                        }
+                    },
+                    label = { Text("${tr(language, "Kiasi cha Makato", "Fee Amount")} ($currency)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = OneUiFieldShape,
+                    colors = oneUiTextFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("record_fee_amount_input")
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val parsedNow = amountText.toDoubleOrNull() ?: 0.0
+                    quickAmounts.forEach { preset ->
+                        FilterChip(
+                            selected = kotlin.math.abs(parsedNow - preset) < 0.01,
+                            onClick = { amountText = FormatUtils.formatEditableAmount(preset, currency) },
+                            shape = CircleShape,
+                            label = { Text(FormatUtils.formatCompactMoney(preset, currency), maxLines = 1) }
+                        )
+                    }
                 }
             }
 
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text(tr(language, "Maelezo (Mf. Kutoa kwa Wakala / ATM)", "Note (e.g. Agent cash-out / ATM)")) },
+                label = {
+                    Text(
+                        tr(
+                            language,
+                            "Maelezo (Hiari · Itajazwa kiotomatiki)",
+                            "Note (Optional · Auto-filled by service)"
+                        )
+                    )
+                },
                 singleLine = true,
                 shape = OneUiFieldShape,
                 colors = oneUiTextFieldColors(),
@@ -896,14 +1211,20 @@ private fun RecordNetworkFeeSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
             Button(
                 onClick = {
-                    if (parsedAmount > 0.0) {
-                        onConfirm(parsedAmount, selectedChannel, description, date)
+                    if (effectiveFeeAmount > 0.0) {
+                        val finalDesc = description.trim().ifBlank {
+                            if (modeIndex == 0) {
+                                "${TanzaniaTariffSchedule.shortOperationLabel(selectedOpType, language)} · ${FormatUtils.localizedMethod(selectedChannel, language)} (${FormatUtils.formatCompactMoney(parsedTxnAmount, currency)})"
+                            } else {
+                                "${tr(language, "Makato ya", "Fee for")} ${FormatUtils.localizedMethod(selectedChannel, language)}"
+                            }
+                        }
+                        onConfirm(effectiveFeeAmount, selectedChannel, finalDesc, date)
                     }
                 },
-                enabled = parsedAmount > 0.0,
+                enabled = effectiveFeeAmount > 0.0,
                 shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -911,7 +1232,11 @@ private fun RecordNetworkFeeSheet(
                     .testTag("record_fee_confirm_btn")
             ) {
                 Text(
-                    text = tr(language, "Hifadhi Makato", "Save Fee"),
+                    text = if (effectiveFeeAmount > 0.0) {
+                        "${tr(language, "Hifadhi Makato", "Save Fee")} · ${FormatUtils.formatCompactMoney(effectiveFeeAmount, currency)}"
+                    } else {
+                        tr(language, "Hifadhi Makato", "Save Fee")
+                    },
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -919,3 +1244,4 @@ private fun RecordNetworkFeeSheet(
         }
     }
 }
+

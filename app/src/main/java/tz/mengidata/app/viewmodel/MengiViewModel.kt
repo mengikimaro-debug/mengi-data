@@ -898,17 +898,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
-                // Silently refresh live market exchange rates in background if cache is stale
-                if (prefs.isExchangeRatesStale()) {
-                    launchSafe(Dispatchers.IO) {
-                        runCatching {
-                            CurrencyExchangeService.fetchLiveRatesPerUsd()?.let { liveSnapshot ->
-                                prefs.saveCachedExchangeRates(liveSnapshot)
-                            }
-                        }
+                val autoRestored = runCatching { repository.ensureInitialized() }.getOrDefault(false)
+                // Enforce Tanzanian Shilling (TSh TZ) if any legacy non-TZS currency was previously stored
+                runCatching {
+                    val savedSettings = repository.settingsFlow.first()
+                    if (savedSettings != null && !savedSettings.currency.equals("TZS", ignoreCase = true)) {
+                        repository.saveSettings(savedSettings.copy(currency = "TZS"))
                     }
                 }
-                val autoRestored = runCatching { repository.ensureInitialized() }.getOrDefault(false)
                 refreshStorageStatus()
                 refreshSystemHealth()
                 refreshSavedPublicPdfs()
@@ -1300,13 +1297,13 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveTransaction(txn: TransactionEntity, feeAmount: Double = 0.0) {
+    fun saveTransaction(txn: TransactionEntity, feeAmount: Double? = null) {
         launchSafe {
             val isNewPersonal = txn.id.isBlank() &&
                 !txn.isIncome &&
                 AutoAccountingEngine.isPersonalExpenseCandidate(txn)
             val preDependsBalance = if (isNewPersonal) walletSnapshot.value.dependsBalance else 0.0
-            repository.saveTransaction(txn, feeAmount = feeAmount)
+            val appliedFee = repository.saveTransaction(txn, feeAmount = feeAmount)
             refreshStorageStatus()
             val cur = settings.value.currency.ifBlank { "TZS" }
             if (!txn.isIncome && txn.amount >= prefs.largeBillThreshold.value) {
@@ -1318,8 +1315,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 notificationManager.notifyTransactionSaved(txn, cur, language.value)
             }
-            val feeNote = if (feeAmount > 0.005) {
-                " (+${tr(language.value, "Makato", "Fee")}: ${FormatUtils.formatMoney(feeAmount, cur)})"
+            val feeNote = if (appliedFee > 0.005) {
+                " (+${tr(language.value, "Makato Auto", "Auto Fee")}: ${FormatUtils.formatMoney(appliedFee, cur)})"
             } else {
                 ""
             }
@@ -1334,8 +1331,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 isNewPersonal && preDependsBalance > 0.005 -> {
                     tr(
                         language.value,
-                        "Depends imekatwa (${FormatUtils.formatCompactMoney(preDependsBalance, cur)}) na ziada kwenye Wallet.",
-                        "Deducted ${FormatUtils.formatCompactMoney(preDependsBalance, cur)} from Depends and remainder from Wallet."
+                        "Depends imekatwa (${FormatUtils.formatCompactMoney(preDependsBalance, cur)}) na ziada kwenye Wallet$feeNote.",
+                        "Deducted ${FormatUtils.formatCompactMoney(preDependsBalance, cur)} from Depends and remainder from Wallet$feeNote."
                     )
                 }
                 else -> tr(language.value, "Muamala umehifadhiwa$feeNote.", "Transaction saved$feeNote.")
@@ -1582,43 +1579,59 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Bills ---
 
-    fun saveBill(bill: BillEntity) {
+    fun saveBill(bill: BillEntity, explicitFeeOverride: Double? = null) {
         launchSafe {
-            val check = UniqueIdentityGuard.checkBillNameAvailability(
-                candidateName = bill.name,
-                existingBills = bills.value,
-                existingCategories = categories.value,
-                existingGoals = savingsGoals.value,
-                editingBillId = bill.id.takeIf { it.isNotBlank() }
-            )
-            if (check.isValidLength && !check.isAvailable) {
-                emitNotice(
-                    tr(
-                        language.value,
-                        "Marufuku kujirudia! Jina la bili \"${check.conflictExistingName}\" tayari lipo kwenye mfumo.",
-                        "Duplicate forbidden! Bill name \"${check.conflictExistingName}\" already exists."
-                    )
-                )
-                return@launchSafe
-            }
-            repository.saveBill(bill)
+            val originalRawName = bill.name.trim()
+            val saved = repository.saveBill(bill, explicitFeeOverride = explicitFeeOverride)
             refreshStorageStatus()
             val cur = settings.value.currency.ifBlank { "TZS" }
-            if (bill.amount >= prefs.largeBillThreshold.value) {
+            if (saved.amount >= prefs.largeBillThreshold.value) {
                 triggerLargeBillWarning(
-                    billName = bill.name,
-                    amount = bill.amount,
-                    category = bill.category
+                    billName = saved.name,
+                    amount = saved.amount,
+                    category = saved.category
                 )
             } else {
                 notificationManager.notifyBillEvent(
-                    bill = bill,
+                    bill = saved,
                     currency = cur,
                     language = language.value,
-                    justPaid = bill.paid
+                    justPaid = saved.paid
                 )
             }
-            emitNotice(tr(language.value, "Bili imehifadhiwa.", "Bill saved."))
+            val autoFee = if (saved.paid) {
+                val billOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
+                    channel = saved.method,
+                    description = "${saved.name} ${saved.notes}",
+                    party = saved.payee,
+                    fallback = tz.mengidata.app.data.accounting.FeeOperationType.SEND_SAME_NETWORK
+                )
+                NetworkFeeEngine.resolveAutomaticFee(
+                    channel = saved.method,
+                    amount = saved.amount,
+                    currency = cur,
+                    operationType = billOp,
+                    explicitFeeOverride = explicitFeeOverride
+                ).totalFee
+            } else {
+                0.0
+            }
+            val feePart = if (autoFee > 0.005) {
+                " · +${tr(language.value, "Makato Auto", "Auto Fee")}: ${FormatUtils.formatMoney(autoFee, cur)}"
+            } else {
+                ""
+            }
+            val renamed = originalRawName.isNotBlank() && !saved.name.equals(originalRawName, ignoreCase = true)
+            val msg = if (renamed) {
+                tr(
+                    language.value,
+                    "Bili imehifadhiwa kiotomatiki kama \"${saved.name}\"$feePart.",
+                    "Bill auto-saved as unique name \"${saved.name}\"$feePart."
+                )
+            } else {
+                tr(language.value, "Bili imehifadhiwa$feePart.", "Bill saved$feePart.")
+            }
+            emitNotice(msg)
         }
     }
 
@@ -1786,14 +1799,15 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         party: String = "",
         category: String = "Matumizi mengine",
         date: String = FormatUtils.todayIso(),
-        feeAmount: Double = 0.0
+        feeAmount: Double? = null
     ) {
         launchSafe {
-            val saved = repository.withdrawFromWallet(amount, channel, description, party, category, date, feeAmount)
-            if (saved != null) {
+            val result = repository.withdrawFromWallet(amount, channel, description, party, category, date, feeAmount)
+            if (result != null) {
+                val (saved, appliedFee) = result
                 refreshStorageStatus()
                 val cur = settings.value.currency.ifBlank { "TZS" }
-                val feePart = if (feeAmount > 0.005) " + ${tr(language.value, "Makato", "Fee")} ${FormatUtils.formatMoney(feeAmount, cur)}" else ""
+                val feePart = if (appliedFee > 0.005) " + ${tr(language.value, "Makato Auto", "Auto Fee")} ${FormatUtils.formatMoney(appliedFee, cur)}" else ""
                 emitNotice(
                     tr(
                         language.value,
@@ -1811,14 +1825,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         amount: Double,
         note: String = "",
         date: String = FormatUtils.todayIso(),
-        feeAmount: Double = 0.0
+        feeAmount: Double? = null
     ) {
         launchSafe {
-            val ok = repository.transferBetweenWallets(fromChannel, toChannel, amount, note, date, feeAmount)
+            val (ok, appliedFee) = repository.transferBetweenWallets(fromChannel, toChannel, amount, note, date, feeAmount)
             if (ok) {
                 refreshStorageStatus()
                 val cur = settings.value.currency.ifBlank { "TZS" }
-                val feePart = if (feeAmount > 0.005) " · ${tr(language.value, "Makato", "Fee")}: ${FormatUtils.formatMoney(feeAmount, cur)}" else ""
+                val feePart = if (appliedFee > 0.005) " · ${tr(language.value, "Makato Auto", "Auto Fee")}: ${FormatUtils.formatMoney(appliedFee, cur)}" else ""
                 emitNotice(
                     tr(
                         language.value,
@@ -1835,14 +1849,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         fromChannel: String,
         note: String = "",
         date: String = FormatUtils.todayIso(),
-        feeAmount: Double = 0.0
+        feeAmount: Double? = null
     ) {
         launchSafe {
-            val ok = repository.withdrawFromWalletToDepends(amount, fromChannel, note, date, feeAmount)
+            val (ok, appliedFee) = repository.withdrawFromWalletToDepends(amount, fromChannel, note, date, feeAmount)
             if (ok) {
                 refreshStorageStatus()
                 val cur = settings.value.currency.ifBlank { "TZS" }
-                val feePart = if (feeAmount > 0.005) " · ${tr(language.value, "Makato", "Fee")}: ${FormatUtils.formatMoney(feeAmount, cur)}" else ""
+                val feePart = if (appliedFee > 0.005) " · ${tr(language.value, "Makato Auto", "Auto Fee")}: ${FormatUtils.formatMoney(appliedFee, cur)}" else ""
                 emitNotice(
                     tr(
                         language.value,
@@ -1906,10 +1920,10 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         payee: String = "",
         existingBillId: String? = null,
         date: String = FormatUtils.todayIso(),
-        feeAmount: Double = 0.0
+        feeAmount: Double? = null
     ) {
         launchSafe {
-            val saved = repository.withdrawFromWalletForHouseholdBill(
+            val result = repository.withdrawFromWalletForHouseholdBill(
                 amount = amount,
                 channel = channel,
                 description = description,
@@ -1918,10 +1932,11 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 date = date,
                 feeAmount = feeAmount
             )
-            if (saved != null) {
+            if (result != null) {
+                val (saved, appliedFee) = result
                 refreshStorageStatus()
                 val cur = settings.value.currency.ifBlank { "TZS" }
-                val feePart = if (feeAmount > 0.005) " + ${tr(language.value, "Makato", "Fee")} ${FormatUtils.formatMoney(feeAmount, cur)}" else ""
+                val feePart = if (appliedFee > 0.005) " + ${tr(language.value, "Makato Auto", "Auto Fee")} ${FormatUtils.formatMoney(appliedFee, cur)}" else ""
                 emitNotice(
                     tr(
                         language.value,
@@ -2633,47 +2648,19 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setCurrency(currencyCode: String) {
         val targetCode = FormatUtils.normalizeCurrencyCode(currencyCode)
-        val currentCode = FormatUtils.normalizeCurrencyCode(settings.value.currency)
-        if (currentCode.equals(targetCode, ignoreCase = true)) return
-        if (_isConvertingCurrency.value) return
+        val currentRaw = settings.value.currency.trim()
+        if (currentRaw.equals(targetCode, ignoreCase = true)) return
         val option = FormatUtils.findCurrency(targetCode)
         launchSafe {
-            _isConvertingCurrency.value = true
-            try {
-                val snapshot = withContext(Dispatchers.IO) {
-                    val live = CurrencyExchangeService.fetchLiveRatesPerUsd()
-                    if (live != null) {
-                        prefs.saveCachedExchangeRates(live)
-                        live
-                    } else {
-                        prefs.getCachedExchangeRates()
-                    }
-                }
-                val factor = CurrencyExchangeService.conversionFactor(
-                    fromCode = currentCode,
-                    toCode = targetCode,
-                    ratesPerUsd = snapshot.ratesPerUsd
+            repository.saveSettings(settings.value.copy(currency = targetCode))
+            refreshStorageStatus()
+            emitNotice(
+                tr(
+                    language.value,
+                    "Sarafu ni ${option.symbol}",
+                    "Currency set to ${option.symbol}"
                 )
-                repository.convertAllMoneyToCurrency(
-                    targetCurrencyCode = targetCode,
-                    factor = factor
-                )
-                refreshStorageStatus()
-                val ratePair = CurrencyExchangeService.formatRatePair(
-                    fromCode = currentCode,
-                    toCode = targetCode,
-                    ratesPerUsd = snapshot.ratesPerUsd
-                )
-                emitNotice(
-                    tr(
-                        language.value,
-                        "Sarafu sasa ni ${option.symbol} · Pesa zimebadilishwa ($ratePair)",
-                        "Currency set to ${option.symbol} · Amounts converted ($ratePair)"
-                    )
-                )
-            } finally {
-                _isConvertingCurrency.value = false
-            }
+            )
         }
     }
 

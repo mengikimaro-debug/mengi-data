@@ -97,6 +97,7 @@ import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.db.PendingTransactionEntity
 import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.data.db.TransactionEntity
+import tz.mengidata.app.ui.components.AutoCategoryMatchPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
@@ -149,7 +150,7 @@ fun TransactionsScreen(
     initialPendingFilterRequest: String = "all",
     onSelectPeriod: (PeriodFilter) -> Unit,
     onSelectPastMonth: (String) -> Unit = {},
-    onSaveTransaction: (TransactionEntity, Double) -> Unit,
+    onSaveTransaction: (TransactionEntity, Double?) -> Unit,
     onDuplicateTransaction: (TransactionEntity) -> Unit = {},
     onShareTransactionReceipt: (TransactionEntity) -> Unit = {},
     onDeleteTransaction: (String) -> Unit,
@@ -1537,7 +1538,7 @@ private fun TransactionEditorSheet(
     language: AppLanguage,
     onDismiss: () -> Unit,
     onOpenCategoryManager: (activeType: String) -> Unit,
-    onSave: (TransactionEntity, Double) -> Unit,
+    onSave: (TransactionEntity, Double?) -> Unit,
     onSavePending: (PendingTransactionEntity) -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
@@ -1558,11 +1559,10 @@ private fun TransactionEditorSheet(
     }
     var party by rememberSaveable(keyId) { mutableStateOf(initial?.party ?: "") }
 
-    val availableCats = remember(categories, type) {
-        val matching = categories.filter { it.type == type }
-        val defaults = CategoryAnalyticsEngine.defaultCategories().filter { it.type == type }
-        val seen = matching.map { it.name.trim().lowercase() }.toMutableSet()
-        val combined = matching.toMutableList()
+    val allCategoriesWithDefaults = remember(categories) {
+        val defaults = CategoryAnalyticsEngine.defaultCategories()
+        val seen = categories.map { it.name.trim().lowercase() }.toMutableSet()
+        val combined = categories.toMutableList()
         defaults.forEach { def ->
             val key = def.name.trim().lowercase()
             if (key !in seen) {
@@ -1571,6 +1571,20 @@ private fun TransactionEditorSheet(
             }
         }
         combined
+    }
+    val availableCats = remember(allCategoriesWithDefaults, type) {
+        allCategoriesWithDefaults.filter { it.type == type }
+    }
+    val autoMatchedCategory = remember(description, allCategoriesWithDefaults, type) {
+        if (description.isNotBlank()) {
+            CategoryAnalyticsEngine.autoMatchCategoryForText(
+                inputText = description,
+                categories = allCategoriesWithDefaults,
+                preferredType = type
+            )
+        } else {
+            null
+        }
     }
 
     var category by rememberSaveable(keyId) {
@@ -1836,6 +1850,23 @@ private fun TransactionEditorSheet(
                                     type = "expense"
                                     category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
                                 }
+                                newVal.isNotBlank() -> {
+                                    val matched = CategoryAnalyticsEngine.autoMatchCategoryForText(
+                                        inputText = newVal,
+                                        categories = allCategoriesWithDefaults,
+                                        preferredType = type
+                                    )
+                                    if (matched != null) {
+                                        if (matched.category.type != type && matched.score >= 85) {
+                                            type = matched.category.type
+                                        }
+                                        category = matched.category.name
+                                        isHouseholdSelected = matched.category.name.equals(
+                                            AutoAccountingEngine.HOUSEHOLD_CATEGORY,
+                                            ignoreCase = true
+                                        )
+                                    }
+                                }
                             }
                         },
                         label = { Text(tr(language, "Jina / Maelezo ya Kipekee (@handle) *", "Unique Description (@handle) *"), style = MaterialTheme.typography.labelSmall) },
@@ -1845,7 +1876,7 @@ private fun TransactionEditorSheet(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         },
-                        isError = txnUniqueCheck.isValidLength && !txnUniqueCheck.isAvailable,
+                        isError = false,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         singleLine = true,
                         shape = OneUiFieldShape,
@@ -1860,6 +1891,7 @@ private fun TransactionEditorSheet(
                         language = language,
                         entityTypeSw = "Muamala",
                         entityTypeEn = "Transaction",
+                        autoResolveMode = true,
                         onSelectSuggestion = { suggested ->
                             description = suggested
                             errorText = null
@@ -1892,6 +1924,12 @@ private fun TransactionEditorSheet(
                             modifier = Modifier.weight(0.9f)
                         )
                     }
+
+                    AutoCategoryMatchPill(
+                        match = autoMatchedCategory,
+                        language = language,
+                        testTag = "txn_auto_cat_pill"
+                    )
 
                     // Pop-List Category Selector placed prominently right below Amount & Date
                     CompactCategoryPickerField(
@@ -2090,6 +2128,7 @@ private fun TransactionEditorSheet(
                             onFeeTextChange = { feeText = it },
                             currency = currency,
                             language = language,
+                            contextText = "$description $party",
                             compact = true
                         )
                     }
@@ -2209,14 +2248,6 @@ private fun TransactionEditorSheet(
                                 )
                                 return@Button
                             }
-                            if (txnUniqueCheck.isValidLength && !txnUniqueCheck.isAvailable) {
-                                errorText = tr(
-                                    language,
-                                    "Marufuku jina kujirudia! '${txnUniqueCheck.conflictExistingName}' tayari lipo (${txnUniqueCheck.conflictEntityLabelSw}). Chagua jina la kipekee ili kulinda hesabu.",
-                                    "Duplicate name forbidden! '${txnUniqueCheck.conflictExistingName}' already exists (${txnUniqueCheck.conflictEntityLabelEn}). Pick a unique name."
-                                )
-                                return@Button
-                            }
                             val descSlash = AutoAccountingEngine.parseSlashTag(description)
                             val partySlash = AutoAccountingEngine.parseSlashTag(party)
                             val cleanParty = AutoAccountingEngine.stripSlashTag(party).ifBlank {
@@ -2226,6 +2257,11 @@ private fun TransactionEditorSheet(
                                 descSlash.suggestedSavingsGoalTitle
                                     ?: partySlash.suggestedSavingsGoalTitle
                                     ?: detected.bucket.label(language)
+                            }
+                            val finalUniqueDesc = if (!txnUniqueCheck.isValidLength || txnUniqueCheck.isAvailable) {
+                                cleanDesc
+                            } else {
+                                txnUniqueCheck.autoResolvedName
                             }
                             val isHousehold = isHouseholdSelected || (type == "expense" && (
                                 AutoAccountingEngine.isHouseholdParty(party, learnedHouseholdNames) ||
@@ -2253,7 +2289,7 @@ private fun TransactionEditorSheet(
                                     PendingTransactionEntity(
                                         id = "",
                                         type = if (isHousehold) "expense" else type,
-                                        description = cleanDesc,
+                                        description = finalUniqueDesc,
                                         details = notes.trim(),
                                         party = cleanParty,
                                         category = resolvedCategory,
@@ -2264,16 +2300,17 @@ private fun TransactionEditorSheet(
                                     )
                                 )
                             } else {
-                                val parsedFee = if (initial == null && type == "expense" && NetworkFeeEngine.hasFeeByDefault(method)) {
-                                    (feeText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
-                                } else {
-                                    0.0
+                                val resolvedFeeOverride: Double? = when {
+                                    initial != null || type != "expense" || !NetworkFeeEngine.hasFeeByDefault(method) -> 0.0
+                                    feeText.trim() == "0" -> 0.0
+                                    feeText.isBlank() -> null
+                                    else -> feeText.toDoubleOrNull()?.coerceAtLeast(0.0)
                                 }
                                 onSave(
-                                    (initial ?: TransactionEntity(id = "", type = type, date = date, description = cleanDesc)).copy(
+                                    (initial ?: TransactionEntity(id = "", type = type, date = date, description = finalUniqueDesc)).copy(
                                         type = type,
                                         date = date.ifBlank { FormatUtils.todayIso() },
-                                        description = cleanDesc,
+                                        description = finalUniqueDesc,
                                         party = cleanParty,
                                         category = resolvedCategory,
                                         amount = amount,
@@ -2282,11 +2319,11 @@ private fun TransactionEditorSheet(
                                         notes = notes.trim(),
                                         source = resolvedSource
                                     ),
-                                    parsedFee
+                                    resolvedFeeOverride
                                 )
                             }
                         },
-                        enabled = !txnUniqueCheck.isValidLength || txnUniqueCheck.isAvailable,
+                        enabled = true,
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier

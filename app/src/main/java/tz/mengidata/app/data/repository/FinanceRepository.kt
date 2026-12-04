@@ -23,7 +23,10 @@ import tz.mengidata.app.system.SystemStabilityEngine
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
+import tz.mengidata.app.data.accounting.FeeOperationType
 import tz.mengidata.app.data.accounting.FinancialMathEngine
+import tz.mengidata.app.data.accounting.NetworkFeeEngine
+import tz.mengidata.app.data.accounting.TanzaniaTariffSchedule
 import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.accounting.WalletEngine
 import tz.mengidata.app.data.db.BillEntity
@@ -97,6 +100,9 @@ class FinanceRepository(
         prefs.setCustomBackupFolderUri(uriString)
         storageVault.setCustomFolderUri(uriString)
     }
+
+    private suspend fun currentCurrencyLocked(): String =
+        settingsDao.getSettings()?.currency?.ifBlank { "TZS" } ?: "TZS"
 
     fun savePdfToPublicDocuments(filename: String, pdfBytes: ByteArray): Uri? {
         return storageVault.savePdfToPublicDocuments(filename, pdfBytes)
@@ -830,10 +836,9 @@ class FinanceRepository(
 
     // --- Transactions ---
 
-    suspend fun saveTransaction(txn: TransactionEntity, feeAmount: Double = 0.0) {
+    suspend fun saveTransaction(txn: TransactionEntity, feeAmount: Double? = null): Double {
         val isNew = txn.id.isBlank()
         val sanitizedAmount = SystemStabilityEngine.safeMoney(txn.amount)
-        val safeFee = SystemStabilityEngine.safeMoney(feeAmount)
         val sanitizedDate = SystemStabilityEngine.sanitizeIsoDate(txn.date)
         val normalizedType = if (txn.type == "expense") "expense" else "income"
         val withId = txn.copy(
@@ -846,37 +851,88 @@ class FinanceRepository(
             method = FormatUtils.normalizePaymentMethod(txn.method.ifBlank { "Taslimu" }),
             createdAt = if (isNew) FormatUtils.nowIsoTimestamp() else txn.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
         )
-        val clean = when {
-            !withId.isIncome && AutoAccountingEngine.isHouseholdTransaction(withId) -> {
-                withId.copy(
-                    source = AutoAccountingEngine.HOUSEHOLD_SOURCE,
-                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY,
-                    party = withId.party.trim()
-                )
-            }
-            !withId.isIncome && AutoAccountingEngine.isSavingsTransaction(withId) -> {
-                withId.copy(
-                    source = "savings",
-                    category = "Akiba"
-                )
-            }
-            withId.isIncome && withId.source == AutoAccountingEngine.HOUSEHOLD_SOURCE -> {
-                withId.copy(source = "manual")
-            }
-            else -> withId
-        }
+        var appliedFee = 0.0
         db.withTransaction {
+            val allTxns = txnDao.getAll()
+            val allCategories = categoryDao.getAll()
+
+            // Automatic unique description for new manual/wallet/depends transactions
+            val skipUniqueSources = setOf(
+                AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                AutoAccountingEngine.NETWORK_FEE_SOURCE,
+                "bill",
+                "invoice",
+                "pending",
+                "savings"
+            )
+            val resolvedDesc = if (isNew && withId.description.isNotBlank() && withId.source !in skipUniqueSources) {
+                val descCheck = UniqueIdentityGuard.checkTransactionDescriptionAvailability(
+                    candidateDesc = withId.description,
+                    existingTransactions = allTxns,
+                    editingTransactionId = null
+                )
+                if (descCheck.isAvailable) withId.description else descCheck.autoResolvedName
+            } else {
+                withId.description
+            }
+
+            // Auto-match category if blank or generic fallback
+            val isGenericCategory = withId.category.isBlank() ||
+                withId.category.equals("Matumizi mengine", ignoreCase = true) ||
+                withId.category.equals("Mapato mengine", ignoreCase = true) ||
+                withId.category.equals("Mengineyo", ignoreCase = true)
+            val autoMatchedCat = if (isGenericCategory && withId.source !in skipUniqueSources) {
+                CategoryAnalyticsEngine.autoMatchCategoryForText(
+                    inputText = "$resolvedDesc ${withId.party}".trim(),
+                    categories = allCategories,
+                    preferredType = withId.type
+                )?.category?.name
+            } else {
+                null
+            }
+            val prepared = withId.copy(
+                description = resolvedDesc,
+                category = autoMatchedCat ?: withId.category
+            )
+            val clean = when {
+                !prepared.isIncome && AutoAccountingEngine.isHouseholdTransaction(prepared) -> {
+                    prepared.copy(
+                        source = AutoAccountingEngine.HOUSEHOLD_SOURCE,
+                        category = AutoAccountingEngine.HOUSEHOLD_CATEGORY,
+                        party = prepared.party.trim()
+                    )
+                }
+                !prepared.isIncome && AutoAccountingEngine.isSavingsTransaction(prepared) -> {
+                    prepared.copy(
+                        source = "savings",
+                        category = "Akiba"
+                    )
+                }
+                prepared.isIncome && prepared.source == AutoAccountingEngine.HOUSEHOLD_SOURCE -> {
+                    prepared.copy(source = "manual")
+                }
+                else -> prepared
+            }
+
             val isPersonalCandidate = isNew &&
                 sanitizedAmount > 0.005 &&
                 AutoAccountingEngine.isPersonalExpenseCandidate(clean)
 
+            var walletOutflowAmount = if (!clean.isIncome && !AutoAccountingEngine.isDependsMethod(clean.method)) {
+                sanitizedAmount
+            } else {
+                0.0
+            }
+            var walletFeeLinkedTxnId = clean.id
+
             if (isPersonalCandidate) {
                 val explicitDepends = AutoAccountingEngine.isDependsMethod(clean.method) ||
                     clean.source == AutoAccountingEngine.DEPENDS_SOURCE
-                val liveDependsBalance = WalletEngine.computeDependsBalance(txnDao.getAll())
+                val liveDependsBalance = WalletEngine.computeDependsBalance(allTxns)
 
                 when {
                     explicitDepends -> {
+                        walletOutflowAmount = 0.0
                         txnDao.upsert(
                             clean.copy(
                                 method = AutoAccountingEngine.DEPENDS_CHANNEL,
@@ -888,7 +944,7 @@ class FinanceRepository(
                         )
                     }
                     liveDependsBalance >= sanitizedAmount - 0.005 -> {
-                        // Automatically deduct personal spending from Depends instead of Wallet
+                        walletOutflowAmount = 0.0
                         txnDao.upsert(
                             clean.copy(
                                 method = AutoAccountingEngine.DEPENDS_CHANNEL,
@@ -900,7 +956,6 @@ class FinanceRepository(
                         )
                     }
                     liveDependsBalance > 0.005 -> {
-                        // Partial Depends coverage: exhaust Depends first, then only remainder from Wallet
                         val fromDepends = FinancialMathEngine.safeMoney(liveDependsBalance)
                         val fromWallet = FinancialMathEngine.subtractMoney(sanitizedAmount, fromDepends)
                         val baseDesc = clean.description.ifBlank { "Matumizi binafsi" }
@@ -916,9 +971,12 @@ class FinanceRepository(
                             )
                         )
                         if (fromWallet > 0.005) {
+                            val splitWalletTxnId = "txn_${UUID.randomUUID()}"
+                            walletOutflowAmount = fromWallet
+                            walletFeeLinkedTxnId = splitWalletTxnId
                             txnDao.upsert(
                                 clean.copy(
-                                    id = "txn_${UUID.randomUUID()}",
+                                    id = splitWalletTxnId,
                                     amount = fromWallet,
                                     description = "$baseDesc (${clean.method})",
                                     notes = clean.notes.ifBlank {
@@ -927,6 +985,8 @@ class FinanceRepository(
                                     createdAt = FormatUtils.nowIsoTimestamp()
                                 )
                             )
+                        } else {
+                            walletOutflowAmount = 0.0
                         }
                     }
                     else -> {
@@ -937,14 +997,39 @@ class FinanceRepository(
                 txnDao.upsert(clean)
             }
 
-            if (isNew && safeFee > 0.005 && !clean.isIncome && !AutoAccountingEngine.isDependsMethod(clean.method)) {
-                insertNetworkFeeLocked(
-                    feeAmount = safeFee,
+            // Automatic shilling-accurate Tanzania network/bank fee deducted from the exact Wallet channel
+            val eligibleForAutoFee = isNew &&
+                !clean.isIncome &&
+                walletOutflowAmount > 0.005 &&
+                clean.source != AutoAccountingEngine.NETWORK_FEE_SOURCE &&
+                clean.source != AutoAccountingEngine.WALLET_TRANSFER_SOURCE &&
+                !AutoAccountingEngine.isDependsMethod(clean.method)
+            if (eligibleForAutoFee) {
+                val currency = currentCurrencyLocked()
+                val detectedOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
                     channel = clean.method,
-                    contextLabel = clean.description.ifBlank { clean.category },
-                    date = clean.date,
-                    linkedTxnId = clean.id
+                    description = "${clean.description} ${clean.notes}",
+                    party = clean.party,
+                    fallback = FeeOperationType.CASH_OUT
                 )
+                val quote = NetworkFeeEngine.resolveAutomaticFee(
+                    channel = clean.method,
+                    amount = walletOutflowAmount,
+                    currency = currency,
+                    operationType = detectedOp,
+                    explicitFeeOverride = feeAmount
+                )
+                if (quote.totalFee > 0.005) {
+                    appliedFee = quote.totalFee
+                    insertNetworkFeeLocked(
+                        feeAmount = quote.totalFee,
+                        channel = clean.method,
+                        contextLabel = clean.description.ifBlank { clean.category },
+                        date = clean.date,
+                        linkedTxnId = walletFeeLinkedTxnId,
+                        noteOverride = quote.buildAutoFeeNote()
+                    )
+                }
             }
 
             if (clean.source == "pending" && !clean.linkedId.isNullOrBlank()) {
@@ -961,6 +1046,7 @@ class FinanceRepository(
             }
         }
         scheduleAutoBackup()
+        return appliedFee
     }
 
     suspend fun deleteTransaction(id: String): TransactionEntity? {
@@ -968,6 +1054,10 @@ class FinanceRepository(
             val found = txnDao.getById(id) ?: return@withTransaction null
             archiveTransactionLocked(found)
             txnDao.deleteById(id)
+            // Also clean up any automatic network fee linked directly to this transaction
+            txnDao.getAll()
+                .filter { it.source == AutoAccountingEngine.NETWORK_FEE_SOURCE && it.linkedId == id }
+                .forEach { txnDao.deleteById(it.id) }
             val linkedId = found.linkedId?.takeIf { it.isNotBlank() }
             if (linkedId != null) {
                 when (found.source) {
@@ -1080,15 +1170,22 @@ class FinanceRepository(
         channel: String,
         contextLabel: String,
         date: String,
-        linkedTxnId: String? = null
+        linkedTxnId: String? = null,
+        deterministicId: String? = null,
+        noteOverride: String? = null
     ): TransactionEntity? {
         val safeFee = SystemStabilityEngine.safeMoney(feeAmount)
         val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
-        if (safeFee <= 0.005 || AutoAccountingEngine.isDependsMethod(normalizedChannel)) return null
+        if (safeFee <= 0.005 || AutoAccountingEngine.isDependsMethod(normalizedChannel)) {
+            if (!deterministicId.isNullOrBlank()) {
+                txnDao.deleteById(deterministicId)
+            }
+            return null
+        }
         val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
         val cleanLabel = contextLabel.trim()
         val feeTxn = TransactionEntity(
-            id = "txn_fee_${UUID.randomUUID()}",
+            id = deterministicId?.takeIf { it.isNotBlank() } ?: "txn_fee_${UUID.randomUUID()}",
             type = "expense",
             date = cleanDate,
             description = if (cleanLabel.isNotBlank()) "Makato ($normalizedChannel): $cleanLabel" else "Makato ya $normalizedChannel",
@@ -1097,13 +1194,25 @@ class FinanceRepository(
             amount = safeFee,
             method = normalizedChannel,
             reference = "FEE-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}",
-            notes = "Makato ya mtandao/benki ($normalizedChannel) yamerekodiwa kiotomatiki.",
+            notes = noteOverride?.takeIf { it.isNotBlank() }
+                ?: "Makato ya mtandao/benki ($normalizedChannel) yamehesabiwa na kukatwa kiotomatiki kwenye Wallet.",
             source = AutoAccountingEngine.NETWORK_FEE_SOURCE,
             linkedId = linkedTxnId,
             createdAt = FormatUtils.nowIsoTimestamp()
         )
         txnDao.upsert(feeTxn)
         return feeTxn
+    }
+
+    private fun tz.mengidata.app.data.accounting.TariffQuote.buildAutoFeeNote(): String {
+        val chunkInfo = if (chunksCount > 1) " · Miamala $chunksCount" else ""
+        val opLabel = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.operationLabel(
+            operationType,
+            tz.mengidata.app.i18n.AppLanguage.SW
+        )
+        return "Makato otomatiki TZ ($channelKey, $opLabel): " +
+            "Mtandao ${FormatUtils.formatMoney(operatorFee, "TZS")} + Tozo ${FormatUtils.formatMoney(governmentLevy, "TZS")} = " +
+            "${FormatUtils.formatMoney(totalFee, "TZS")}$chunkInfo"
     }
 
     suspend fun recordNetworkFee(
@@ -1132,38 +1241,76 @@ class FinanceRepository(
         party: String = "",
         category: String = "Matumizi mengine",
         date: String = FormatUtils.todayIso(),
-        feeAmount: Double = 0.0
-    ): TransactionEntity? {
+        feeAmount: Double? = null
+    ): Pair<TransactionEntity, Double>? {
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         if (safeAmount <= 0.005) return null
         val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
         val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
-        val txn = TransactionEntity(
-            id = "txn_${UUID.randomUUID()}",
-            type = "expense",
-            date = cleanDate,
-            description = description.trim().ifBlank { "Kutoa Pesa ($normalizedChannel)" },
-            party = party.trim(),
-            category = category.trim().ifBlank { "Matumizi mengine" },
-            amount = safeAmount,
-            method = normalizedChannel,
-            reference = "WAL-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}",
-            notes = "Pesa imetoka moja kwa moja kwenye Wallet ($normalizedChannel).",
-            source = AutoAccountingEngine.WALLET_SOURCE,
-            createdAt = FormatUtils.nowIsoTimestamp()
-        )
+        var resolvedTxn: TransactionEntity? = null
+        var appliedFee = 0.0
         db.withTransaction {
-            txnDao.upsert(txn)
-            insertNetworkFeeLocked(
-                feeAmount = feeAmount,
-                channel = normalizedChannel,
-                contextLabel = txn.description,
-                date = cleanDate,
-                linkedTxnId = txn.id
+            val rawDesc = description.trim().ifBlank { "Kutoa Pesa ($normalizedChannel)" }
+            val uniqueCheck = UniqueIdentityGuard.checkTransactionDescriptionAvailability(
+                candidateDesc = rawDesc,
+                existingTransactions = txnDao.getAll(),
+                editingTransactionId = null
             )
+            val finalDesc = if (uniqueCheck.isAvailable) rawDesc else uniqueCheck.autoResolvedName
+            val rawCat = category.trim()
+            val finalCategory = if (rawCat.isBlank() || rawCat.equals("Matumizi mengine", ignoreCase = true)) {
+                CategoryAnalyticsEngine.autoMatchCategoryForText(
+                    inputText = "$finalDesc ${party.trim()}".trim(),
+                    categories = categoryDao.getAll(),
+                    preferredType = "expense"
+                )?.category?.name ?: "Matumizi mengine"
+            } else {
+                rawCat
+            }
+            val txn = TransactionEntity(
+                id = "txn_${UUID.randomUUID()}",
+                type = "expense",
+                date = cleanDate,
+                description = finalDesc,
+                party = party.trim(),
+                category = finalCategory,
+                amount = safeAmount,
+                method = normalizedChannel,
+                reference = "WAL-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}",
+                notes = "Pesa imetoka moja kwa moja kwenye Wallet ($normalizedChannel).",
+                source = AutoAccountingEngine.WALLET_SOURCE,
+                createdAt = FormatUtils.nowIsoTimestamp()
+            )
+            txnDao.upsert(txn)
+            resolvedTxn = txn
+            val detectedOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
+                channel = normalizedChannel,
+                description = finalDesc,
+                party = party,
+                fallback = FeeOperationType.CASH_OUT
+            )
+            val quote = NetworkFeeEngine.resolveAutomaticFee(
+                channel = normalizedChannel,
+                amount = safeAmount,
+                currency = currentCurrencyLocked(),
+                operationType = detectedOp,
+                explicitFeeOverride = feeAmount
+            )
+            if (quote.totalFee > 0.005) {
+                appliedFee = quote.totalFee
+                insertNetworkFeeLocked(
+                    feeAmount = quote.totalFee,
+                    channel = normalizedChannel,
+                    contextLabel = txn.description,
+                    date = cleanDate,
+                    linkedTxnId = txn.id,
+                    noteOverride = quote.buildAutoFeeNote()
+                )
+            }
         }
+        val saved = resolvedTxn ?: return null
         scheduleAutoBackup()
-        return txn
+        return saved to appliedFee
     }
 
     suspend fun transferBetweenWallets(
@@ -1172,12 +1319,12 @@ class FinanceRepository(
         amount: Double,
         note: String = "",
         date: String = FormatUtils.todayIso(),
-        feeAmount: Double = 0.0
-    ): Boolean {
+        feeAmount: Double? = null
+    ): Pair<Boolean, Double> {
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         val cleanFrom = FormatUtils.normalizePaymentMethod(fromChannel)
         val cleanTo = FormatUtils.normalizePaymentMethod(toChannel)
-        if (safeAmount <= 0.005 || cleanFrom.equals(cleanTo, ignoreCase = true)) return false
+        if (safeAmount <= 0.005 || cleanFrom.equals(cleanTo, ignoreCase = true)) return false to 0.0
 
         val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
         val outId = "txn_${UUID.randomUUID()}"
@@ -1186,6 +1333,7 @@ class FinanceRepository(
         val nowTs = FormatUtils.nowIsoTimestamp()
         val cleanNote = note.trim()
         val desc = if (cleanNote.isNotBlank()) "$cleanFrom → $cleanTo · $cleanNote" else "Hamisha: $cleanFrom → $cleanTo"
+        var appliedFee = 0.0
 
         db.withTransaction {
             txnDao.upsert(
@@ -1222,16 +1370,28 @@ class FinanceRepository(
                     createdAt = nowTs
                 )
             )
-            insertNetworkFeeLocked(
-                feeAmount = feeAmount,
+            val op = TanzaniaTariffSchedule.defaultOperationForTransfer(cleanFrom, cleanTo)
+            val quote = NetworkFeeEngine.resolveAutomaticFee(
                 channel = cleanFrom,
-                contextLabel = desc,
-                date = cleanDate,
-                linkedTxnId = outId
+                amount = safeAmount,
+                currency = currentCurrencyLocked(),
+                operationType = op,
+                explicitFeeOverride = feeAmount
             )
+            if (quote.totalFee > 0.005) {
+                appliedFee = quote.totalFee
+                insertNetworkFeeLocked(
+                    feeAmount = quote.totalFee,
+                    channel = cleanFrom,
+                    contextLabel = desc,
+                    date = cleanDate,
+                    linkedTxnId = outId,
+                    noteOverride = quote.buildAutoFeeNote()
+                )
+            }
         }
         scheduleAutoBackup()
-        return true
+        return true to appliedFee
     }
 
     /**
@@ -1244,11 +1404,11 @@ class FinanceRepository(
         fromChannel: String,
         note: String = "",
         date: String = FormatUtils.todayIso(),
-        feeAmount: Double = 0.0
-    ): Boolean {
+        feeAmount: Double? = null
+    ): Pair<Boolean, Double> {
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         val cleanFrom = FormatUtils.normalizePaymentMethod(fromChannel)
-        if (safeAmount <= 0.005 || AutoAccountingEngine.isDependsMethod(cleanFrom)) return false
+        if (safeAmount <= 0.005 || AutoAccountingEngine.isDependsMethod(cleanFrom)) return false to 0.0
 
         val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
         val outId = "txn_${UUID.randomUUID()}"
@@ -1258,6 +1418,7 @@ class FinanceRepository(
         val cleanNote = note.trim()
         val descOut = if (cleanNote.isNotBlank()) "Depends: $cleanNote ($cleanFrom)" else "Wallet → Depends ($cleanFrom)"
         val descIn = if (cleanNote.isNotBlank()) "Depends: $cleanNote" else "Depends · Inasubiri Matumizi Binafsi"
+        var appliedFee = 0.0
 
         db.withTransaction {
             txnDao.upsert(
@@ -1294,16 +1455,32 @@ class FinanceRepository(
                     createdAt = nowTs
                 )
             )
-            insertNetworkFeeLocked(
-                feeAmount = feeAmount,
+            val detectedOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
                 channel = cleanFrom,
-                contextLabel = descOut,
-                date = cleanDate,
-                linkedTxnId = outId
+                description = cleanNote,
+                fallback = FeeOperationType.CASH_OUT
             )
+            val quote = NetworkFeeEngine.resolveAutomaticFee(
+                channel = cleanFrom,
+                amount = safeAmount,
+                currency = currentCurrencyLocked(),
+                operationType = detectedOp,
+                explicitFeeOverride = feeAmount
+            )
+            if (quote.totalFee > 0.005) {
+                appliedFee = quote.totalFee
+                insertNetworkFeeLocked(
+                    feeAmount = quote.totalFee,
+                    channel = cleanFrom,
+                    contextLabel = descOut,
+                    date = cleanDate,
+                    linkedTxnId = outId,
+                    noteOverride = quote.buildAutoFeeNote()
+                )
+            }
         }
         scheduleAutoBackup()
-        return true
+        return true to appliedFee
     }
 
     /**
@@ -1319,25 +1496,44 @@ class FinanceRepository(
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         if (safeAmount <= 0.005) return null
         val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
-        val txn = TransactionEntity(
-            id = "txn_${UUID.randomUUID()}",
-            type = "expense",
-            date = cleanDate,
-            description = description.trim().ifBlank { "Matumizi Binafsi (Depends)" },
-            party = party.trim(),
-            category = category.trim().ifBlank { "Matumizi mengine" },
-            amount = safeAmount,
-            method = AutoAccountingEngine.DEPENDS_CHANNEL,
-            reference = "DEP-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}",
-            notes = "Matumizi binafsi — yamekatwa kwenye Depends (siyo Wallet).",
-            source = AutoAccountingEngine.DEPENDS_SOURCE,
-            createdAt = FormatUtils.nowIsoTimestamp()
-        )
+        var savedTxn: TransactionEntity? = null
         db.withTransaction {
+            val rawDesc = description.trim().ifBlank { "Matumizi Binafsi (Depends)" }
+            val uniqueCheck = UniqueIdentityGuard.checkTransactionDescriptionAvailability(
+                candidateDesc = rawDesc,
+                existingTransactions = txnDao.getAll(),
+                editingTransactionId = null
+            )
+            val finalDesc = if (uniqueCheck.isAvailable) rawDesc else uniqueCheck.autoResolvedName
+            val rawCat = category.trim()
+            val finalCat = if (rawCat.isBlank() || rawCat.equals("Matumizi mengine", ignoreCase = true)) {
+                CategoryAnalyticsEngine.autoMatchCategoryForText(
+                    inputText = "$finalDesc ${party.trim()}".trim(),
+                    categories = categoryDao.getAll(),
+                    preferredType = "expense"
+                )?.category?.name ?: "Matumizi mengine"
+            } else {
+                rawCat
+            }
+            val txn = TransactionEntity(
+                id = "txn_${UUID.randomUUID()}",
+                type = "expense",
+                date = cleanDate,
+                description = finalDesc,
+                party = party.trim(),
+                category = finalCat,
+                amount = safeAmount,
+                method = AutoAccountingEngine.DEPENDS_CHANNEL,
+                reference = "DEP-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}",
+                notes = "Matumizi binafsi — yamekatwa kwenye Depends (siyo Wallet).",
+                source = AutoAccountingEngine.DEPENDS_SOURCE,
+                createdAt = FormatUtils.nowIsoTimestamp()
+            )
             txnDao.upsert(txn)
+            savedTxn = txn
         }
         scheduleAutoBackup()
-        return txn
+        return savedTxn
     }
 
     /**
@@ -1356,13 +1552,15 @@ class FinanceRepository(
             toChannel = cleanTo,
             amount = amount,
             note = note.trim().ifBlank { "Rudisha Depends → $cleanTo" },
-            date = date
-        )
+            date = date,
+            feeAmount = 0.0
+        ).first
     }
 
     /**
      * Withdraws money from a Wallet channel specifically for a Household Bill (Bili ya Nyumbani),
-     * automatically syncing both the Household Bills module and the Wallet/Ledger transaction.
+     * automatically syncing both the Household Bills module and the Wallet/Ledger transaction
+     * along with its automatic Tanzania network/bank fee.
      */
     suspend fun withdrawFromWalletForHouseholdBill(
         amount: Double,
@@ -1371,11 +1569,12 @@ class FinanceRepository(
         payee: String = "",
         existingBillId: String? = null,
         date: String = FormatUtils.todayIso(),
-        feeAmount: Double = 0.0
-    ): BillEntity? {
+        feeAmount: Double? = null
+    ): Pair<BillEntity, Double>? {
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
         val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
+        var appliedFee = 0.0
         val savedBill = db.withTransaction {
             val resultBill = if (!existingBillId.isNullOrBlank()) {
                 val existing = billDao.getById(existingBillId)
@@ -1390,7 +1589,7 @@ class FinanceRepository(
                         paidDate = cleanDate,
                         method = normalizedChannel
                     )
-                    saveBillLocked(updated)
+                    saveBillLocked(updated, explicitFeeOverride = feeAmount)
                 } else null
             } else {
                 if (safeAmount <= 0.005) {
@@ -1410,23 +1609,18 @@ class FinanceRepository(
                             recurring = false,
                             notes = "Imelipwa moja kwa moja kutoka Wallet ($normalizedChannel).",
                             createdAt = FormatUtils.nowIsoTimestamp()
-                        )
+                        ),
+                        explicitFeeOverride = feeAmount
                     )
                 }
             }
             if (resultBill != null) {
-                insertNetworkFeeLocked(
-                    feeAmount = feeAmount,
-                    channel = normalizedChannel,
-                    contextLabel = resultBill.name,
-                    date = cleanDate,
-                    linkedTxnId = resultBill.linkedTxnId
-                )
+                appliedFee = txnDao.getById("txn_fee_bill_${resultBill.id}")?.amount ?: 0.0
             }
             resultBill
         } ?: return null
         scheduleAutoBackup()
-        return savedBill
+        return savedBill to appliedFee
     }
 
     // --- Invoices (with atomic linked-transaction sync) ---
@@ -1460,7 +1654,13 @@ class FinanceRepository(
         items: List<InvoiceItemEntity>
     ): InvoiceEntity {
         val id = invoice.id.ifBlank { "inv_${UUID.randomUUID()}" }
-        val number = invoice.number.ifBlank { nextInvoiceNumber() }
+        val rawNumber = invoice.number.trim().ifBlank { nextInvoiceNumber() }
+        val invNumCheck = UniqueIdentityGuard.checkInvoiceNumberAvailability(
+            candidateNumber = rawNumber,
+            existingInvoices = invoiceDao.getAllWithItems(),
+            editingInvoiceId = invoice.id.takeIf { it.isNotBlank() }
+        )
+        val number = if (invNumCheck.isAvailable) rawNumber else invNumCheck.autoResolvedName
         val nowTs = FormatUtils.nowIsoTimestamp()
         val safeIssueDate = SystemStabilityEngine.sanitizeIsoDate(invoice.issueDate)
         val safeDueDate = SystemStabilityEngine.sanitizeIsoDate(invoice.dueDate, safeIssueDate)
@@ -1643,15 +1843,18 @@ class FinanceRepository(
 
     // --- Bills (with atomic linked-transaction sync) ---
 
-    suspend fun saveBill(bill: BillEntity): BillEntity {
+    suspend fun saveBill(bill: BillEntity, explicitFeeOverride: Double? = null): BillEntity {
         val result = db.withTransaction {
-            saveBillLocked(bill)
+            saveBillLocked(bill, explicitFeeOverride = explicitFeeOverride)
         }
         scheduleAutoBackup()
         return result
     }
 
-    private suspend fun saveBillLocked(bill: BillEntity): BillEntity {
+    private suspend fun saveBillLocked(
+        bill: BillEntity,
+        explicitFeeOverride: Double? = null
+    ): BillEntity {
         val cleanRawName = bill.name.trim().removePrefix("@").trim()
         val allBills = billDao.getAll()
         val allCategories = categoryDao.getAll()
@@ -1666,13 +1869,23 @@ class FinanceRepository(
         val uniqueBillName = if (check.isAvailable) {
             cleanRawName
         } else {
-            check.suggestions.firstOrNull() ?: "$cleanRawName (${FormatUtils.todayIso()})"
+            check.autoResolvedName.ifBlank { "$cleanRawName (${FormatUtils.todayIso()})" }
+        }
+        val autoCategory = if (bill.category.isBlank() || bill.category.equals("Mengineyo", ignoreCase = true) || bill.category.equals("Matumizi mengine", ignoreCase = true)) {
+            CategoryAnalyticsEngine.autoMatchCategoryForText(
+                inputText = "$uniqueBillName ${bill.payee}".trim(),
+                categories = allCategories,
+                preferredType = "expense"
+            )?.category?.name ?: bill.category.ifBlank { "Matumizi mengine" }
+        } else {
+            bill.category
         }
         val isNew = bill.id.isBlank()
         val id = if (isNew) "bill_${UUID.randomUUID()}" else bill.id
         val base = bill.copy(
             id = id,
             name = uniqueBillName,
+            category = autoCategory,
             payee = bill.payee.trim(),
             amount = SystemStabilityEngine.safeMoney(bill.amount),
             dueDate = SystemStabilityEngine.sanitizeIsoDate(bill.dueDate),
@@ -1680,7 +1893,7 @@ class FinanceRepository(
             method = FormatUtils.normalizePaymentMethod(bill.method.ifBlank { "Benki" }),
             createdAt = if (isNew) FormatUtils.nowIsoTimestamp() else bill.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
         )
-        val linkedId = syncBillTransactionLocked(base)
+        val linkedId = syncBillTransactionLocked(base, explicitFeeOverride = explicitFeeOverride)
         val finalBill = base.copy(linkedTxnId = linkedId)
         billDao.upsert(finalBill)
         return finalBill
@@ -1747,7 +1960,7 @@ class FinanceRepository(
             val uniqueNextName = if (check.isAvailable) {
                 candidateNextName
             } else {
-                check.suggestions.firstOrNull() ?: "$baseRootName ($nextDue)"
+                check.autoResolvedName.ifBlank { "$baseRootName ($nextDue)" }
             }
             val nextBill = existing.copy(
                 id = "bill_${UUID.randomUUID()}",
@@ -1771,19 +1984,26 @@ class FinanceRepository(
             val existing = billDao.getById(billId) ?: return@withTransaction
             archiveBillLocked(existing)
             existing.linkedTxnId?.let { txnDao.deleteById(it) }
+            txnDao.deleteById("txn_fee_bill_$billId")
             billDao.deleteById(billId)
         }
         scheduleAutoBackup()
     }
 
-    private suspend fun syncBillTransactionLocked(bill: BillEntity): String? {
+    private suspend fun syncBillTransactionLocked(
+        bill: BillEntity,
+        explicitFeeOverride: Double? = null
+    ): String? {
+        val feeTxnId = "txn_fee_bill_${bill.id}"
         if (!bill.paid) {
             bill.linkedTxnId?.let { txnDao.deleteById(it) }
+            txnDao.deleteById(feeTxnId)
             return null
         }
         val txnId = bill.linkedTxnId?.takeIf { it.isNotBlank() } ?: "txn_${UUID.randomUUID()}"
         val txnDate = bill.paidDate.ifBlank { bill.dueDate.ifBlank { FormatUtils.todayIso() } }
         val isHousehold = AutoAccountingEngine.isHouseholdBill(bill)
+        val normalizedMethod = FormatUtils.normalizePaymentMethod(bill.method.ifBlank { "Benki" })
         txnDao.upsert(
             TransactionEntity(
                 id = txnId,
@@ -1793,7 +2013,7 @@ class FinanceRepository(
                 party = bill.payee.trim(),
                 category = if (isHousehold) AutoAccountingEngine.HOUSEHOLD_CATEGORY else bill.category,
                 amount = bill.amount,
-                method = FormatUtils.normalizePaymentMethod(bill.method.ifBlank { "Benki" }),
+                method = normalizedMethod,
                 reference = "",
                 notes = if (isHousehold) {
                     "Bili ya Nyumbani — imetenganishwa na matumizi binafsi."
@@ -1805,6 +2025,33 @@ class FinanceRepository(
                 createdAt = FormatUtils.nowIsoTimestamp()
             )
         )
+        // Automatic shilling-accurate Tanzania Wallet fee for paid bills (Send vs Cash-Out detected automatically)
+        val detectedBillOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
+            channel = normalizedMethod,
+            description = "${bill.name} ${bill.notes}",
+            party = bill.payee,
+            fallback = FeeOperationType.SEND_SAME_NETWORK
+        )
+        val quote = NetworkFeeEngine.resolveAutomaticFee(
+            channel = normalizedMethod,
+            amount = bill.amount,
+            currency = currentCurrencyLocked(),
+            operationType = detectedBillOp,
+            explicitFeeOverride = explicitFeeOverride
+        )
+        if (quote.totalFee > 0.005) {
+            insertNetworkFeeLocked(
+                feeAmount = quote.totalFee,
+                channel = normalizedMethod,
+                contextLabel = bill.name,
+                date = txnDate,
+                linkedTxnId = txnId,
+                deterministicId = feeTxnId,
+                noteOverride = quote.buildAutoFeeNote()
+            )
+        } else {
+            txnDao.deleteById(feeTxnId)
+        }
         return txnId
     }
 
@@ -1829,7 +2076,7 @@ class FinanceRepository(
             val uniqueTitle = if (check.isAvailable) {
                 rawTitle
             } else {
-                check.suggestions.firstOrNull() ?: "$rawTitle ($today)"
+                check.autoResolvedName.ifBlank { "$rawTitle ($today)" }
             }
             val clean = goal.copy(
                 id = goal.id.ifBlank { "svg_${UUID.randomUUID()}" },
@@ -2436,11 +2683,11 @@ class FinanceRepository(
             )
         )
 
-        saveBillLocked(BillEntity("demo_bill_1", "Kodi ya pango ya ofisi", "Kodi ya pango", "Ubungo Plaza Ltd", 700_000.0, FormatUtils.addDaysIso(today, -5), true, FormatUtils.addDaysIso(today, -6), "Benki", true, "Pango la ofisi ya Ubungo"))
-        saveBillLocked(BillEntity("demo_bill_2", "Mishahara ya timu", "Mishahara", "Timu ya Ofisi", 1_200_000.0, FormatUtils.addDaysIso(today, 6), false, "", "Benki", true, "Malipo ya mwisho wa mwezi"))
-        saveBillLocked(BillEntity("demo_bill_3", "Bili ya Umeme — LUKU", "Umeme & maji", "TANESCO", 85_000.0, FormatUtils.addDaysIso(today, 3), false, "", "M-Pesa", true, ""))
-        saveBillLocked(BillEntity("demo_bill_4", "Internet ya kasi (Fiber 50Mbps)", "Internet & simu", "Vodacom Business", 120_000.0, FormatUtils.addDaysIso(today, -1), false, "", "M-Pesa", true, "Muda umepita — lipa leo"))
-        saveBillLocked(BillEntity("demo_bill_5", "Kodi ya Mapato (TRA)", "Kodi & vibali", "TRA", 450_000.0, FormatUtils.addDaysIso(today, 10), false, "", "Benki", false, "Makadirio ya robo mwaka"))
+        saveBillLocked(BillEntity("demo_bill_1", "Kodi ya pango ya ofisi", "Kodi ya pango", "Ubungo Plaza Ltd", 700_000.0, FormatUtils.addDaysIso(today, -5), true, FormatUtils.addDaysIso(today, -6), "Benki", true, "Pango la ofisi ya Ubungo"), explicitFeeOverride = 0.0)
+        saveBillLocked(BillEntity("demo_bill_2", "Mishahara ya timu", "Mishahara", "Timu ya Ofisi", 1_200_000.0, FormatUtils.addDaysIso(today, 6), false, "", "Benki", true, "Malipo ya mwisho wa mwezi"), explicitFeeOverride = 0.0)
+        saveBillLocked(BillEntity("demo_bill_3", "Bili ya Umeme — LUKU", "Umeme & maji", "TANESCO", 85_000.0, FormatUtils.addDaysIso(today, 3), false, "", "M-Pesa", true, ""), explicitFeeOverride = 0.0)
+        saveBillLocked(BillEntity("demo_bill_4", "Internet ya kasi (Fiber 50Mbps)", "Internet & simu", "Vodacom Business", 120_000.0, FormatUtils.addDaysIso(today, -1), false, "", "M-Pesa", true, "Muda umepita — lipa leo"), explicitFeeOverride = 0.0)
+        saveBillLocked(BillEntity("demo_bill_5", "Kodi ya Mapato (TRA)", "Kodi & vibali", "TRA", 450_000.0, FormatUtils.addDaysIso(today, 10), false, "", "Benki", false, "Makadirio ya robo mwaka"), explicitFeeOverride = 0.0)
 
         val g1 = SavingsGoalEntity("demo_svg_1", "Mfuko wa Dharura ya Biashara", 5_000_000.0, 2_800_000.0, FormatUtils.addDaysIso(today, 180), "Akiba ya kulinda biashara.", today, today)
         val g2 = SavingsGoalEntity("demo_svg_2", "Kodi ya Pango ya Mwaka Ujao", 3_500_000.0, 1_400_000.0, FormatUtils.addDaysIso(today, 120), "Akiba ya kodi ya pango.", today, today)
@@ -3045,17 +3292,43 @@ class FinanceRepository(
                 val cleanAmount = FinancialMathEngine.safeMoney(item.amount)
                 val cleanPaid = FinancialMathEngine.safeMoney(item.paidAmount).coerceIn(0.0, cleanAmount)
                 val cleanType = if (item.type == "income") "income" else "expense"
+                val rawDesc = item.description.trim()
+                val uniqueDesc = if (rawDesc.isNotBlank()) {
+                    val check = UniqueIdentityGuard.checkPendingTitleAvailability(
+                        candidateTitle = rawDesc,
+                        existingPending = pendingTxnDao.getAll(),
+                        editingPendingId = item.id.takeIf { it.isNotBlank() }
+                    )
+                    if (check.isAvailable) rawDesc else check.autoResolvedName
+                } else {
+                    rawDesc
+                }
+                val rawCat = item.category.trim()
+                val resolvedCategory = if (rawCat.isBlank() ||
+                    rawCat.equals("Mengineyo", ignoreCase = true) ||
+                    rawCat.equals("Matumizi mengine", ignoreCase = true) ||
+                    rawCat.equals("Mapato mengine", ignoreCase = true)
+                ) {
+                    CategoryAnalyticsEngine.autoMatchCategoryForText(
+                        inputText = "$uniqueDesc ${item.party}".trim(),
+                        categories = categoryDao.getAll(),
+                        preferredType = cleanType
+                    )?.category?.name ?: rawCat.ifBlank { "Mengineyo" }
+                } else {
+                    rawCat
+                }
                 val base = item.copy(
                     id = item.id.ifBlank { "ptx_${UUID.randomUUID().toString().take(12)}" },
                     type = cleanType,
-                    description = item.description.trim(),
+                    description = uniqueDesc,
+                    category = resolvedCategory,
                     party = item.party.trim(),
                     phoneNumber = item.phoneNumber.trim(),
                     location = item.location.trim(),
                     details = item.details.trim(),
                     amount = cleanAmount,
                     paidAmount = cleanPaid,
-                    method = item.method.ifBlank { "M-Pesa" },
+                    method = FormatUtils.normalizePaymentMethod(item.method.ifBlank { "M-Pesa" }),
                     expectedDate = SystemStabilityEngine.sanitizeIsoDate(item.expectedDate),
                     createdAt = item.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
                 )
@@ -3097,8 +3370,10 @@ class FinanceRepository(
 
     private suspend fun syncPendingTransactionLocked(pending: PendingTransactionEntity): String? {
         val paidAmt = pending.effectivePaidAmount
+        val feeTxnId = "txn_fee_ptx_${pending.id.removePrefix("ptx_")}"
         if (paidAmt <= 0.005) {
             pending.linkedTxnId?.takeIf { it.isNotBlank() }?.let { txnDao.deleteById(it) }
+            txnDao.deleteById(feeTxnId)
             return null
         }
         val txnId = pending.linkedTxnId?.takeIf { it.isNotBlank() }
@@ -3110,7 +3385,7 @@ class FinanceRepository(
         } else {
             existingTxn?.date?.ifBlank { FormatUtils.todayIso() } ?: FormatUtils.todayIso()
         }
-        val currency = settingsDao.getSettings()?.currency?.ifBlank { "TZS" } ?: "TZS"
+        val currency = currentCurrencyLocked()
         val mirrored = AutoAccountingEngine.buildPendingSyncTransaction(
             pending = pending,
             txnId = txnId,
@@ -3120,6 +3395,34 @@ class FinanceRepository(
             existingCreatedAt = existingTxn?.createdAt ?: ""
         )
         txnDao.upsert(mirrored)
+        if (!pending.isIncome) {
+            val detectedPendingOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
+                channel = mirrored.method,
+                description = "${pending.description} ${pending.details}",
+                party = pending.party,
+                fallback = FeeOperationType.SEND_SAME_NETWORK
+            )
+            val quote = NetworkFeeEngine.resolveAutomaticFee(
+                channel = mirrored.method,
+                amount = paidAmt,
+                currency = currency,
+                operationType = detectedPendingOp,
+                explicitFeeOverride = null
+            )
+            if (quote.totalFee > 0.005) {
+                insertNetworkFeeLocked(
+                    feeAmount = quote.totalFee,
+                    channel = mirrored.method,
+                    contextLabel = pending.description.ifBlank { pending.category },
+                    date = txnDate,
+                    linkedTxnId = txnId,
+                    deterministicId = feeTxnId,
+                    noteOverride = quote.buildAutoFeeNote()
+                )
+            } else {
+                txnDao.deleteById(feeTxnId)
+            }
+        }
         return txnId
     }
 
@@ -3129,16 +3432,46 @@ class FinanceRepository(
             val txnId = pending.linkedTxnId?.takeIf { it.isNotBlank() }
                 ?: "tx_${UUID.randomUUID().toString().take(12)}"
             val existingTxn = txnDao.getById(txnId)
-            val currency = settingsDao.getSettings()?.currency?.ifBlank { "TZS" } ?: "TZS"
+            val currency = currentCurrencyLocked()
+            val today = FormatUtils.todayIso()
             val ledgerTxn = AutoAccountingEngine.buildPendingSyncTransaction(
                 pending = pending,
                 txnId = txnId,
-                txnDate = FormatUtils.todayIso(),
+                txnDate = today,
                 currency = currency,
                 completedToLedger = true,
                 existingCreatedAt = existingTxn?.createdAt ?: ""
             )
             txnDao.upsert(ledgerTxn)
+            val feeTxnId = "txn_fee_ptx_${pending.id.removePrefix("ptx_")}"
+            if (!pending.isIncome) {
+                val detectedCompleteOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
+                    channel = ledgerTxn.method,
+                    description = "${pending.description} ${pending.details}",
+                    party = pending.party,
+                    fallback = FeeOperationType.SEND_SAME_NETWORK
+                )
+                val quote = NetworkFeeEngine.resolveAutomaticFee(
+                    channel = ledgerTxn.method,
+                    amount = ledgerTxn.amount,
+                    currency = currency,
+                    operationType = detectedCompleteOp,
+                    explicitFeeOverride = null
+                )
+                if (quote.totalFee > 0.005) {
+                    insertNetworkFeeLocked(
+                        feeAmount = quote.totalFee,
+                        channel = ledgerTxn.method,
+                        contextLabel = pending.description.ifBlank { pending.category },
+                        date = today,
+                        linkedTxnId = txnId,
+                        deterministicId = feeTxnId,
+                        noteOverride = quote.buildAutoFeeNote()
+                    )
+                } else {
+                    txnDao.deleteById(feeTxnId)
+                }
+            }
             pendingTxnDao.deleteById(id)
             ledgerTxn
         }
@@ -3155,6 +3488,7 @@ class FinanceRepository(
             existing.linkedTxnId?.takeIf { it.isNotBlank() }?.let { txnId ->
                 txnDao.deleteById(txnId)
             }
+            txnDao.deleteById("txn_fee_ptx_${existing.id.removePrefix("ptx_")}")
             pendingTxnDao.deleteById(existing.id)
             true
         }

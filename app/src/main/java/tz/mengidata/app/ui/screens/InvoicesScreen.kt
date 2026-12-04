@@ -1313,7 +1313,7 @@ private fun InvoiceBuilderSheet(
                                     value = number,
                                     onValueChange = { number = it; errorText = null },
                                     label = { Text(tr(language, "Namba ya Kipekee", "Unique Number")) },
-                                    isError = invoiceUniqueCheck.isValidLength && !invoiceUniqueCheck.isAvailable,
+                                    isError = false,
                                     singleLine = true,
                                     shape = OneUiFieldShape,
                                     colors = oneUiTextFieldColors(),
@@ -1336,6 +1336,7 @@ private fun InvoiceBuilderSheet(
                                     language = language,
                                     entityTypeSw = "Namba ya Ankara",
                                     entityTypeEn = "Invoice Number",
+                                    autoResolveMode = true,
                                     onSelectSuggestion = { suggested ->
                                         number = suggested
                                         errorText = null
@@ -1421,14 +1422,6 @@ private fun InvoiceBuilderSheet(
                                 )
                                 return@Button
                             }
-                            if (invoiceUniqueCheck.isValidLength && !invoiceUniqueCheck.isAvailable) {
-                                errorText = tr(
-                                    language,
-                                    "Marufuku namba ya ankara kujirudia! '${invoiceUniqueCheck.conflictExistingName}' tayari inatumika.",
-                                    "Duplicate invoice number forbidden! '${invoiceUniqueCheck.conflictExistingName}' is already in use."
-                                )
-                                return@Button
-                            }
                             val paidAmount = parseAmount(paidText).coerceAtLeast(0.0)
                             val fallbackDesc = notes.trim().ifEmpty {
                                 tr(language, "Huduma / Bidhaa", "Goods / Services")
@@ -1477,10 +1470,15 @@ private fun InvoiceBuilderSheet(
                             val resolvedNumber = number.trim().ifBlank {
                                 "INV-${FormatUtils.todayIso().replace("-", "")}"
                             }
-                            val base = initial?.invoice ?: InvoiceEntity(id = "", number = resolvedNumber, customerName = cleanCustomer)
+                            val finalNumber = if (!invoiceUniqueCheck.isValidLength || invoiceUniqueCheck.isAvailable) {
+                                resolvedNumber
+                            } else {
+                                invoiceUniqueCheck.autoResolvedName
+                            }
+                            val base = initial?.invoice ?: InvoiceEntity(id = "", number = finalNumber, customerName = cleanCustomer)
                             onSave(
                                 base.copy(
-                                    number = resolvedNumber,
+                                    number = finalNumber,
                                     customerName = cleanCustomer,
                                     customerPhone = customerPhone.trim(),
                                     customerEmail = customerEmail.trim(),
@@ -1497,7 +1495,7 @@ private fun InvoiceBuilderSheet(
                                 validItems
                             )
                         },
-                        enabled = !invoiceUniqueCheck.isValidLength || invoiceUniqueCheck.isAvailable,
+                        enabled = true,
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
