@@ -81,6 +81,7 @@ import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.PartySummary
+import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.db.PendingTransactionEntity
 import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.i18n.AppLanguage
@@ -1438,6 +1439,7 @@ fun PendingPaymentUpdateSheet(
 @Composable
 fun PendingTransactionEditorSheet(
     initial: PendingTransactionEntity?,
+    existingPending: List<PendingTransactionEntity> = emptyList(),
     knownParties: List<PartySummary>,
     categories: List<TransactionCategoryEntity> = emptyList(),
     currency: String,
@@ -1515,6 +1517,17 @@ fun PendingTransactionEditorSheet(
     }
     val computedRemaining = (parsedTotal - computedPaid).coerceAtLeast(0.0)
     val hasUnsavedInput = description.isNotBlank() || details.isNotBlank() || amountText.isNotBlank() || party.isNotBlank() || phoneNumber.isNotBlank() || location.isNotBlank()
+
+    val cleanPendingTitle = remember(description) {
+        AutoAccountingEngine.stripSlashTag(description).trim().removePrefix("@").trim()
+    }
+    val pendingUniqueCheck = remember(cleanPendingTitle, existingPending, initial?.id) {
+        UniqueIdentityGuard.checkPendingTitleAvailability(
+            candidateTitle = cleanPendingTitle,
+            existingPending = existingPending,
+            editingPendingId = initial?.id
+        )
+    }
 
     Dialog(
         onDismissRequest = {
@@ -1634,7 +1647,7 @@ fun PendingTransactionEditorSheet(
                                 }
                             }
                         },
-                        label = { Text(tr(language, "Kichwa cha Muamala *", "Transaction Title *"), style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(tr(language, "Kichwa cha Muamala (@handle) *", "Unique Transaction Title (@handle) *"), style = MaterialTheme.typography.labelSmall) },
                         placeholder = {
                             Text(
                                 if (type == "income") {
@@ -1645,6 +1658,7 @@ fun PendingTransactionEditorSheet(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         },
+                        isError = pendingUniqueCheck.isValidLength && !pendingUniqueCheck.isAvailable,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         singleLine = true,
                         shape = OneUiFieldShape,
@@ -1652,6 +1666,18 @@ fun PendingTransactionEditorSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("pending_title_input")
+                    )
+
+                    UniqueHandleStatusBar(
+                        check = pendingUniqueCheck,
+                        language = language,
+                        entityTypeSw = "Muamala Unaosubiri",
+                        entityTypeEn = "Pending Record",
+                        onSelectSuggestion = { suggested ->
+                            description = suggested
+                            errorText = null
+                        },
+                        testTag = "pending_unique_handle_status"
                     )
 
                     // Amount & Expected Date
@@ -1960,6 +1986,14 @@ fun PendingTransactionEditorSheet(
                                 )
                                 return@Button
                             }
+                            if (pendingUniqueCheck.isValidLength && !pendingUniqueCheck.isAvailable) {
+                                errorText = tr(
+                                    language,
+                                    "Marufuku jina kujirudia! '${pendingUniqueCheck.conflictExistingName}' tayari lipo kwenye miamala inayosubiri.",
+                                    "Duplicate name forbidden! '${pendingUniqueCheck.conflictExistingName}' already exists in pending records."
+                                )
+                                return@Button
+                            }
                             val finalPaid = when (paymentMode) {
                                 2 -> amt
                                 1 -> {
@@ -1980,7 +2014,7 @@ fun PendingTransactionEditorSheet(
                                 id = "",
                                 description = resolvedTitle
                             )
-                            val cleanDesc = AutoAccountingEngine.stripSlashTag(resolvedTitle).ifBlank { resolvedTitle }
+                            val cleanDesc = AutoAccountingEngine.stripSlashTag(resolvedTitle).trim().removePrefix("@").trim().ifBlank { resolvedTitle }
                             val cleanParty = AutoAccountingEngine.stripSlashTag(party).ifBlank { party.trim() }
                             onSave(
                                 base.copy(
@@ -1998,6 +2032,7 @@ fun PendingTransactionEditorSheet(
                                 )
                             )
                         },
+                        enabled = !pendingUniqueCheck.isValidLength || pendingUniqueCheck.isAvailable,
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier

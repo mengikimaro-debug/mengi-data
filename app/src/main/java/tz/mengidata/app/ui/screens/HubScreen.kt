@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.PartySummary
+import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.db.SavingsGoalEntity
 import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.i18n.AppLanguage
@@ -88,6 +89,7 @@ import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSheetShape
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.UniqueHandleStatusBar
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
@@ -258,6 +260,7 @@ fun HubScreen(
     if (showGoalEditor) {
         SavingsGoalEditorSheet(
             initial = editingGoal,
+            existingGoals = savingsGoals,
             knownParties = knownParties,
             currency = currency,
             language = language,
@@ -608,6 +611,7 @@ private fun OneUiSavingsGoalCard(
 @Composable
 private fun SavingsGoalEditorSheet(
     initial: SavingsGoalEntity?,
+    existingGoals: List<SavingsGoalEntity> = emptyList(),
     knownParties: List<PartySummary>,
     currency: String = "TZS",
     language: AppLanguage,
@@ -623,6 +627,19 @@ private fun SavingsGoalEditorSheet(
     var notes by rememberSaveable(keyId) { mutableStateOf(initial?.notes ?: "") }
     var errorText by remember { mutableStateOf<String?>(null) }
     val hasUnsavedInput = title.isNotBlank() || targetText.isNotBlank() || notes.isNotBlank()
+
+    val cleanCandidateTitle = remember(title) {
+        val parsed = AutoAccountingEngine.parseSlashTag(title)
+        (parsed.suggestedSavingsGoalTitle ?: AutoAccountingEngine.stripSlashTag(title).ifBlank { title.trim() })
+            .trim().removePrefix("@").trim()
+    }
+    val goalUniqueCheck = remember(cleanCandidateTitle, existingGoals, initial?.id) {
+        UniqueIdentityGuard.checkSavingsGoalTitleAvailability(
+            candidateTitle = cleanCandidateTitle,
+            existingGoals = existingGoals,
+            editingGoalId = initial?.id
+        )
+    }
 
     Dialog(
         onDismissRequest = {
@@ -687,12 +704,24 @@ private fun SavingsGoalEditorSheet(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it; errorText = null },
-                        label = { Text(tr(language, "Jina la Lengo *", "Goal Title *")) },
+                        label = { Text(tr(language, "Jina la Lengo la Kipekee (@handle) *", "Unique Goal Title (@handle) *")) },
                         placeholder = { Text(tr(language, "Mfano: Jina/rentsaving au Akiba ya Kodi", "e.g. Name/rentsaving or Rent Savings")) },
                         singleLine = true,
+                        isError = goalUniqueCheck.isValidLength && !goalUniqueCheck.isAvailable,
                         shape = OneUiFieldShape,
                         colors = oneUiTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("savings_goal_title_input")
+                    )
+                    UniqueHandleStatusBar(
+                        check = goalUniqueCheck,
+                        language = language,
+                        entityTypeSw = "Lengo la Akiba",
+                        entityTypeEn = "Savings Goal",
+                        onSelectSuggestion = { suggested ->
+                            title = suggested
+                            errorText = null
+                        },
+                        testTag = "savings_goal_unique_handle_status"
                     )
                     if (knownParties.isNotEmpty()) {
                         RecognizedNameSuggestionsBar(
@@ -773,9 +802,18 @@ private fun SavingsGoalEditorSheet(
                                 errorText = tr(language, "Jaza jina na kiasi cha lengo.", "Enter goal title and valid target amount.")
                                 return@Button
                             }
+                            if (!goalUniqueCheck.isAvailable) {
+                                errorText = tr(
+                                    language,
+                                    "Marufuku jina la lengo kujirudia! '${goalUniqueCheck.conflictExistingName}' tayari linatumika. Chagua jina la kipekee.",
+                                    "Duplicate goal title forbidden! '${goalUniqueCheck.conflictExistingName}' is already in use. Pick a unique title."
+                                )
+                                return@Button
+                            }
                             val parsed = AutoAccountingEngine.parseSlashTag(title)
-                            val resolvedTitle = parsed.suggestedSavingsGoalTitle
-                                ?: AutoAccountingEngine.stripSlashTag(title).ifBlank { title.trim() }
+                            val resolvedTitle = (parsed.suggestedSavingsGoalTitle
+                                ?: AutoAccountingEngine.stripSlashTag(title).ifBlank { title.trim() })
+                                .trim().removePrefix("@").trim()
                             val resolvedNotes = if (
                                 parsed.hasSlashTag &&
                                 parsed.cleanName.isNotBlank() &&
@@ -796,11 +834,13 @@ private fun SavingsGoalEditorSheet(
                                 )
                             )
                         },
+                        enabled = cleanCandidateTitle.length >= 2 && goalUniqueCheck.isAvailable,
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1.3f)
                             .height(40.dp)
+                            .testTag("save_savings_goal_btn")
                     ) {
                         Text(
                             tr(language, "Hifadhi Lengo", "Save Goal"),

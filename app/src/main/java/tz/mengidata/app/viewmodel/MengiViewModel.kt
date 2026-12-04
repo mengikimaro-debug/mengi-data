@@ -52,6 +52,7 @@ import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.NetworkFeeSummary
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartySummary
+import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.accounting.WalletEngine
 import tz.mengidata.app.data.accounting.WalletSnapshot
 import tz.mengidata.app.data.accounting.ZeroLossLedgerSummary
@@ -1583,6 +1584,23 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveBill(bill: BillEntity) {
         launchSafe {
+            val check = UniqueIdentityGuard.checkBillNameAvailability(
+                candidateName = bill.name,
+                existingBills = bills.value,
+                existingCategories = categories.value,
+                existingGoals = savingsGoals.value,
+                editingBillId = bill.id.takeIf { it.isNotBlank() }
+            )
+            if (check.isValidLength && !check.isAvailable) {
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Marufuku kujirudia! Jina la bili \"${check.conflictExistingName}\" tayari lipo kwenye mfumo.",
+                        "Duplicate forbidden! Bill name \"${check.conflictExistingName}\" already exists."
+                    )
+                )
+                return@launchSafe
+            }
             repository.saveBill(bill)
             refreshStorageStatus()
             val cur = settings.value.currency.ifBlank { "TZS" }
@@ -2535,6 +2553,23 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveSavingsGoal(goal: SavingsGoalEntity) {
         launchSafe {
+            val check = UniqueIdentityGuard.checkSavingsGoalTitleAvailability(
+                candidateTitle = goal.title,
+                existingGoals = savingsGoals.value,
+                existingBills = bills.value,
+                existingCategories = categories.value,
+                editingGoalId = goal.id.takeIf { it.isNotBlank() }
+            )
+            if (check.isValidLength && !check.isAvailable) {
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Marufuku kujirudia! Lengo \"${check.conflictExistingName}\" tayari lipo kwenye mfumo.",
+                        "Duplicate forbidden! Goal \"${check.conflictExistingName}\" already exists."
+                    )
+                )
+                return@launchSafe
+            }
             repository.saveSavingsGoal(goal)
             refreshStorageStatus()
             emitNotice(tr(language.value, "Lengo la akiba limehifadhiwa.", "Savings goal saved."))
@@ -2855,6 +2890,23 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveCategory(category: TransactionCategoryEntity, previousName: String? = null) {
         launchSafe {
+            val check = UniqueIdentityGuard.checkCategoryNameAvailability(
+                candidateName = category.name,
+                existingCategories = categories.value,
+                existingBills = bills.value,
+                existingGoals = savingsGoals.value,
+                editingCategoryId = category.id.takeIf { it.isNotBlank() }
+            )
+            if (check.isValidLength && !check.isAvailable) {
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Marufuku kundi kujirudia! \"${check.conflictExistingName}\" tayari lipo (${check.conflictEntityLabelSw}).",
+                        "Duplicate category forbidden! \"${check.conflictExistingName}\" already exists (${check.conflictEntityLabelEn})."
+                    )
+                )
+                return@launchSafe
+            }
             runCatching {
                 repository.saveCategory(category, previousName)
             }.onSuccess { saved ->

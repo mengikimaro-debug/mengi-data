@@ -49,23 +49,77 @@ data class CategoryAnalyticsReport(
 
 object CategoryAnalyticsEngine {
 
-    /**
-     * Calm, matte, non-glare color swatches for user-created business categories (Zero-Green palette).
-     */
-    val paletteHexOptions: List<String> = listOf(
-        "#2C4C70", // Matte Royal Slate-Blue
-        "#334B63", // Matte Slate Navy
-        "#4E5975", // Matte Slate Indigo
-        "#3F6570", // Matte Muted Fjord Blue
-        "#7D5D3B", // Matte Warm Bronze-Sand
-        "#5D526E", // Matte Indigo-Plum
-        "#4A5563", // Matte Charcoal Slate
-        "#4C6378", // Matte Steel Blue
-        "#253447", // Matte Deep Indigo-Navy
-        "#6B4E57", // Matte Rosewood
-        "#6E563B", // Matte Warm Ochre
-        "#3E5A7A"  // Matte Ocean Slate
+    data class ColorSwatchSpec(
+        val hex: String,
+        val labelSw: String,
+        val labelEn: String
     )
+
+    /**
+     * Expanded catalog of 48 distinct, rich color swatches covering every shade family
+     * (Navy, Royal Blue, Sapphire, Cyan, Indigo, Violet, Plum, Magenta, Rose, Crimson,
+     * Coral, Terracotta, Amber, Gold, Bronze, Caramel, Copper, Mocha, Graphite, Slate, Obsidian).
+     */
+    val colorSwatchCatalog: List<ColorSwatchSpec> = listOf(
+        // Royal & Navy Blues
+        ColorSwatchSpec("#2C4C70", "Bluu ya Kifalme", "Royal Slate Blue"),
+        ColorSwatchSpec("#1E3A5F", "Bluu ya Bahari Kuu", "Deep Navy Blue"),
+        ColorSwatchSpec("#1D4ED8", "Bluu Ng'avu", "Cobalt Blue"),
+        ColorSwatchSpec("#2563EB", "Bluu ya Anga", "Sapphire Blue"),
+        ColorSwatchSpec("#334B63", "Bluu ya Kijivu", "Slate Navy"),
+        ColorSwatchSpec("#3E5A7A", "Bluu ya Mawimbi", "Ocean Slate"),
+        ColorSwatchSpec("#4C6378", "Bluu ya Chuma", "Steel Blue"),
+        ColorSwatchSpec("#0369A1", "Bluu ya Samawati", "Cerulean Blue"),
+        // Cyan, Fjord & Lagoon
+        ColorSwatchSpec("#0E7490", "Samawati yaZiwa", "Deep Cyan"),
+        ColorSwatchSpec("#0284C7", "Bluu ya Maji", "Azure Sky"),
+        ColorSwatchSpec("#3F6570", "Bluu ya Fjord", "Fjord Slate"),
+        ColorSwatchSpec("#155E75", "Bluu ya Lagoon", "Lagoon Blue"),
+        ColorSwatchSpec("#1E6091", "Bluu ya Atlantiki", "Atlantic Blue"),
+        ColorSwatchSpec("#2A6F97", "Bluu ya Marina", "Marina Blue"),
+        // Indigo, Periwinkle & Iris
+        ColorSwatchSpec("#3730A3", "Nili Kuu", "Deep Indigo"),
+        ColorSwatchSpec("#4338CA", "Nili Ng'avu", "Royal Indigo"),
+        ColorSwatchSpec("#4F46E5", "Nili ya Iris", "Iris Indigo"),
+        ColorSwatchSpec("#4E5975", "Nili ya Slate", "Slate Indigo"),
+        ColorSwatchSpec("#312E81", "Nili ya Usiku", "Midnight Indigo"),
+        ColorSwatchSpec("#5B5F97", "Nili ya Periwinkle", "Periwinkle"),
+        // Purple, Violet, Amethyst & Plum
+        ColorSwatchSpec("#5D526E", "Zambarau ya Plum", "Indigo Plum"),
+        ColorSwatchSpec("#6D28D9", "Zambarau Kuu", "Royal Purple"),
+        ColorSwatchSpec("#7C3AED", "Zambarau ya Amethyst", "Amethyst Violet"),
+        ColorSwatchSpec("#581C87", "Zambarau ya Giza", "Deep Mulberry"),
+        ColorSwatchSpec("#7E22CE", "Zambarau ya Orchid", "Orchid Purple"),
+        ColorSwatchSpec("#86198F", "Zambarau ya Fuchsia", "Fuchsia Plum"),
+        // Rose, Magenta, Berry & Crimson
+        ColorSwatchSpec("#9D174D", "Waridi Kuu", "Deep Magenta"),
+        ColorSwatchSpec("#BE185D", "Waridi ya Berry", "Berry Rose"),
+        ColorSwatchSpec("#E11D48", "Nyekundu ya Ruby", "Ruby Crimson"),
+        ColorSwatchSpec("#BE123C", "Nyekundu yaGarnet", "Garnet Red"),
+        ColorSwatchSpec("#9F1239", "Nyekundu ya Mvinyo", "Burgundy Wine"),
+        ColorSwatchSpec("#6B4E57", "Waridi ya Mbao", "Matte Rosewood"),
+        // Coral, Rust, Terracotta & Vermilion
+        ColorSwatchSpec("#991B1B", "Nyekundu ya Damu", "Deep Crimson"),
+        ColorSwatchSpec("#C2410C", "Chungwa ya Kutu", "Burnt Terracotta"),
+        ColorSwatchSpec("#DC2626", "Nyekundu ya Moto", "Scarlet Red"),
+        ColorSwatchSpec("#EA580C", "Chungwa Ng'avu", "Tangerine Orange"),
+        ColorSwatchSpec("#B45309", "Chungwa ya Shaba", "Copper Rust"),
+        ColorSwatchSpec("#9A3412", "Hudhurungi ya Udongo", "Sienna Clay"),
+        // Gold, Amber, Bronze & Ochre
+        ColorSwatchSpec("#D97706", "Dhahabu ya Kaharabu", "Warm Amber"),
+        ColorSwatchSpec("#B8860B", "Dhahabu Kuu", "Antique Gold"),
+        ColorSwatchSpec("#A16207", "Dhahabu yaAsali", "Honey Ochre"),
+        ColorSwatchSpec("#7D5D3B", "Shaba ya Mchanga", "Warm Bronze"),
+        ColorSwatchSpec("#6E563B", "Hudhurungi ya Ochre", "Warm Ochre"),
+        ColorSwatchSpec("#854D0E", "Dhahabu yaMustard", "Mustard Bronze"),
+        // Coffee, Mocha, Charcoal, Graphite & Obsidian
+        ColorSwatchSpec("#5C4033", "Kahawa Kuu", "Espresso Brown"),
+        ColorSwatchSpec("#4A5563", "Kijivu cha Mkaa", "Charcoal Slate"),
+        ColorSwatchSpec("#334155", "Kijivu cha Graphite", "Graphite"),
+        ColorSwatchSpec("#253447", "Obsidian ya Usiku", "Midnight Obsidian")
+    )
+
+    val paletteHexOptions: List<String> = colorSwatchCatalog.map { it.hex }
 
     val legacyGreenHexCodes: Set<String> = setOf(
         "#346352",
@@ -92,6 +146,12 @@ object CategoryAnalyticsEngine {
         "sell",
         "loyalty",
         "pos",
+        "barcode",
+        "redeem",
+        "diamond",
+        "warehouse",
+        "mall",
+        "discount",
         // Finance, Banking, Mobile Money & Tax
         "payments",
         "bank",
@@ -104,6 +164,13 @@ object CategoryAnalyticsEngine {
         "analytics",
         "percent",
         "currency",
+        "atm",
+        "pie_chart",
+        "bar_chart",
+        "calc",
+        "safe",
+        "tax",
+        "mobile_money",
         // Work, Services & Office
         "work",
         "handshake",
@@ -115,6 +182,12 @@ object CategoryAnalyticsEngine {
         "calendar",
         "description",
         "gavel",
+        "headset",
+        "call",
+        "email",
+        "attach",
+        "folder",
+        "cloud",
         // Home, Property & Utilities
         "home",
         "apartment",
@@ -127,6 +200,13 @@ object CategoryAnalyticsEngine {
         "cleaning",
         "yard",
         "chair",
+        "bed",
+        "kitchen",
+        "laundry",
+        "ac",
+        "key",
+        "lightbulb",
+        "trash",
         // Transport, Auto & Logistics
         "truck",
         "car",
@@ -135,6 +215,13 @@ object CategoryAnalyticsEngine {
         "flight",
         "fuel",
         "route",
+        "train",
+        "boat",
+        "motorcycle",
+        "tractor",
+        "parking",
+        "luggage",
+        "map",
         // Food, Cafe & Hospitality
         "food",
         "coffee",
@@ -142,6 +229,12 @@ object CategoryAnalyticsEngine {
         "grocery",
         "hotel",
         "celebration",
+        "pizza",
+        "fastfood",
+        "icecream",
+        "drink",
+        "cake",
+        "soup",
         // Health, Care & Fashion
         "medical",
         "pharmacy",
@@ -149,6 +242,12 @@ object CategoryAnalyticsEngine {
         "spa",
         "checkroom",
         "child",
+        "hospital",
+        "heart",
+        "psychology",
+        "watch",
+        "cut",
+        "baby",
         // Industry, Construction, Farming & Livestock
         "build",
         "handyman",
@@ -157,6 +256,12 @@ object CategoryAnalyticsEngine {
         "agriculture",
         "eco",
         "pets",
+        "hardware",
+        "plumbing",
+        "electrical",
+        "paint",
+        "forest",
+        "precision",
         // Education, Media, Marketing & Security
         "school",
         "book",
@@ -170,7 +275,13 @@ object CategoryAnalyticsEngine {
         "gift",
         "charity",
         "star",
-        "tag"
+        "tag",
+        "gamepad",
+        "movie",
+        "mic",
+        "trophy",
+        "verified",
+        "fingerprint"
     )
 
     fun defaultCategories(today: String = FormatUtils.todayIso()): List<TransactionCategoryEntity> = listOf(
@@ -283,6 +394,69 @@ object CategoryAnalyticsEngine {
         )
     }
 
+    fun resolveSmartIconKey(categoryName: String, storedIconKey: String?): String {
+        val cleanStored = storedIconKey?.trim().orEmpty()
+        if (cleanStored.isNotEmpty() && cleanStored != "tag") return cleanStored
+        val lower = categoryName.trim().lowercase()
+        return when {
+            lower.contains("kodi ya pango") || lower.contains("nyumbani") || lower.contains("pango") || lower.contains("rent") || lower.contains("household") -> "home"
+            lower.contains("umeme") || lower.contains("luku") || lower.contains("utilities") -> "bolt"
+            lower.contains("maji") || lower.contains("dawasa") || lower.contains("water") -> "water"
+            lower.contains("mtandao") || lower.contains("internet") || lower.contains("wifi") -> "wifi"
+            lower.contains("simu") || lower.contains("vocha") || lower.contains("airtime") -> "phone"
+            lower.contains("mishahara") || lower.contains("mshahara") || lower.contains("posho") || lower.contains("salar") || lower.contains("payroll") -> "people"
+            lower.contains("manunuzi") || lower.contains("stock") || lower.contains("inventory") -> "inventory"
+            lower.contains("mauzo") || lower.contains("duka") || lower.contains("sales") -> "store"
+            lower.contains("huduma") || lower.contains("service") -> "work"
+            lower.contains("ushauri") || lower.contains("consult") -> "handshake"
+            lower.contains("kamisheni") || lower.contains("commission") -> "trend"
+            lower.contains("riba") || lower.contains("gawio") || lower.contains("dividend") -> "analytics"
+            lower.contains("usafiri") || lower.contains("mizigo") || lower.contains("transport") || lower.contains("delivery") -> "truck"
+            lower.contains("bodaboda") || lower.contains("pikipiki") -> "motorcycle"
+            lower.contains("basi") || lower.contains("daladala") || lower.contains("nauli") -> "bus"
+            lower.contains("gari") || lower.contains("taxi") || lower.contains("uber") || lower.contains("bolt") -> "car"
+            lower.contains("mafuta") || lower.contains("sheli") || lower.contains("fuel") || lower.contains("petrol") -> "fuel"
+            lower.contains("chakula") || lower.contains("mgahawa") || lower.contains("food") -> "food"
+            lower.contains("kahawa") || lower.contains("chai") || lower.contains("coffee") -> "coffee"
+            lower.contains("soko") || lower.contains("mboga") || lower.contains("grocery") -> "grocery"
+            lower.contains("matengenezo") || lower.contains("maintenance") -> "build"
+            lower.contains("ukarabati") || lower.contains("fundi") -> "handyman"
+            lower.contains("ujenzi") || lower.contains("construction") -> "engineering"
+            lower.contains("kilimo") || lower.contains("mazao") || lower.contains("agriculture") -> "agriculture"
+            lower.contains("mifugo") || lower.contains("wanyama") -> "pets"
+            lower.contains("masoko") || lower.contains("matangazo") || lower.contains("marketing") -> "campaign"
+            lower.contains("leseni") || lower.contains("sheria") || lower.contains("license") -> "gavel"
+            lower.contains("kodi") || lower.contains("vibali") || lower.contains("tra") || lower.contains("tax") -> "bank"
+            lower.contains("makato") || lower.contains("tozo") || lower.contains("fees") -> "card"
+            lower.contains("ulinzi") || lower.contains("security") -> "shield"
+            lower.contains("usafi") || lower.contains("mazingira") || lower.contains("cleaning") -> "cleaning"
+            lower.contains("afya") || lower.contains("hospital") || lower.contains("bima") || lower.contains("health") -> "medical"
+            lower.contains("dawa") || lower.contains("famasi") || lower.contains("pharmacy") -> "pharmacy"
+            lower.contains("mavazi") || lower.contains("nguo") || lower.contains("fashion") -> "checkroom"
+            lower.contains("saluni") || lower.contains("urembo") -> "spa"
+            lower.contains("elimu") || lower.contains("mafunzo") || lower.contains("shule") || lower.contains("ada") || lower.contains("school") -> "school"
+            lower.contains("safari") || lower.contains("ndege") || lower.contains("travel") -> "flight"
+            lower.contains("malazi") || lower.contains("hotel") -> "hotel"
+            lower.contains("ruzuku") || lower.contains("michango") || lower.contains("sadaka") || lower.contains("charity") -> "charity"
+            lower.contains("zawadi") || lower.contains("bonasi") || lower.contains("gift") -> "gift"
+            lower.contains("mkopo") || lower.contains("marejesho") || lower.contains("loan") -> "payments"
+            lower.contains("ofisi") || lower.contains("office") -> "laptop"
+            lower.contains("akiba") || lower.contains("saving") -> "savings"
+            lower.contains("depends") || lower.contains("binafsi") -> "wallet"
+            lower.contains("bili") || lower.contains("ankara") || lower.contains("bill") || lower.contains("invoice") -> "receipt"
+            else -> cleanStored.ifEmpty { "tag" }
+        }
+    }
+
+    fun resolveDistinctColorHex(categoryName: String, storedColorHex: String?, index: Int): String {
+        val clean = storedColorHex?.trim().orEmpty()
+        if (clean.isNotEmpty() && clean.uppercase() !in legacyGreenHexCodes) {
+            return clean
+        }
+        val hashIdx = ((categoryName.trim().lowercase().hashCode() and 0x7FFFFFFF) + index) % paletteHexOptions.size
+        return paletteHexOptions[hashIdx]
+    }
+
     private fun buildBreakdown(
         txns: List<TransactionEntity>,
         type: String,
@@ -293,6 +467,8 @@ object CategoryAnalyticsEngine {
     ): List<CategoryBreakdownItem> {
         if (txns.isEmpty()) return emptyList()
 
+        val defaultLookup = defaultCategories().associateBy { "${it.type}:${it.name.trim().lowercase()}" }
+
         return txns
             .groupBy { txn ->
                 when {
@@ -301,25 +477,29 @@ object CategoryAnalyticsEngine {
                     else -> txn.category.trim().ifBlank { fallbackName }
                 }
             }
-            .map { (catName, group) ->
+            .entries
+            .mapIndexed { idx, (catName, group) ->
                 val isHousehold = catName.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)
                 val isSavings = catName.equals("Akiba", ignoreCase = true)
-                val meta = lookup["$type:${catName.lowercase()}"]
+                val key = "$type:${catName.lowercase()}"
+                val meta = lookup[key] ?: defaultLookup[key]
                 val sum = FinancialMathEngine.sumMoneyOf(group) { it.amount }
                 val share = FinancialMathEngine.percentageOf(sum, total, clamp0To100 = true).toFloat()
+                val resolvedIcon = when {
+                    isHousehold -> "home"
+                    isSavings -> "savings"
+                    else -> resolveSmartIconKey(catName, meta?.iconKey)
+                }
+                val resolvedColor = when {
+                    isHousehold -> "#0E7490"
+                    isSavings -> "#4338CA"
+                    else -> resolveDistinctColorHex(catName, meta?.colorHex, idx)
+                }
                 CategoryBreakdownItem(
                     categoryName = catName,
                     type = type,
-                    iconKey = when {
-                        isHousehold -> "home"
-                        isSavings -> "savings"
-                        else -> meta?.iconKey ?: "tag"
-                    },
-                    colorHex = when {
-                        isHousehold -> "#3F6570"
-                        isSavings -> "#4E5975"
-                        else -> meta?.colorHex ?: fallbackColor
-                    },
+                    iconKey = resolvedIcon,
+                    colorHex = resolvedColor,
                     totalAmount = sum,
                     transactionCount = group.size,
                     sharePercent = share,

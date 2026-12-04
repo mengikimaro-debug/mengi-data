@@ -93,9 +93,11 @@ import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartyRole
 import tz.mengidata.app.data.accounting.PartySummary
+import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.db.PendingTransactionEntity
 import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.data.db.TransactionEntity
+import tz.mengidata.app.ui.components.UniqueHandleStatusBar
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
@@ -601,7 +603,21 @@ fun TransactionsScreen(
                             categoryManagerInitialType = "expense"
                             showCategoryManager = true
                         },
-                        onExportCategoryCsv = { onExportCategoryAnalyticsCsv(selectedPeriod) }
+                        onExportCategoryCsv = { onExportCategoryAnalyticsCsv(selectedPeriod) },
+                        onQuickCustomizeCategory = { catName, catType, newIcon, newColor ->
+                            val existing = categories.firstOrNull {
+                                it.type == catType && it.name.equals(catName, ignoreCase = true)
+                            }
+                            val entity = (existing ?: tz.mengidata.app.data.db.TransactionCategoryEntity(
+                                id = "",
+                                name = catName,
+                                type = catType
+                            )).copy(
+                                iconKey = newIcon,
+                                colorHex = newColor
+                            )
+                            onSaveCategory(entity, existing?.name)
+                        }
                     )
                 }
             } else {
@@ -1049,6 +1065,8 @@ fun TransactionsScreen(
     if (showEditor) {
         TransactionEditorSheet(
             initial = editingTxn,
+            existingTransactions = transactions,
+            existingPending = pendingTransactions,
             categories = categories,
             knownParties = knownParties,
             dependsBalance = dependsBalance,
@@ -1078,6 +1096,7 @@ fun TransactionsScreen(
     if (showPendingEditor) {
         PendingTransactionEditorSheet(
             initial = editingPending,
+            existingPending = pendingTransactions,
             knownParties = knownParties,
             categories = categories,
             currency = currency,
@@ -1509,6 +1528,8 @@ private fun LedgerTransactionRow(
 @Composable
 private fun TransactionEditorSheet(
     initial: TransactionEntity?,
+    existingTransactions: List<TransactionEntity> = emptyList(),
+    existingPending: List<PendingTransactionEntity> = emptyList(),
     categories: List<TransactionCategoryEntity>,
     knownParties: List<PartySummary>,
     dependsBalance: Double = 0.0,
@@ -1570,6 +1591,24 @@ private fun TransactionEditorSheet(
     var feeText by rememberSaveable(keyId) { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
     val hasUnsavedInput = description.isNotBlank() || amountText.isNotBlank() || party.isNotBlank() || notes.isNotBlank() || reference.isNotBlank()
+    val cleanCandidateDesc = remember(description) {
+        AutoAccountingEngine.stripSlashTag(description).trim().removePrefix("@").trim()
+    }
+    val txnUniqueCheck = remember(cleanCandidateDesc, isPendingEntry, existingTransactions, existingPending, initial?.id) {
+        if (isPendingEntry && initial == null) {
+            UniqueIdentityGuard.checkPendingTitleAvailability(
+                candidateTitle = cleanCandidateDesc,
+                existingPending = existingPending,
+                editingPendingId = null
+            )
+        } else {
+            UniqueIdentityGuard.checkTransactionDescriptionAvailability(
+                candidateDesc = cleanCandidateDesc,
+                existingTransactions = existingTransactions,
+                editingTransactionId = initial?.id
+            )
+        }
+    }
     val detected = remember(description, category, party, type, isHouseholdSelected, learnedHouseholdNames) {
         AutoAccountingEngine.classifyText(
             description = description,
@@ -1799,13 +1838,14 @@ private fun TransactionEditorSheet(
                                 }
                             }
                         },
-                        label = { Text(tr(language, "Maelezo *", "Description *"), style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(tr(language, "Jina / Maelezo ya Kipekee (@handle) *", "Unique Description (@handle) *"), style = MaterialTheme.typography.labelSmall) },
                         placeholder = {
                             Text(
                                 tr(language, "Mf. Mauzo au Jina/household", "e.g. Sales or Name/household"),
                                 style = MaterialTheme.typography.bodySmall
                             )
                         },
+                        isError = txnUniqueCheck.isValidLength && !txnUniqueCheck.isAvailable,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         singleLine = true,
                         shape = OneUiFieldShape,
@@ -1813,6 +1853,18 @@ private fun TransactionEditorSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("txn_description_input")
+                    )
+
+                    UniqueHandleStatusBar(
+                        check = txnUniqueCheck,
+                        language = language,
+                        entityTypeSw = "Muamala",
+                        entityTypeEn = "Transaction",
+                        onSelectSuggestion = { suggested ->
+                            description = suggested
+                            errorText = null
+                        },
+                        testTag = "txn_unique_handle_status"
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2157,12 +2209,20 @@ private fun TransactionEditorSheet(
                                 )
                                 return@Button
                             }
+                            if (txnUniqueCheck.isValidLength && !txnUniqueCheck.isAvailable) {
+                                errorText = tr(
+                                    language,
+                                    "Marufuku jina kujirudia! '${txnUniqueCheck.conflictExistingName}' tayari lipo (${txnUniqueCheck.conflictEntityLabelSw}). Chagua jina la kipekee ili kulinda hesabu.",
+                                    "Duplicate name forbidden! '${txnUniqueCheck.conflictExistingName}' already exists (${txnUniqueCheck.conflictEntityLabelEn}). Pick a unique name."
+                                )
+                                return@Button
+                            }
                             val descSlash = AutoAccountingEngine.parseSlashTag(description)
                             val partySlash = AutoAccountingEngine.parseSlashTag(party)
                             val cleanParty = AutoAccountingEngine.stripSlashTag(party).ifBlank {
                                 if (descSlash.hasSlashTag) descSlash.cleanName else ""
                             }
-                            val cleanDesc = AutoAccountingEngine.stripSlashTag(description).ifBlank {
+                            val cleanDesc = AutoAccountingEngine.stripSlashTag(description).trim().removePrefix("@").trim().ifBlank {
                                 descSlash.suggestedSavingsGoalTitle
                                     ?: partySlash.suggestedSavingsGoalTitle
                                     ?: detected.bucket.label(language)
@@ -2226,6 +2286,7 @@ private fun TransactionEditorSheet(
                                 )
                             }
                         },
+                        enabled = !txnUniqueCheck.isValidLength || txnUniqueCheck.isAvailable,
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier

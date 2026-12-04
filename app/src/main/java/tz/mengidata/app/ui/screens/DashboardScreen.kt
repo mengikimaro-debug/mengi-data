@@ -895,7 +895,21 @@ fun DashboardScreen(
                         maxVisibleItems = 5,
                         onCategoryClick = { _, _ -> onOpenTransactions() },
                         onManageCategories = { showCategoryManager = true },
-                        onExportCategoryCsv = onExportCategoryCsv
+                        onExportCategoryCsv = onExportCategoryCsv,
+                        onQuickCustomizeCategory = { catName, catType, newIcon, newColor ->
+                            val existing = categories.firstOrNull {
+                                it.type == catType && it.name.equals(catName, ignoreCase = true)
+                            }
+                            val entity = (existing ?: tz.mengidata.app.data.db.TransactionCategoryEntity(
+                                id = "",
+                                name = catName,
+                                type = catType
+                            )).copy(
+                                iconKey = newIcon,
+                                colorHex = newColor
+                            )
+                            onSaveCategory(entity, existing?.name)
+                        }
                     )
                 }
             }

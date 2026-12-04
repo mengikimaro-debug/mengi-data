@@ -78,10 +78,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
+import tz.mengidata.app.data.accounting.PartySummary
+import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.db.BusinessSettingsEntity
 import tz.mengidata.app.data.db.InvoiceEntity
 import tz.mengidata.app.data.db.InvoiceItemEntity
-import tz.mengidata.app.data.accounting.PartySummary
 import tz.mengidata.app.data.db.InvoiceWithItems
 import tz.mengidata.app.data.db.SavedPublicPdf
 import tz.mengidata.app.i18n.AppLanguage
@@ -98,6 +99,7 @@ import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiSheetShape
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.UniqueHandleStatusBar
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import java.util.Locale
@@ -461,6 +463,7 @@ fun InvoicesScreen(
     if (showBuilder) {
         InvoiceBuilderSheet(
             initial = editingInvoice,
+            existingInvoices = invoices,
             knownParties = knownParties,
             settings = settings,
             language = language,
@@ -1020,6 +1023,7 @@ private data class DraftLineItem(
 @Composable
 private fun InvoiceBuilderSheet(
     initial: InvoiceWithItems?,
+    existingInvoices: List<InvoiceWithItems> = emptyList(),
     knownParties: List<PartySummary>,
     settings: BusinessSettingsEntity,
     language: AppLanguage,
@@ -1087,6 +1091,14 @@ private fun InvoiceBuilderSheet(
     val currency = settings.currency.ifBlank { "TZS" }
     val formattedTotal = remember(total, currency) { FormatUtils.formatMoney(total, currency) }
     val hasUnsavedInput = customerName.isNotBlank() || paidText.isNotBlank() || lineItems.any { it.description.isNotBlank() || it.price.isNotBlank() }
+
+    val invoiceUniqueCheck = remember(number, existingInvoices, initial?.invoice?.id) {
+        UniqueIdentityGuard.checkInvoiceNumberAvailability(
+            candidateNumber = number,
+            existingInvoices = existingInvoices,
+            editingInvoiceId = initial?.invoice?.id
+        )
+    }
 
     Dialog(
         onDismissRequest = {
@@ -1299,12 +1311,13 @@ private fun InvoiceBuilderSheet(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 OutlinedTextField(
                                     value = number,
-                                    onValueChange = { number = it },
-                                    label = { Text(tr(language, "Namba", "Number")) },
+                                    onValueChange = { number = it; errorText = null },
+                                    label = { Text(tr(language, "Namba ya Kipekee", "Unique Number")) },
+                                    isError = invoiceUniqueCheck.isValidLength && !invoiceUniqueCheck.isAvailable,
                                     singleLine = true,
                                     shape = OneUiFieldShape,
                                     colors = oneUiTextFieldColors(),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).testTag("invoice_number_input")
                                 )
                                 OutlinedTextField(
                                     value = dueDate,
@@ -1314,6 +1327,20 @@ private fun InvoiceBuilderSheet(
                                     shape = OneUiFieldShape,
                                     colors = oneUiTextFieldColors(),
                                     modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            if (invoiceUniqueCheck.isValidLength && !invoiceUniqueCheck.isAvailable) {
+                                UniqueHandleStatusBar(
+                                    check = invoiceUniqueCheck,
+                                    language = language,
+                                    entityTypeSw = "Namba ya Ankara",
+                                    entityTypeEn = "Invoice Number",
+                                    onSelectSuggestion = { suggested ->
+                                        number = suggested
+                                        errorText = null
+                                    },
+                                    testTag = "invoice_unique_handle_status"
                                 )
                             }
 
@@ -1394,6 +1421,14 @@ private fun InvoiceBuilderSheet(
                                 )
                                 return@Button
                             }
+                            if (invoiceUniqueCheck.isValidLength && !invoiceUniqueCheck.isAvailable) {
+                                errorText = tr(
+                                    language,
+                                    "Marufuku namba ya ankara kujirudia! '${invoiceUniqueCheck.conflictExistingName}' tayari inatumika.",
+                                    "Duplicate invoice number forbidden! '${invoiceUniqueCheck.conflictExistingName}' is already in use."
+                                )
+                                return@Button
+                            }
                             val paidAmount = parseAmount(paidText).coerceAtLeast(0.0)
                             val fallbackDesc = notes.trim().ifEmpty {
                                 tr(language, "Huduma / Bidhaa", "Goods / Services")
@@ -1462,6 +1497,7 @@ private fun InvoiceBuilderSheet(
                                 validItems
                             )
                         },
+                        enabled = !invoiceUniqueCheck.isValidLength || invoiceUniqueCheck.isAvailable,
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier

@@ -24,6 +24,7 @@ import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.FinancialMathEngine
+import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.accounting.WalletEngine
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.BusinessSettingsEntity
@@ -85,7 +86,8 @@ class FinanceRepository(
     val billsFlow: Flow<List<BillEntity>> = billDao.observeAll()
     val savingsGoalsFlow: Flow<List<SavingsGoalEntity>> = savingsDao.observeGoals()
     val savingsLogsFlow: Flow<List<SavingsLogEntity>> = savingsDao.observeAllLogs()
-    val categoriesFlow: Flow<List<TransactionCategoryEntity>> = categoryDao.observeAll()
+    val categoriesFlow: Flow<List<TransactionCategoryEntity>> =
+        categoryDao.observeAll().map { UniqueIdentityGuard.deduplicateCategories(it) }
     val deletedRecordsFlow: Flow<List<DeletedRecordEntity>> = deletedRecordDao.observeAll()
     val pendingTransactionsFlow: Flow<List<PendingTransactionEntity>> = pendingTxnDao.observeAll()
 
@@ -253,14 +255,29 @@ class FinanceRepository(
     }
 
     suspend fun ensureDefaultCategoriesSeeded(): Int {
-        val existing = categoryDao.getAll()
-        val existingIds = existing.map { it.id }.toSet()
-        val existingTypeAndNames = existing.map { "${it.type}:${it.name.trim().lowercase(Locale.ROOT)}" }.toSet()
+        val rawExisting = categoryDao.getAll()
+        // Auto-remove any duplicate categories with the same normalized @handle name
+        val deduplicated = UniqueIdentityGuard.deduplicateCategories(rawExisting)
+        val keptIds = deduplicated.map { it.id }.toSet()
+        rawExisting.forEach { cat ->
+            if (cat.id !in keptIds) {
+                categoryDao.deleteById(cat.id)
+            }
+        }
+
+        val existingIds = deduplicated.map { it.id }.toSet()
+        val existingHandleKeys = deduplicated.flatMap {
+            listOf(
+                UniqueIdentityGuard.normalizeNameKey(it.name),
+                UniqueIdentityGuard.normalizeCompactHandle(it.name)
+            )
+        }.toSet()
         val missingDefaults = CategoryAnalyticsEngine.defaultCategories().filter { def ->
             def.id !in existingIds &&
-                "${def.type}:${def.name.trim().lowercase(Locale.ROOT)}" !in existingTypeAndNames
+                UniqueIdentityGuard.normalizeNameKey(def.name) !in existingHandleKeys &&
+                UniqueIdentityGuard.normalizeCompactHandle(def.name) !in existingHandleKeys
         }
-        val migratedLegacyGreen = existing.filter {
+        val migratedLegacyGreen = deduplicated.filter {
             it.colorHex.trim().uppercase() in CategoryAnalyticsEngine.legacyGreenHexCodes
         }.map {
             it.copy(colorHex = "#2C4C70")
@@ -289,21 +306,33 @@ class FinanceRepository(
         previousName: String? = null
     ): TransactionCategoryEntity {
         val saved = db.withTransaction {
-            val cleanName = category.name.trim()
+            val cleanName = category.name.trim().removePrefix("@").trim()
             val cleanType = if (category.type == "expense") "expense" else "income"
-            val id = category.id.ifBlank { "cat_${UUID.randomUUID()}" }
+            val allCategories = categoryDao.getAll()
+            val duplicateMatch = allCategories.firstOrNull { existing ->
+                existing.id != category.id &&
+                    UniqueIdentityGuard.isSameIdentity(existing.name, cleanName)
+            }
+            // If an existing category already owns this @handle name, reuse its ID instead of creating a duplicate
+            val resolvedId = when {
+                category.id.isNotBlank() && duplicateMatch == null -> category.id
+                duplicateMatch != null -> duplicateMatch.id
+                else -> "cat_${UUID.randomUUID()}"
+            }
             val entity = category.copy(
-                id = id,
-                name = cleanName,
-                type = cleanType,
-                iconKey = category.iconKey.ifBlank { "tag" },
-                colorHex = category.colorHex.ifBlank { "#2C4C70" },
+                id = resolvedId,
+                name = duplicateMatch?.name ?: cleanName,
+                type = duplicateMatch?.type ?: cleanType,
+                iconKey = category.iconKey.ifBlank { duplicateMatch?.iconKey ?: "tag" },
+                colorHex = category.colorHex.ifBlank { duplicateMatch?.colorHex ?: "#2C4C70" },
                 monthlyBudget = SystemStabilityEngine.safeMoney(category.monthlyBudget),
-                createdAt = SystemStabilityEngine.sanitizeIsoDate(category.createdAt)
+                createdAt = SystemStabilityEngine.sanitizeIsoDate(
+                    duplicateMatch?.createdAt?.ifBlank { category.createdAt } ?: category.createdAt
+                )
             )
             categoryDao.upsert(entity)
-            if (!previousName.isNullOrBlank() && previousName != cleanName) {
-                txnDao.renameCategory(previousName, cleanName, cleanType)
+            if (!previousName.isNullOrBlank() && previousName != entity.name) {
+                txnDao.renameCategory(previousName, entity.name, entity.type)
             }
             entity
         }
@@ -1623,11 +1652,27 @@ class FinanceRepository(
     }
 
     private suspend fun saveBillLocked(bill: BillEntity): BillEntity {
+        val cleanRawName = bill.name.trim().removePrefix("@").trim()
+        val allBills = billDao.getAll()
+        val allCategories = categoryDao.getAll()
+        val allGoals = savingsDao.getGoals()
+        val check = UniqueIdentityGuard.checkBillNameAvailability(
+            candidateName = cleanRawName,
+            existingBills = allBills,
+            existingCategories = allCategories,
+            existingGoals = allGoals,
+            editingBillId = bill.id.takeIf { it.isNotBlank() }
+        )
+        val uniqueBillName = if (check.isAvailable) {
+            cleanRawName
+        } else {
+            check.suggestions.firstOrNull() ?: "$cleanRawName (${FormatUtils.todayIso()})"
+        }
         val isNew = bill.id.isBlank()
         val id = if (isNew) "bill_${UUID.randomUUID()}" else bill.id
         val base = bill.copy(
             id = id,
-            name = bill.name.trim(),
+            name = uniqueBillName,
             payee = bill.payee.trim(),
             amount = SystemStabilityEngine.safeMoney(bill.amount),
             dueDate = SystemStabilityEngine.sanitizeIsoDate(bill.dueDate),
@@ -1692,8 +1737,21 @@ class FinanceRepository(
         val result = db.withTransaction {
             val existing = billDao.getById(billId) ?: return@withTransaction null
             val nextDue = FormatUtils.addMonthsIso(existing.dueDate.ifBlank { FormatUtils.todayIso() }, 1)
+            val baseRootName = existing.name.replace(Regex("\\s*\\(\\d{4}-\\d{2}(-\\d{2})?\\)$"), "").trim()
+            val candidateNextName = "$baseRootName (${nextDue.take(7)})"
+            val check = UniqueIdentityGuard.checkBillNameAvailability(
+                candidateName = candidateNextName,
+                existingBills = billDao.getAll(),
+                editingBillId = null
+            )
+            val uniqueNextName = if (check.isAvailable) {
+                candidateNextName
+            } else {
+                check.suggestions.firstOrNull() ?: "$baseRootName ($nextDue)"
+            }
             val nextBill = existing.copy(
                 id = "bill_${UUID.randomUUID()}",
+                name = uniqueNextName,
                 dueDate = nextDue,
                 paid = false,
                 paidDate = "",
@@ -1759,16 +1817,29 @@ class FinanceRepository(
         val safeTarget = SystemStabilityEngine.safeMoney(goal.targetAmount)
         val safeCurrent = SystemStabilityEngine.safeMoney(goal.currentAmount)
         val initialDeposit = if (isNewGoal && safeCurrent > 0.0) safeCurrent else 0.0
-        val clean = goal.copy(
-            id = goal.id.ifBlank { "svg_${UUID.randomUUID()}" },
-            title = goal.title.trim(),
-            targetAmount = safeTarget,
-            currentAmount = if (initialDeposit > 0.0) 0.0 else safeCurrent,
-            targetDate = SystemStabilityEngine.sanitizeOptionalIsoDate(goal.targetDate),
-            createdAt = if (isNewGoal) nowTs else goal.createdAt.ifBlank { nowTs },
-            updatedAt = nowTs
-        )
         db.withTransaction {
+            val rawTitle = goal.title.trim().removePrefix("@").trim()
+            val check = UniqueIdentityGuard.checkSavingsGoalTitleAvailability(
+                candidateTitle = rawTitle,
+                existingGoals = savingsDao.getGoals(),
+                existingBills = billDao.getAll(),
+                existingCategories = categoryDao.getAll(),
+                editingGoalId = goal.id.takeIf { it.isNotBlank() }
+            )
+            val uniqueTitle = if (check.isAvailable) {
+                rawTitle
+            } else {
+                check.suggestions.firstOrNull() ?: "$rawTitle ($today)"
+            }
+            val clean = goal.copy(
+                id = goal.id.ifBlank { "svg_${UUID.randomUUID()}" },
+                title = uniqueTitle,
+                targetAmount = safeTarget,
+                currentAmount = if (initialDeposit > 0.0) 0.0 else safeCurrent,
+                targetDate = SystemStabilityEngine.sanitizeOptionalIsoDate(goal.targetDate),
+                createdAt = if (isNewGoal) nowTs else goal.createdAt.ifBlank { nowTs },
+                updatedAt = nowTs
+            )
             savingsDao.upsertGoal(clean)
             if (initialDeposit > 0.0) {
                 recordSavingsTransactionLocked(

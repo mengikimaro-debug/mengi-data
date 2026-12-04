@@ -92,10 +92,12 @@ import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartyRole
 import tz.mengidata.app.data.accounting.PartySummary
+import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.accounting.ZeroLossLedgerSummary
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.data.db.TransactionEntity
+import tz.mengidata.app.ui.components.UniqueHandleStatusBar
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
@@ -543,6 +545,7 @@ fun BillsScreen(
         BillEditorSheet(
             initial = editingBill,
             defaultHousehold = selectedCategoryTab == BillCategoryTab.HOUSEHOLD,
+            existingBills = bills,
             categories = categories,
             knownParties = knownParties,
             currency = currency,
@@ -566,6 +569,7 @@ fun BillsScreen(
             initialType = "expense",
             currency = currency,
             language = language,
+            existingBills = bills,
             onDismiss = { showCategoryManager = false },
             onSaveCategory = onSaveCategory,
             onDeleteCategory = onDeleteCategory,
@@ -946,6 +950,7 @@ private fun BillCard(
 private fun BillEditorSheet(
     initial: BillEntity?,
     defaultHousehold: Boolean = false,
+    existingBills: List<BillEntity> = emptyList(),
     categories: List<TransactionCategoryEntity> = emptyList(),
     knownParties: List<PartySummary>,
     currency: String = "TZS",
@@ -1014,6 +1019,18 @@ private fun BillEditorSheet(
     var notes by rememberSaveable(keyId) { mutableStateOf(initial?.notes ?: "") }
     var errorText by remember { mutableStateOf<String?>(null) }
     val hasUnsavedInput = name.isNotBlank() || amountText.isNotBlank() || payee.isNotBlank() || notes.isNotBlank()
+
+    val cleanCandidateBillName = remember(name) {
+        AutoAccountingEngine.stripSlashTag(name).trim().removePrefix("@").trim()
+    }
+    val billUniqueCheck = remember(cleanCandidateBillName, existingBills, categories, initial?.id) {
+        UniqueIdentityGuard.checkBillNameAvailability(
+            candidateName = cleanCandidateBillName,
+            existingBills = existingBills,
+            existingCategories = categories,
+            editingBillId = initial?.id
+        )
+    }
 
     val quickBillTemplates = remember(language) {
         listOf(
@@ -1188,18 +1205,31 @@ private fun BillEditorSheet(
                                 }
                             }
                         },
-                        label = { Text(tr(language, "Jina la Bili *", "Bill Name *"), style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(tr(language, "Jina la Bili la Kipekee (@handle) *", "Unique Bill Name (@handle) *"), style = MaterialTheme.typography.labelSmall) },
                         placeholder = {
                             Text(
-                                tr(language, "Mf. LUKU au Jina/household", "e.g. LUKU or Name/household"),
+                                tr(language, "Mf. LUKU Nyumbani au Jina/household", "e.g. LUKU Home or Name/household"),
                                 style = MaterialTheme.typography.bodySmall
                             )
                         },
+                        isError = billUniqueCheck.isValidLength && !billUniqueCheck.isAvailable,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         singleLine = true,
                         shape = OneUiFieldShape,
                         colors = oneUiTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("bill_name_input")
+                    )
+
+                    UniqueHandleStatusBar(
+                        check = billUniqueCheck,
+                        language = language,
+                        entityTypeSw = "Bili",
+                        entityTypeEn = "Bill",
+                        onSelectSuggestion = { suggested ->
+                            name = suggested
+                            errorText = null
+                        },
+                        testTag = "bill_unique_handle_status"
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1407,8 +1437,16 @@ private fun BillEditorSheet(
                                 errorText = tr(language, "Jaza jina la bili na kiasi sahihi.", "Enter bill name and a valid amount.")
                                 return@Button
                             }
+                            if (!billUniqueCheck.isAvailable) {
+                                errorText = tr(
+                                    language,
+                                    "Marufuku jina la bili kujirudia! '${billUniqueCheck.conflictExistingName}' tayari lipo (${billUniqueCheck.conflictEntityLabelSw}). Chagua jina la kipekee ili kulinda hesabu.",
+                                    "Duplicate bill name forbidden! '${billUniqueCheck.conflictExistingName}' is already taken (${billUniqueCheck.conflictEntityLabelEn}). Pick a unique name."
+                                )
+                                return@Button
+                            }
                             val nameSlash = AutoAccountingEngine.parseSlashTag(name)
-                            val cleanName = AutoAccountingEngine.stripSlashTag(name).ifBlank {
+                            val cleanName = AutoAccountingEngine.stripSlashTag(name).trim().removePrefix("@").trim().ifBlank {
                                 if (isHouseholdBill) tr(language, "Bili ya Nyumbani", "Household Bill")
                                 else tr(language, "Bili", "Bill")
                             }
@@ -1436,6 +1474,7 @@ private fun BillEditorSheet(
                                 )
                             )
                         },
+                        enabled = cleanCandidateBillName.length >= 2 && billUniqueCheck.isAvailable,
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier
