@@ -2,6 +2,7 @@ package tz.mengidata.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -15,15 +16,19 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +62,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -116,9 +122,23 @@ fun MengiCard(
     val tonal = if (colors.isDark) 1.dp else 0.dp
 
     if (onClick != null) {
+        val perf = LocalDevicePerformance.current
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val cardScale by animateFloatAsState(
+            targetValue = if (isPressed && perf.animationScale > 0.01f) 0.976f else 1f,
+            animationSpec = if (perf.animationScale <= 0.01f) snap() else MengiMotion.snappySpring(),
+            label = "mengi_card_press_scale"
+        )
         Surface(
             onClick = onClick,
-            modifier = modifier.fillMaxWidth(),
+            interactionSource = interactionSource,
+            modifier = modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = cardScale
+                    scaleY = cardScale
+                },
             shape = shape,
             color = containerColor,
             border = border,
@@ -207,58 +227,72 @@ fun OneUiSegmentedTabs(
     modifier: Modifier = Modifier,
     testTags: List<String> = emptyList()
 ) {
+    if (options.isEmpty()) return
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
-    val pillBgMs = perf.scaledDuration(220)
+    val animationsActive = perf.animationScale > 0.01f
+    val clampedIndex = selectedIndex.coerceIn(0, options.lastIndex)
     val textFgMs = perf.scaledDuration(200)
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = CircleShape,
         color = if (colors.isDark) Color(0xFF191F28) else Color(0xFFE7E4DC),
         border = if (colors.isDark) BorderStroke(1.dp, Color(0xFF2B3442)) else BorderStroke(1.dp, Color(0xFFC8CAD2))
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(4.dp)
         ) {
-            options.forEachIndexed { idx, label ->
-                val selected = idx == selectedIndex
-                val pillBg by animateColorAsState(
-                    targetValue = when {
-                        selected && colors.isDark -> Color(0xFF2B425B)
-                        selected -> Color(0xFF253447)
-                        else -> Color.Transparent
-                    },
-                    animationSpec = if (pillBgMs == 0) snap() else tween(pillBgMs),
-                    label = "seg_pill_bg"
-                )
-                val textColor by animateColorAsState(
-                    targetValue = when {
-                        selected && colors.isDark -> Color(0xFFEBF0F7)
-                        selected -> Color(0xFFFFFFFF)
-                        colors.isDark -> Color(0xFFAEC0D4)
-                        else -> Color(0xFF253447)
-                    },
-                    animationSpec = if (textFgMs == 0) snap() else tween(textFgMs),
-                    label = "seg_pill_fg"
-                )
-                val tag = testTags.getOrNull(idx)
-                Surface(
-                    onClick = { onSelect(idx) },
-                    shape = CircleShape,
-                    color = pillBg,
-                    shadowElevation = if (selected && !colors.isDark) 1.dp else 0.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp)
-                        .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-                ) {
+            val count = options.size.coerceAtLeast(1)
+            val gap = 4.dp
+            val totalGap = gap * (count - 1)
+            val itemWidth = ((maxWidth - totalGap) / count).coerceAtLeast(1.dp)
+            val indicatorOffset by animateDpAsState(
+                targetValue = (itemWidth + gap) * clampedIndex,
+                animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
+                label = "seg_pill_slide"
+            )
+
+            // Smoothly sliding spring capsule indicator
+            Surface(
+                shape = CircleShape,
+                color = if (colors.isDark) Color(0xFF2B425B) else Color(0xFF253447),
+                shadowElevation = if (colors.isDark) 0.dp else 1.5.dp,
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(itemWidth)
+                    .height(42.dp)
+            ) {}
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                options.forEachIndexed { idx, label ->
+                    val selected = idx == clampedIndex
+                    val textColor by animateColorAsState(
+                        targetValue = when {
+                            selected && colors.isDark -> Color(0xFFEBF0F7)
+                            selected -> Color(0xFFFFFFFF)
+                            colors.isDark -> Color(0xFFAEC0D4)
+                            else -> Color(0xFF253447)
+                        },
+                        animationSpec = if (textFgMs == 0) snap() else tween(textFgMs, easing = MengiMotion.StandardEasing),
+                        label = "seg_pill_fg"
+                    )
+                    val tag = testTags.getOrNull(idx)
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 42.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = { onSelect(idx) })
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
                     ) {
                         Text(
                             text = label,
@@ -295,15 +329,19 @@ fun OneUiFloatingNavBar(
     tabs: List<OneUiNavTab>,
     modifier: Modifier = Modifier
 ) {
+    if (tabs.isEmpty()) return
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
     val dockHorizontalPad = when {
         tabs.size >= 6 -> 6.dp
         perf.isCompactScreen -> 8.dp
         else -> 16.dp
     }
     val isDenseDock = tabs.size >= 6 || perf.isCompactScreen
-    val dockColorMs = perf.scaledDuration(180)
+    val dockColorMs = perf.scaledDuration(190)
+    val activeIdx = tabs.indexOfFirst { it.selected }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -321,89 +359,114 @@ fun OneUiFloatingNavBar(
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
         ) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (isDenseDock) 4.dp else 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(if (isDenseDock) 1.dp else 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = if (isDenseDock) 4.dp else 6.dp, vertical = 6.dp)
             ) {
-                tabs.forEach { tab ->
-                    val pillColor by animateColorAsState(
-                        targetValue = when {
-                            tab.selected && colors.isDark -> Color(0xFF2B425B)
-                            tab.selected -> Color(0xFF253447)
-                            else -> Color.Transparent
-                        },
-                        animationSpec = when {
-                            dockColorMs == 0 -> snap()
-                            perf.enableSpringMotion -> spring(
-                                dampingRatio = 0.78f,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                            else -> tween(dockColorMs)
-                        },
-                        label = "dock_pill"
-                    )
-                    val contentColor by animateColorAsState(
-                        targetValue = when {
-                            tab.selected && colors.isDark -> Color(0xFFEBF0F7)
-                            tab.selected -> Color(0xFFFFFFFF)
-                            colors.isDark -> Color(0xFFAEBCCB)
-                            else -> Color(0xFF2E3F54)
-                        },
-                        animationSpec = if (dockColorMs == 0) snap() else tween(dockColorMs),
-                        label = "dock_fg"
-                    )
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (tab.selected) 1.12f else 1f,
-                        animationSpec = when {
-                            dockColorMs == 0 -> snap()
-                            perf.enableSpringMotion -> spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium
-                            )
-                            else -> tween(dockColorMs)
-                        },
-                        label = "dock_icon_scale"
-                    )
+                val gap = if (isDenseDock) 1.dp else 4.dp
+                val count = tabs.size.coerceAtLeast(1)
+                val slotWidth = ((maxWidth - gap * (count - 1)) / count).coerceAtLeast(1.dp)
+                val targetSlot = if (activeIdx >= 0) activeIdx else 0
+                val indicatorOffset by animateDpAsState(
+                    targetValue = (slotWidth + gap) * targetSlot,
+                    animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
+                    label = "dock_sliding_pill"
+                )
+                val indicatorAlpha by animateFloatAsState(
+                    targetValue = if (activeIdx >= 0) 1f else 0f,
+                    animationSpec = if (!animationsActive) snap() else tween(160),
+                    label = "dock_pill_alpha"
+                )
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 56.dp)
-                            .clip(CircleShape)
-                            .background(pillColor)
-                            .clickable(onClick = tab.onClick)
-                            .padding(vertical = 7.dp, horizontal = 1.dp)
-                            .testTag(tab.testTag),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                // Gliding spring active capsule behind tabs
+                Box(
+                    modifier = Modifier
+                        .offset(x = indicatorOffset)
+                        .width(slotWidth)
+                        .height(56.dp)
+                        .graphicsLayer { alpha = indicatorAlpha }
+                        .clip(CircleShape)
+                        .background(if (colors.isDark) Color(0xFF2B425B) else Color(0xFF253447))
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEach { tab ->
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val isPressed by interactionSource.collectIsPressedAsState()
+                        val contentColor by animateColorAsState(
+                            targetValue = when {
+                                tab.selected && colors.isDark -> Color(0xFFEBF0F7)
+                                tab.selected -> Color(0xFFFFFFFF)
+                                colors.isDark -> Color(0xFFAEBCCB)
+                                else -> Color(0xFF2E3F54)
+                            },
+                            animationSpec = if (dockColorMs == 0) snap() else tween(dockColorMs, easing = MengiMotion.StandardEasing),
+                            label = "dock_fg"
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = when {
+                                isPressed && animationsActive -> 0.88f
+                                tab.selected && animationsActive -> 1.14f
+                                else -> 1f
+                            },
+                            animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
+                            label = "dock_icon_scale"
+                        )
+                        val iconLiftPx by animateFloatAsState(
+                            targetValue = if (tab.selected && animationsActive) -2.5f else 0f,
+                            animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
+                            label = "dock_icon_lift"
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 56.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = tab.onClick
+                                )
+                                .padding(vertical = 7.dp, horizontal = 1.dp)
+                                .testTag(tab.testTag),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = contentColor,
-                                modifier = Modifier
-                                    .size(if (isDenseDock) 20.dp else 21.dp)
-                                    .scale(iconScale)
-                            )
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = if (isDenseDock) 10.sp else 11.sp,
-                                    letterSpacing = 0.sp
-                                ),
-                                fontWeight = if (tab.selected) FontWeight.Bold else FontWeight.SemiBold,
-                                color = contentColor,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = contentColor,
+                                    modifier = Modifier
+                                        .size(if (isDenseDock) 20.dp else 21.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                            translationY = iconLiftPx
+                                        }
+                                )
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = if (isDenseDock) 10.sp else 11.sp,
+                                        letterSpacing = 0.sp
+                                    ),
+                                    fontWeight = if (tab.selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = contentColor,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -424,19 +487,18 @@ fun OneUiFloatingFab(
 ) {
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.90f else 1f,
-        animationSpec = when {
-            perf.animationScale <= 0.01f -> snap()
-            perf.enableSpringMotion -> spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMedium
-            )
-            else -> tween(perf.scaledDuration(110))
-        },
+        targetValue = if (isPressed && animationsActive) 0.88f else 1f,
+        animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
         label = "m3_expressive_fab_scale"
+    )
+    val iconRotate by animateFloatAsState(
+        targetValue = if (isPressed && animationsActive) 14f else 0f,
+        animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
+        label = "m3_expressive_fab_rot"
     )
 
     Surface(
@@ -450,13 +512,18 @@ fun OneUiFloatingFab(
         shadowElevation = 4.dp,
         modifier = modifier
             .size(58.dp)
-            .scale(scale)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier
+                    .size(26.dp)
+                    .graphicsLayer { rotationZ = iconRotate }
             )
         }
     }
@@ -530,6 +597,8 @@ fun PeriodSelectorRow(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -538,6 +607,17 @@ fun PeriodSelectorRow(
     ) {
         PeriodFilter.entries.forEach { period ->
             val isSelected = period == selected
+            val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val chipScale by animateFloatAsState(
+                targetValue = when {
+                    isPressed && animationsActive -> 0.94f
+                    isSelected && animationsActive -> 1.02f
+                    else -> 1f
+                },
+                animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+                label = "period_chip_scale"
+            )
             val bg by animateColorAsState(
                 targetValue = when {
                     isSelected && colors.isDark -> Color(0xFF2B425B)
@@ -545,7 +625,7 @@ fun PeriodSelectorRow(
                     colors.isDark -> Color(0xFF171C24)
                     else -> Color(0xFFFFFFFF)
                 },
-                animationSpec = tween(180),
+                animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
                 label = "period_bg"
             )
             val fg by animateColorAsState(
@@ -555,7 +635,7 @@ fun PeriodSelectorRow(
                     colors.isDark -> Color(0xFFB5C2D2)
                     else -> Color(0xFF162C47)
                 },
-                animationSpec = tween(180),
+                animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
                 label = "period_fg"
             )
             val chipBorder = when {
@@ -566,6 +646,7 @@ fun PeriodSelectorRow(
             }
             Surface(
                 onClick = { onSelect(period) },
+                interactionSource = interactionSource,
                 shape = CircleShape,
                 color = bg,
                 border = chipBorder,
@@ -573,6 +654,10 @@ fun PeriodSelectorRow(
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .heightIn(min = 38.dp)
+                    .graphicsLayer {
+                        scaleX = chipScale
+                        scaleY = chipScale
+                    }
                     .testTag("period_chip_${period.key}")
             ) {
                 Box(
@@ -758,19 +843,20 @@ fun IncomeExpenseBarChart(
     val expenseSoftTop = colors.warning
 
     val perf = LocalDevicePerformance.current
-    var animateChart by remember(points, perf.enableChartAnimations) {
-        mutableStateOf(!perf.enableChartAnimations)
+    val animationsActive = perf.enableChartAnimations && perf.animationScale > 0.01f
+    var animateChart by remember(points, animationsActive) {
+        mutableStateOf(!animationsActive)
     }
-    LaunchedEffect(points, perf.enableChartAnimations) { animateChart = true }
+    LaunchedEffect(points, animationsActive) { animateChart = true }
     val growth by animateFloatAsState(
-        targetValue = if (animateChart || !perf.enableChartAnimations) 1f else 0.08f,
-        animationSpec = when {
-            !perf.enableChartAnimations -> snap()
-            perf.enableSpringMotion -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessLow
+        targetValue = if (animateChart || !animationsActive) 1f else 0.04f,
+        animationSpec = if (!animationsActive) {
+            snap()
+        } else {
+            tween(
+                durationMillis = perf.scaledDuration(420).coerceIn(220, 520),
+                easing = MengiMotion.EmphasizedDecelerate
             )
-            else -> tween(perf.scaledDuration(240))
         },
         label = "chart_bar_growth"
     )

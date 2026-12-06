@@ -171,12 +171,21 @@ object AutoAccountingEngine {
 
     const val HOUSEHOLD_CATEGORY = "Household Bill"
     const val HOUSEHOLD_SOURCE = "household"
+    const val BILL_SCOPE_AUTO = ""
+    const val BILL_SCOPE_HOUSEHOLD = "household"
+    const val BILL_SCOPE_PERSONAL = "personal"
     const val WALLET_SOURCE = "wallet"
     const val WALLET_TRANSFER_SOURCE = "wallet_transfer"
     const val DEPENDS_CHANNEL = "Depends"
     const val DEPENDS_SOURCE = "depends"
     const val NETWORK_FEE_SOURCE = "network_fee"
     const val NETWORK_FEE_CATEGORY = "Makato ya benki & simu"
+
+    fun normalizeBillScope(raw: String): String = when (raw.trim().lowercase(Locale.ROOT)) {
+        BILL_SCOPE_HOUSEHOLD, "home", "nyumbani" -> BILL_SCOPE_HOUSEHOLD
+        BILL_SCOPE_PERSONAL, "binafsi", "mybill", "bill" -> BILL_SCOPE_PERSONAL
+        else -> BILL_SCOPE_AUTO
+    }
 
     private val networkFeeKeywords = listOf(
         "makato", "tozo", "charges", "charge", "bank fee", "mobile fee",
@@ -559,15 +568,27 @@ object AutoAccountingEngine {
     fun isHouseholdTransaction(txn: TransactionEntity): Boolean {
         if (txn.isIncome) return false
         if (txn.source == HOUSEHOLD_SOURCE) return true
-        if (txn.category.equals(HOUSEHOLD_CATEGORY, ignoreCase = true)) return true
+        if (txn.category.equals(HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+            txn.category.equals("Bili ya Nyumbani", ignoreCase = true)
+        ) return true
+        // Explicit Personal bills sync with source == "bill" — never misclassify them as Household
+        if (txn.source == "bill") return false
         return isHouseholdText("${txn.description} ${txn.category} ${txn.party}")
     }
 
     /**
      * True if a bill entry belongs to Household Bills.
+     * Respects explicit [BillEntity.billScope] first so Household Bills can use any real category
+     * (e.g. LUKU / Water / Rent / Food) without leaking into Personal Bills and vice versa.
      */
     fun isHouseholdBill(bill: BillEntity): Boolean {
-        if (bill.category.equals(HOUSEHOLD_CATEGORY, ignoreCase = true)) return true
+        when (normalizeBillScope(bill.billScope)) {
+            BILL_SCOPE_HOUSEHOLD -> return true
+            BILL_SCOPE_PERSONAL -> return false
+        }
+        if (bill.category.equals(HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+            bill.category.equals("Bili ya Nyumbani", ignoreCase = true)
+        ) return true
         return isHouseholdText("${bill.name} ${bill.category} ${bill.payee}")
     }
 
@@ -886,10 +907,10 @@ object AutoAccountingEngine {
             b.paid && (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - amt) > 0.005)
         }
         val missingInvoiceLinks = invoices.count { inv ->
-            val paidAmt = FinancialMathEngine.safeMoney(inv.invoice.amountPaid)
+            val expectedIncomePaid = FinancialMathEngine.safeMoney(inv.effectiveLedgerIncomePaid)
             val linked = inv.invoice.linkedTxnId?.let { txnsById[it] }
-            !inv.isDraft && paidAmt > 0.005 &&
-                (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - paidAmt) > 0.005)
+            !inv.isDraft && expectedIncomePaid > 0.005 &&
+                (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - expectedIncomePaid) > 0.005)
         }
         val missingPendingLinks = pendingTransactions.count { p ->
             val paid = p.effectivePaidAmount

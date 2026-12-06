@@ -760,6 +760,7 @@ class FinanceRepository(
                         method = method.ifBlank { "M-Pesa" },
                         recurring = false,
                         notes = "Imetambuliwa kiotomatiki kama Bili Zangu.",
+                        billScope = AutoAccountingEngine.BILL_SCOPE_PERSONAL,
                         createdAt = FormatUtils.nowIsoTimestamp()
                     )
                 )
@@ -1611,7 +1612,8 @@ class FinanceRepository(
                     val updated = existing.copy(
                         name = description.trim().ifBlank { existing.name },
                         payee = payee.trim().ifBlank { existing.payee },
-                        category = AutoAccountingEngine.HOUSEHOLD_CATEGORY,
+                        category = existing.category.ifBlank { AutoAccountingEngine.HOUSEHOLD_CATEGORY },
+                        billScope = AutoAccountingEngine.BILL_SCOPE_HOUSEHOLD,
                         amount = effectiveAmount,
                         paid = true,
                         paidDate = cleanDate,
@@ -1636,6 +1638,7 @@ class FinanceRepository(
                             method = normalizedChannel,
                             recurring = false,
                             notes = "Imelipwa moja kwa moja kutoka Wallet ($normalizedChannel).",
+                            billScope = AutoAccountingEngine.BILL_SCOPE_HOUSEHOLD,
                             createdAt = FormatUtils.nowIsoTimestamp()
                         ),
                         explicitFeeOverride = feeAmount
@@ -1703,7 +1706,8 @@ class FinanceRepository(
                 description = item.description.trim(),
                 qty = FinancialMathEngine.safeQuantity(item.qty),
                 price = FinancialMathEngine.safeMoney(item.price),
-                position = index
+                position = index,
+                itemType = tz.mengidata.app.data.accounting.InvoiceLabourEngine.normalizeStoredType(item.itemType)
             )
         }
         val clampedAmountPaid = if (normalizedItems.isNotEmpty()) {
@@ -1735,7 +1739,7 @@ class FinanceRepository(
             updatedAt = nowTs
         )
 
-        val linkedTxnId = syncInvoiceTransactionLocked(base)
+        val linkedTxnId = syncInvoiceTransactionLocked(base, normalizedItems)
         val finalInvoice = base.copy(linkedTxnId = linkedTxnId)
 
         invoiceDao.upsertInvoice(finalInvoice)
@@ -1755,7 +1759,7 @@ class FinanceRepository(
                 paidDate = FormatUtils.todayIso(),
                 updatedAt = FormatUtils.todayIso()
             )
-            val linkedId = syncInvoiceTransactionLocked(updated)
+            val linkedId = syncInvoiceTransactionLocked(updated, current.orderedItems)
             invoiceDao.upsertInvoice(updated.copy(linkedTxnId = linkedId))
             current
         }
@@ -1772,7 +1776,7 @@ class FinanceRepository(
                 paidDate = "",
                 updatedAt = FormatUtils.todayIso()
             )
-            val linkedId = syncInvoiceTransactionLocked(updated)
+            val linkedId = syncInvoiceTransactionLocked(updated, current.orderedItems)
             invoiceDao.upsertInvoice(updated.copy(linkedTxnId = linkedId))
         }
         scheduleAutoBackup()
@@ -1791,7 +1795,7 @@ class FinanceRepository(
                 paidDate = FormatUtils.todayIso(),
                 updatedAt = FormatUtils.todayIso()
             )
-            val linkedId = syncInvoiceTransactionLocked(updated)
+            val linkedId = syncInvoiceTransactionLocked(updated, current.orderedItems)
             invoiceDao.upsertInvoice(updated.copy(linkedTxnId = linkedId))
             current
         }
@@ -1841,26 +1845,47 @@ class FinanceRepository(
         scheduleAutoBackup()
     }
 
-    private suspend fun syncInvoiceTransactionLocked(invoice: InvoiceEntity): String? {
-        val shouldRecord = invoice.state == "issued" && invoice.amountPaid > 0.005
+    private suspend fun syncInvoiceTransactionLocked(
+        invoice: InvoiceEntity,
+        items: List<InvoiceItemEntity> = emptyList()
+    ): String? {
+        val split = InvoiceWithItems(invoice = invoice, items = items).labourSplit
+        val ledgerIncomeAmount = if (items.isNotEmpty()) {
+            split.recognizedIncomeAmountPaid
+        } else {
+            FinancialMathEngine.safeMoney(invoice.amountPaid)
+        }
+        val shouldRecord = invoice.state == "issued" && ledgerIncomeAmount > 0.005
         if (!shouldRecord) {
             invoice.linkedTxnId?.let { txnDao.deleteById(it) }
             return null
         }
         val txnId = invoice.linkedTxnId?.takeIf { it.isNotBlank() } ?: "txn_${UUID.randomUUID()}"
         val txnDate = invoice.paidDate.ifBlank { invoice.issueDate.ifBlank { FormatUtils.todayIso() } }
+        val isMixed = split.hasBothMaterialAndLabour
+        val txnDesc = if (isMixed) {
+            "Labour Charge · Ankara ${invoice.number}"
+        } else {
+            "Malipo ya ankara ${invoice.number}"
+        }
+        val txnNotes = if (isMixed) {
+            val labourList = split.labourItemNames.take(3).joinToString(", ")
+            "Labour Charge (Pesa Yangu): ${FormatUtils.formatMoney(ledgerIncomeAmount, "TZS")} ($labourList) · Vifaa/Material (Siyo Pesa Yangu): ${FormatUtils.formatMoney(split.materialPortionOfPaid, "TZS")} · Jumla iliyolipwa: ${FormatUtils.formatMoney(invoice.amountPaid, "TZS")}"
+        } else {
+            "Imeundwa kiotomatiki kutoka ankara."
+        }
         txnDao.upsert(
             TransactionEntity(
                 id = txnId,
                 type = "income",
                 date = txnDate,
-                description = "Malipo ya ankara ${invoice.number}",
+                description = txnDesc,
                 party = invoice.customerName,
                 category = "Malipo ya ankara",
-                amount = invoice.amountPaid,
+                amount = ledgerIncomeAmount,
                 method = "Benki",
                 reference = invoice.number,
-                notes = "Imeundwa kiotomatiki kutoka ankara.",
+                notes = txnNotes,
                 source = "invoice",
                 linkedId = invoice.id,
                 createdAt = FormatUtils.nowIsoTimestamp()
@@ -1910,6 +1935,7 @@ class FinanceRepository(
         }
         val isNew = bill.id.isBlank()
         val id = if (isNew) "bill_${UUID.randomUUID()}" else bill.id
+        val normalizedScope = AutoAccountingEngine.normalizeBillScope(bill.billScope)
         val base = bill.copy(
             id = id,
             name = uniqueBillName,
@@ -1919,7 +1945,8 @@ class FinanceRepository(
             dueDate = SystemStabilityEngine.sanitizeIsoDate(bill.dueDate),
             paidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(bill.paidDate),
             method = FormatUtils.normalizePaymentMethod(bill.method.ifBlank { "Benki" }),
-            createdAt = if (isNew) FormatUtils.nowIsoTimestamp() else bill.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
+            createdAt = if (isNew) FormatUtils.nowIsoTimestamp() else bill.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() },
+            billScope = normalizedScope
         )
         val linkedId = syncBillTransactionLocked(base, explicitFeeOverride = explicitFeeOverride)
         val finalBill = base.copy(linkedTxnId = linkedId)
@@ -2032,6 +2059,9 @@ class FinanceRepository(
         val txnDate = bill.paidDate.ifBlank { bill.dueDate.ifBlank { FormatUtils.todayIso() } }
         val isHousehold = AutoAccountingEngine.isHouseholdBill(bill)
         val normalizedMethod = FormatUtils.normalizePaymentMethod(bill.method.ifBlank { "Benki" })
+        val resolvedTxnCategory = bill.category.ifBlank {
+            if (isHousehold) AutoAccountingEngine.HOUSEHOLD_CATEGORY else "Bili Zangu"
+        }
         txnDao.upsert(
             TransactionEntity(
                 id = txnId,
@@ -2039,7 +2069,7 @@ class FinanceRepository(
                 date = txnDate,
                 description = if (isHousehold) bill.name else "Malipo: ${bill.name}",
                 party = bill.payee.trim(),
-                category = if (isHousehold) AutoAccountingEngine.HOUSEHOLD_CATEGORY else bill.category,
+                category = resolvedTxnCategory,
                 amount = bill.amount,
                 method = normalizedMethod,
                 reference = "",
@@ -2286,6 +2316,7 @@ class FinanceRepository(
             put("notes", b.notes)
             put("linkedTxnId", b.linkedTxnId)
             put("createdAt", b.createdAt)
+            put("billScope", b.billScope)
         }.toString()
         deletedRecordDao.upsert(
             DeletedRecordEntity(
@@ -2308,6 +2339,7 @@ class FinanceRepository(
                 put("description", item.description)
                 put("qty", item.qty)
                 put("price", item.price)
+                put("itemType", item.itemType)
             })
         }
         val payload = JSONObject().apply {
@@ -2448,7 +2480,8 @@ class FinanceRepository(
                         recurring = o.optBoolean("recurring", false),
                         notes = o.optString("notes", ""),
                         linkedTxnId = null,
-                        createdAt = o.optString("createdAt", FormatUtils.todayIso())
+                        createdAt = o.optString("createdAt", FormatUtils.todayIso()),
+                        billScope = AutoAccountingEngine.normalizeBillScope(o.optString("billScope", ""))
                     )
                     val linkedId = syncBillTransactionLocked(bill)
                     billDao.upsert(bill.copy(linkedTxnId = linkedId))
@@ -2474,12 +2507,9 @@ class FinanceRepository(
                         createdAt = o.optString("createdAt", FormatUtils.todayIso()),
                         updatedAt = FormatUtils.todayIso()
                     )
-                    val linkedId = syncInvoiceTransactionLocked(inv)
-                    invoiceDao.upsertInvoice(inv.copy(linkedTxnId = linkedId))
-                    invoiceDao.deleteItemsForInvoice(invId)
+                    val items = mutableListOf<InvoiceItemEntity>()
                     val itemsJson = o.optJSONArray("items")
                     if (itemsJson != null) {
-                        val items = mutableListOf<InvoiceItemEntity>()
                         for (j in 0 until itemsJson.length()) {
                             val io = itemsJson.optJSONObject(j) ?: continue
                             items += InvoiceItemEntity(
@@ -2487,11 +2517,17 @@ class FinanceRepository(
                                 description = io.optString("description", ""),
                                 qty = SystemStabilityEngine.safeJsonQuantity(io, "qty"),
                                 price = SystemStabilityEngine.safeJsonMoney(io, "price"),
-                                position = j
+                                position = j,
+                                itemType = tz.mengidata.app.data.accounting.InvoiceLabourEngine.normalizeStoredType(
+                                    io.optString("itemType", "")
+                                )
                             )
                         }
-                        if (items.isNotEmpty()) invoiceDao.insertItems(items)
                     }
+                    val linkedId = syncInvoiceTransactionLocked(inv, items)
+                    invoiceDao.upsertInvoice(inv.copy(linkedTxnId = linkedId))
+                    invoiceDao.deleteItemsForInvoice(invId)
+                    if (items.isNotEmpty()) invoiceDao.insertItems(items)
                 }
                 "savings_goal" -> {
                     val gId = o.optString("id").ifBlank { "svg_${UUID.randomUUID()}" }
@@ -2814,6 +2850,7 @@ class FinanceRepository(
                     put("description", item.description)
                     put("qty", FinancialMathEngine.safeQuantity(item.qty))
                     put("price", FinancialMathEngine.safeMoney(item.price))
+                    put("itemType", item.itemType)
                 })
             }
             invArray.put(JSONObject().apply {
@@ -2855,6 +2892,7 @@ class FinanceRepository(
                 put("notes", b.notes)
                 put("linkedTxnId", b.linkedTxnId)
                 put("createdAt", b.createdAt)
+                put("billScope", b.billScope)
             })
         }
         root.put("bills", billsArray)
@@ -3009,7 +3047,10 @@ class FinanceRepository(
                         description = io.optString("description", ""),
                         qty = SystemStabilityEngine.safeJsonQuantity(io, "qty"),
                         price = SystemStabilityEngine.safeJsonMoney(io, "price"),
-                        position = j
+                        position = j,
+                        itemType = tz.mengidata.app.data.accounting.InvoiceLabourEngine.normalizeStoredType(
+                            io.optString("itemType", "")
+                        )
                     )
                 }
             }
@@ -3033,7 +3074,8 @@ class FinanceRepository(
                     recurring = o.optBoolean("recurring", false),
                     notes = o.optString("notes", ""),
                     linkedTxnId = o.optString("linkedTxnId").takeIf { it.isNotBlank() && it != "null" },
-                    createdAt = o.optString("createdAt", FormatUtils.todayIso())
+                    createdAt = o.optString("createdAt", FormatUtils.todayIso()),
+                    billScope = AutoAccountingEngine.normalizeBillScope(o.optString("billScope", ""))
                 )
             }
         }

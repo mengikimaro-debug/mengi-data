@@ -27,11 +27,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
@@ -68,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -92,8 +96,9 @@ import java.util.Locale
 import kotlin.math.roundToLong
 
 /**
- * Matte Android 17 summary card for Pending Transactions inside the Ledger bar,
- * showing remaining balances and partial/full payment counts.
+ * Flagship high-contrast Deep Navy Hero Summary Card for Pending Transactions,
+ * presenting razor-sharp white figures, clear Incoming vs Outgoing progress, and
+ * clean status counters without cluttered pill noise.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -115,65 +120,49 @@ fun PendingTransactionsSummaryCard(
     val pendingOutRemaining = remember(pendingOutItems) { pendingOutItems.filter { !it.isFullyPaid }.sumOf { it.remainingAmount } }
     val pendingOutPaid = remember(pendingOutItems) { pendingOutItems.sumOf { it.effectivePaidAmount } }
 
+    val totalRemainingAll = pendingInRemaining + pendingOutRemaining
     val totalAlreadySynced = pendingInReceived + pendingOutPaid
     val overdueCount = remember(pendingItems) { pendingItems.count { it.isOverdue } }
     val partialCount = remember(pendingItems) { pendingItems.count { it.isPartiallyPaid } }
     val fullPaidCount = remember(pendingItems) { pendingItems.count { it.isFullyPaid } }
+    val openCount = pendingInCount + pendingOutCount
     val inRatio = if (pendingInTotal > 0.005) (pendingInReceived / pendingInTotal).toFloat().coerceIn(0f, 1f) else 0f
+    val outRatio = if (pendingOutTotal > 0.005) (pendingOutPaid / pendingOutTotal).toFloat().coerceIn(0f, 1f) else 0f
 
-    MengiCard(
-        modifier = modifier.testTag("pending_txns_summary_card"),
-        contentPadding = 16.dp
+    val heroInkPrimary = Color(0xFFFFFFFF)
+    val heroInkSecondary = Color(0xFFD5E1EE)
+    val heroTileBg = Color.White.copy(alpha = if (colors.isDark) 0.08f else 0.11f)
+    val heroTileBorder = Color.White.copy(alpha = if (colors.isDark) 0.16f else 0.20f)
+    val incomingAccent = Color(0xFF93C5FD)
+    val outgoingAccent = Color(0xFFFCA5A5)
+
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = colors.heroStart,
+        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF334254) else Color(0xFF284263)),
+        shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("pending_txns_summary_card")
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Schedule,
-                    contentDescription = null,
-                    tint = colors.warning,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = tr(language, "Muhtasari wa Miamala Inayosubiri", "Pending Transactions Summary"),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            StatusPill(
-                text = if (overdueCount > 0) {
-                    tr(language, "$overdueCount zimechelewa", "$overdueCount overdue")
-                } else {
-                    tr(language, "${pendingInCount + pendingOutCount} bado", "${pendingInCount + pendingOutCount} open")
-                },
-                containerColor = if (overdueCount > 0) colors.expenseSoft else colors.warningSoft,
-                contentColor = if (overdueCount > 0) colors.expense else colors.warning
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // Section 1: Spacious Full-Width Pending Incoming Card (Recognized as Income / Mapato)
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = colors.incomeSoft,
-            border = BorderStroke(1.dp, colors.cardBorder),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("pending_summary_incoming_tile")
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
+                    )
+                )
         ) {
+            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
+
             Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // Header Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -181,214 +170,278 @@ fun PendingTransactionsSummaryCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ArrowDownward,
-                            contentDescription = null,
-                            tint = colors.income,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Text(
-                            text = tr(language, "Inayosubiri Kuingia · MAPATO", "Pending Incoming · INCOME"),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colors.income
-                        )
-                    }
-                    StatusPill(
-                        text = tr(language, "$pendingInCount wazi", "$pendingInCount open"),
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = colors.income
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr(language, "Bado Kuingia", "Remaining In"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = FormatUtils.formatMoney(pendingInRemaining, currency),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colors.warning
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = tr(language, "✓ Imeshaingia (Mapato)", "✓ Received (Income)"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = FormatUtils.formatMoney(pendingInReceived, currency),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colors.income
-                        )
-                    }
-                }
-
-                if (pendingInTotal > 0.005) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
-                    ) {
-                        if (inRatio > 0.01f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(inRatio)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(colors.income)
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(heroTileBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = heroInkPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = tr(language, "Miamala Inayosubiri", "Pending Transactions"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = heroInkPrimary
+                            )
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Salio Linalosubiri Kukamilika",
+                                    "Total Remaining Balance"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = heroInkSecondary
                             )
                         }
                     }
-                    Text(
-                        text = tr(
-                            language,
-                            "Jumla Tarajiwa: ${FormatUtils.formatMoney(pendingInTotal, currency)} (${(inRatio * 100).toInt()}% imeingia kwenye Mapato)",
-                            "Expected Total: ${FormatUtils.formatMoney(pendingInTotal, currency)} (${(inRatio * 100).toInt()}% synced to Income)"
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.income
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Section 2: Spacious Full-Width Pending Outgoing Card
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = colors.expenseSoft,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("pending_summary_outgoing_tile")
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f)
+                    Surface(
+                        shape = CircleShape,
+                        color = if (overdueCount > 0) Color(0xFF991B1B) else Color.White.copy(alpha = 0.16f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (overdueCount > 0) Color(0xFFFCA5A5).copy(alpha = 0.6f) else heroTileBorder
+                        )
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ArrowUpward,
-                            contentDescription = null,
-                            tint = colors.expense,
-                            modifier = Modifier.size(17.dp)
-                        )
                         Text(
-                            text = tr(language, "Inayosubiri Kulipa · MATUMIZI", "Pending Outgoing · EXPENSE"),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colors.expense
+                            text = if (overdueCount > 0) {
+                                tr(language, "$overdueCount Zimechelewa", "$overdueCount Overdue")
+                            } else {
+                                tr(language, "$openCount Wazi", "$openCount Open")
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = heroInkPrimary,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                         )
                     }
-                    StatusPill(
-                        text = tr(language, "$pendingOutCount wazi", "$pendingOutCount open"),
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = colors.expense
-                    )
                 }
 
+                // Big Crisp Total Remaining Headline
+                Text(
+                    text = FormatUtils.formatMoney(totalRemainingAll, currency),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = heroInkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                // Crisp 2-Column Split Tiles: Incoming vs Outgoing
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr(language, "Bado Kulipa", "Remaining Out"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = FormatUtils.formatMoney(pendingOutRemaining, currency),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colors.expense
-                        )
+                    // Left Tile: Pending Incoming (Mapato)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = heroTileBg,
+                        border = BorderStroke(1.dp, heroTileBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("pending_summary_incoming_tile")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowDownward,
+                                    contentDescription = null,
+                                    tint = incomingAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = tr(language, "Kuingia ($pendingInCount)", "Incoming ($pendingInCount)"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = incomingAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = FormatUtils.formatCompactMoney(pendingInRemaining, currency),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = heroInkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                            ) {
+                                if (inRatio > 0.01f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(inRatio)
+                                            .fillMaxHeight()
+                                            .clip(CircleShape)
+                                            .background(incomingAccent)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Imepokea ${FormatUtils.formatCompactMoney(pendingInReceived, currency)} (${(inRatio * 100).toInt()}%)",
+                                    "Received ${FormatUtils.formatCompactMoney(pendingInReceived, currency)} (${(inRatio * 100).toInt()}%)"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = heroInkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = tr(language, "✓ Umelipa Tayari", "✓ Paid So Far"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = FormatUtils.formatMoney(pendingOutPaid, currency),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-                if (pendingOutTotal > 0.005) {
-                    Text(
-                        text = tr(
-                            language,
-                            "Jumla ya Ahadi ya Kulipa: ${FormatUtils.formatMoney(pendingOutTotal, currency)}",
-                            "Total Outgoing Commitment: ${FormatUtils.formatMoney(pendingOutTotal, currency)}"
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
 
-        if (partialCount > 0 || fullPaidCount > 0 || totalAlreadySynced > 0.005) {
-            Spacer(Modifier.height(10.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (totalAlreadySynced > 0.005) {
-                    StatusPill(
-                        text = tr(
-                            language,
-                            "Auto-Sync: ${FormatUtils.formatMoney(totalAlreadySynced, currency)}",
-                            "Auto-Synced: ${FormatUtils.formatMoney(totalAlreadySynced, currency)}"
-                        ),
-                        containerColor = colors.incomeSoft,
-                        contentColor = colors.income
-                    )
+                    // Right Tile: Pending Outgoing (Matumizi)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = heroTileBg,
+                        border = BorderStroke(1.dp, heroTileBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("pending_summary_outgoing_tile")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowUpward,
+                                    contentDescription = null,
+                                    tint = outgoingAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = tr(language, "Kulipa ($pendingOutCount)", "Outgoing ($pendingOutCount)"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = outgoingAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = FormatUtils.formatCompactMoney(pendingOutRemaining, currency),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = heroInkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                            ) {
+                                if (outRatio > 0.01f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(outRatio)
+                                            .fillMaxHeight()
+                                            .clip(CircleShape)
+                                            .background(outgoingAccent)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Umelipa ${FormatUtils.formatCompactMoney(pendingOutPaid, currency)} (${(outRatio * 100).toInt()}%)",
+                                    "Paid ${FormatUtils.formatCompactMoney(pendingOutPaid, currency)} (${(outRatio * 100).toInt()}%)"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = heroInkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
-                if (partialCount > 0) {
-                    StatusPill(
-                        text = tr(language, "$partialCount Malipo Nusu", "$partialCount Partial"),
-                        containerColor = colors.warningSoft,
-                        contentColor = colors.warning
-                    )
-                }
-                if (fullPaidCount > 0) {
-                    StatusPill(
-                        text = tr(language, "$fullPaidCount Kamili Chote", "$fullPaidCount Completed"),
-                        containerColor = colors.incomeSoft,
-                        contentColor = colors.income
-                    )
+
+                // Clean Bottom Stats Strip (Auto-Synced, Partial, Completed)
+                if (partialCount > 0 || fullPaidCount > 0 || totalAlreadySynced > 0.005) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (totalAlreadySynced > 0.005) {
+                            Surface(
+                                shape = CircleShape,
+                                color = heroTileBg,
+                                border = BorderStroke(0.8.dp, heroTileBorder)
+                            ) {
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Auto-Sync: ${FormatUtils.formatCompactMoney(totalAlreadySynced, currency)}",
+                                        "Synced: ${FormatUtils.formatCompactMoney(totalAlreadySynced, currency)}"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = heroInkPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        if (partialCount > 0) {
+                            Surface(
+                                shape = CircleShape,
+                                color = heroTileBg,
+                                border = BorderStroke(0.8.dp, heroTileBorder)
+                            ) {
+                                Text(
+                                    text = tr(language, "$partialCount Nusu", "$partialCount Partial"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = heroInkPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        if (fullPaidCount > 0) {
+                            Surface(
+                                shape = CircleShape,
+                                color = heroTileBg,
+                                border = BorderStroke(0.8.dp, heroTileBorder)
+                            ) {
+                                Text(
+                                    text = tr(language, "$fullPaidCount Kamili", "$fullPaidCount Paid Full"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = incomingAccent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -407,9 +460,9 @@ private fun pendingInitials(item: PendingTransactionEntity): String {
 }
 
 /**
- * Conversation-style inbox list for Pending Payments inside the Ledger bar.
- * Displays compact, scannable threads (initials avatar + status dot, name/title,
- * 1-line details preview, date & amount). Tapping any row opens the compact popup view.
+ * Clean, spacious card list for Pending Payments inside the Transactions screen.
+ * Each pending record gets its own crisp framed Pure White / Matte Dark card with clear typography,
+ * a structured 3-column payment breakdown strip, progress bar, and zero cluttered pill soup.
  */
 @Composable
 fun PendingConversationListCard(
@@ -419,32 +472,23 @@ fun PendingConversationListCard(
     onSelectItem: (PendingTransactionEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = LocalMengiColors.current
-    MengiCard(
-        modifier = modifier.testTag("pending_conversation_list_card"),
-        contentPadding = 0.dp
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("pending_conversation_list_card"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            items.forEachIndexed { index, item ->
-                PendingConversationListRow(
-                    item = item,
-                    currency = currency,
-                    language = language,
-                    onClick = { onSelectItem(item) }
-                )
-                if (index < items.lastIndex) {
-                    HorizontalDivider(
-                        color = colors.cardBorder,
-                        thickness = 0.8.dp,
-                        modifier = Modifier.padding(start = 74.dp, end = 14.dp)
-                    )
-                }
-            }
+        items.forEach { item ->
+            PendingConversationListRow(
+                item = item,
+                currency = currency,
+                language = language,
+                onClick = { onSelectItem(item) }
+            )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PendingConversationListRow(
     item: PendingTransactionEntity,
@@ -457,226 +501,316 @@ private fun PendingConversationListRow(
 
     val statusBg = when {
         item.isFullyPaid -> colors.incomeSoft
+        item.isOverdue -> colors.expenseSoft
         item.isPartiallyPaid -> colors.warningSoft
+        item.isIncome -> colors.incomeSoft
         else -> colors.expenseSoft
     }
     val statusFg = when {
         item.isFullyPaid -> colors.income
+        item.isOverdue -> colors.expense
         item.isPartiallyPaid -> colors.warning
+        item.isIncome -> colors.income
         else -> colors.expense
     }
     val statusLabel = when {
         item.isFullyPaid -> if (item.isIncome) tr(language, "Amelipa Chote", "Received Full") else tr(language, "Nimelipa Chote", "Paid Full")
-        item.isPartiallyPaid -> if (item.isIncome) tr(language, "Nimelipwa Nusu", "Paid Partial") else tr(language, "Nimelipa Nusu", "Paid Partial")
+        item.isOverdue -> tr(language, "Imechelewa", "Overdue")
+        item.isPartiallyPaid -> if (item.isIncome) tr(language, "Amelipa Nusu", "Paid Partial") else tr(language, "Nimelipa Nusu", "Paid Partial")
         else -> if (item.isIncome) tr(language, "Hajanilipa", "Unpaid") else tr(language, "Sijalipa", "Unpaid")
     }
 
     val primaryTitle = item.party.trim().ifBlank { item.description.trim() }
-    val previewLine = buildList {
+    val subtitleLine = buildList {
         if (item.party.isNotBlank() && item.description.isNotBlank()) {
             add(item.description.trim())
+        }
+        if (item.category.isNotBlank()) {
+            add(FormatUtils.localizedCategory(item.category, language))
         }
         if (item.details.isNotBlank()) {
             add(item.details.trim())
         }
+    }.joinToString(" · ")
+
+    val footerMeta = buildList {
+        add(
+            if (item.isIncome) tr(language, "Kuingia (Mapato)", "Incoming")
+            else tr(language, "Kulipa (Matumizi)", "Outgoing")
+        )
+        if (item.method.isNotBlank()) {
+            add(FormatUtils.localizedMethod(item.method, language))
+        }
         if (item.location.isNotBlank()) {
             add(item.location.trim())
-        }
-        if (isEmpty() && item.phoneNumber.isNotBlank()) {
+        } else if (item.phoneNumber.isNotBlank()) {
             add(item.phoneNumber.trim())
-        }
-        if (isEmpty()) {
-            add(FormatUtils.localizedCategory(item.category, language))
         }
     }.joinToString(" · ")
 
     Surface(
         onClick = onClick,
-        color = Color.Transparent,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (item.isOverdue) colors.expense.copy(alpha = 0.45f) else colors.cardBorder
+        ),
+        tonalElevation = 0.dp,
+        shadowElevation = if (colors.isDark) 0.dp else 1.5.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 84.dp)
             .testTag("pending_txn_card_${item.id}")
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Avatar with live payment-status dot
-            Box(modifier = Modifier.padding(top = 2.dp).size(48.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(statusBg)
-                        .align(Alignment.Center),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = initials,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = statusFg,
-                        maxLines = 1
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(13.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(2.dp)
-                        .clip(CircleShape)
-                        .background(statusFg)
-                        .align(Alignment.BottomEnd)
-                )
-            }
-
-            // Roomy multi-line content with zero badge truncation
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            // Tier 1: Avatar + Clear Bold Name/Subtitle + Prominent Total Amount & Date
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Column(
+                Box(modifier = Modifier.size(46.dp)) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(statusBg),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = primaryTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2
-                        )
-                        if (previewLine.isNotBlank()) {
-                            Text(
-                                text = previewLine,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2
-                            )
-                        }
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = (if (item.isIncome) "+" else "-") + FormatUtils.formatMoney(item.amount, currency),
+                            text = initials,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (item.isIncome) colors.income else statusFg
+                            color = statusFg,
+                            maxLines = 1
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(2.dp)
+                            .clip(CircleShape)
+                            .background(if (item.isIncome) colors.income else colors.expense)
+                            .align(Alignment.BottomEnd),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (item.isIncome) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(10.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = primaryTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (subtitleLine.isNotBlank()) {
+                        Text(
+                            text = subtitleLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = (if (item.isIncome) "+" else "-") + FormatUtils.formatMoney(item.amount, currency),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (item.isIncome) colors.income else colors.expense,
+                        maxLines = 1
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CalendarToday,
+                            contentDescription = null,
+                            tint = if (item.isOverdue) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(11.dp)
                         )
                         Text(
                             text = FormatUtils.friendlyDateLabel(item.expectedDate, language),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (item.isOverdue) FontWeight.Bold else FontWeight.Medium,
-                            color = if (item.isOverdue) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (item.isOverdue) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 }
+            }
 
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+            // Tier 2: Structured Clean Payment Breakdown Strip (Replaces cluttered pills!)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = colors.subtleSurface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    StatusPill(
-                        text = if (item.isIncome) {
-                            tr(language, "Mapato · Kuingia", "Income · In")
-                        } else {
-                            tr(language, "Matumizi · Kulipa", "Expense · Out")
-                        },
-                        containerColor = if (item.isIncome) colors.incomeSoft else colors.subtleSurface,
-                        contentColor = if (item.isIncome) colors.income else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (item.category.isNotBlank()) {
-                        StatusPill(
-                            text = FormatUtils.localizedCategory(item.category, language),
-                            containerColor = colors.subtleSurface,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    StatusPill(
-                        text = statusLabel,
-                        containerColor = statusBg,
-                        contentColor = statusFg
-                    )
-                    if (item.effectivePaidAmount > 0.005) {
-                        StatusPill(
-                            text = if (item.isIncome) {
-                                tr(
-                                    language,
-                                    "✓ Nimepokea ${FormatUtils.formatMoney(item.effectivePaidAmount, currency)}",
-                                    "✓ Received ${FormatUtils.formatMoney(item.effectivePaidAmount, currency)}"
-                                )
-                            } else {
-                                tr(
-                                    language,
-                                    "✓ Nimelipa ${FormatUtils.formatMoney(item.effectivePaidAmount, currency)}",
-                                    "✓ Paid ${FormatUtils.formatMoney(item.effectivePaidAmount, currency)}"
-                                )
-                            },
-                            containerColor = colors.incomeSoft,
-                            contentColor = colors.income
-                        )
-                    }
-                    if (!item.isFullyPaid) {
-                        val leftWord = if (item.isIncome) {
-                            tr(language, "Bado Kuingia", "Remaining In")
-                        } else {
-                            tr(language, "Bado Kulipa", "Remaining Out")
-                        }
-                        StatusPill(
-                            text = "$leftWord ${FormatUtils.formatMoney(item.remainingAmount, currency)}",
-                            containerColor = if (item.isIncome) colors.warningSoft else colors.expenseSoft,
-                            contentColor = if (item.isIncome) colors.warning else colors.expense
-                        )
-                    }
-                    if (item.isOverdue) {
-                        StatusPill(
-                            text = tr(language, "Imechelewa", "Overdue"),
-                            containerColor = colors.expenseSoft,
-                            contentColor = colors.expense
-                        )
-                    }
-                }
-
-                if (item.isPartiallyPaid) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(5.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        // Col 1: Status
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = tr(language, "Hali", "Status"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = statusFg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        // Col 2: Received / Paid so far
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = if (item.isIncome) tr(language, "Imepokea", "Received") else tr(language, "Umelipa", "Paid"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (item.effectivePaidAmount > 0.005) colors.income else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+
+                        // Col 3: Remaining
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = tr(language, "Bado", "Remaining"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (item.isFullyPaid) {
+                                    tr(language, "TSh 0", "TSh 0")
+                                } else {
+                                    FormatUtils.formatCompactMoney(item.remainingAmount, currency)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (item.isFullyPaid) colors.income else colors.expense,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    // Clean Progress Bar when partially or fully paid
+                    if (item.effectivePaidAmount > 0.005) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(item.paymentProgressRatio)
-                                    .fillMaxHeight()
+                                    .weight(1f)
+                                    .height(6.dp)
                                     .clip(CircleShape)
-                                    .background(if (item.isIncome) colors.income else colors.warning)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(item.paymentProgressRatio.coerceIn(0.03f, 1f))
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(if (item.isFullyPaid) colors.income else colors.warning)
+                                )
+                            }
+                            Text(
+                                text = "${(item.paymentProgressRatio * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        Text(
-                            text = "${(item.paymentProgressRatio * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
+                }
+            }
+
+            // Tier 3: Clean Single-Line Meta Footer + Action Indicator
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = footerMeta,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = tr(language, "Simamia", "Manage"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
@@ -719,40 +853,44 @@ fun PendingTransactionDetailPopup(
     }
     val hasContactInfo = item.party.isNotBlank() || item.phoneNumber.isNotBlank() || item.location.isNotBlank()
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, colors.cardBorder),
-            tonalElevation = 2.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 348.dp)
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 440.dp)
                 .testTag("pending_detail_popup_${item.id}")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Header: Avatar + Name/Title + Close Button
+                // Header: Squircle Avatar + Crisp Name/Title + 48dp Close Button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
                             .background(statusBg),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = initials,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = statusFg
                         )
@@ -763,18 +901,18 @@ fun PendingTransactionDetailPopup(
                     ) {
                         Text(
                             text = item.party.ifBlank { item.description },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (item.party.isNotBlank()) {
                             Text(
                                 text = item.description,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -782,34 +920,35 @@ fun PendingTransactionDetailPopup(
                     Surface(
                         onClick = onDismiss,
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("close_pending_popup_btn")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = tr(language, "Funga", "Close"),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
 
-                // Compact Status & Payment Breakdown Card
+                // Crisp Status & Payment Breakdown Card
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(20.dp),
+                    color = colors.subtleSurface,
                     border = BorderStroke(1.dp, colors.cardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("pending_txn_payment_status_${item.id}")
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -823,59 +962,66 @@ fun PendingTransactionDetailPopup(
                             )
                             StatusPill(
                                 text = FormatUtils.friendlyDateLabel(item.expectedDate, language),
-                                containerColor = if (item.isOverdue) colors.expenseSoft else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = if (item.isOverdue) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant
+                                containerColor = if (item.isOverdue) colors.expenseSoft else MaterialTheme.colorScheme.surface,
+                                contentColor = if (item.isOverdue) colors.expense else MaterialTheme.colorScheme.onSurface
                             )
                         }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Text(
                                     text = tr(language, "Jumla", "Total"),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = FormatUtils.formatCompactMoney(item.amount, currency),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1
                                 )
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Text(
-                                    text = if (item.isIncome) tr(language, "Nimelipwa", "Received") else tr(language, "Nimelipa", "Paid"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.income
+                                    text = if (item.isIncome) tr(language, "Imepokea", "Received") else tr(language, "Umelipa", "Paid"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = FormatUtils.formatCompactMoney(item.effectivePaidAmount, currency),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = colors.income,
                                     maxLines = 1
                                 )
                             }
                             Column(
                                 modifier = Modifier.weight(1f),
-                                horizontalAlignment = Alignment.End
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
                                     text = tr(language, "Bado", "Left"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (item.isFullyPaid) colors.income else colors.expense
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = if (item.isFullyPaid) {
-                                        tr(language, "0 (Chote)", "0 (Full)")
+                                        tr(language, "TSh 0", "TSh 0")
                                     } else {
                                         FormatUtils.formatCompactMoney(item.remainingAmount, currency)
                                     },
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (item.isFullyPaid) colors.income else colors.expense,
                                     maxLines = 1
@@ -883,22 +1029,34 @@ fun PendingTransactionDetailPopup(
                             }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (item.paymentProgressRatio > 0.005f) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(item.paymentProgressRatio)
-                                        .fillMaxHeight()
-                                        .clip(CircleShape)
-                                        .background(if (item.isFullyPaid) colors.income else colors.warning)
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            ) {
+                                if (item.paymentProgressRatio > 0.005f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(item.paymentProgressRatio.coerceIn(0.03f, 1f))
+                                            .fillMaxHeight()
+                                            .clip(CircleShape)
+                                            .background(if (item.isFullyPaid) colors.income else colors.warning)
+                                    )
+                                }
                             }
+                            Text(
+                                text = "${(item.paymentProgressRatio * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
 
                         Row(
@@ -926,23 +1084,23 @@ fun PendingTransactionDetailPopup(
                     }
                 }
 
-                // Contact & Details Card (Jina, Simu, Eneo, Maelezo)
+                // Contact & Details Card (Simu, Eneo, Maelezo, Kundi)
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(20.dp),
+                    color = colors.subtleSurface,
                     border = BorderStroke(1.dp, colors.cardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("pending_txn_details_${item.id}")
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (hasContactInfo) {
+                        if (hasContactInfo && (item.phoneNumber.isNotBlank() || item.location.isNotBlank())) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (item.phoneNumber.isNotBlank()) {
@@ -953,22 +1111,22 @@ fun PendingTransactionDetailPopup(
                                         },
                                         shape = CircleShape,
                                         color = MaterialTheme.colorScheme.primaryContainer,
-                                        modifier = Modifier.heightIn(min = 34.dp)
+                                        modifier = Modifier.heightIn(min = 48.dp)
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Phone,
                                                 contentDescription = tr(language, "Piga simu", "Call"),
                                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(14.dp)
+                                                modifier = Modifier.size(16.dp)
                                             )
                                             Text(
                                                 text = item.phoneNumber,
-                                                style = MaterialTheme.typography.labelMedium,
+                                                style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 maxLines = 1
@@ -981,52 +1139,55 @@ fun PendingTransactionDetailPopup(
                                     Row(
                                         modifier = Modifier.weight(1f),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.LocationOn,
                                             contentDescription = tr(language, "Eneo", "Location"),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(15.dp)
+                                            modifier = Modifier.size(17.dp)
                                         )
                                         Text(
                                             text = item.location,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
                             }
-                            if (item.phoneNumber.isNotBlank() || item.location.isNotBlank()) {
-                                HorizontalDivider(color = colors.cardBorder, thickness = 0.8.dp)
-                            }
+                            HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
                         }
 
                         Row(
                             verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Notes,
                                 contentDescription = tr(language, "Maelezo", "Details"),
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(18.dp)
                             )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Text(
                                     text = tr(language, "Maelezo", "Details"),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
-                                Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = item.details.ifBlank {
                                         tr(language, "Hakuna maelezo ya ziada.", "No extra details added.")
                                     },
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = if (item.details.isBlank()) {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     } else {
@@ -1036,25 +1197,44 @@ fun PendingTransactionDetailPopup(
                             }
                         }
 
-                        Text(
-                            text = "${FormatUtils.localizedCategory(item.category, language)} · ${FormatUtils.localizedMethod(item.method, language)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = FormatUtils.localizedCategory(item.category, language),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = FormatUtils.localizedMethod(item.method, language),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
-                // Compact Action Row 1: Partial/Full Payment + Post to Ledger
+                // Action Row 1: Partial/Full Payment + Post to Ledger
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (!item.isFullyPaid) {
                         OutlinedButton(
                             onClick = onRecordPayment,
                             shape = CircleShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -1063,12 +1243,13 @@ fun PendingTransactionDetailPopup(
                             Icon(
                                 imageVector = Icons.Rounded.Payments,
                                 contentDescription = null,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(17.dp)
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(
                                 text = tr(language, "Ongeza Malipo", "Pay Part"),
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1078,6 +1259,7 @@ fun PendingTransactionDetailPopup(
                     Button(
                         onClick = onCompleteToLedger,
                         shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -1086,15 +1268,16 @@ fun PendingTransactionDetailPopup(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(17.dp)
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text(
                             text = if (item.isFullyPaid) {
                                 tr(language, "Hamishia Ledger", "Move to Ledger")
                             } else {
                                 tr(language, "Malizia Chote", "Finish Full")
                             },
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1102,10 +1285,10 @@ fun PendingTransactionDetailPopup(
                     }
                 }
 
-                // Compact Action Row 2: Edit + Delete
+                // Action Row 2: Edit + Delete
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     FilledTonalButton(
                         onClick = onEdit,
@@ -1118,11 +1301,13 @@ fun PendingTransactionDetailPopup(
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = null,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(17.dp)
                         )
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = tr(language, "Hariri", "Edit"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
                     }
@@ -1130,7 +1315,7 @@ fun PendingTransactionDetailPopup(
                     OutlinedButton(
                         onClick = onDelete,
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, colors.expense.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, colors.expense.copy(alpha = 0.5f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.expense),
                         modifier = Modifier
                             .weight(1f)
@@ -1140,11 +1325,13 @@ fun PendingTransactionDetailPopup(
                         Icon(
                             imageVector = Icons.Rounded.Delete,
                             contentDescription = null,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(17.dp)
                         )
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = tr(language, "Futa", "Delete"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
                     }
@@ -1187,22 +1374,22 @@ fun PendingPaymentUpdateSheet(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 6.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 335.dp)
-                .heightIn(max = 415.dp)
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 440.dp)
+                .heightIn(max = 580.dp)
                 .testTag("pending_payment_small_pop_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 13.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1211,16 +1398,26 @@ fun PendingPaymentUpdateSheet(
                 ) {
                     Text(
                         text = tr(language, "Rekodi Malipo", "Record Payment"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            Icons.Rounded.Close,
-                            contentDescription = tr(language, "Funga", "Close"),
-                            modifier = Modifier.size(17.dp)
-                        )
+                    Surface(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = tr(language, "Funga", "Close"),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
 
@@ -1229,48 +1426,54 @@ fun PendingPaymentUpdateSheet(
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = item.description,
-                                style = MaterialTheme.typography.labelLarge,
+                                text = item.party.ifBlank { item.description },
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (item.party.isNotBlank() || item.phoneNumber.isNotBlank()) {
+                            val subInfo = listOf(
+                                item.description.takeIf { item.party.isNotBlank() }.orEmpty(),
+                                item.phoneNumber,
+                                item.location
+                            ).filter { it.isNotBlank() }.joinToString(" · ")
+                            if (subInfo.isNotBlank()) {
                                 Text(
-                                    text = listOf(item.party, item.phoneNumber, item.location)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = subInfo,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
                                     text = tr(language, "Jumla: ${FormatUtils.formatCompactMoney(item.amount, currency)}", "Total: ${FormatUtils.formatCompactMoney(item.amount, currency)}"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = tr(language, "Bado: ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)}", "Rem: ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)}"),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = colors.expense
                                 )
@@ -1291,17 +1494,17 @@ fun PendingPaymentUpdateSheet(
                                 } else {
                                     tr(language, "Kiasi Nilicholipa Sasa ($currency)", "Amount Paid Now ($currency)")
                                 },
-                                style = MaterialTheme.typography.labelSmall
+                                style = MaterialTheme.typography.labelMedium
                             )
                         },
                         placeholder = {
                             Text(
                                 "${(item.remainingAmount / 2.0).roundToLong()}",
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodyMedium
                             )
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        textStyle = MaterialTheme.typography.bodyMedium,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                         singleLine = true,
                         shape = OneUiFieldShape,
                         colors = oneUiTextFieldColors(),
@@ -1315,7 +1518,7 @@ fun PendingPaymentUpdateSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
                                 Triple(0.25, "25%", "pending_quick_25"),
@@ -1333,12 +1536,13 @@ fun PendingPaymentUpdateSheet(
                                     label = {
                                         Text(
                                             text = "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
                                         )
                                     },
                                     modifier = Modifier
-                                        .height(32.dp)
+                                        .height(38.dp)
                                         .testTag(tag)
                                 )
                             }
@@ -1347,7 +1551,7 @@ fun PendingPaymentUpdateSheet(
 
                     if (addedAmount > 0.0) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = if (projectedRemaining <= 0.005) colors.incomeSoft else colors.warningSoft,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1361,10 +1565,10 @@ fun PendingPaymentUpdateSheet(
                                         "Paid: ${FormatUtils.formatCompactMoney(projectedPaid, currency)} • Rem ${FormatUtils.formatCompactMoney(projectedRemaining, currency)}"
                                     )
                                 },
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (projectedRemaining <= 0.005) colors.income else colors.warning,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                             )
                         }
                     }
@@ -1373,12 +1577,13 @@ fun PendingPaymentUpdateSheet(
                         Text(
                             text = errorText!!,
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
                             if (addedAmount <= 0.0) {
@@ -1388,28 +1593,29 @@ fun PendingPaymentUpdateSheet(
                             onRecordPartialPayment(addedAmount)
                         },
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(38.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("confirm_partial_payment_btn")
                     ) {
                         Text(
                             tr(language, "Hifadhi & Sawazisha Kiasi", "Save & Auto-Sync Amount"),
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
                         )
                     }
 
                     FilledTonalButton(
                         onClick = onMarkFullyPaid,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(38.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("confirm_full_payment_btn")
                     ) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = tr(
@@ -1417,9 +1623,10 @@ fun PendingPaymentUpdateSheet(
                                 "Kamilisha Chote (${FormatUtils.formatCompactMoney(item.amount, currency)})",
                                 "Mark Full (${FormatUtils.formatCompactMoney(item.amount, currency)})"
                             ),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1564,24 +1771,24 @@ fun PendingTransactionEditorSheet(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 6.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 345.dp)
-                .heightIn(max = 465.dp)
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 480.dp)
+                .heightIn(max = 680.dp)
                 .testTag("pending_editor_small_pop_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 13.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Compact Small-Size Pop-View Header
+                // Crisp Modal Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1593,31 +1800,38 @@ fun PendingTransactionEditorSheet(
                         } else {
                             tr(language, "Hariri Unaosubiri", "Edit Pending")
                         },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(
+                    Surface(
                         onClick = onDismiss,
+                        shape = CircleShape,
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(48.dp)
                             .testTag("close_pending_editor_btn")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = tr(language, "Funga", "Close"),
-                            modifier = Modifier.size(17.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = tr(language, "Funga", "Close"),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
 
-                // Scrollable Small Pop-View Body
+                // Scrollable Body
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OneUiSegmentedTabs(
                         options = listOf(
@@ -1887,12 +2101,13 @@ fun PendingTransactionEditorSheet(
                                         label = {
                                             Text(
                                                 "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1
                                             )
                                         },
                                         modifier = Modifier
-                                            .height(32.dp)
+                                            .height(38.dp)
                                             .testTag(tag)
                                     )
                                 }
@@ -1902,13 +2117,13 @@ fun PendingTransactionEditorSheet(
 
                     if (parsedTotal > 0.0) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = when (paymentMode) {
                                 2 -> colors.incomeSoft
                                 1 -> colors.warningSoft
-                                else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                else -> colors.subtleSurface
                             },
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            border = BorderStroke(1.dp, colors.cardBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("pending_balance_preview")
@@ -1916,24 +2131,24 @@ fun PendingTransactionEditorSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = (if (type == "income") tr(language, "Nimelipwa: ", "Received: ") else tr(language, "Nimelipa: ", "Paid: ")) +
+                                    text = (if (type == "income") tr(language, "Imepokea: ", "Received: ") else tr(language, "Umelipa: ", "Paid: ")) +
                                         FormatUtils.formatCompactMoney(computedPaid, currency),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.income
                                 )
                                 Text(
                                     text = tr(language, "Bado: ", "Rem: ") + if (computedRemaining <= 0.005) {
-                                        tr(language, "0 (Kamili)", "0 (Full)")
+                                        tr(language, "TSh 0 (Kamili)", "TSh 0 (Full)")
                                     } else {
                                         FormatUtils.formatCompactMoney(computedRemaining, currency)
                                     },
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (computedRemaining <= 0.005) colors.income else colors.expense
                                 )
@@ -1944,7 +2159,7 @@ fun PendingTransactionEditorSheet(
                     OutlinedTextField(
                         value = details,
                         onValueChange = { details = it },
-                        label = { Text(tr(language, "Maelezo ya Muamala (Hiari)", "Transaction Details / Notes"), style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(tr(language, "Maelezo ya Muamala (Hiari)", "Transaction Details / Notes"), style = MaterialTheme.typography.labelMedium) },
                         textStyle = MaterialTheme.typography.bodyMedium,
                         singleLine = true,
                         shape = OneUiFieldShape,
@@ -1954,10 +2169,10 @@ fun PendingTransactionEditorSheet(
                             .testTag("pending_details_input")
                     )
 
-                    // Compact Payment Method Strip
+                    // Crisp Payment Method Strip
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FormatUtils.paymentMethods.forEach { m ->
@@ -1965,22 +2180,22 @@ fun PendingTransactionEditorSheet(
                             Surface(
                                 onClick = { method = m },
                                 shape = CircleShape,
-                                color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
+                                color = if (selectedMethod) MaterialTheme.colorScheme.primary else colors.subtleSurface,
                                 border = BorderStroke(
-                                    0.8.dp,
-                                    if (selectedMethod) MaterialTheme.colorScheme.secondary else colors.cardBorder
+                                    1.dp,
+                                    if (selectedMethod) MaterialTheme.colorScheme.primary else colors.cardBorder
                                 ),
-                                modifier = Modifier.height(28.dp)
+                                modifier = Modifier.height(36.dp)
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = FormatUtils.localizedMethod(m, language),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selectedMethod) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selectedMethod) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selectedMethod) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (selectedMethod) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -1991,27 +2206,32 @@ fun PendingTransactionEditorSheet(
                         Text(
                             text = errorText!!,
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
 
-                // Compact Sticky Footer Actions
+                // Sticky Footer Actions (48dp touch target)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("cancel_pending_txn_btn")
                     ) {
-                        Text(tr(language, "Ghairi", "Cancel"), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            tr(language, "Ghairi", "Cancel"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     Button(
                         onClick = {
@@ -2074,15 +2294,16 @@ fun PendingTransactionEditorSheet(
                         },
                         enabled = true,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1.4f)
-                            .height(40.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("save_pending_txn_btn")
                     ) {
                         Text(
                             tr(language, "Hifadhi Inayosubiri", "Save Pending"),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

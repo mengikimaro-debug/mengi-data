@@ -11,6 +11,7 @@ import tz.mengidata.app.data.accounting.HigherBillCategory
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
+import tz.mengidata.app.i18n.FormatUtils
 
 class BillsComparisonEngineTest {
 
@@ -216,5 +217,74 @@ class BillsComparisonEngineTest {
         )
         assertEquals(1, fiberOnly.size)
         assertEquals("Mtandao Fiber", fiberOnly.first().entries.first().title)
+    }
+
+    @Test
+    fun explicitBillScopeKeepsHouseholdAndPersonalStrictlySeparatedWithRealCategories() {
+        val today = "2026-05-22"
+
+        val householdElectricity = BillEntity(
+            id = "b_hh_luku",
+            name = "LUKU",
+            category = "Umeme & maji",
+            payee = "TANESCO",
+            amount = 55_000.0,
+            dueDate = today,
+            paid = true,
+            paidDate = today,
+            billScope = AutoAccountingEngine.BILL_SCOPE_HOUSEHOLD
+        )
+        val householdRent = BillEntity(
+            id = "b_hh_rent",
+            name = "Kodi ya Nyumba",
+            category = "Kodi ya pango",
+            payee = "Mwenye Nyumba",
+            amount = 350_000.0,
+            dueDate = today,
+            paid = false,
+            billScope = AutoAccountingEngine.BILL_SCOPE_HOUSEHOLD
+        )
+        val personalWithHomeKeyword = BillEntity(
+            id = "b_pers_home_office",
+            name = "Home Office Internet",
+            category = "Mtandao & simu",
+            payee = "TTCL",
+            amount = 75_000.0,
+            dueDate = today,
+            paid = false,
+            billScope = AutoAccountingEngine.BILL_SCOPE_PERSONAL
+        )
+
+        assertTrue(AutoAccountingEngine.isHouseholdBill(householdElectricity))
+        assertTrue(AutoAccountingEngine.isHouseholdBill(householdRent))
+        assertFalse(AutoAccountingEngine.isHouseholdBill(personalWithHomeKeyword))
+
+        val summary = BillsComparisonEngine.analyze(
+            bills = listOf(householdElectricity, householdRent, personalWithHomeKeyword),
+            transactions = emptyList(),
+            todayIso = today
+        )
+
+        val householdEntries = summary.dailyGroupsFor(BillCategoryTab.HOUSEHOLD).flatMap { it.entries }
+        val personalEntries = summary.dailyGroupsFor(BillCategoryTab.PERSONAL).flatMap { it.entries }
+
+        assertEquals(2, householdEntries.size)
+        assertEquals(405_000.0, summary.householdTotal, 0.01)
+        assertTrue(householdEntries.any { it.title == "LUKU" && it.category == "Umeme & maji" })
+        assertTrue(householdEntries.any { it.title == "Kodi ya Nyumba" && it.category == "Kodi ya pango" })
+
+        assertEquals(1, personalEntries.size)
+        assertEquals(75_000.0, summary.personalTotal, 0.01)
+        assertEquals("Home Office Internet", personalEntries.first().title)
+        assertEquals("Mtandao & simu", personalEntries.first().category)
+
+        // Ensure Personal bill category list never contains Household Bill, and Household list has full real categories
+        assertFalse(FormatUtils.personalBillCategories.any {
+            it.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+                it.equals("Bili ya Nyumbani", ignoreCase = true)
+        })
+        assertTrue(FormatUtils.householdBillCategories.containsAll(
+            listOf("Umeme & maji", "Maji", "Kodi ya pango", "Chakula", "Ulinzi & usafi")
+        ))
     }
 }

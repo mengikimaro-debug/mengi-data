@@ -92,10 +92,20 @@ data class InvoiceItemEntity(
     val description: String,
     val qty: Double = 1.0,
     val price: Double = 0.0,
-    val position: Int = 0
+    val position: Int = 0,
+    val itemType: String = "" // "" = auto-detect, "material" = Vifaa/Material, "labour" = Labour Charge/Ufundi
 ) {
     val lineTotal: Double
         get() = FinancialMathEngine.multiplyMoney(qty, price)
+
+    val resolvedItemType: String
+        get() = tz.mengidata.app.data.accounting.InvoiceLabourEngine.resolveEffectiveType(this)
+
+    val isLabourCharge: Boolean
+        get() = resolvedItemType == tz.mengidata.app.data.accounting.InvoiceLabourEngine.TYPE_LABOUR
+
+    val isMaterialItem: Boolean
+        get() = !isLabourCharge
 }
 
 data class InvoiceWithItems(
@@ -132,6 +142,12 @@ data class InvoiceWithItems(
     val balance: Double
         get() = mathBreakdown.balance
 
+    val labourSplit: tz.mengidata.app.data.accounting.InvoiceLabourSplit
+        get() = tz.mengidata.app.data.accounting.InvoiceLabourEngine.computeSplit(this)
+
+    val effectiveLedgerIncomePaid: Double
+        get() = labourSplit.recognizedIncomeAmountPaid
+
     val isDraft: Boolean
         get() = invoice.state == "draft"
 
@@ -162,7 +178,8 @@ data class BillEntity(
     val recurring: Boolean = false,
     val notes: String = "",
     val linkedTxnId: String? = null,
-    val createdAt: String = FormatUtils.nowIsoTimestamp()
+    val createdAt: String = FormatUtils.nowIsoTimestamp(),
+    val billScope: String = "" // "" = auto-detect legacy, "household" = Bili ya Nyumbani, "personal" = Bili Binafsi
 ) {
     val isOverdue: Boolean get() = !paid && FormatUtils.isOverdue(dueDate)
 }

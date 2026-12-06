@@ -15,12 +15,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -114,6 +122,7 @@ import tz.mengidata.app.ui.components.AboutAppSheet
 import tz.mengidata.app.ui.components.AutoAccountingSheet
 import tz.mengidata.app.ui.components.ExcelReportPreviewDialog
 import tz.mengidata.app.ui.components.GlobalSearchSheet
+import tz.mengidata.app.ui.components.MengiMotion
 import tz.mengidata.app.ui.components.MengiSidebarSheet
 import tz.mengidata.app.ui.components.OneUiFloatingNavBar
 import tz.mengidata.app.ui.components.OneUiNavTab
@@ -973,75 +982,129 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 .testTag(if (isSecondaryFullScreen) "settings_back_btn" else "open_sidebar_btn")
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = if (isSecondaryFullScreen) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.Menu,
-                                                    contentDescription = if (isSecondaryFullScreen) {
-                                                        tr(language, "Rudi", "Back")
-                                                    } else {
-                                                        tr(language, "Fungua menyu", "Open menu")
+                                                AnimatedContent(
+                                                    targetState = isSecondaryFullScreen,
+                                                    transitionSpec = {
+                                                        if (devicePerformance.animationScale > 0.01f) {
+                                                            (fadeIn(tween(200, easing = MengiMotion.EmphasizedDecelerate)) +
+                                                                scaleIn(initialScale = 0.82f, animationSpec = tween(200, easing = MengiMotion.EmphasizedDecelerate)))
+                                                                .togetherWith(
+                                                                    fadeOut(tween(140, easing = MengiMotion.EmphasizedAccelerate)) +
+                                                                        scaleOut(targetScale = 0.82f, animationSpec = tween(140, easing = MengiMotion.EmphasizedAccelerate))
+                                                                )
+                                                        } else {
+                                                            EnterTransition.None togetherWith ExitTransition.None
+                                                        }
                                                     },
-                                                    tint = MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.size(21.dp)
-                                                )
+                                                    label = "topbar_nav_icon"
+                                                ) { secondary ->
+                                                    Icon(
+                                                        imageVector = if (secondary) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.Menu,
+                                                        contentDescription = if (secondary) {
+                                                            tr(language, "Rudi", "Back")
+                                                        } else {
+                                                            tr(language, "Fungua menyu", "Open menu")
+                                                        },
+                                                        tint = MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier.size(21.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 },
                                 title = {
-                                    when {
-                                        isSettings -> {
-                                            Text(
-                                                text = tr(language, "Mipangilio", "Settings"),
-                                                style = MaterialTheme.typography.titleLarge,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        isUpdateScreen -> {
-                                            Text(
-                                                text = tr(language, "Masasisho ya App", "Software Update"),
-                                                style = MaterialTheme.typography.titleLarge,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        isNetworkFeesScreen -> {
-                                            Text(
-                                                text = tr(language, "Makato ya Mitandao & Benki", "Network & Bank Fees"),
-                                                style = MaterialTheme.typography.titleLarge,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        else -> {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                                    modifier = Modifier.size(32.dp)
-                                                ) {
-                                                    Image(
-                                                        painter = painterResource(id = R.drawable.mengidata_oneui_icon_1795525888393),
-                                                        contentDescription = "VaultLedger",
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize()
+                                    val titleMode = when {
+                                        isSettings -> 1
+                                        isUpdateScreen -> 2
+                                        isNetworkFeesScreen -> 3
+                                        else -> 0
+                                    }
+                                    AnimatedContent(
+                                        targetState = titleMode,
+                                        transitionSpec = {
+                                            if (devicePerformance.animationScale > 0.01f) {
+                                                (fadeIn(tween(220, easing = MengiMotion.EmphasizedDecelerate)) +
+                                                    slideInVertically(tween(220, easing = MengiMotion.EmphasizedDecelerate)) { it / 4 })
+                                                    .togetherWith(
+                                                        fadeOut(tween(140, easing = MengiMotion.EmphasizedAccelerate)) +
+                                                            slideOutVertically(tween(140, easing = MengiMotion.EmphasizedAccelerate)) { -it / 4 }
                                                     )
-                                                }
+                                            } else {
+                                                EnterTransition.None togetherWith ExitTransition.None
+                                            }
+                                        },
+                                        label = "topbar_title_transition"
+                                    ) { mode ->
+                                        when (mode) {
+                                            1 -> {
                                                 Text(
-                                                    text = settings.businessName.ifBlank { "VaultLedger" },
+                                                    text = tr(language, "Mipangilio", "Settings"),
                                                     style = MaterialTheme.typography.titleLarge,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
+                                            2 -> {
+                                                Text(
+                                                    text = tr(language, "Masasisho ya App", "Software Update"),
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            3 -> {
+                                                Text(
+                                                    text = tr(language, "Makato ya Mitandao & Benki", "Network & Bank Fees"),
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            else -> {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                                        modifier = Modifier.size(32.dp)
+                                                    ) {
+                                                        Image(
+                                                            painter = painterResource(id = R.drawable.mengidata_oneui_icon_1795525888393),
+                                                            contentDescription = "VaultLedger",
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = settings.businessName.ifBlank { "VaultLedger" },
+                                                        style = MaterialTheme.typography.titleLarge,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 },
                                 actions = {
-                                    if (!isSecondaryFullScreen) {
+                                    AnimatedVisibility(
+                                        visible = !isSecondaryFullScreen,
+                                        enter = if (devicePerformance.animationScale > 0.01f) {
+                                            fadeIn(tween(200, easing = MengiMotion.EmphasizedDecelerate)) +
+                                                scaleIn(initialScale = 0.9f, animationSpec = tween(200, easing = MengiMotion.EmphasizedDecelerate))
+                                        } else {
+                                            EnterTransition.None
+                                        },
+                                        exit = if (devicePerformance.animationScale > 0.01f) {
+                                            fadeOut(tween(140, easing = MengiMotion.EmphasizedAccelerate)) +
+                                                scaleOut(targetScale = 0.9f, animationSpec = tween(140, easing = MengiMotion.EmphasizedAccelerate))
+                                        } else {
+                                            ExitTransition.None
+                                        }
+                                    ) {
                                         Row(
                                             modifier = Modifier.padding(end = 10.dp),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1061,12 +1124,25 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                     .testTag("topbar_privacy_toggle_btn")
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = if (privacyMaskEnabled) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                                        contentDescription = tr(language, "Ficha au onyesha salio", "Toggle balance visibility"),
-                                                        tint = if (privacyMaskEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
+                                                    AnimatedContent(
+                                                        targetState = privacyMaskEnabled,
+                                                        transitionSpec = {
+                                                            if (devicePerformance.animationScale > 0.01f) {
+                                                                (fadeIn(tween(180)) + scaleIn(initialScale = 0.8f, animationSpec = tween(180)))
+                                                                    .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.8f, animationSpec = tween(120)))
+                                                            } else {
+                                                                EnterTransition.None togetherWith ExitTransition.None
+                                                            }
+                                                        },
+                                                        label = "privacy_eye_icon"
+                                                    ) { masked ->
+                                                        Icon(
+                                                            imageVector = if (masked) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                            contentDescription = tr(language, "Ficha au onyesha salio", "Toggle balance visibility"),
+                                                            tint = if (masked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                             Surface(
@@ -1143,25 +1219,103 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     .weight(1f)
                                     .fillMaxHeight()
                             ) {
-                                val navMs = devicePerformance.navTransitionMs
-                                val navExitMs = (navMs * 0.75f).toInt()
-                                val useExpressiveScale = devicePerformance.enableSpringMotion && navMs > 0
+                                val animationsActive = devicePerformance.animationScale > 0.01f
+                                val enterMs = devicePerformance.scaledDuration(260).coerceIn(140, 320)
+                                val exitMs = devicePerformance.scaledDuration(190).coerceIn(110, 240)
+                                val secondaryEnter: () -> EnterTransition = {
+                                    if (!animationsActive) {
+                                        EnterTransition.None
+                                    } else {
+                                        slideInHorizontally(
+                                            animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
+                                        ) { it / 4 } + fadeIn(
+                                            animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
+                                        )
+                                    }
+                                }
+                                val secondaryExit: () -> ExitTransition = {
+                                    if (!animationsActive) {
+                                        ExitTransition.None
+                                    } else {
+                                        slideOutHorizontally(
+                                            animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
+                                        ) { -it / 10 } + fadeOut(
+                                            animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
+                                        )
+                                    }
+                                }
+                                val secondaryPopEnter: () -> EnterTransition = {
+                                    if (!animationsActive) {
+                                        EnterTransition.None
+                                    } else {
+                                        slideInHorizontally(
+                                            animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
+                                        ) { -it / 10 } + fadeIn(
+                                            animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
+                                        )
+                                    }
+                                }
+                                val secondaryPopExit: () -> ExitTransition = {
+                                    if (!animationsActive) {
+                                        ExitTransition.None
+                                    } else {
+                                        slideOutHorizontally(
+                                            animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
+                                        ) { it / 4 } + fadeOut(
+                                            animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
+                                        )
+                                    }
+                                }
                                 NavHost(
                                     navController = navController,
                                     startDestination = DashboardRoute,
                                     enterTransition = {
-                                        when {
-                                            navMs <= 0 -> EnterTransition.None
-                                            useExpressiveScale -> fadeIn(tween(navMs)) + scaleIn(
-                                                initialScale = 0.965f,
-                                                animationSpec = tween(navMs)
-                                            )
-                                            else -> fadeIn(tween(navMs))
+                                        if (!animationsActive) {
+                                            EnterTransition.None
+                                        } else {
+                                            fadeIn(tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)) +
+                                                scaleIn(
+                                                    initialScale = 0.968f,
+                                                    animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
+                                                ) +
+                                                slideInVertically(
+                                                    animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
+                                                ) { it / 32 }
                                         }
                                     },
-                                    exitTransition = { if (navExitMs <= 0) ExitTransition.None else fadeOut(tween(navExitMs)) },
-                                    popEnterTransition = { if (navMs <= 0) EnterTransition.None else fadeIn(tween(navMs)) },
-                                    popExitTransition = { if (navExitMs <= 0) ExitTransition.None else fadeOut(tween(navExitMs)) }
+                                    exitTransition = {
+                                        if (!animationsActive) {
+                                            ExitTransition.None
+                                        } else {
+                                            fadeOut(tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)) +
+                                                scaleOut(
+                                                    targetScale = 0.985f,
+                                                    animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
+                                                )
+                                        }
+                                    },
+                                    popEnterTransition = {
+                                        if (!animationsActive) {
+                                            EnterTransition.None
+                                        } else {
+                                            fadeIn(tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)) +
+                                                scaleIn(
+                                                    initialScale = 0.975f,
+                                                    animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
+                                                )
+                                        }
+                                    },
+                                    popExitTransition = {
+                                        if (!animationsActive) {
+                                            ExitTransition.None
+                                        } else {
+                                            fadeOut(tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)) +
+                                                scaleOut(
+                                                    targetScale = 0.985f,
+                                                    animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
+                                                )
+                                        }
+                                    }
                                 ) {
                                     composable<DashboardRoute> {
                                         val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
@@ -1440,7 +1594,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         )
                                     }
 
-                                    composable<NetworkFeesRoute> {
+                                    composable<NetworkFeesRoute>(
+                                        enterTransition = { secondaryEnter() },
+                                        exitTransition = { secondaryExit() },
+                                        popEnterTransition = { secondaryPopEnter() },
+                                        popExitTransition = { secondaryPopExit() }
+                                    ) {
                                         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
                                         val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
                                         NetworkFeesScreen(
@@ -1456,7 +1615,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         )
                                     }
 
-                                    composable<UpdateRoute> {
+                                    composable<UpdateRoute>(
+                                        enterTransition = { secondaryEnter() },
+                                        exitTransition = { secondaryExit() },
+                                        popEnterTransition = { secondaryPopEnter() },
+                                        popExitTransition = { secondaryPopExit() }
+                                    ) {
                                         val autoUpdateEnabled by viewModel.autoUpdateEnabled.collectAsStateWithLifecycle()
                                         val updateState by viewModel.updateState.collectAsStateWithLifecycle()
                                         UpdateScreen(
@@ -1479,7 +1643,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         )
                                     }
 
-                                    composable<SettingsRoute> {
+                                    composable<SettingsRoute>(
+                                        enterTransition = { secondaryEnter() },
+                                        exitTransition = { secondaryExit() },
+                                        popEnterTransition = { secondaryPopEnter() },
+                                        popExitTransition = { secondaryPopExit() }
+                                    ) {
                                         val autoUpdateEnabled by viewModel.autoUpdateEnabled.collectAsStateWithLifecycle()
                                         val autoPhoneBackupEnabled by viewModel.autoPhoneBackupEnabled.collectAsStateWithLifecycle()
                                         val uninstallGuardStatus by viewModel.uninstallGuardStatus.collectAsStateWithLifecycle()
@@ -1600,7 +1769,25 @@ fun MengiApp(viewModel: MengiViewModel) {
                     }
 
                     // Samsung One UI 8.5 Solid Opaque Floating Capsule Bottom Dock
-                    if (showFloatingDock) {
+                    AnimatedVisibility(
+                        visible = showFloatingDock,
+                        enter = if (devicePerformance.animationScale > 0.01f) {
+                            slideInVertically(animationSpec = MengiMotion.spatialSpring()) { it } +
+                                fadeIn(animationSpec = tween(220, easing = MengiMotion.EmphasizedDecelerate))
+                        } else {
+                            EnterTransition.None
+                        },
+                        exit = if (devicePerformance.animationScale > 0.01f) {
+                            slideOutVertically(
+                                animationSpec = tween(180, easing = MengiMotion.EmphasizedAccelerate)
+                            ) { it } + fadeOut(
+                                animationSpec = tween(150, easing = MengiMotion.EmphasizedAccelerate)
+                            )
+                        } else {
+                            ExitTransition.None
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    ) {
                         OneUiFloatingNavBar(
                             tabs = PrimaryDestinations.map { dest ->
                                 OneUiNavTab(
@@ -1610,8 +1797,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     selected = currentDestination?.hasRoute(dest.route::class) == true,
                                     onClick = { navigateTopLevel(dest.route) }
                                 )
-                            },
-                            modifier = Modifier.align(Alignment.BottomCenter)
+                            }
                         )
                     }
                 }

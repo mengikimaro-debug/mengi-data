@@ -3,80 +3,51 @@ package tz.mengidata.app.data.pdf
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.DashPathEffect
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.pdf.PdfDocument
 import tz.mengidata.app.data.db.BusinessSettingsEntity
+import tz.mengidata.app.data.db.InvoiceItemEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
-import tz.mengidata.app.security.CopyrightVault
-import java.io.ByteArrayOutputStream
 import java.util.Locale
-import kotlin.math.roundToLong
 
 object InvoicePdfGenerator {
     private const val PAGE_WIDTH = 595
     private const val PAGE_HEIGHT = 842
-    private const val MARGIN = 32f
+    private const val MARGIN = 36f
     private const val CONTENT_WIDTH = PAGE_WIDTH - (MARGIN * 2f)
 
-    // 2026 Bespoke Luxury Corporate Palette (Midnight Obsidian + Matte Indigo-Navy + Champagne Gold)
-    private const val HEX_NAVY_DEEP = "#0E1821"
-    private const val HEX_SLATE_MID = "#192B38"
-    private const val HEX_EMERALD_DEEP = "#1D2B3A"
-    private const val HEX_EMERALD = "#25374A"
-    private const val HEX_EMERALD_SOFT = "#F0F4F8"
-    private const val HEX_EMERALD_BORDER = "#C6D3E1"
-    private const val HEX_GOLD = "#C8A66B"
-    private const val HEX_GOLD_SOFT = "#FAF7F0"
-    private const val HEX_GOLD_BORDER = "#E7DAC1"
-    private const val HEX_GOLD_INK = "#7E6232"
-    private const val HEX_SURFACE = "#F6F8FA"
-    private const val HEX_ZEBRA = "#F9FBFD"
-    private const val HEX_ITEMS_ROW_EVEN = "#EEF2F7"
-    private const val HEX_ITEMS_ROW_ODD = "#E4EBF3"
-    private const val HEX_ITEMS_DIVIDER = "#C8D5E3"
-    private const val HEX_ITEMS_BORDER = "#B3C3D4"
-    private const val HEX_BORDER = "#D8E1E8"
-    private const val HEX_HAIRLINE = "#E8EEF3"
-    private const val HEX_INK_PRIMARY = "#101820"
-    private const val HEX_INK_BODY = "#374655"
-    private const val HEX_INK_MUTED = "#677786"
-    private const val HEX_HEADER_SUB = "#C7D4DF"
+    // Calm Matte Monochrome Editorial Palette (Zero Glare / Zero Bright Colors)
+    private const val HEX_CHARCOAL = "#1F2933"
+    private const val HEX_SLATE_DARK = "#2F3B47"
+    private const val HEX_SLATE_MID = "#4A5568"
+    private const val HEX_SURFACE = "#F6F7F9"
+    private const val HEX_LABOUR_TINT = "#F1F3F6"
+    private const val HEX_LABOUR_ALT = "#ECEFF3"
+    private const val HEX_ZEBRA = "#FAFAFB"
+    private const val HEX_BORDER = "#D6DCE2"
+    private const val HEX_HAIRLINE = "#E5E9EE"
+    private const val HEX_INK_PRIMARY = "#141A21"
+    private const val HEX_INK_BODY = "#374151"
+    private const val HEX_INK_MUTED = "#6B7280"
+    private const val HEX_HEADER_SUB = "#CBD2D9"
 
-    // Status Badge Palettes (Zero-Green Matte Royal Slate-Blue for Paid)
-    private const val HEX_PAID_BG = "#DCE5F0"
-    private const val HEX_PAID_INK = "#1D3550"
-    private const val HEX_PAID_DOT = "#2C4C70"
-
-    private const val HEX_PARTIAL_BG = "#FDF0DF"
-    private const val HEX_PARTIAL_INK = "#7E4E18"
-    private const val HEX_PARTIAL_DOT = "#C07A28"
-
-    private const val HEX_OVERDUE_BG = "#FCE8E7"
-    private const val HEX_OVERDUE_INK = "#8E2B26"
-    private const val HEX_OVERDUE_DOT = "#C9423B"
-
-    private const val HEX_DUE_BG = "#E6F0FA"
-    private const val HEX_DUE_INK = "#1E4B75"
-    private const val HEX_DUE_DOT = "#2D71AF"
-
-    private const val HEX_DRAFT_BG = "#EDF1F5"
-    private const val HEX_DRAFT_INK = "#485664"
-    private const val HEX_DRAFT_DOT = "#738394"
+    // Muted Matte Status Pill Palettes
+    private const val HEX_STATUS_NEUTRAL_BG = "#E8ECEF"
+    private const val HEX_STATUS_NEUTRAL_INK = "#24303C"
+    private const val HEX_STATUS_MUTED_WARN_BG = "#F2EFEA"
+    private const val HEX_STATUS_MUTED_WARN_INK = "#5C4B32"
+    private const val HEX_STATUS_MUTED_OVERDUE_BG = "#F3EAE9"
+    private const val HEX_STATUS_MUTED_OVERDUE_INK = "#6E302C"
 
     private data class BadgePalette(
         val label: String,
         val bgColor: Int,
-        val inkColor: Int,
-        val dotColor: Int
+        val inkColor: Int
     )
 
     fun generatePdfBytes(
@@ -97,15 +68,11 @@ object InvoicePdfGenerator {
         val badge = resolveStatusBadge(invoiceWithItems, language)
         val isSettled = invoiceWithItems.isPaid || invoiceWithItems.balance <= 0.005
 
-        // Core Paints
-        val navyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_NAVY_DEEP) }
-        val slatePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_SLATE_MID) }
-        val emeraldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_EMERALD) }
-        val emeraldSoftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_EMERALD_SOFT) }
-        val goldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_GOLD) }
-        val goldSoftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_GOLD_SOFT) }
+        // Matte Neutral Paints
+        val charcoalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_CHARCOAL) }
+        val slateDarkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_SLATE_DARK) }
+        val slateMidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_SLATE_MID) }
         val surfacePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_SURFACE) }
-        val zebraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_ZEBRA) }
         val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -113,64 +80,38 @@ object InvoicePdfGenerator {
             style = Paint.Style.STROKE
             strokeWidth = 0.85f
         }
-        val emeraldBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(HEX_EMERALD_BORDER)
-            style = Paint.Style.STROKE
-            strokeWidth = 0.9f
-        }
-        val goldBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(HEX_GOLD_BORDER)
-            style = Paint.Style.STROKE
-            strokeWidth = 0.85f
-        }
         val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor(HEX_HAIRLINE)
             strokeWidth = 0.8f
         }
-        val strongDividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(HEX_BORDER)
-            strokeWidth = 1.1f
-        }
 
-        // Typography Paints
+        // Clean Typography Paints
         val brandWhitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 18.5f
+            textSize = 17.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val taglineGoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E3CFA8")
-            textSize = 8.8f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         val headerMetaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor(HEX_HEADER_SUB)
             textSize = 8.4f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        val docEyebrowRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E3CFA8")
-            textSize = 7.4f
-            letterSpacing = 0.16f
-            textAlign = Paint.Align.RIGHT
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
         val docHeroRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 25f
+            textSize = 22f
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val invNumRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#D8E6EE")
-            textSize = 10.6f
+            color = Color.parseColor(HEX_HEADER_SUB)
+            textSize = 10.2f
             textAlign = Paint.Align.RIGHT
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        val eyebrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(HEX_EMERALD)
-            textSize = 7.5f
-            letterSpacing = 0.12f
+        val sectionLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(HEX_SLATE_DARK)
+            textSize = 8.0f
+            letterSpacing = 0.08f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val inkBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -191,771 +132,548 @@ object InvoicePdfGenerator {
         val tableHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 8.2f
-            letterSpacing = 0.08f
+            letterSpacing = 0.06f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val tableHeaderRight = Paint(tableHeaderPaint).apply { textAlign = Paint.Align.RIGHT }
         val rightBold = Paint(inkBold).apply { textAlign = Paint.Align.RIGHT }
-        val rightBody = Paint(inkBody).apply { textAlign = Paint.Align.RIGHT }
-        val rightMuted = Paint(inkMuted).apply { textAlign = Paint.Align.RIGHT }
+
+        // Strictly NON-BOLD regular weight paints for all list items
+        val itemDescRegular = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(HEX_INK_PRIMARY)
+            textSize = 9.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val itemNumRegular = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(HEX_INK_PRIMARY)
+            textSize = 9.5f
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val bulletCircleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(HEX_SLATE_MID)
+            style = Paint.Style.FILL
+        }
+        val labourBulletCircleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(HEX_CHARCOAL)
+            style = Paint.Style.FILL
+        }
 
         var pageNumber = 1
         var canvas = doc.startAdaptivePage(pageNumber, Color.WHITE)
 
-        fun drawSoftCardShadow(c: Canvas, rect: RectF, radius: Float) {
-            val s1 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(12, 14, 24, 33) }
-            val s2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(7, 14, 24, 33) }
-            c.drawRoundRect(RectF(rect.left + 1f, rect.top + 3f, rect.right + 1f, rect.bottom + 4.5f), radius + 1f, radius + 1f, s2)
-            c.drawRoundRect(RectF(rect.left + 0.5f, rect.top + 1.5f, rect.right + 0.5f, rect.bottom + 2.5f), radius, radius, s1)
-        }
-
-        fun drawWatermark(c: Canvas) {
-            val watermarkText = when {
-                isSettled -> tr(language, "IMELIPWA", "PAID")
-                invoiceWithItems.isDraft -> tr(language, "RASIMU", "DRAFT")
-                else -> null
-            } ?: return
-            c.save()
-            c.rotate(-26f, PAGE_WIDTH / 2f, PAGE_HEIGHT * 0.54f)
-            val wmPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (isSettled) Color.parseColor(HEX_EMERALD) else Color.parseColor(HEX_INK_MUTED)
-                alpha = 14
-                textSize = 86f
-                letterSpacing = 0.16f
-                textAlign = Paint.Align.CENTER
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            }
-            c.drawText(watermarkText, PAGE_WIDTH / 2f, PAGE_HEIGHT * 0.56f, wmPaint)
-            c.restore()
-        }
-
         fun drawFooter(c: Canvas, pNum: Int) {
-            val footerTop = PAGE_HEIGHT - 44f
-            // Slim emerald + gold footer rule
-            c.drawLine(MARGIN, footerTop, PAGE_WIDTH - MARGIN, footerTop, hairlinePaint)
-            c.drawRect(MARGIN, footerTop - 0.6f, MARGIN + 56f, footerTop + 1.2f, goldPaint)
-
-            val thankYou = settings.invoiceNote.trim().ifBlank {
-                tr(language, "Asante kwa kutuamini na kufanya biashara nasi.", "Thank you for your trust and business.")
-            }
+            val customNote = settings.invoiceNote.trim()
             val contactLine = listOf(
                 businessName,
-                settings.phone,
-                settings.email,
-                settings.website,
-                CopyrightVault.pdfFooterBrand(language)
-            ).filter { it.isNotBlank() }.joinToString("  •  ")
+                settings.phone.trim(),
+                settings.email.trim()
+            ).filter { it.isNotBlank() }.joinToString("  ·  ")
 
-            val thankPaint = Paint(inkBold).apply {
-                textSize = 8.4f
-                color = Color.parseColor(HEX_EMERALD)
+            if (customNote.isBlank() && contactLine.isBlank() && pNum <= 1) return
+
+            val footerTop = PAGE_HEIGHT - 38f
+            c.drawLine(MARGIN, footerTop, PAGE_WIDTH - MARGIN, footerTop, hairlinePaint)
+
+            val footerText = if (customNote.isNotBlank()) customNote else contactLine
+            if (footerText.isNotBlank()) {
+                c.drawText(
+                    trimToWidth(footerText, inkMuted, CONTENT_WIDTH - 48f),
+                    MARGIN,
+                    footerTop + 16f,
+                    inkMuted
+                )
             }
-            c.drawText(trimToWidth(thankYou, thankPaint, CONTENT_WIDTH - 86f), MARGIN, footerTop + 15f, thankPaint)
-            c.drawText(trimToWidth(contactLine, inkMuted, CONTENT_WIDTH - 86f), MARGIN, footerTop + 28f, inkMuted)
-
-            // Crisp Page Badge Pill
-            val pageText = "${tr(language, "Ukurasa", "Page")} $pNum"
-            val pPillW = inkMuted.measureText(pageText) + 18f
-            val pPillRect = RectF(PAGE_WIDTH - MARGIN - pPillW, footerTop + 10f, PAGE_WIDTH - MARGIN, footerTop + 28f)
-            c.drawRoundRect(pPillRect, 9f, 9f, surfacePaint)
-            c.drawRoundRect(pPillRect, 9f, 9f, borderPaint)
-            val pTextPaint = Paint(inkMuted).apply {
-                textAlign = Paint.Align.CENTER
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            if (pNum > 1) {
+                val pageRight = Paint(inkMuted).apply { textAlign = Paint.Align.RIGHT }
+                c.drawText("$pNum", PAGE_WIDTH - MARGIN, footerTop + 16f, pageRight)
             }
-            c.drawText(pageText, pPillRect.centerX(), pPillRect.centerY() + 2.8f, pTextPaint)
         }
 
-        // ==================== 1. LUXURY GRADIENT EXECUTIVE HEADER ====================
-        val headerHeight = 148f
-        val headerGradPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, PAGE_WIDTH.toFloat(), headerHeight,
-                intArrayOf(
-                    Color.parseColor(HEX_NAVY_DEEP),
-                    Color.parseColor(HEX_SLATE_MID),
-                    Color.parseColor(HEX_EMERALD_DEEP)
-                ),
-                floatArrayOf(0f, 0.56f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), headerHeight, headerGradPaint)
+        // ==================== 1. CLEAN MATTE CHARCOAL HEADER ====================
+        val headerHeight = 112f
+        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), headerHeight, charcoalPaint)
 
-        // Architectural geometric graphic accents clipped cleanly inside header
-        canvas.save()
-        canvas.clipRect(0f, 0f, PAGE_WIDTH.toFloat(), headerHeight)
-        val geoRing1 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            alpha = 13
-            style = Paint.Style.STROKE
-            strokeWidth = 1.2f
-        }
-        val geoFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(HEX_GOLD)
-            alpha = 18
-        }
-        canvas.drawCircle(PAGE_WIDTH - 52f, 22f, 96f, geoRing1)
-        canvas.drawCircle(PAGE_WIDTH - 52f, 22f, 64f, geoRing1)
-        canvas.drawCircle(PAGE_WIDTH - 12f, headerHeight + 18f, 78f, geoFill)
-        // Subtle diagonal sheen band
-        val sheenPath = Path().apply {
-            moveTo(PAGE_WIDTH * 0.56f, 0f)
-            lineTo(PAGE_WIDTH * 0.72f, 0f)
-            lineTo(PAGE_WIDTH * 0.58f, headerHeight)
-            lineTo(PAGE_WIDTH * 0.42f, headerHeight)
-            close()
-        }
-        canvas.drawPath(sheenPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; alpha = 8 })
-        canvas.restore()
-
-        // Champagne Gold Bottom Trim Line
-        canvas.drawRect(0f, headerHeight - 3f, PAGE_WIDTH.toFloat(), headerHeight, goldPaint)
-
-        // Left: Luxury Monogram Crest + Business Identity
-        val crestTop = 24f
-        val crestSize = 48f
+        // Left: Minimal Monogram + Business Identity
+        val crestTop = 22f
+        val crestSize = 40f
         val crestRect = RectF(MARGIN, crestTop, MARGIN + crestSize, crestTop + crestSize)
-        canvas.drawRoundRect(crestRect, 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1D3342") })
-        canvas.drawRoundRect(
-            crestRect,
-            12f,
-            12f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor(HEX_GOLD)
-                style = Paint.Style.STROKE
-                strokeWidth = 1.3f
-            }
-        )
-        // Inner decorative corner bar inside crest
-        canvas.drawRoundRect(
-            RectF(crestRect.left + 11f, crestRect.bottom - 7.5f, crestRect.right - 11f, crestRect.bottom - 5f),
-            1.2f,
-            1.2f,
-            goldPaint
-        )
+        canvas.drawRoundRect(crestRect, 8f, 8f, slateDarkPaint)
         val monoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 18.5f
+            textSize = 15.5f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText(extractMonogram(businessName), crestRect.centerX(), crestRect.centerY() + 4.5f, monoPaint)
+        canvas.drawText(extractMonogram(businessName), crestRect.centerX(), crestRect.centerY() + 5.2f, monoPaint)
 
-        val brandX = MARGIN + crestSize + 14f
-        val brandMaxW = CONTENT_WIDTH * 0.54f
-        canvas.drawText(trimToWidth(businessName, brandWhitePaint, brandMaxW), brandX, crestTop + 18f, brandWhitePaint)
-        var hy = crestTop + 32f
-        if (settings.tagline.isNotBlank()) {
-            canvas.drawText(trimToWidth(settings.tagline, taglineGoldPaint, brandMaxW), brandX, hy, taglineGoldPaint)
-            hy += 14f
-        }
+        val brandX = MARGIN + crestSize + 12f
+        val brandMaxW = CONTENT_WIDTH * 0.56f
+        canvas.drawText(trimToWidth(businessName, brandWhitePaint, brandMaxW), brandX, crestTop + 16f, brandWhitePaint)
 
-        // Contact lines with custom mini vector icons
-        val contactRowItems = buildList {
-            if (settings.phone.isNotBlank()) add("phone" to settings.phone.trim())
-            if (settings.email.isNotBlank()) add("mail" to settings.email.trim())
+        var hy = crestTop + 31f
+        val bizContact = listOf(settings.phone.trim(), settings.email.trim())
+            .filter { it.isNotBlank() }
+            .joinToString("  ·  ")
+        if (bizContact.isNotBlank()) {
+            canvas.drawText(trimToWidth(bizContact, headerMetaPaint, brandMaxW), brandX, hy, headerMetaPaint)
+            hy += 13f
         }
-        if (contactRowItems.isNotEmpty()) {
-            var cx = brandX
-            contactRowItems.forEachIndexed { idx, (kind, text) ->
-                if (idx > 0) cx += 10f
-                drawMiniIcon(canvas, kind, cx, hy - 6.5f, Color.parseColor(HEX_GOLD))
-                cx += 11f
-                val trimmed = trimToWidth(text, headerMetaPaint, (brandX + brandMaxW - cx).coerceAtLeast(60f))
-                canvas.drawText(trimmed, cx, hy, headerMetaPaint)
-                cx += headerMetaPaint.measureText(trimmed)
-            }
-            hy += 13.5f
-        }
-        if (settings.address.isNotBlank()) {
-            drawMiniIcon(canvas, "pin", brandX, hy - 6.5f, Color.parseColor(HEX_GOLD))
-            canvas.drawText(trimToWidth(settings.address.trim(), headerMetaPaint, brandMaxW - 14f), brandX + 11f, hy, headerMetaPaint)
-            hy += 13.5f
-        }
-        if (settings.tin.isNotBlank()) {
-            val tinText = "TIN: ${settings.tin.trim()}"
-            val tinTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#E3CFA8")
-                textSize = 7.6f
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            }
-            val tinW = tinTextPaint.measureText(tinText) + 14f
-            val tinRect = RectF(brandX, hy - 8.5f, brandX + tinW, hy + 5f)
-            canvas.drawRoundRect(tinRect, 4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(40, 255, 255, 255) })
-            canvas.drawText(tinText, tinRect.left + 7f, tinRect.centerY() + 2.6f, tinTextPaint)
+        val bizLocTin = listOf(
+            settings.address.trim(),
+            settings.tin.trim().takeIf { it.isNotBlank() }?.let { "TIN: $it" }.orEmpty()
+        ).filter { it.isNotBlank() }.joinToString("  ·  ")
+        if (bizLocTin.isNotBlank()) {
+            canvas.drawText(trimToWidth(bizLocTin, headerMetaPaint, brandMaxW), brandX, hy, headerMetaPaint)
         }
 
-        // Right: Official Document Identity + Status Pill
-        canvas.drawText(
-            tr(language, "ANKARA RASMI YA BIASHARA", "OFFICIAL BUSINESS INVOICE"),
-            PAGE_WIDTH - MARGIN,
-            crestTop + 10f,
-            docEyebrowRight
-        )
+        // Right: Invoice Title, Number & Matte Status Pill (No redundant eyebrow text)
         canvas.drawText(
             tr(language, "ANKARA", "INVOICE"),
             PAGE_WIDTH - MARGIN,
-            crestTop + 37f,
+            crestTop + 20f,
             docHeroRight
         )
         canvas.drawText(
             "#${inv.number}",
             PAGE_WIDTH - MARGIN,
-            crestTop + 54f,
+            crestTop + 36f,
             invNumRight
         )
 
         val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = badge.inkColor
-            textSize = 8.4f
-            letterSpacing = 0.06f
+            textSize = 8.0f
+            letterSpacing = 0.05f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        val pillW = (badgeTextPaint.measureText(badge.label) + 30f).coerceAtLeast(80f)
-        val pillRect = RectF(PAGE_WIDTH - MARGIN - pillW, crestTop + 63f, PAGE_WIDTH - MARGIN, crestTop + 84f)
-        canvas.drawRoundRect(pillRect, 10.5f, 10.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badge.bgColor })
-        canvas.drawCircle(pillRect.left + 11.5f, pillRect.centerY(), 3.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badge.dotColor })
-        canvas.drawText(badge.label, pillRect.left + 19.5f, pillRect.centerY() + 3f, badgeTextPaint)
+        val pillW = (badgeTextPaint.measureText(badge.label) + 22f).coerceAtLeast(66f)
+        val pillRect = RectF(PAGE_WIDTH - MARGIN - pillW, crestTop + 44f, PAGE_WIDTH - MARGIN, crestTop + 63f)
+        canvas.drawRoundRect(pillRect, 9.5f, 9.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badge.bgColor })
+        canvas.drawText(badge.label, pillRect.left + 11f, pillRect.centerY() + 2.8f, badgeTextPaint)
 
-        // ==================== 2. CLEAN 2-COLUMN CLIENT & INVOICE DETAILS CARD (NO MONEY AT TOP) ====================
-        val heroCardTop = headerHeight - 18f
+        // ==================== 2. CLEAN CLIENT & DETAILS BLOCK ====================
+        val cardTop = headerHeight + 16f
         val leftColCardW = CONTENT_WIDTH * 0.58f
         val rightColCardW = CONTENT_WIDTH - leftColCardW
 
         val clientContactLines = buildList {
-            if (inv.customerPhone.isNotBlank()) add("phone" to inv.customerPhone.trim())
-            if (inv.customerEmail.isNotBlank()) add("mail" to inv.customerEmail.trim())
+            if (inv.customerPhone.isNotBlank()) add(inv.customerPhone.trim())
+            if (inv.customerEmail.isNotBlank()) add(inv.customerEmail.trim())
             if (inv.customerAddress.isNotBlank()) {
-                wrapText(inv.customerAddress.trim(), inkBody, leftColCardW - 42f, maxLines = 2).forEachIndexed { i, line ->
-                    add((if (i == 0) "pin" else "none") to line)
-                }
+                addAll(wrapText(inv.customerAddress.trim(), inkBody, leftColCardW - 28f, maxLines = 2))
             }
         }
-        val heroCardHeight = maxOf(102f, 52f + (clientContactLines.size * 14f))
-        val heroCardRect = RectF(MARGIN, heroCardTop, PAGE_WIDTH - MARGIN, heroCardTop + heroCardHeight)
+        val infoCardHeight = maxOf(86f, 52f + (clientContactLines.size * 13.5f))
+        val infoCardRect = RectF(MARGIN, cardTop, PAGE_WIDTH - MARGIN, cardTop + infoCardHeight)
 
-        drawSoftCardShadow(canvas, heroCardRect, 12f)
-        canvas.drawRoundRect(heroCardRect, 12f, 12f, whitePaint)
-
-        // Subtle tinted right panel for Invoice Details (clean, airy, zero money at top)
-        val detailsPanelLeft = heroCardRect.left + leftColCardW
-        val detailsPanelRect = RectF(detailsPanelLeft, heroCardRect.top, heroCardRect.right, heroCardRect.bottom)
+        canvas.drawRoundRect(infoCardRect, 8f, 8f, whitePaint)
+        val detailsPanelLeft = infoCardRect.left + leftColCardW
+        val detailsPanelRect = RectF(detailsPanelLeft, infoCardRect.top, infoCardRect.right, infoCardRect.bottom)
         val detailsPanelPath = Path().apply {
-            addRoundRect(detailsPanelRect, floatArrayOf(0f, 0f, 12f, 12f, 12f, 12f, 0f, 0f), Path.Direction.CW)
+            addRoundRect(detailsPanelRect, floatArrayOf(0f, 0f, 8f, 8f, 8f, 8f, 0f, 0f), Path.Direction.CW)
         }
         canvas.drawPath(detailsPanelPath, surfacePaint)
-        canvas.drawLine(detailsPanelLeft, heroCardRect.top + 12f, detailsPanelLeft, heroCardRect.bottom - 12f, hairlinePaint)
-        canvas.drawRoundRect(heroCardRect, 12f, 12f, borderPaint)
+        canvas.drawLine(detailsPanelLeft, infoCardRect.top + 10f, detailsPanelLeft, infoCardRect.bottom - 10f, hairlinePaint)
+        canvas.drawRoundRect(infoCardRect, 8f, 8f, borderPaint)
 
-        // Column 1: BILLED TO (Customer)
-        canvas.drawRoundRect(
-            RectF(heroCardRect.left, heroCardRect.top + 14f, heroCardRect.left + 3.8f, heroCardRect.bottom - 14f),
-            2f,
-            2f,
-            emeraldPaint
-        )
-        var cY = heroCardRect.top + 20f
-        canvas.drawText(tr(language, "IMETAYARISHWA KWA (MTEJA)", "BILLED TO"), heroCardRect.left + 16f, cY, eyebrowPaint)
-        cY += 18f
-        val custTitlePaint = Paint(inkBold).apply { textSize = 13.4f }
+        // Left: Customer
+        canvas.drawText(tr(language, "MTEJA", "BILL TO"), infoCardRect.left + 14f, infoCardRect.top + 19f, sectionLabelPaint)
+        var cY = infoCardRect.top + 36f
+        val custTitlePaint = Paint(inkBold).apply { textSize = 12.8f }
         canvas.drawText(
-            trimToWidth(inv.customerName.ifBlank { "—" }, custTitlePaint, leftColCardW - 28f),
-            heroCardRect.left + 16f,
+            trimToWidth(inv.customerName.ifBlank { "—" }, custTitlePaint, leftColCardW - 26f),
+            infoCardRect.left + 14f,
             cY,
             custTitlePaint
         )
-        cY += 15.5f
-        clientContactLines.forEach { (iconKind, line) ->
-            val textX = if (iconKind != "none") {
-                drawMiniIcon(canvas, iconKind, heroCardRect.left + 16f, cY - 6.5f, Color.parseColor(HEX_EMERALD))
-                heroCardRect.left + 27f
-            } else {
-                heroCardRect.left + 27f
-            }
-            canvas.drawText(trimToWidth(line, inkBody, leftColCardW - 38f), textX, cY, inkBody)
-            cY += 14f
+        cY += 15f
+        clientContactLines.forEach { line ->
+            canvas.drawText(trimToWidth(line, inkBody, leftColCardW - 26f), infoCardRect.left + 14f, cY, inkBody)
+            cY += 13.5f
         }
 
-        // Column 2: INVOICE DETAILS (Number, Dates, Currency, Status — NO MONEY)
-        var dY = heroCardRect.top + 20f
-        val detailX = detailsPanelLeft + 16f
-        val detailRightX = heroCardRect.right - 16f
-        canvas.drawText(tr(language, "TAARIFA ZA ANKARA", "INVOICE DETAILS"), detailX, dY, eyebrowPaint)
-        dY += 17f
+        // Right: Essential Invoice Dates & Number Only
+        val detailX = detailsPanelLeft + 14f
+        val detailRightX = infoCardRect.right - 14f
+        canvas.drawText(tr(language, "TAARIFA", "DETAILS"), detailX, infoCardRect.top + 19f, sectionLabelPaint)
 
-        val metaLbl = Paint(inkMuted).apply { textSize = 8.4f }
-        val metaValRight = Paint(inkBold).apply {
+        var dY = infoCardRect.top + 36f
+        val metaLbl = Paint(inkMuted).apply { textSize = 8.5f }
+        val metaValRight = Paint(inkBody).apply {
             textSize = 9.0f
+            color = Color.parseColor(HEX_INK_PRIMARY)
             textAlign = Paint.Align.RIGHT
         }
 
-        fun drawDetailRow(label: String, value: String, valuePaint: Paint = metaValRight) {
+        fun drawDetailRow(label: String, value: String) {
             canvas.drawText(label, detailX, dY, metaLbl)
-            canvas.drawText(trimToWidth(value, valuePaint, rightColCardW * 0.54f), detailRightX, dY, valuePaint)
-            dY += 15.5f
+            canvas.drawText(trimToWidth(value, metaValRight, rightColCardW * 0.56f), detailRightX, dY, metaValRight)
+            dY += 15f
         }
 
-        drawDetailRow(tr(language, "Namba ya Ankara", "Invoice No."), "#${inv.number}")
-        drawDetailRow(tr(language, "Tarehe", "Issue Date"), inv.issueDate.ifBlank { "—" })
-        val dueValPaint = Paint(metaValRight).apply {
-            if (invoiceWithItems.isOverdue) color = Color.parseColor(HEX_OVERDUE_INK)
-        }
-        drawDetailRow(tr(language, "Mwisho wa Malipo", "Due Date"), inv.dueDate.ifBlank { "—" }, dueValPaint)
-        val statusValPaint = Paint(metaValRight).apply { color = badge.inkColor }
-        drawDetailRow(tr(language, "Hali / Sarafu", "Status / Currency"), "${badge.label} · $currency", statusValPaint)
+        drawDetailRow(tr(language, "Namba", "Invoice #"), "#${inv.number}")
+        drawDetailRow(tr(language, "Tarehe", "Date"), inv.issueDate.ifBlank { "—" })
+        drawDetailRow(tr(language, "Mwisho", "Due"), inv.dueDate.ifBlank { "—" })
 
-        // Draw subtle background watermark on Page 1
-        drawWatermark(canvas)
+        // ==================== 3. CLEAN LINE-ITEMS TABLE (CIRCLE BULLETS, NON-BOLD) ====================
+        var y = infoCardRect.bottom + 16f
 
-        // ==================== 3. DESIGNER ROUNDED LINE-ITEMS TABLE ====================
-        var y = heroCardRect.bottom + 18f
-
-        val colNumCenterX = MARGIN + 22f
-        val colDescX = MARGIN + 44f
-        val descMaxWidth = 258f
+        val colBulletCenterX = MARGIN + 18f
+        val colDescX = MARGIN + 34f
+        val descMaxWidth = 266f
         val colQtyRight = 376f
-        val colPriceRight = 466f
+        val colPriceRight = 464f
         val colTotalRight = PAGE_WIDTH - MARGIN - 14f
 
         fun drawTableHeader(c: Canvas, topY: Float): Float {
-            val hRect = RectF(MARGIN, topY, PAGE_WIDTH - MARGIN, topY + 30f)
+            val hRect = RectF(MARGIN, topY, PAGE_WIDTH - MARGIN, topY + 28f)
             val headerPath = Path().apply {
-                addRoundRect(hRect, floatArrayOf(10f, 10f, 10f, 10f, 0f, 0f, 0f, 0f), Path.Direction.CW)
+                addRoundRect(hRect, floatArrayOf(8f, 8f, 8f, 8f, 0f, 0f, 0f, 0f), Path.Direction.CW)
             }
-            c.drawPath(headerPath, slatePaint)
-            // Subtle gold underline below header
-            c.drawRect(MARGIN, topY + 28.5f, PAGE_WIDTH - MARGIN, topY + 30f, goldPaint)
+            c.drawPath(headerPath, charcoalPaint)
 
-            val ty = topY + 18.5f
-            val centerHeader = Paint(tableHeaderPaint).apply { textAlign = Paint.Align.CENTER }
-            c.drawText("#", colNumCenterX, ty, centerHeader)
-            c.drawText(tr(language, "MAELEZO YA HUDUMA / BIDHAA", "ITEM & DESCRIPTION"), colDescX, ty, tableHeaderPaint)
+            val ty = topY + 17.5f
+            c.drawText(tr(language, "MAELEZO", "DESCRIPTION"), colDescX, ty, tableHeaderPaint)
             c.drawText(tr(language, "IDADI", "QTY"), colQtyRight, ty, tableHeaderRight)
-            c.drawText(tr(language, "BEI ($currency)", "UNIT PRICE"), colPriceRight, ty, tableHeaderRight)
-            c.drawText(tr(language, "JUMLA ($currency)", "AMOUNT"), colTotalRight, ty, tableHeaderRight)
-            return topY + 30f
+            c.drawText(tr(language, "BEI ($currency)", "PRICE ($currency)"), colPriceRight, ty, tableHeaderRight)
+            c.drawText(tr(language, "JUMLA ($currency)", "TOTAL ($currency)"), colTotalRight, ty, tableHeaderRight)
+            return topY + 28f
         }
 
         fun drawContinuationHeader(c: Canvas): Float {
-            c.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 44f, navyPaint)
-            c.drawRect(0f, 41.5f, PAGE_WIDTH.toFloat(), 44f, goldPaint)
-            val cb = Paint(brandWhitePaint).apply { textSize = 12f }
-            val cn = Paint(invNumRight).apply { textSize = 10f }
-            c.drawText(businessName.take(40), MARGIN, 27f, cb)
-            c.drawText("${tr(language, "ANKARA", "INVOICE")} #${inv.number}", PAGE_WIDTH - MARGIN, 27f, cn)
-            drawWatermark(c)
-            return drawTableHeader(c, 56f)
+            c.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 38f, charcoalPaint)
+            val cb = Paint(brandWhitePaint).apply { textSize = 11.5f }
+            val cn = Paint(invNumRight).apply { textSize = 9.6f }
+            c.drawText(businessName.take(40), MARGIN, 24f, cb)
+            c.drawText("#${inv.number}", PAGE_WIDTH - MARGIN, 24f, cn)
+            return drawTableHeader(c, 50f)
         }
 
         var tableBlockTop = y
         y = drawTableHeader(canvas, y)
 
         val items = invoiceWithItems.orderedItems
-        val descPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(HEX_INK_PRIMARY)
-            textSize = 9.6f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        }
-        val itemsEvenBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_ITEMS_ROW_EVEN) }
-        val itemsOddBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_ITEMS_ROW_ODD) }
-        val itemsDividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(HEX_ITEMS_DIVIDER)
-            strokeWidth = 0.75f
-        }
+        val itemsEvenBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        val itemsOddBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_ZEBRA) }
+        val labourRowEvenBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_LABOUR_TINT) }
+        val labourRowOddBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_LABOUR_ALT) }
         val itemsBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(HEX_ITEMS_BORDER)
+            color = Color.parseColor(HEX_BORDER)
             style = Paint.Style.STROKE
-            strokeWidth = 1.0f
+            strokeWidth = 0.9f
         }
-        val numBadgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_SLATE_MID) }
-        val numBadgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 8.0f
-            textAlign = Paint.Align.CENTER
+
+        val labourSplit = invoiceWithItems.labourSplit
+        val showSplitSections = labourSplit.hasBothMaterialAndLabour
+
+        // Calm Matte Section Banners (Materials vs Labour Charge — zero bright/glaring colors)
+        val matBannerBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#EDF0F4") }
+        val labBannerBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E3E7ED") }
+        val bannerTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(HEX_INK_PRIMARY)
+            textSize = 8.8f
+            letterSpacing = 0.04f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val bannerSubtotalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(HEX_INK_PRIMARY)
+            textSize = 9.0f
+            textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
 
-        items.forEachIndexed { idx, item ->
-            val descLines = wrapText(item.description.ifBlank { "—" }, descPaint, descMaxWidth, maxLines = 3)
-            val rowHeight = maxOf(34f, 18f + (descLines.size * 13.5f))
-
-            if (y + rowHeight > PAGE_HEIGHT - 120f) {
-                // Close outer table card border on current page
-                canvas.drawRoundRect(RectF(MARGIN, tableBlockTop, PAGE_WIDTH - MARGIN, y), 10f, 10f, itemsBorderPaint)
+        fun ensureTableSpace(neededHeight: Float) {
+            if (y + neededHeight > PAGE_HEIGHT - 100f) {
+                canvas.drawRoundRect(RectF(MARGIN, tableBlockTop, PAGE_WIDTH - MARGIN, y), 8f, 8f, itemsBorderPaint)
                 drawFooter(canvas, pageNumber)
                 doc.finishCurrentPage(language)
                 pageNumber++
                 canvas = doc.startAdaptivePage(pageNumber, Color.WHITE)
-                tableBlockTop = 56f
+                tableBlockTop = 50f
                 y = drawContinuationHeader(canvas)
             }
+        }
 
-            val rowRect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + rowHeight)
-            val rowBgPaint = if (idx % 2 == 1) itemsOddBgPaint else itemsEvenBgPaint
-            val isLastOnTable = idx == items.lastIndex
-            if (isLastOnTable) {
-                val bottomRoundedPath = Path().apply {
-                    addRoundRect(rowRect, floatArrayOf(0f, 0f, 0f, 0f, 10f, 10f, 10f, 10f), Path.Direction.CW)
+        fun drawSectionBanner(title: String, subtotalLabel: String, isLabourSection: Boolean) {
+            val bannerHeight = 26f
+            ensureTableSpace(bannerHeight + 34f)
+            val rect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + bannerHeight)
+            canvas.drawRect(rect, if (isLabourSection) labBannerBg else matBannerBg)
+            canvas.drawRect(MARGIN, y, MARGIN + 3.5f, y + bannerHeight, if (isLabourSection) charcoalPaint else slateMidPaint)
+            val textY = y + 16.5f
+            canvas.drawText(title, MARGIN + 12f, textY, bannerTitlePaint)
+            canvas.drawText(subtotalLabel, colTotalRight, textY, bannerSubtotalPaint)
+            canvas.drawLine(MARGIN, y + bannerHeight, PAGE_WIDTH - MARGIN, y + bannerHeight, hairlinePaint)
+            y += bannerHeight
+        }
+
+        fun drawItemRows(
+            sectionItems: List<InvoiceItemEntity>,
+            isFinalSection: Boolean,
+            forceLabourStyle: Boolean = false
+        ) {
+            sectionItems.forEachIndexed { localIdx, item ->
+                val isLabour = forceLabourStyle || item.isLabourCharge
+                val descLines = wrapText(item.description.ifBlank { "—" }, itemDescRegular, descMaxWidth, maxLines = 3)
+                val rowHeight = maxOf(32f, 16f + (descLines.size * 13.5f))
+                ensureTableSpace(rowHeight)
+
+                val rowRect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + rowHeight)
+                val rowBgPaint = if (isLabour) {
+                    if (localIdx % 2 == 1) labourRowOddBg else labourRowEvenBg
+                } else {
+                    if (localIdx % 2 == 1) itemsOddBgPaint else itemsEvenBgPaint
                 }
-                canvas.drawPath(bottomRoundedPath, rowBgPaint)
-            } else {
-                canvas.drawRect(rowRect, rowBgPaint)
-            }
+                val isLastOnTable = isFinalSection && localIdx == sectionItems.lastIndex
+                if (isLastOnTable) {
+                    val bottomRoundedPath = Path().apply {
+                        addRoundRect(rowRect, floatArrayOf(0f, 0f, 0f, 0f, 8f, 8f, 8f, 8f), Path.Direction.CW)
+                    }
+                    canvas.drawPath(bottomRoundedPath, rowBgPaint)
+                } else {
+                    canvas.drawRect(rowRect, rowBgPaint)
+                }
 
-            val firstLineY = y + 20.5f
-            // Executive dark slate circular item number badge
-            canvas.drawCircle(colNumCenterX, y + 17.5f, 9f, numBadgeBg)
-            canvas.drawText("${idx + 1}", colNumCenterX, y + 20.3f, numBadgeText)
+                if (isLabour) {
+                    canvas.drawRect(MARGIN, y, MARGIN + 2.8f, y + rowHeight, charcoalPaint)
+                }
 
-            descLines.forEachIndexed { lineIdx, line ->
-                canvas.drawText(line, colDescX, firstLineY + (lineIdx * 13.5f), descPaint)
-            }
-            canvas.drawText(formatQty(item.qty), colQtyRight, firstLineY, rightBody)
-            canvas.drawText(FormatUtils.formatMoney(item.price, ""), colPriceRight, firstLineY, rightBody)
-            canvas.drawText(FormatUtils.formatMoney(item.lineTotal, ""), colTotalRight, firstLineY, rightBold)
+                // Clean small circle bullet (NO number, NO bold)
+                val firstLineY = y + 19.5f
+                canvas.drawCircle(
+                    colBulletCenterX,
+                    firstLineY - 3.2f,
+                    3.0f,
+                    if (isLabour) labourBulletCircleFill else bulletCircleFill
+                )
 
-            if (!isLastOnTable) {
-                canvas.drawLine(MARGIN + 10f, y + rowHeight, PAGE_WIDTH - MARGIN - 10f, y + rowHeight, itemsDividerPaint)
+                descLines.forEachIndexed { lineIdx, line ->
+                    canvas.drawText(line, colDescX, firstLineY + (lineIdx * 13.5f), itemDescRegular)
+                }
+                canvas.drawText(formatQty(item.qty), colQtyRight, firstLineY, itemNumRegular)
+                canvas.drawText(FormatUtils.formatMoney(item.price, ""), colPriceRight, firstLineY, itemNumRegular)
+                canvas.drawText(FormatUtils.formatMoney(item.lineTotal, ""), colTotalRight, firstLineY, itemNumRegular)
+
+                if (!isLastOnTable) {
+                    canvas.drawLine(MARGIN + 10f, y + rowHeight, PAGE_WIDTH - MARGIN - 10f, y + rowHeight, hairlinePaint)
+                }
+                y += rowHeight
             }
-            y += rowHeight
         }
 
-        // Complete crisp outer frame around the line-items table
-        canvas.drawRoundRect(RectF(MARGIN, tableBlockTop, PAGE_WIDTH - MARGIN, y), 10f, 10f, itemsBorderPaint)
+        if (showSplitSections) {
+            drawSectionBanner(
+                title = tr(language, "VIFAA (MATERIALS)", "MATERIALS"),
+                subtotalLabel = FormatUtils.formatMoney(labourSplit.materialSubtotal, currency),
+                isLabourSection = false
+            )
+            drawItemRows(labourSplit.materialItems, isFinalSection = false, forceLabourStyle = false)
 
-        // ==================== 4. AMOUNT IN WORDS OFFICIAL STRIP ====================
-        y += 12f
-        val wordsLabel = tr(language, "KIASI KWA MANENO:", "AMOUNT IN WORDS:")
-        val wordsValue = amountToWords(invoiceWithItems.total, currency, language)
-        val wordsValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(HEX_INK_PRIMARY)
-            textSize = 8.6f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
+            drawSectionBanner(
+                title = tr(language, "LABOUR CHARGE", "LABOUR CHARGE"),
+                subtotalLabel = FormatUtils.formatMoney(labourSplit.labourSubtotal, currency),
+                isLabourSection = true
+            )
+            drawItemRows(labourSplit.labourItems, isFinalSection = true, forceLabourStyle = true)
+        } else {
+            if (labourSplit.hasLabourItems) {
+                drawSectionBanner(
+                    title = tr(language, "LABOUR CHARGE", "LABOUR CHARGE"),
+                    subtotalLabel = FormatUtils.formatMoney(labourSplit.labourSubtotal, currency),
+                    isLabourSection = true
+                )
+            }
+            drawItemRows(items, isFinalSection = true)
         }
-        val wordsLblPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(HEX_GOLD_INK)
-            textSize = 7.4f
-            letterSpacing = 0.08f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+
+        // Crisp outer frame around the items table
+        canvas.drawRoundRect(RectF(MARGIN, tableBlockTop, PAGE_WIDTH - MARGIN, y), 8f, 8f, itemsBorderPaint)
+
+        // ==================== 4. CLEAN PAYMENT DETAILS (OPTIONAL) & TOTALS ====================
+        y += 16f
+
+        val paymentLines = settings.paymentDetails
+            .lines()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .flatMap { wrapText(it, inkBody, (CONTENT_WIDTH * 0.48f) - 28f, maxLines = 2) }
+            .take(5)
+        val customNote = inv.notes.trim()
+        val noteLines = if (customNote.isNotBlank()) {
+            wrapText(customNote, inkMuted, (CONTENT_WIDTH * 0.48f) - 24f, maxLines = 3)
+        } else {
+            emptyList()
         }
-        val wordsLines = wrapText(wordsValue, wordsValPaint, CONTENT_WIDTH - 28f, maxLines = 2)
-        val wordsBoxH = 22f + (wordsLines.size * 12f)
-        if (y + wordsBoxH + 220f > PAGE_HEIGHT - 50f) {
+        val hasLeftInfo = paymentLines.isNotEmpty() || noteLines.isNotEmpty()
+
+        val hasTaxOrDiscount = invoiceWithItems.effectiveDiscount > 0.0 || inv.vatRate > 0.0
+        val summaryRowCount = (if (showSplitSections) 2 else 0) +
+            (if (hasTaxOrDiscount) 1 else 0) +
+            (if (invoiceWithItems.effectiveDiscount > 0.0) 1 else 0) +
+            (if (inv.vatRate > 0.0) 1 else 0) +
+            (if (inv.amountPaid > 0.005) 1 else 0)
+        val totalsCardH = 104f + (summaryRowCount * 21f)
+
+        val payCardHeight = if (hasLeftInfo) {
+            val pBlock = if (paymentLines.isNotEmpty()) 26f + (paymentLines.size * 13.5f) else 0f
+            val nBlock = if (noteLines.isNotEmpty()) 24f + (noteLines.size * 12.5f) else 0f
+            maxOf(totalsCardH, 24f + pBlock + nBlock)
+        } else {
+            0f
+        }
+
+        val neededBottomH = maxOf(totalsCardH, payCardHeight) + 20f
+        if (y + neededBottomH > PAGE_HEIGHT - 44f) {
             drawFooter(canvas, pageNumber)
             doc.finishCurrentPage(language)
             pageNumber++
             canvas = doc.startAdaptivePage(pageNumber, Color.WHITE)
-            canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 44f, navyPaint)
-            canvas.drawRect(0f, 41.5f, PAGE_WIDTH.toFloat(), 44f, goldPaint)
-            canvas.drawText(businessName.take(40), MARGIN, 27f, Paint(brandWhitePaint).apply { textSize = 12f })
-            canvas.drawText("${tr(language, "ANKARA", "INVOICE")} #${inv.number}", PAGE_WIDTH - MARGIN, 27f, Paint(invNumRight).apply { textSize = 10f })
-            drawWatermark(canvas)
-            y = 58f
+            canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 38f, charcoalPaint)
+            canvas.drawText(businessName.take(40), MARGIN, 24f, Paint(brandWhitePaint).apply { textSize = 11.5f })
+            canvas.drawText("#${inv.number}", PAGE_WIDTH - MARGIN, 24f, Paint(invNumRight).apply { textSize = 9.6f })
+            y = 54f
         }
 
-        val wordsRect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + wordsBoxH)
-        canvas.drawRoundRect(wordsRect, 8f, 8f, goldSoftPaint)
-        canvas.drawRoundRect(wordsRect, 8f, 8f, goldBorderPaint)
-        canvas.drawText(wordsLabel, wordsRect.left + 12f, wordsRect.top + 13.5f, wordsLblPaint)
-        var wy = wordsRect.top + 25.5f
-        wordsLines.forEach { line ->
-            canvas.drawText(line, wordsRect.left + 12f, wy, wordsValPaint)
-            wy += 12f
-        }
-        y = wordsRect.bottom + 14f
-
-        // ==================== 5. PAYMENT ACTION PANEL & EXECUTIVE TOTALS ====================
         val bottomStartY = y
-        val leftColW = CONTENT_WIDTH * 0.50f
-        val rightColLeft = MARGIN + leftColW + 16f
-        val rightColW = CONTENT_WIDTH - leftColW - 16f
+        val leftColW = CONTENT_WIDTH * 0.48f
+        val rightColLeft = MARGIN + leftColW + 18f
+        val rightColW = CONTENT_WIDTH - leftColW - 18f
 
-        // --- Right Column: Executive Totals Card ---
-        val extraSummaryRows = (if (invoiceWithItems.effectiveDiscount > 0.0) 1 else 0) +
-            (if (inv.vatRate > 0.0) 1 else 0) +
-            (if (inv.amountPaid > 0.005) 1 else 0)
-        val totalsCardH = 108f + (extraSummaryRows * 19f)
+        // --- Optional Left Column (Shown ONLY if user entered payment details or notes) ---
+        if (hasLeftInfo) {
+            val payRect = RectF(MARGIN, bottomStartY, MARGIN + leftColW, bottomStartY + payCardHeight)
+            canvas.drawRoundRect(payRect, 8f, 8f, surfacePaint)
+            canvas.drawRoundRect(payRect, 8f, 8f, borderPaint)
+
+            var py = payRect.top + 20f
+            if (paymentLines.isNotEmpty()) {
+                canvas.drawText(tr(language, "MALIPO", "PAYMENT"), payRect.left + 14f, py, sectionLabelPaint)
+                py += 15f
+                paymentLines.forEach { line ->
+                    canvas.drawCircle(payRect.left + 17f, py - 3f, 2.2f, slateMidPaint)
+                    canvas.drawText(line, payRect.left + 24f, py, inkBody)
+                    py += 13.5f
+                }
+                py += 8f
+            }
+            if (noteLines.isNotEmpty()) {
+                canvas.drawText(tr(language, "MAELEZO", "NOTES"), payRect.left + 14f, py, sectionLabelPaint)
+                py += 14f
+                noteLines.forEach { line ->
+                    canvas.drawText(line, payRect.left + 14f, py, inkMuted)
+                    py += 12.5f
+                }
+            }
+        }
+
+        // --- Right Column: Matte Summary & Grand Total Card ---
         val totalsRect = RectF(rightColLeft, bottomStartY, PAGE_WIDTH - MARGIN, bottomStartY + totalsCardH)
-        drawSoftCardShadow(canvas, totalsRect, 10f)
-        canvas.drawRoundRect(totalsRect, 10f, 10f, whitePaint)
-        canvas.drawRoundRect(totalsRect, 10f, 10f, borderPaint)
+        canvas.drawRoundRect(totalsRect, 8f, 8f, whitePaint)
+        canvas.drawRoundRect(totalsRect, 8f, 8f, borderPaint)
 
-        var sy = totalsRect.top + 20f
-        val sumLblPaint = Paint(inkBody).apply { textSize = 9.3f }
-        val sumValPaint = Paint(rightBody).apply { textSize = 9.6f }
-        val sumEmeraldPaint = Paint(rightBold).apply {
-            textSize = 9.6f
-            color = Color.parseColor(HEX_EMERALD)
+        var sy = totalsRect.top + 22f
+        val sumLblPaint = Paint(inkBody).apply { textSize = 9.2f }
+        val sumValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(HEX_INK_PRIMARY)
+            textSize = 9.4f
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
+        val sumLabourLblPaint = Paint(inkBold).apply {
+            textSize = 9.2f
+            color = Color.parseColor(HEX_INK_PRIMARY)
+        }
+        val sumLabourValPaint = Paint(rightBold).apply {
+            textSize = 9.4f
+            color = Color.parseColor(HEX_INK_PRIMARY)
+        }
+        val labStripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_LABOUR_TINT) }
+        val grandBandBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(HEX_SURFACE) }
 
-        fun drawTotalLine(label: String, value: String, vPaint: Paint = sumValPaint) {
+        fun drawTotalLine(label: String, value: String) {
             canvas.drawText(label, totalsRect.left + 14f, sy, sumLblPaint)
-            canvas.drawText(value, totalsRect.right - 14f, sy, vPaint)
-            sy += 19f
+            canvas.drawText(value, totalsRect.right - 14f, sy, sumValPaint)
+            sy += 20f
         }
 
-        drawTotalLine(tr(language, "Jumla Ndogo", "Subtotal"), FormatUtils.formatMoney(invoiceWithItems.subtotal, currency))
+        if (showSplitSections) {
+            drawTotalLine(
+                tr(language, "Vifaa (Materials)", "Materials"),
+                FormatUtils.formatMoney(labourSplit.materialSubtotal, currency)
+            )
+            val labRowRect = RectF(totalsRect.left + 8f, sy - 13f, totalsRect.right - 8f, sy + 6f)
+            canvas.drawRoundRect(labRowRect, 5f, 5f, labStripPaint)
+            canvas.drawRect(labRowRect.left, labRowRect.top, labRowRect.left + 3f, labRowRect.bottom, charcoalPaint)
+            canvas.drawText(tr(language, "Labour Charge", "Labour Charge"), totalsRect.left + 16f, sy, sumLabourLblPaint)
+            canvas.drawText(FormatUtils.formatMoney(labourSplit.labourSubtotal, currency), totalsRect.right - 14f, sy, sumLabourValPaint)
+            sy += 22f
+        }
+
+        if (hasTaxOrDiscount) {
+            drawTotalLine(tr(language, "Jumla Ndogo", "Subtotal"), FormatUtils.formatMoney(invoiceWithItems.subtotal, currency))
+        }
         if (invoiceWithItems.effectiveDiscount > 0.0) {
             drawTotalLine(
                 tr(language, "Punguzo", "Discount"),
-                "-${FormatUtils.formatMoney(invoiceWithItems.effectiveDiscount, currency)}",
-                sumEmeraldPaint
+                "-${FormatUtils.formatMoney(invoiceWithItems.effectiveDiscount, currency)}"
             )
         }
         if (inv.vatRate > 0.0) {
             drawTotalLine(
-                "${tr(language, "Kodi (VAT)", "VAT")} (${formatQty(inv.vatRate)}%)",
+                "VAT (${formatQty(inv.vatRate)}%)",
                 FormatUtils.formatMoney(invoiceWithItems.vatAmount, currency)
             )
         }
 
-        canvas.drawLine(totalsRect.left + 14f, sy - 7f, totalsRect.right - 14f, sy - 7f, strongDividerPaint)
-        sy += 8f
-
-        val grandLblPaint = Paint(inkBold).apply { textSize = 10.6f }
-        val grandValPaint = Paint(rightBold).apply { textSize = 11.6f }
-        canvas.drawText(tr(language, "Jumla Kuu", "Grand Total"), totalsRect.left + 14f, sy, grandLblPaint)
-        canvas.drawText(FormatUtils.formatMoney(invoiceWithItems.total, currency), totalsRect.right - 14f, sy, grandValPaint)
-        sy += 19f
+        // Clean ONE Grand Total Strip (Matte neutral surface, bold total)
+        val grandRect = RectF(totalsRect.left + 8f, sy - 13f, totalsRect.right - 8f, sy + 11f)
+        canvas.drawRoundRect(grandRect, 6f, 6f, grandBandBg)
+        canvas.drawRoundRect(grandRect, 6f, 6f, borderPaint)
+        val grandLblPaint = Paint(inkBold).apply { textSize = 10.2f }
+        val grandValPaint = Paint(rightBold).apply { textSize = 11.2f }
+        canvas.drawText(tr(language, "JUMLA KUU", "TOTAL"), totalsRect.left + 14f, sy + 2.5f, grandLblPaint)
+        canvas.drawText(FormatUtils.formatMoney(invoiceWithItems.total, currency), totalsRect.right - 14f, sy + 2.5f, grandValPaint)
+        sy += 24f
 
         if (inv.amountPaid > 0.005) {
             drawTotalLine(
-                tr(language, "Imelipwa Hadi Sasa", "Amount Paid"),
-                "-${FormatUtils.formatMoney(inv.amountPaid, currency)}",
-                sumEmeraldPaint
+                tr(language, "Imelipwa", "Paid"),
+                "-${FormatUtils.formatMoney(inv.amountPaid, currency)}"
             )
         }
 
-        // Bold High-Contrast Final Balance Footer inside the Totals Card
-        val finalBarRect = RectF(totalsRect.left, totalsRect.bottom - 38f, totalsRect.right, totalsRect.bottom)
+        // Matte Charcoal Final Balance Bar
+        val finalBarRect = RectF(totalsRect.left, totalsRect.bottom - 36f, totalsRect.right, totalsRect.bottom)
         val finalBarPath = Path().apply {
-            addRoundRect(finalBarRect, floatArrayOf(0f, 0f, 0f, 0f, 10f, 10f, 10f, 10f), Path.Direction.CW)
+            addRoundRect(finalBarRect, floatArrayOf(0f, 0f, 0f, 0f, 8f, 8f, 8f, 8f), Path.Direction.CW)
         }
-        canvas.drawPath(finalBarPath, if (isSettled) emeraldPaint else navyPaint)
-        canvas.drawRect(finalBarRect.left, finalBarRect.top, finalBarRect.right, finalBarRect.top + 1.5f, goldPaint)
+        canvas.drawPath(finalBarPath, if (isSettled) slateDarkPaint else charcoalPaint)
 
         val finalLblPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E3CFA8")
-            textSize = 8.2f
-            letterSpacing = 0.08f
+            color = Color.parseColor(HEX_HEADER_SUB)
+            textSize = 8.4f
+            letterSpacing = 0.06f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val finalBalText = FormatUtils.formatMoney(invoiceWithItems.balance, currency)
         val finalValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = fitTextSize(finalBalText, rightColW * 0.54f, 12.6f, 9.8f)
+            textSize = fitTextSize(finalBalText, rightColW * 0.56f, 12.0f, 9.5f)
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         canvas.drawText(
-            if (isSettled) tr(language, "SALIO (IMELIPWA)", "BALANCE SETTLED")
-            else tr(language, "SALIO LA KULIPA", "BALANCE DUE"),
+            if (isSettled) tr(language, "IMELIPWA", "PAID") else tr(language, "SALIO", "BALANCE"),
             finalBarRect.left + 14f,
-            finalBarRect.centerY() + 3.4f,
+            finalBarRect.centerY() + 3.2f,
             finalLblPaint
         )
-        canvas.drawText(finalBalText, finalBarRect.right - 14f, finalBarRect.centerY() + 4.2f, finalValPaint)
-
-        // --- Left Column: High-Conversion Payment Card ---
-        val paymentLines = settings.paymentDetails
-            .lines()
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .flatMap { wrapText(it, inkBody, leftColW - 36f, maxLines = 2) }
-            .take(5)
-        val customNote = inv.notes.trim()
-        val noteLines = if (customNote.isNotBlank()) {
-            wrapText(customNote, inkMuted, leftColW - 28f, maxLines = 3)
-        } else {
-            emptyList()
-        }
-
-        val payCardHeight = maxOf(
-            totalsCardH,
-            88f + (paymentLines.size * 13.5f) + (if (noteLines.isNotEmpty()) 26f + (noteLines.size * 12f) else 0f)
-        )
-        val payRect = RectF(MARGIN, bottomStartY, MARGIN + leftColW, bottomStartY + payCardHeight)
-        canvas.drawRoundRect(payRect, 10f, 10f, emeraldSoftPaint)
-        canvas.drawRoundRect(payRect, 10f, 10f, emeraldBorderPaint)
-        // Left emerald + gold accent ribbon
-        canvas.drawRoundRect(RectF(payRect.left, payRect.top + 10f, payRect.left + 4f, payRect.bottom - 10f), 2f, 2f, emeraldPaint)
-
-        var py = payRect.top + 20f
-        drawMiniIcon(canvas, "wallet", payRect.left + 14f, py - 7f, Color.parseColor(HEX_EMERALD))
-        canvas.drawText(
-            tr(language, "JINSI YA KULIPIA ANKARA HII", "HOW TO SETTLE THIS INVOICE"),
-            payRect.left + 26f,
-            py,
-            eyebrowPaint
-        )
-        py += 16f
-
-        if (paymentLines.isNotEmpty()) {
-            paymentLines.forEach { line ->
-                canvas.drawCircle(payRect.left + 17f, py - 3f, 2f, emeraldPaint)
-                canvas.drawText(line, payRect.left + 24f, py, inkBody)
-                py += 13.5f
-            }
-        } else {
-            val fallbackPay = tr(
-                language,
-                "Malipo yanakubaliwa kwa Benki, M-Pesa, Tigo Pesa, Airtel Money au Taslimu.",
-                "Payment accepted via Bank Transfer, Mobile Money, or Cash."
-            )
-            wrapText(fallbackPay, inkBody, leftColW - 28f, maxLines = 2).forEach { line ->
-                canvas.drawText(line, payRect.left + 14f, py, inkBody)
-                py += 13.5f
-            }
-        }
-
-        // Highlighted White Payment Reference Chip
-        py += 4f
-        val refChipText = "${tr(language, "Kumbukumbu / Ref:", "Payment Ref:")}  #${inv.number}"
-        val refChipPaint = Paint(inkBold).apply {
-            textSize = 8.5f
-            color = Color.parseColor(HEX_EMERALD)
-        }
-        val chipW = (refChipPaint.measureText(refChipText) + 20f).coerceAtMost(leftColW - 28f)
-        val chipRect = RectF(payRect.left + 14f, py - 10f, payRect.left + 14f + chipW, py + 9f)
-        canvas.drawRoundRect(chipRect, 6f, 6f, whitePaint)
-        canvas.drawRoundRect(chipRect, 6f, 6f, emeraldBorderPaint)
-        canvas.drawText(trimToWidth(refChipText, refChipPaint, chipW - 14f), chipRect.left + 10f, chipRect.centerY() + 3f, refChipPaint)
-        py = chipRect.bottom + 12f
-
-        if (noteLines.isNotEmpty()) {
-            canvas.drawText(tr(language, "MAELEZO YA ZIADA", "CLIENT NOTES"), payRect.left + 14f, py, eyebrowPaint)
-            py += 12.5f
-            noteLines.forEach { line ->
-                canvas.drawText(line, payRect.left + 14f, py, inkMuted)
-                py += 12f
-            }
-        }
-
-        // ==================== 6. OFFICIAL AUTHORIZATION & CORPORATE SEAL ====================
-        val signTopY = maxOf(totalsRect.bottom, payRect.bottom) + 22f
-        if (signTopY + 66f < PAGE_HEIGHT - 46f) {
-            // Left: Authorized Signatory Box
-            val sigLineY = signTopY + 34f
-            val dashedSigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor(HEX_BORDER)
-                style = Paint.Style.STROKE
-                strokeWidth = 1f
-                pathEffect = DashPathEffect(floatArrayOf(4f, 3f), 0f)
-            }
-            canvas.drawLine(MARGIN, sigLineY, MARGIN + 205f, sigLineY, dashedSigPaint)
-
-            val signerName = settings.ownerName.ifBlank { businessName }
-            val sigNamePaint = Paint(inkBold).apply { textSize = 9.4f }
-            canvas.drawText(trimToWidth(signerName, sigNamePaint, 205f), MARGIN, sigLineY + 13f, sigNamePaint)
-            canvas.drawText(
-                tr(language, "Sahihi Rasmi & Muhuri  ·  ${inv.issueDate}", "Authorized Signatory  ·  ${inv.issueDate}"),
-                MARGIN,
-                sigLineY + 25f,
-                inkMuted
-            )
-
-            // Right: Authentic Dual-Ring Circular Corporate Seal Stamp
-            val sealCenterX = PAGE_WIDTH - MARGIN - 52f
-            val sealCenterY = signTopY + 32f
-            val sealR = 30f
-            val sealColor = if (isSettled) Color.parseColor(HEX_PAID_INK) else Color.parseColor(HEX_EMERALD)
-
-            val ringOuter = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = sealColor
-                alpha = 115
-                style = Paint.Style.STROKE
-                strokeWidth = 1.6f
-            }
-            val ringInner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = sealColor
-                alpha = 85
-                style = Paint.Style.STROKE
-                strokeWidth = 0.8f
-                pathEffect = DashPathEffect(floatArrayOf(2.5f, 2f), 0f)
-            }
-            canvas.drawCircle(sealCenterX, sealCenterY, sealR, ringOuter)
-            canvas.drawCircle(sealCenterX, sealCenterY, sealR - 4.2f, ringInner)
-
-            // Horizontal ribbon band across seal center
-            val bandRect = RectF(sealCenterX - sealR - 3f, sealCenterY - 8.5f, sealCenterX + sealR + 3f, sealCenterY + 8.5f)
-            canvas.drawRoundRect(bandRect, 4f, 4f, whitePaint)
-            canvas.drawRoundRect(bandRect, 4f, 4f, ringOuter)
-
-            val sealTopTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = sealColor
-                alpha = 185
-                textSize = 6.2f
-                letterSpacing = 0.10f
-                textAlign = Paint.Align.CENTER
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            }
-            val sealCenterTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = sealColor
-                alpha = 215
-                textSize = 7.6f
-                letterSpacing = 0.12f
-                textAlign = Paint.Align.CENTER
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            }
-            val sealBottomTxt = Paint(sealTopTxt).apply { textSize = 5.6f }
-
-            canvas.drawText(extractMonogram(businessName) + " ★", sealCenterX, sealCenterY - 13.5f, sealTopTxt)
-            canvas.drawText(
-                if (isSettled) tr(language, "IMELIPWA", "PAID") else tr(language, "RASMI", "VERIFIED"),
-                sealCenterX,
-                sealCenterY + 2.8f,
-                sealCenterTxt
-            )
-            canvas.drawText(inv.number.takeLast(10), sealCenterX, sealCenterY + 19.5f, sealBottomTxt)
-        }
+        canvas.drawText(finalBalText, finalBarRect.right - 14f, finalBarRect.centerY() + 3.8f, finalValPaint)
 
         drawFooter(canvas, pageNumber)
         doc.finishCurrentPage(language)
         return doc.toByteArrayAndClose()
-    }
-
-    /** Draws ultra-crisp 8pt vector icons directly onto the PDF Canvas (phone, mail, pin, wallet). */
-    private fun drawMiniIcon(canvas: Canvas, kind: String, x: Float, y: Float, color: Int) {
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
-            style = Paint.Style.STROKE
-            strokeWidth = 0.95f
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-        when (kind) {
-            "phone" -> {
-                // Crisp mini handset icon
-                canvas.drawRoundRect(RectF(x + 1.5f, y, x + 6.5f, y + 7.5f), 1.4f, 1.4f, stroke)
-                canvas.drawCircle(x + 4f, y + 6.0f, 0.65f, fill)
-            }
-            "mail" -> {
-                canvas.drawRoundRect(RectF(x, y + 1f, x + 8f, y + 6.8f), 1.2f, 1.2f, stroke)
-                val flap = Path().apply {
-                    moveTo(x + 0.6f, y + 1.6f)
-                    lineTo(x + 4f, y + 4.4f)
-                    lineTo(x + 7.4f, y + 1.6f)
-                }
-                canvas.drawPath(flap, stroke)
-            }
-            "pin" -> {
-                canvas.drawCircle(x + 4f, y + 2.8f, 2.5f, stroke)
-                val tip = Path().apply {
-                    moveTo(x + 2.1f, y + 4.4f)
-                    lineTo(x + 4f, y + 7.6f)
-                    lineTo(x + 5.9f, y + 4.4f)
-                }
-                canvas.drawPath(tip, stroke)
-                canvas.drawCircle(x + 4f, y + 2.8f, 0.8f, fill)
-            }
-            "wallet" -> {
-                canvas.drawRoundRect(RectF(x, y + 1f, x + 8.5f, y + 7.2f), 1.6f, 1.6f, stroke)
-                canvas.drawLine(x, y + 3.2f, x + 8.5f, y + 3.2f, stroke)
-                canvas.drawCircle(x + 6.4f, y + 5.2f, 0.85f, fill)
-            }
-        }
     }
 
     private fun fitTextSize(text: String, maxWidth: Float, maxSize: Float, minSize: Float): Float {
@@ -981,128 +699,31 @@ object InvoicePdfGenerator {
         }
     }
 
-    private fun amountToWords(amount: Double, currency: String, language: AppLanguage): String {
-        val whole = amount.roundToLong().coerceAtLeast(0L)
-        return if (language == AppLanguage.EN) {
-            val words = numberToEnglishWords(whole)
-            "$words $currency Only"
-        } else {
-            val words = numberToSwahiliWords(whole)
-            val currLabel = if (currency.equals("TZS", ignoreCase = true)) "Shilingi za Kitanzania" else currency
-            "$currLabel $words Pekee"
-        }
-    }
-
-    private fun numberToEnglishWords(n: Long): String {
-        if (n == 0L) return "Zero"
-        val ones = arrayOf(
-            "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
-            "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
-            "Seventeen", "Eighteen", "Nineteen"
-        )
-        val tens = arrayOf("", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety")
-
-        fun underThousand(num: Int): String {
-            val parts = mutableListOf<String>()
-            val h = num / 100
-            val rem = num % 100
-            if (h > 0) parts += "${ones[h]} Hundred"
-            if (rem >= 20) {
-                val t = rem / 10
-                val o = rem % 10
-                parts += if (o > 0) "${tens[t]}-${ones[o]}" else tens[t]
-            } else if (rem > 0) {
-                parts += ones[rem]
-            }
-            return parts.joinToString(" ")
-        }
-
-        val scales = arrayOf("", "Thousand", "Million", "Billion")
-        var remaining = n
-        var scaleIdx = 0
-        val chunks = mutableListOf<String>()
-        while (remaining > 0 && scaleIdx < scales.size) {
-            val chunk = (remaining % 1000L).toInt()
-            if (chunk > 0) {
-                val label = underThousand(chunk)
-                chunks += if (scales[scaleIdx].isNotEmpty()) "$label ${scales[scaleIdx]}" else label
-            }
-            remaining /= 1000L
-            scaleIdx++
-        }
-        return chunks.reversed().joinToString(" ")
-    }
-
-    private fun numberToSwahiliWords(n: Long): String {
-        if (n == 0L) return "Sifuri"
-        val ones = arrayOf("", "Moja", "Mbili", "Tatu", "Nne", "Tano", "Sita", "Saba", "Nane", "Tisa")
-        val tens = arrayOf("", "Kumi", "Ishirini", "Thelathini", "Arobaini", "Hamsini", "Sitini", "Sabini", "Themanini", "Tisini")
-
-        fun underThousand(num: Int): String {
-            val parts = mutableListOf<String>()
-            val h = num / 100
-            val rem = num % 100
-            if (h > 0) parts += "Mia ${ones[h]}"
-            if (rem > 0) {
-                val t = rem / 10
-                val o = rem % 10
-                when {
-                    t > 0 && o > 0 -> parts += "${tens[t]} na ${ones[o]}"
-                    t > 0 -> parts += tens[t]
-                    else -> parts += ones[o]
-                }
-            }
-            return parts.joinToString(" na ")
-        }
-
-        val parts = mutableListOf<String>()
-        val billions = (n / 1_000_000_000L).toInt()
-        val millions = ((n % 1_000_000_000L) / 1_000_000L).toInt()
-        val thousands = ((n % 1_000_000L) / 1_000L).toInt()
-        val rest = (n % 1_000L).toInt()
-
-        if (billions > 0) parts += "Bilioni ${underThousand(billions)}"
-        if (millions > 0) parts += "Milioni ${underThousand(millions)}"
-        if (thousands > 0) parts += "Elfu ${underThousand(thousands)}"
-        if (rest > 0) parts += underThousand(rest)
-
-        return if (parts.size <= 1) {
-            parts.firstOrNull() ?: "Sifuri"
-        } else {
-            parts.dropLast(1).joinToString(", ") + " na " + parts.last()
-        }
-    }
-
     private fun resolveStatusBadge(item: InvoiceWithItems, language: AppLanguage): BadgePalette = when {
         item.isPaid -> BadgePalette(
             label = tr(language, "IMELIPWA", "PAID"),
-            bgColor = Color.parseColor(HEX_PAID_BG),
-            inkColor = Color.parseColor(HEX_PAID_INK),
-            dotColor = Color.parseColor(HEX_PAID_DOT)
+            bgColor = Color.parseColor(HEX_STATUS_NEUTRAL_BG),
+            inkColor = Color.parseColor(HEX_STATUS_NEUTRAL_INK)
         )
         item.isDraft -> BadgePalette(
             label = tr(language, "RASIMU", "DRAFT"),
-            bgColor = Color.parseColor(HEX_DRAFT_BG),
-            inkColor = Color.parseColor(HEX_DRAFT_INK),
-            dotColor = Color.parseColor(HEX_DRAFT_DOT)
+            bgColor = Color.parseColor(HEX_STATUS_NEUTRAL_BG),
+            inkColor = Color.parseColor(HEX_STATUS_NEUTRAL_INK)
         )
         item.isOverdue -> BadgePalette(
             label = tr(language, "IMECHELEWA", "OVERDUE"),
-            bgColor = Color.parseColor(HEX_OVERDUE_BG),
-            inkColor = Color.parseColor(HEX_OVERDUE_INK),
-            dotColor = Color.parseColor(HEX_OVERDUE_DOT)
+            bgColor = Color.parseColor(HEX_STATUS_MUTED_OVERDUE_BG),
+            inkColor = Color.parseColor(HEX_STATUS_MUTED_OVERDUE_INK)
         )
         item.isPartial -> BadgePalette(
             label = tr(language, "AWAMU", "PARTIAL"),
-            bgColor = Color.parseColor(HEX_PARTIAL_BG),
-            inkColor = Color.parseColor(HEX_PARTIAL_INK),
-            dotColor = Color.parseColor(HEX_PARTIAL_DOT)
+            bgColor = Color.parseColor(HEX_STATUS_MUTED_WARN_BG),
+            inkColor = Color.parseColor(HEX_STATUS_MUTED_WARN_INK)
         )
         else -> BadgePalette(
             label = tr(language, "INADAIWA", "DUE"),
-            bgColor = Color.parseColor(HEX_DUE_BG),
-            inkColor = Color.parseColor(HEX_DUE_INK),
-            dotColor = Color.parseColor(HEX_DUE_DOT)
+            bgColor = Color.parseColor(HEX_STATUS_NEUTRAL_BG),
+            inkColor = Color.parseColor(HEX_STATUS_NEUTRAL_INK)
         )
     }
 

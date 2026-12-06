@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Print
@@ -78,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
+import tz.mengidata.app.data.accounting.InvoiceLabourEngine
 import tz.mengidata.app.data.accounting.PartySummary
 import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.db.BusinessSettingsEntity
@@ -168,6 +171,14 @@ fun InvoicesScreen(
 
     val totalReceived = remember(invoices) { invoices.filter { !it.isDraft }.sumOf { it.invoice.amountPaid } }
     val totalReceivables = remember(invoices) { invoices.filter { !it.isDraft }.sumOf { it.balance } }
+    val totalLabourBilled = remember(invoices) { invoices.filter { !it.isDraft }.sumOf { it.labourSplit.netLabourTotal } }
+    val totalMaterialBilled = remember(invoices) { invoices.filter { !it.isDraft }.sumOf { it.labourSplit.netMaterialTotal } }
+    val totalLabourCollected = remember(invoices) {
+        invoices.filter { !it.isDraft && it.labourSplit.hasLabourItems }.sumOf {
+            val sp = it.labourSplit
+            if (sp.hasBothMaterialAndLabour) sp.recognizedIncomeAmountPaid else it.invoice.amountPaid.coerceAtMost(sp.netLabourTotal)
+        }
+    }
     val totalBilled = totalReceived + totalReceivables
     val collectionRatio = if (totalBilled > 0.0) (totalReceived / totalBilled).toFloat().coerceIn(0f, 1f) else 0f
     val collectionPct = (collectionRatio * 100f).toInt()
@@ -212,15 +223,15 @@ fun InvoicesScreen(
                             } else {
                                 tr(language, "$paidCount zimelipwa", "$paidCount paid")
                             },
-                            containerColor = if (overdueCount > 0) colors.expenseSoft else colors.incomeSoft,
-                            contentColor = if (overdueCount > 0) colors.expense else colors.income
+                            containerColor = colors.subtleSurface,
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Spacer(Modifier.height(10.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(7.dp)
+                            .height(6.dp)
                             .clip(CircleShape)
                             .background(colors.subtleSurface)
                     ) {
@@ -230,7 +241,7 @@ fun InvoicesScreen(
                                     .fillMaxWidth(collectionRatio)
                                     .fillMaxHeight()
                                     .clip(CircleShape)
-                                    .background(colors.income)
+                                    .background(MaterialTheme.colorScheme.onSurface)
                             )
                         }
                     }
@@ -240,23 +251,125 @@ fun InvoicesScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = colors.incomeSoft,
+                            shape = RoundedCornerShape(18.dp),
+                            color = colors.subtleSurface,
+                            border = BorderStroke(1.dp, colors.cardBorder),
                             modifier = Modifier.weight(1f)
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
-                                Text(tr(language, "Zilizopokelewa", "Collected"), style = MaterialTheme.typography.labelSmall, color = colors.income)
-                                Text(FormatUtils.formatCompactMoney(totalReceived, currency), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.income)
+                                Text(tr(language, "Zilizopokelewa", "Collected"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(FormatUtils.formatCompactMoney(totalReceived, currency), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = colors.warningSoft,
+                            shape = RoundedCornerShape(18.dp),
+                            color = colors.subtleSurface,
+                            border = BorderStroke(1.dp, colors.cardBorder),
                             modifier = Modifier.weight(1f)
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
-                                Text(tr(language, "Salio Linalodaiwa", "Balance Due"), style = MaterialTheme.typography.labelSmall, color = colors.warning)
-                                Text(FormatUtils.formatCompactMoney(totalReceivables, currency), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.warning)
+                                Text(tr(language, "Salio Linalodaiwa", "Balance Due"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(FormatUtils.formatCompactMoney(totalReceivables, currency), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+
+                    if (totalLabourBilled > 0.005 || totalMaterialBilled > 0.005) {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = colors.subtleSurface,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("invoices_labour_material_summary")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = tr(language, "Mgawanyo wa Ankara (Labour vs Vifaa)", "Invoice Split (Labour vs Materials)"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Build,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = tr(language, "Labour (Pesa Yangu)", "Labour (My Earnings)"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Text(
+                                            text = FormatUtils.formatCompactMoney(totalLabourBilled, currency),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = tr(
+                                                language,
+                                                "Imepokea ${FormatUtils.formatCompactMoney(totalLabourCollected, currency)}",
+                                                "Received ${FormatUtils.formatCompactMoney(totalLabourCollected, currency)}"
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Inventory2,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = tr(language, "Vifaa (Materials)", "Materials Cost"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Text(
+                                            text = FormatUtils.formatCompactMoney(totalMaterialBilled, currency),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = tr(language, "Siyo pesa yangu", "Project supplies"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -525,6 +638,7 @@ private fun InvoiceRowCard(
     onMarkPaid: () -> Unit
 ) {
     val colors = LocalMengiColors.current
+    val split = remember(item) { item.labourSplit }
     val totalVal = remember(item) { item.total }
     val balanceVal = remember(item) { item.balance }
     val isPaid = remember(item) { item.isPaid }
@@ -542,10 +656,10 @@ private fun InvoiceRowCard(
     }
     val (statusLabel, bg, fg) = when {
         isDraft -> Triple(tr(language, "Rasimu", "Draft"), colors.subtleSurface, MaterialTheme.colorScheme.onSurfaceVariant)
-        isPaid -> Triple(tr(language, "Imelipwa", "Paid"), colors.incomeSoft, colors.income)
-        isOverdue -> Triple(tr(language, "Imechelewa", "Overdue"), colors.expenseSoft, colors.expense)
-        isPartial -> Triple(tr(language, "Sehemu", "Partial"), colors.warningSoft, colors.warning)
-        else -> Triple(tr(language, "Inadaiwa", "Due"), colors.warningSoft, colors.warning)
+        isPaid -> Triple(tr(language, "Imelipwa", "Paid"), colors.subtleSurface, MaterialTheme.colorScheme.onSurface)
+        isOverdue -> Triple(tr(language, "Imechelewa", "Overdue"), colors.subtleSurface, MaterialTheme.colorScheme.onSurface)
+        isPartial -> Triple(tr(language, "Sehemu", "Partial"), colors.subtleSurface, MaterialTheme.colorScheme.onSurface)
+        else -> Triple(tr(language, "Inadaiwa", "Due"), colors.subtleSurface, MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
     MengiCard(onClick = onClick) {
@@ -558,12 +672,14 @@ private fun InvoiceRowCard(
                 Text(
                     text = item.invoice.number,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = item.invoice.customerName.ifBlank { "—" },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -577,15 +693,93 @@ private fun InvoiceRowCard(
                 StatusPill(text = statusLabel, containerColor = bg, contentColor = fg)
                 Text(
                     text = formattedTotal,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 if (!isPaid && !isDraft && balanceVal > 0) {
                     Text(
                         text = formattedBalance,
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.expense
+                        fontWeight = FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+        if (split.hasLabourItems || split.hasBothMaterialAndLabour) {
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = colors.subtleSurface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("invoice_card_labour_split_${item.invoice.id}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr(language, "Vifaa (Material)", "Materials"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = FormatUtils.formatCompactMoney(split.netMaterialTotal, currency),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                text = tr(language, "Labour (Pesa Yangu · ${split.labourSharePercent}%)", "Labour (My Share · ${split.labourSharePercent}%)"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = FormatUtils.formatCompactMoney(split.netLabourTotal, currency),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    if (split.labourItemNames.isNotEmpty()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurfaceVariant)
+                            )
+                            Text(
+                                text = "Labour: ${split.labourItemNames.joinToString(", ")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -594,7 +788,7 @@ private fun InvoiceRowCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(6.dp)
                     .clip(CircleShape)
                     .background(colors.subtleSurface)
             ) {
@@ -665,7 +859,7 @@ private fun InvoiceDetailSheet(
     onDelete: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val orderedItems = remember(item.items) { item.orderedItems }
+    val split = remember(item) { item.labourSplit }
     val subtotalText = remember(item, currency) { FormatUtils.formatMoney(item.subtotal, currency) }
     val discountText = remember(item, currency) { "-${FormatUtils.formatMoney(item.effectiveDiscount, currency)}" }
     val vatText = remember(item, currency) { FormatUtils.formatMoney(item.vatAmount, currency) }
@@ -689,87 +883,482 @@ private fun InvoiceDetailSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "detail_header") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                val colors = LocalMengiColors.current
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = colors.subtleSurface,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.invoice.number, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            Text(item.invoice.customerName, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    border = BorderStroke(1.dp, colors.cardBorder)
+                                ) {
+                                    Text(
+                                        text = item.invoice.number,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Text(
+                                    text = item.invoice.customerName,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row {
+                                IconButton(onClick = onShare, modifier = Modifier.testTag("share_invoice_btn")) {
+                                    Icon(Icons.Rounded.Share, contentDescription = tr(language, "Shiriki", "Share"))
+                                }
+                                IconButton(onClick = onDuplicate, modifier = Modifier.testTag("duplicate_invoice_btn")) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = tr(language, "Nakili", "Duplicate"))
+                                }
+                                IconButton(onClick = onEdit) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = tr(language, "Hariri", "Edit"))
+                                }
+                                IconButton(onClick = onDelete) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = tr(language, "Futa", "Delete"), tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
                         }
-                        Row {
-                            IconButton(onClick = onShare, modifier = Modifier.testTag("share_invoice_btn")) {
-                                Icon(Icons.Rounded.Share, contentDescription = tr(language, "Shiriki", "Share"))
-                            }
-                            IconButton(onClick = onDuplicate, modifier = Modifier.testTag("duplicate_invoice_btn")) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = tr(language, "Nakili", "Duplicate"))
-                            }
-                            IconButton(onClick = onEdit) {
-                                Icon(Icons.Rounded.Edit, contentDescription = tr(language, "Hariri", "Edit"))
-                            }
-                            IconButton(onClick = onDelete) {
-                                Icon(Icons.Rounded.Delete, contentDescription = tr(language, "Futa", "Delete"), tint = MaterialTheme.colorScheme.error)
-                            }
+
+                        if (customerContactLine.isNotBlank()) {
+                            Text(
+                                text = customerContactLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
-
-                    if (customerContactLine.isNotBlank()) {
-                        Text(
-                            text = customerContactLine,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    HorizontalDivider(color = LocalMengiColors.current.cardBorder)
                 }
             }
 
-            items(
-                items = orderedItems,
-                key = { line -> if (line.id != 0L) "item_${line.id}" else "${line.position}_${line.description}" },
-                contentType = { "invoice_line_item" }
-            ) { line ->
-                val formattedUnitPrice = remember(line.qty, line.price, currency) {
-                    "${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, currency)}"
-                }
-                val formattedLineTotal = remember(line.lineTotal, currency) {
-                    FormatUtils.formatMoney(line.lineTotal, currency)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(line.description, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text(
-                            text = formattedUnitPrice,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            if (split.materialItems.isNotEmpty()) {
+                item(key = "detail_section_materials") {
+                    val colors = LocalMengiColors.current
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("invoice_detail_materials_section")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Inventory2,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = tr(language, "VIFAA (MATERIALS)", "MATERIALS"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                text = FormatUtils.formatMoney(split.materialSubtotal, currency),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
-                    Text(formattedLineTotal, style = MaterialTheme.typography.titleSmall)
+                }
+
+                items(
+                    items = split.materialItems,
+                    key = { line -> if (line.id != 0L) "mat_${line.id}" else "mat_${line.position}_${line.description}" },
+                    contentType = { "invoice_line_item" }
+                ) { line ->
+                    val colors = LocalMengiColors.current
+                    val formattedUnitPrice = remember(line.qty, line.price, currency) {
+                        "${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, currency)}"
+                    }
+                    val formattedLineTotal = remember(line.lineTotal, currency) {
+                        FormatUtils.formatMoney(line.lineTotal, currency)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurfaceVariant)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = line.description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = formattedUnitPrice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = formattedLineTotal,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (split.labourItems.isNotEmpty()) {
+                item(key = "detail_section_labour") {
+                    val colors = LocalMengiColors.current
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("invoice_detail_labour_section")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Build,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = tr(language, "LABOUR CHARGE", "LABOUR CHARGE"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                text = FormatUtils.formatMoney(split.labourSubtotal, currency),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                items(
+                    items = split.labourItems,
+                    key = { line -> if (line.id != 0L) "lab_${line.id}" else "lab_${line.position}_${line.description}" },
+                    contentType = { "invoice_line_item" }
+                ) { line ->
+                    val colors = LocalMengiColors.current
+                    val formattedUnitPrice = remember(line.qty, line.price, currency) {
+                        "${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, currency)}"
+                    }
+                    val formattedLineTotal = remember(line.lineTotal, currency) {
+                        FormatUtils.formatMoney(line.lineTotal, currency)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurface)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = line.description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = formattedUnitPrice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = formattedLineTotal,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                 }
             }
 
             item(key = "detail_footer") {
                 val colors = LocalMengiColors.current
+                val split = remember(item) { item.labourSplit }
                 var pdfSavedInline by remember(item.invoice.id) { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     HorizontalDivider(color = colors.cardBorder)
 
-                    SummaryLine(tr(language, "Jumla ndogo", "Subtotal"), subtotalText)
-                    if (item.effectiveDiscount > 0) {
-                        SummaryLine(tr(language, "Punguzo", "Discount"), discountText)
+                    // Material vs Labour Charge Recognition Panel (Calm Matte Neutral)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("invoice_detail_labour_split_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = tr(language, "Utambuzi wa Labour Charge", "Labour vs Material Breakdown"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                StatusPill(
+                                    text = if (split.hasLabourItems) {
+                                        "Labour ${split.labourSharePercent}%"
+                                    } else {
+                                        tr(language, "Vifaa Pekee", "Materials Only")
+                                    },
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = tr(language, "Vifaa / Material", "Materials"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = FormatUtils.formatMoney(split.netMaterialTotal, currency),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = tr(language, "Siyo pesa yangu (${split.materialSharePercent}%)", "Project cost (${split.materialSharePercent}%)"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = tr(language, "Labour Charge", "Labour Charge"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = FormatUtils.formatMoney(split.netLabourTotal, currency),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = tr(language, "Pesa yangu halisi (${split.labourSharePercent}%)", "My real earnings (${split.labourSharePercent}%)"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (split.labourItemNames.isNotEmpty()) {
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Labour Charge: ${split.labourItemNames.joinToString(", ")}",
+                                        "Labour Charge: ${split.labourItemNames.joinToString(", ")}"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
-                    if (item.invoice.vatRate > 0) {
-                        SummaryLine("VAT (${item.invoice.vatRate}%)", vatText)
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SummaryLine(tr(language, "Jumla ndogo", "Subtotal"), subtotalText)
+                            if (item.effectiveDiscount > 0) {
+                                SummaryLine(tr(language, "Punguzo", "Discount"), discountText)
+                            }
+                            if (item.invoice.vatRate > 0) {
+                                SummaryLine("VAT (${item.invoice.vatRate}%)", vatText)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = tr(language, "JUMLA KUU", "GRAND TOTAL"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.surface
+                                    )
+                                    Text(
+                                        text = totalText,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.surface
+                                    )
+                                }
+                            }
+                            SummaryLine(tr(language, "Imelipwa", "Paid"), paidText)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.subtleSurface,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = tr(language, "SALIO LA KULIPA", "BALANCE DUE"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = balanceText,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
                     }
-                    SummaryLine(tr(language, "Jumla Kuu", "Grand Total"), totalText, bold = true)
-                    SummaryLine(tr(language, "Imelipwa", "Paid"), paidText)
-                    SummaryLine(tr(language, "Salio", "Balance Due"), balanceText, bold = true)
 
                     if (pdfSavedInline) {
                         Surface(
@@ -1016,7 +1605,8 @@ private fun SummaryLine(label: String, value: String, bold: Boolean = false) {
 private data class DraftLineItem(
     val description: String = "",
     val qty: String = "1",
-    val price: String = ""
+    val price: String = "",
+    val itemType: String = InvoiceLabourEngine.TYPE_AUTO // "" = Auto, "material", "labour"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1057,14 +1647,42 @@ private fun InvoiceBuilderSheet(
     var notes by rememberSaveable(keyId) { mutableStateOf(initial?.invoice?.notes ?: "") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    val lineItems = remember(initial, editorCurrency) {
+    val materialItems = remember(initial, editorCurrency) {
         mutableStateListOf<DraftLineItem>().apply {
-            if (initial != null && initial.orderedItems.isNotEmpty()) {
-                initial.orderedItems.forEach {
-                    add(DraftLineItem(it.description, it.qty.toInt().toString(), FormatUtils.formatEditableAmount(it.price, editorCurrency)))
+            val existingMaterials = initial?.orderedItems?.filter { !it.isLabourCharge }.orEmpty()
+            if (existingMaterials.isNotEmpty()) {
+                existingMaterials.forEach {
+                    add(
+                        DraftLineItem(
+                            description = it.description,
+                            qty = it.qty.toInt().toString(),
+                            price = FormatUtils.formatEditableAmount(it.price, editorCurrency),
+                            itemType = InvoiceLabourEngine.TYPE_MATERIAL
+                        )
+                    )
                 }
             } else {
-                add(DraftLineItem())
+                add(DraftLineItem(itemType = InvoiceLabourEngine.TYPE_MATERIAL))
+            }
+        }
+    }
+
+    val labourItems = remember(initial, editorCurrency) {
+        mutableStateListOf<DraftLineItem>().apply {
+            val existingLabours = initial?.orderedItems?.filter { it.isLabourCharge }.orEmpty()
+            if (existingLabours.isNotEmpty()) {
+                existingLabours.forEach {
+                    add(
+                        DraftLineItem(
+                            description = it.description,
+                            qty = it.qty.toInt().toString(),
+                            price = FormatUtils.formatEditableAmount(it.price, editorCurrency),
+                            itemType = InvoiceLabourEngine.TYPE_LABOUR
+                        )
+                    )
+                }
+            } else {
+                add(DraftLineItem(itemType = InvoiceLabourEngine.TYPE_LABOUR))
             }
         }
     }
@@ -1078,11 +1696,17 @@ private fun InvoiceBuilderSheet(
     fun parseAmount(raw: String): Double =
         raw.replace(",", "").trim().toDoubleOrNull() ?: 0.0
 
-    val lineItemsSubtotal = lineItems.sumOf {
+    val materialSubtotalPreview = materialItems.sumOf {
         val q = parseAmount(it.qty).let { v -> if (v > 0.0) v else 1.0 }
         val p = parseAmount(it.price).coerceAtLeast(0.0)
         q * p
     }
+    val labourSubtotalPreview = labourItems.sumOf {
+        val q = parseAmount(it.qty).let { v -> if (v > 0.0) v else 1.0 }
+        val p = parseAmount(it.price).coerceAtLeast(0.0)
+        q * p
+    }
+    val lineItemsSubtotal = materialSubtotalPreview + labourSubtotalPreview
     val paidPreview = parseAmount(paidText).coerceAtLeast(0.0)
     val subtotal = if (lineItemsSubtotal > 0.0) lineItemsSubtotal else paidPreview
     val discount = remember(discountText, subtotal) { parseAmount(discountText).coerceIn(0.0, subtotal) }
@@ -1090,7 +1714,10 @@ private fun InvoiceBuilderSheet(
     val total = remember(subtotal, discount, vatRate) { subtotal - discount + ((subtotal - discount) * vatRate / 100.0) }
     val currency = settings.currency.ifBlank { "TZS" }
     val formattedTotal = remember(total, currency) { FormatUtils.formatMoney(total, currency) }
-    val hasUnsavedInput = customerName.isNotBlank() || paidText.isNotBlank() || lineItems.any { it.description.isNotBlank() || it.price.isNotBlank() }
+    val hasUnsavedInput = customerName.isNotBlank() ||
+        paidText.isNotBlank() ||
+        materialItems.any { it.description.isNotBlank() || it.price.isNotBlank() } ||
+        labourItems.any { it.description.isNotBlank() || it.price.isNotBlank() }
 
     val invoiceUniqueCheck = remember(number, existingInvoices, initial?.invoice?.id) {
         UniqueIdentityGuard.checkInvoiceNumberAvailability(
@@ -1111,22 +1738,22 @@ private fun InvoiceBuilderSheet(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 6.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 345.dp)
-                .heightIn(max = 465.dp)
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 480.dp)
+                .heightIn(max = 690.dp)
                 .testTag("invoice_builder_small_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 13.dp, vertical = 11.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1135,21 +1762,28 @@ private fun InvoiceBuilderSheet(
                 ) {
                     Text(
                         text = if (initial == null) tr(language, "Ankara Mpya", "New Invoice") else tr(language, "Hariri Ankara", "Edit Invoice"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(
+                    Surface(
                         onClick = onDismiss,
+                        shape = CircleShape,
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(48.dp)
                             .testTag("close_invoice_builder_btn")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = tr(language, "Funga", "Close"),
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = tr(language, "Funga", "Close"),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
 
@@ -1157,10 +1791,10 @@ private fun InvoiceBuilderSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item(key = "builder_header") {
-                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             OneUiSegmentedTabs(
                                 options = listOf(
                                     tr(language, "Imetolewa", "Issued"),
@@ -1193,32 +1827,101 @@ private fun InvoiceBuilderSheet(
                                 }
                             )
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            // Materials Header (Calm Matte Neutral)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.subtleSurface,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("invoice_section_materials")
                             ) {
-                                Text(tr(language, "Bidhaa / Huduma *", "Line Items *"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                TextButton(onClick = { lineItems.add(DraftLineItem()) }, shape = CircleShape) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Text(tr(language, "Ongeza mstari", "Add item"), style = MaterialTheme.typography.labelMedium)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Inventory2,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Column {
+                                            Text(
+                                                text = tr(language, "VIFAA (MATERIALS)", "MATERIALS"),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            if (materialSubtotalPreview > 0.005) {
+                                                Text(
+                                                    text = FormatUtils.formatMoney(materialSubtotalPreview, currency),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = { materialItems.add(DraftLineItem(itemType = InvoiceLabourEngine.TYPE_MATERIAL)) },
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, colors.cardBorder),
+                                        modifier = Modifier
+                                            .heightIn(min = 36.dp)
+                                            .testTag("add_invoice_material_btn")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(15.dp))
+                                            Text(
+                                                text = tr(language, "Ongeza", "Add"),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
 
                     itemsIndexed(
-                        items = lineItems,
-                        contentType = { _, _ -> "draft_line_item" }
+                        items = materialItems,
+                        contentType = { _, _ -> "draft_material_item" }
                     ) { idx, row ->
-                        MengiCard(containerColor = colors.subtleSurface, contentPadding = 10.dp) {
+                        MengiCard(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentPadding = 12.dp
+                        ) {
                             OutlinedTextField(
                                 value = row.description,
                                 onValueChange = {
-                                    lineItems[idx] = row.copy(description = it)
+                                    materialItems[idx] = row.copy(description = it)
                                     errorText = null
                                 },
-                                label = { Text(tr(language, "Maelezo ya bidhaa/huduma *", "Item description *")) },
+                                label = { Text(tr(language, "Kifaa / Bidhaa", "Material / Item")) },
+                                placeholder = { Text(tr(language, "Mf. Cable, Cement, CCTV Camera", "e.g. Cable, Cement, Hardware")) },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.onSurfaceVariant)
+                                    )
+                                },
                                 singleLine = true,
                                 shape = OneUiFieldShape,
                                 colors = oneUiTextFieldColors(),
@@ -1226,7 +1929,7 @@ private fun InvoiceBuilderSheet(
                                     .fillMaxWidth()
                                     .testTag("invoice_item_desc_$idx")
                             )
-                            Spacer(Modifier.height(5.dp))
+                            Spacer(Modifier.height(6.dp))
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -1234,7 +1937,7 @@ private fun InvoiceBuilderSheet(
                                 OutlinedTextField(
                                     value = row.qty,
                                     onValueChange = {
-                                        lineItems[idx] = row.copy(qty = it.filter { c -> c.isDigit() || c == '.' })
+                                        materialItems[idx] = row.copy(qty = it.filter { c -> c.isDigit() || c == '.' })
                                         errorText = null
                                     },
                                     label = { Text(tr(language, "Idadi", "Qty")) },
@@ -1249,10 +1952,10 @@ private fun InvoiceBuilderSheet(
                                 OutlinedTextField(
                                     value = row.price,
                                     onValueChange = {
-                                        lineItems[idx] = row.copy(price = it.filter { c -> c.isDigit() || c == '.' })
+                                        materialItems[idx] = row.copy(price = it.filter { c -> c.isDigit() || c == '.' })
                                         errorText = null
                                     },
-                                    label = { Text(tr(language, "Bei ($currency) *", "Unit Price *")) },
+                                    label = { Text(tr(language, "Bei ($currency)", "Unit Price")) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
                                     shape = OneUiFieldShape,
@@ -1261,9 +1964,174 @@ private fun InvoiceBuilderSheet(
                                         .weight(1.3f)
                                         .testTag("invoice_item_price_$idx")
                                 )
-                                if (lineItems.size > 1) {
-                                    IconButton(onClick = { lineItems.removeAt(idx) }, modifier = Modifier.size(32.dp)) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                if (materialItems.size > 1) {
+                                    IconButton(
+                                        onClick = { materialItems.removeAt(idx) },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            contentDescription = tr(language, "Ondoa kifaa", "Remove material"),
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "section_labour_header") {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("invoice_section_labour")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Build,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = tr(language, "LABOUR CHARGE", "LABOUR CHARGE"),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (labourSubtotalPreview > 0.005) {
+                                            Text(
+                                                text = FormatUtils.formatMoney(labourSubtotalPreview, currency),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                                Surface(
+                                    onClick = { labourItems.add(DraftLineItem(itemType = InvoiceLabourEngine.TYPE_LABOUR)) },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier
+                                        .heightIn(min = 36.dp)
+                                        .testTag("add_invoice_labour_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(15.dp))
+                                        Text(
+                                            text = tr(language, "Ongeza", "Add"),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    itemsIndexed(
+                        items = labourItems,
+                        contentType = { _, _ -> "draft_labour_item" }
+                    ) { idx, row ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.subtleSurface,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                OutlinedTextField(
+                                    value = row.description,
+                                    onValueChange = {
+                                        labourItems[idx] = row.copy(description = it)
+                                        errorText = null
+                                    },
+                                    label = { Text(tr(language, "Maelezo ya Labour / Ufundi", "Labour / Service")) },
+                                    placeholder = { Text(tr(language, "Mf. Labour charge, Ufundi, Installation", "e.g. Labour charge, Installation")) },
+                                    leadingIcon = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.onSurface)
+                                        )
+                                    },
+                                    singleLine = true,
+                                    shape = OneUiFieldShape,
+                                    colors = oneUiTextFieldColors(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("invoice_labour_desc_$idx")
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = row.qty,
+                                        onValueChange = {
+                                            labourItems[idx] = row.copy(qty = it.filter { c -> c.isDigit() || c == '.' })
+                                            errorText = null
+                                        },
+                                        label = { Text(tr(language, "Idadi", "Qty")) },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        singleLine = true,
+                                        shape = OneUiFieldShape,
+                                        colors = oneUiTextFieldColors(),
+                                        modifier = Modifier
+                                            .weight(0.7f)
+                                            .testTag("invoice_labour_qty_$idx")
+                                    )
+                                    OutlinedTextField(
+                                        value = row.price,
+                                        onValueChange = {
+                                            labourItems[idx] = row.copy(price = it.filter { c -> c.isDigit() || c == '.' })
+                                            errorText = null
+                                        },
+                                        label = { Text(tr(language, "Bei ($currency)", "Charge")) },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        singleLine = true,
+                                        shape = OneUiFieldShape,
+                                        colors = oneUiTextFieldColors(),
+                                        modifier = Modifier
+                                            .weight(1.3f)
+                                            .testTag("invoice_labour_price_$idx")
+                                    )
+                                    if (labourItems.size > 1) {
+                                        IconButton(
+                                            onClick = { labourItems.removeAt(idx) },
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Delete,
+                                                contentDescription = tr(language, "Ondoa labour", "Remove labour item"),
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1387,30 +2255,124 @@ private fun InvoiceBuilderSheet(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            MengiCard(containerColor = colors.subtleSurface, contentPadding = 10.dp) {
-                                SummaryLine(tr(language, "Jumla Kuu", "Grand Total"), formattedTotal, bold = true)
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("invoice_builder_split_preview")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = colors.subtleSurface,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = tr(language, "Vifaa (Materials)", "Materials"),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Normal,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = FormatUtils.formatMoney(materialSubtotalPreview, currency),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = colors.subtleSurface,
+                                        border = BorderStroke(1.dp, colors.cardBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = tr(language, "Labour Charge", "Labour Charge"),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = FormatUtils.formatMoney(labourSubtotalPreview, currency),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = tr(language, "JUMLA KUU", "GRAND TOTAL"),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.surface
+                                            )
+                                            Text(
+                                                text = formattedTotal,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.surface
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
                 if (errorText != null) {
-                    Text(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                    Text(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(0.9f)
-                            .height(40.dp)
+                            .heightIn(min = 48.dp)
                     ) {
-                        Text(tr(language, "Ghairi", "Cancel"), style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            tr(language, "Ghairi", "Cancel"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     Button(
                         onClick = {
@@ -1423,36 +2385,70 @@ private fun InvoiceBuilderSheet(
                                 return@Button
                             }
                             val paidAmount = parseAmount(paidText).coerceAtLeast(0.0)
-                            val fallbackDesc = notes.trim().ifEmpty {
-                                tr(language, "Huduma / Bidhaa", "Goods / Services")
+                            val fallbackMaterialDesc = notes.trim().ifEmpty {
+                                tr(language, "Vifaa / Bidhaa", "Materials / Goods")
                             }
-                            val parsedItems = lineItems.mapIndexedNotNull { idx, item ->
+                            val fallbackLabourDesc = tr(language, "Labour charge (Ufundi)", "Labour Charge")
+
+                            val parsedMaterials = materialItems.mapNotNull { item ->
                                 val rawDesc = item.description.trim()
                                 val qty = parseAmount(item.qty).let { if (it > 0.0) it else 1.0 }
                                 val price = parseAmount(item.price).coerceAtLeast(0.0)
                                 if (rawDesc.isNotEmpty() || price > 0.0) {
-                                    val effectivePrice = if (price > 0.0) price else if (lineItems.size == 1 && paidAmount > 0.0) paidAmount else 0.0
                                     InvoiceItemEntity(
                                         invoiceId = "",
-                                        description = rawDesc.ifEmpty { fallbackDesc },
+                                        description = rawDesc.ifEmpty { fallbackMaterialDesc },
                                         qty = qty,
-                                        price = effectivePrice,
-                                        position = idx
+                                        price = price,
+                                        position = 0,
+                                        itemType = InvoiceLabourEngine.TYPE_MATERIAL
                                     )
                                 } else {
                                     null
                                 }
                             }
+
+                            val parsedLabours = labourItems.mapNotNull { item ->
+                                val rawDesc = item.description.trim()
+                                val qty = parseAmount(item.qty).let { if (it > 0.0) it else 1.0 }
+                                val price = parseAmount(item.price).coerceAtLeast(0.0)
+                                if (rawDesc.isNotEmpty() || price > 0.0) {
+                                    InvoiceItemEntity(
+                                        invoiceId = "",
+                                        description = rawDesc.ifEmpty { fallbackLabourDesc },
+                                        qty = qty,
+                                        price = price,
+                                        position = 0,
+                                        itemType = InvoiceLabourEngine.TYPE_LABOUR
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
+
+                            val combinedRaw = parsedMaterials + parsedLabours
+                            val parsedItems = combinedRaw.mapIndexed { idx, entity ->
+                                val effectivePrice = if (entity.price > 0.0) {
+                                    entity.price
+                                } else if (combinedRaw.size == 1 && paidAmount > 0.0) {
+                                    paidAmount
+                                } else {
+                                    0.0
+                                }
+                                entity.copy(price = effectivePrice, position = idx)
+                            }
+
                             val validItems = if (parsedItems.isNotEmpty()) {
                                 parsedItems
                             } else if (paidAmount > 0.0 || notes.isNotBlank()) {
                                 listOf(
                                     InvoiceItemEntity(
                                         invoiceId = "",
-                                        description = fallbackDesc,
+                                        description = fallbackMaterialDesc,
                                         qty = 1.0,
                                         price = paidAmount,
-                                        position = 0
+                                        position = 0,
+                                        itemType = InvoiceLabourEngine.TYPE_AUTO
                                     )
                                 )
                             } else {
@@ -1461,8 +2457,8 @@ private fun InvoiceBuilderSheet(
                             if (validItems.isEmpty()) {
                                 errorText = tr(
                                     language,
-                                    "Weka maelezo au bei ya bidhaa/huduma.",
-                                    "Enter an item description or price."
+                                    "Weka vifaa au labour charge (maelezo au bei).",
+                                    "Enter at least one material or labour charge item."
                                 )
                                 return@Button
                             }
@@ -1497,15 +2493,15 @@ private fun InvoiceBuilderSheet(
                         },
                         enabled = true,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1.3f)
-                            .height(40.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("save_invoice_btn")
                     ) {
                         Text(
                             tr(language, "Hifadhi Ankara", "Save Invoice"),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                     }

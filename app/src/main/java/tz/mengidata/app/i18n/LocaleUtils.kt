@@ -328,6 +328,49 @@ object FormatUtils {
         "Mengineyo"
     )
 
+    val householdBillCategories = listOf(
+        "Umeme & maji",
+        "Maji",
+        "Kodi ya pango",
+        "Chakula",
+        "Ulinzi & usafi",
+        "Usafi & mazingira",
+        "Mtandao & simu",
+        "Elimu & mafunzo",
+        "Afya & bima",
+        "Matengenezo",
+        "Ukarabati & vifaa",
+        "Ujenzi & vifaa",
+        "Bili ya Nyumbani",
+        "Mengineyo"
+    )
+
+    val personalBillCategories = listOf(
+        "Mtandao & simu",
+        "Internet & simu",
+        "Usafiri",
+        "Mafuta & usafiri",
+        "Chakula",
+        "Kodi ya pango",
+        "Umeme & maji",
+        "Afya & bima",
+        "Mkopo & marejesho",
+        "Mishahara",
+        "Kodi & vibali",
+        "Kodi & leseni",
+        "Manunuzi ya bidhaa",
+        "Manunuzi / stock",
+        "Masoko & matangazo",
+        "Vifaa vya ofisi",
+        "Mavazi & saluni",
+        "Safari & malazi",
+        "Michango & sadaka",
+        "Makato ya benki & simu",
+        "Bili Zangu",
+        "Matumizi mengine",
+        "Mengineyo"
+    )
+
     val billCategories = listOf(
         "Kodi ya pango",
         "Umeme & maji",

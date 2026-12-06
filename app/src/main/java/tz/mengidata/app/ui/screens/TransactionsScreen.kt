@@ -467,70 +467,97 @@ fun TransactionsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             listOf(
                                 "all" to tr(language, "Zote (${pendingTransactions.size})", "All (${pendingTransactions.size})"),
                                 "income" to tr(language, "Kuingia ($pIncomeCount)", "Incoming ($pIncomeCount)"),
                                 "expense" to tr(language, "Kulipa ($pExpenseCount)", "Outgoing ($pExpenseCount)"),
                                 "unpaid" to tr(language, "Hajalipa ($pUnpaidCount)", "Unpaid ($pUnpaidCount)"),
-                                "partial" to tr(language, "Nusu / Kiasi ($pPartialCount)", "Partial ($pPartialCount)"),
-                                "full" to tr(language, "Kamili Chote ($pFullCount)", "Paid Full ($pFullCount)"),
+                                "partial" to tr(language, "Nusu ($pPartialCount)", "Partial ($pPartialCount)"),
+                                "full" to tr(language, "Kamili ($pFullCount)", "Paid Full ($pFullCount)"),
                                 "overdue" to tr(language, "Zimechelewa ($pOverdueCount)", "Overdue ($pOverdueCount)")
                             ).forEach { (key, label) ->
-                                FilterChip(
+                                LedgerSolidFilterPill(
+                                    label = label,
                                     selected = pendingFilter == key,
                                     onClick = { pendingFilter = key },
-                                    shape = CircleShape,
-                                    label = { Text(label, maxLines = 1) },
                                     modifier = Modifier.testTag("pending_filter_$key")
                                 )
                             }
 
-                            // Pop-List Category Filter Pill on Pending Transactions Tab
-                            FilterChip(
-                                selected = showPendingCategoryPop || pendingCategoryFilter != null,
+                            // Crisp Category Filter Pill on Pending Transactions Tab
+                            val catActive = showPendingCategoryPop || pendingCategoryFilter != null
+                            Surface(
                                 onClick = { showPendingCategoryPop = true },
                                 shape = CircleShape,
-                                leadingIcon = {
+                                color = if (catActive) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (catActive) MaterialTheme.colorScheme.primary else colors.cardBorder
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 38.dp)
+                                    .testTag("pending_category_pop_filter_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Category,
                                         contentDescription = null,
+                                        tint = if (catActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(16.dp)
                                     )
-                                },
-                                label = {
                                     Text(
                                         text = if (pendingCategoryFilter != null) {
                                             FormatUtils.localizedCategory(pendingCategoryFilter!!, language) + " ▾"
                                         } else {
                                             tr(language, "Makundi ▾", "Categories ▾")
                                         },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (catActive) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (catActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1
                                     )
-                                },
-                                modifier = Modifier.testTag("pending_category_pop_filter_btn")
-                            )
+                                }
+                            }
 
                             if (pendingCategoryFilter != null) {
-                                FilterChip(
-                                    selected = true,
+                                Surface(
                                     onClick = { pendingCategoryFilter = null },
                                     shape = CircleShape,
-                                    trailingIcon = {
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                                    modifier = Modifier.heightIn(min = 38.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = FormatUtils.localizedCategory(pendingCategoryFilter!!, language),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1
+                                        )
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = FormatUtils.localizedCategory(pendingCategoryFilter!!, language),
-                                            maxLines = 1
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(15.dp)
                                         )
                                     }
-                                )
+                                }
                             }
                         }
 
@@ -712,12 +739,12 @@ fun TransactionsScreen(
                                 Row(
                                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(14.dp))
                                             .background(colors.incomeSoft),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -725,23 +752,24 @@ fun TransactionsScreen(
                                             imageVector = Icons.Rounded.Schedule,
                                             contentDescription = null,
                                             tint = colors.income,
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
-                                    Column {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
-                                            text = tr(language, "Inayosubiri Kuingia · MAPATO", "Pending Incoming · INCOME"),
-                                            style = MaterialTheme.typography.titleSmall,
+                                            text = tr(language, "Inayosubiri Kuingia · Mapato", "Pending Incoming · Income"),
+                                            style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = colors.income
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
                                             text = tr(
                                                 language,
-                                                "Imepokea ${FormatUtils.formatMoney(pendingInReceived, currency)} · Bado ${FormatUtils.formatMoney(pendingInRemaining, currency)}",
-                                                "Received ${FormatUtils.formatMoney(pendingInReceived, currency)} · Left ${FormatUtils.formatMoney(pendingInRemaining, currency)}"
+                                                "Imepokea ${FormatUtils.formatCompactMoney(pendingInReceived, currency)} · Bado ${FormatUtils.formatCompactMoney(pendingInRemaining, currency)}",
+                                                "Received ${FormatUtils.formatCompactMoney(pendingInReceived, currency)} · Left ${FormatUtils.formatCompactMoney(pendingInRemaining, currency)}"
                                             ),
                                             style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -752,23 +780,27 @@ fun TransactionsScreen(
                                     contentColor = colors.income
                                 )
                             }
-                            Spacer(Modifier.height(10.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Spacer(Modifier.height(12.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 openPendingIncoming.take(2).forEach { item ->
                                     Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = colors.subtleSurface,
+                                        border = BorderStroke(1.dp, colors.cardBorder),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Column(
+                                                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
                                                 Text(
                                                     text = item.party.trim().ifBlank { item.description.trim() },
-                                                    style = MaterialTheme.typography.labelLarge,
+                                                    style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
@@ -777,18 +809,21 @@ fun TransactionsScreen(
                                                 Text(
                                                     text = tr(
                                                         language,
-                                                        "Bado kuingia ${FormatUtils.formatMoney(item.remainingAmount, currency)} · ${FormatUtils.friendlyDateLabel(item.expectedDate, language)}",
-                                                        "Remaining ${FormatUtils.formatMoney(item.remainingAmount, currency)} · ${FormatUtils.friendlyDateLabel(item.expectedDate, language)}"
+                                                        "Bado ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)} · ${FormatUtils.friendlyDateLabel(item.expectedDate, language)}",
+                                                        "Left ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)} · ${FormatUtils.friendlyDateLabel(item.expectedDate, language)}"
                                                     ),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                             Text(
-                                                text = "+" + FormatUtils.formatMoney(item.amount, currency),
-                                                style = MaterialTheme.typography.labelLarge,
+                                                text = "+" + FormatUtils.formatCompactMoney(item.amount, currency),
+                                                style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = colors.income
+                                                color = colors.income,
+                                                maxLines = 1
                                             )
                                         }
                                     }

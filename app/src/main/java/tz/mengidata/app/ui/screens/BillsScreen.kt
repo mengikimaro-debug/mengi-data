@@ -156,28 +156,37 @@ fun BillsScreen(
     var showCategoryManager by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
-    val billFilterCategories = remember(categories) {
+    val billFilterCategories = remember(categories, selectedCategoryTab) {
+        val isHouseholdTab = selectedCategoryTab == BillCategoryTab.HOUSEHOLD
         val dbExpense = categories.filter { !it.isIncome }
         val defaultExpense = CategoryAnalyticsEngine.defaultCategories().filter { !it.isIncome }
         val seen = mutableSetOf<String>()
         val result = mutableListOf<TransactionCategoryEntity>()
         val byName = (dbExpense + defaultExpense).associateBy { it.name.trim().lowercase(Locale.ROOT) }
-        FormatUtils.billCategories.forEach { billCatName ->
+        val scopedBaseNames = if (isHouseholdTab) {
+            FormatUtils.householdBillCategories
+        } else {
+            FormatUtils.personalBillCategories
+        }
+        scopedBaseNames.forEach { billCatName ->
             val key = billCatName.trim().lowercase(Locale.ROOT)
             if (key !in seen) {
                 seen += key
                 result += byName[key] ?: TransactionCategoryEntity(
-                    id = "bill_$key",
+                    id = "bill_${if (isHouseholdTab) "home" else "pers"}_$key",
                     name = billCatName,
                     type = "expense",
-                    colorHex = "#334B63",
-                    iconKey = "receipt"
+                    colorHex = if (isHouseholdTab) "#0F766E" else "#334B63",
+                    iconKey = if (isHouseholdTab) "home" else "receipt"
                 )
             }
         }
-        (dbExpense + defaultExpense).forEach { cat ->
+        // Include user-created custom expense categories while preventing cross-scope leaks
+        dbExpense.filter { !it.isDefault }.forEach { cat ->
             val key = cat.name.trim().lowercase(Locale.ROOT)
-            if (key !in seen) {
+            val isHouseholdOnlyName = key == AutoAccountingEngine.HOUSEHOLD_CATEGORY.lowercase(Locale.ROOT) || key == "bili ya nyumbani"
+            val isPersonalOnlyName = key == "bili zangu"
+            if (key !in seen && !(isHouseholdTab && isPersonalOnlyName) && !(!isHouseholdTab && isHouseholdOnlyName)) {
                 seen += key
                 result += cat
             }
@@ -289,7 +298,11 @@ fun BillsScreen(
                     ),
                     selectedIndex = if (selectedCategoryTab == BillCategoryTab.HOUSEHOLD) 0 else 1,
                     onSelect = { idx ->
-                        selectedCategoryTab = if (idx == 0) BillCategoryTab.HOUSEHOLD else BillCategoryTab.PERSONAL
+                        val nextTab = if (idx == 0) BillCategoryTab.HOUSEHOLD else BillCategoryTab.PERSONAL
+                        if (nextTab != selectedCategoryTab) {
+                            selectedCategoryTab = nextTab
+                            billCategoryFilter = null
+                        }
                     },
                     testTags = listOf("bills_cat_household", "bills_cat_personal")
                 )
@@ -433,7 +446,11 @@ fun BillsScreen(
 
                     if (showBillCategoryPop) {
                         tz.mengidata.app.ui.components.CompactCategoryGridPopDialog(
-                            title = tr(language, "Chuja Bili kwa Kundi", "Filter Bills by Category"),
+                            title = if (selectedCategoryTab == BillCategoryTab.HOUSEHOLD) {
+                                tr(language, "Makundi ya Bili ya Nyumbani", "Household Bill Categories")
+                            } else {
+                                tr(language, "Makundi ya Bili Binafsi", "Personal Bill Categories")
+                            },
                             categories = billFilterCategories,
                             selectedCategoryName = billCategoryFilter ?: "",
                             language = language,
@@ -965,38 +982,46 @@ private fun BillEditorSheet(
     val learnedHouseholdNames = remember(knownParties) {
         PartyDirectoryEngine.householdNames(knownParties)
     }
-    val availableBillCats = remember(categories) {
+    val keyId = initial?.id ?: "new_bill"
+    var isHouseholdBill by rememberSaveable(keyId, defaultHousehold) {
+        mutableStateOf(initial?.let { AutoAccountingEngine.isHouseholdBill(it) } ?: defaultHousehold)
+    }
+    val availableBillCats = remember(categories, isHouseholdBill) {
         val dbExpense = categories.filter { !it.isIncome }
         val defaultExpense = CategoryAnalyticsEngine.defaultCategories().filter { !it.isIncome }
         val seen = mutableSetOf<String>()
         val result = mutableListOf<TransactionCategoryEntity>()
         val byName = (dbExpense + defaultExpense).associateBy { it.name.trim().lowercase(Locale.ROOT) }
-        FormatUtils.billCategories.forEach { billCatName ->
+        val scopedBaseNames = if (isHouseholdBill) {
+            FormatUtils.householdBillCategories
+        } else {
+            FormatUtils.personalBillCategories
+        }
+        scopedBaseNames.forEach { billCatName ->
             val key = billCatName.trim().lowercase(Locale.ROOT)
             if (key !in seen) {
                 seen += key
                 val meta = byName[key]
                 result += meta ?: TransactionCategoryEntity(
-                    id = "bill_$key",
+                    id = "bill_${if (isHouseholdBill) "home" else "pers"}_$key",
                     name = billCatName,
                     type = "expense",
-                    colorHex = "#334B63",
-                    iconKey = "receipt"
+                    colorHex = if (isHouseholdBill) "#0F766E" else "#334B63",
+                    iconKey = if (isHouseholdBill) "home" else "receipt"
                 )
             }
         }
-        (dbExpense + defaultExpense).forEach { cat ->
+        // Append custom user-created expense categories without mixing Household-only & Personal-only labels
+        dbExpense.filter { !it.isDefault }.forEach { cat ->
             val key = cat.name.trim().lowercase(Locale.ROOT)
-            if (key !in seen) {
+            val isHouseholdOnlyName = key == AutoAccountingEngine.HOUSEHOLD_CATEGORY.lowercase(Locale.ROOT) || key == "bili ya nyumbani"
+            val isPersonalOnlyName = key == "bili zangu"
+            if (key !in seen && !(isHouseholdBill && isPersonalOnlyName) && !(!isHouseholdBill && isHouseholdOnlyName)) {
                 seen += key
                 result += cat
             }
         }
         result
-    }
-    val keyId = initial?.id ?: "new_bill"
-    var isHouseholdBill by rememberSaveable(keyId, defaultHousehold) {
-        mutableStateOf(initial?.let { AutoAccountingEngine.isHouseholdBill(it) } ?: defaultHousehold)
     }
     var name by rememberSaveable(keyId) { mutableStateOf(initial?.name ?: "") }
     var payee by rememberSaveable(keyId) { mutableStateOf(initial?.payee ?: "") }
@@ -1007,9 +1032,9 @@ private fun BillEditorSheet(
     var category by rememberSaveable(keyId, defaultHousehold) {
         mutableStateOf(
             initial?.category ?: if (defaultHousehold) {
-                AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                FormatUtils.householdBillCategories.first()
             } else {
-                FormatUtils.billCategories.first()
+                FormatUtils.personalBillCategories.first()
             }
         )
     }
@@ -1046,20 +1071,33 @@ private fun BillEditorSheet(
         )
     }
 
-    val quickBillTemplates = remember(language) {
-        listOf(
-            Triple(tr(language, "LUKU / Umeme", "Electricity (LUKU)"), "TANESCO", "Umeme & maji"),
-            Triple(tr(language, "Maji (DAWASA)", "Water (DAWASA)"), "DAWASA", "Umeme & maji"),
-            Triple(tr(language, "Kodi ya Pango", "Rent"), "", "Kodi ya pango"),
-            Triple(tr(language, "Mtandao / Wi-Fi", "Internet / Wi-Fi"), "", "Mtandao & simu"),
-            Triple(tr(language, "Mishahara", "Salaries / Payroll"), "", "Mishahara"),
-            Triple(tr(language, "Kodi / TRA", "Tax / TRA"), "TRA", "Kodi & vibali"),
-            Triple(tr(language, "Ulinzi & Usafi", "Security & Cleaning"), "", "Ulinzi & usafi"),
-            Triple(tr(language, "Afya / NHIF", "Health / Insurance"), "NHIF", "Afya & bima"),
-            Triple(tr(language, "Marejesho ya Mkopo", "Loan Installment"), "", "Mkopo & marejesho"),
-            Triple(tr(language, "Manunuzi ya Bidhaa", "Inventory / Stock"), "", "Manunuzi ya bidhaa"),
-            Triple(tr(language, "Bili ya Nyumbani", "Household Bill"), "", AutoAccountingEngine.HOUSEHOLD_CATEGORY)
-        )
+    val quickBillTemplates = remember(language, isHouseholdBill) {
+        if (isHouseholdBill) {
+            listOf(
+                Triple(tr(language, "LUKU Nyumbani", "Home Electricity (LUKU)"), "TANESCO", "Umeme & maji"),
+                Triple(tr(language, "Maji Nyumbani", "Home Water (DAWASA)"), "DAWASA", "Maji"),
+                Triple(tr(language, "Kodi ya Nyumba", "House Rent"), "", "Kodi ya pango"),
+                Triple(tr(language, "Chakula & Gesi", "Groceries & Gas"), "", "Chakula"),
+                Triple(tr(language, "Ulinzi & Usafi", "Home Security & Cleaning"), "", "Ulinzi & usafi"),
+                Triple(tr(language, "Wi-Fi Nyumbani", "Home Wi-Fi"), "", "Mtandao & simu"),
+                Triple(tr(language, "Ada ya Shule", "School Fees"), "", "Elimu & mafunzo"),
+                Triple(tr(language, "Matibabu Familia", "Family Health"), "NHIF", "Afya & bima"),
+                Triple(tr(language, "Pesa ya Nyumbani", "Household Allowance"), "", "Bili ya Nyumbani")
+            )
+        } else {
+            listOf(
+                Triple(tr(language, "Bando / Mtandao", "Internet / Bundle"), "", "Mtandao & simu"),
+                Triple(tr(language, "Usafiri / Mafuta", "Transport / Fuel"), "", "Usafiri"),
+                Triple(tr(language, "Chakula Kazini", "Work Lunch / Food"), "", "Chakula"),
+                Triple(tr(language, "Kodi ya Ofisi", "Office Rent"), "", "Kodi ya pango"),
+                Triple(tr(language, "LUKU Ofisi", "Office Electricity"), "TANESCO", "Umeme & maji"),
+                Triple(tr(language, "Mishahara", "Salaries / Payroll"), "", "Mishahara"),
+                Triple(tr(language, "Kodi / TRA", "Tax / TRA"), "TRA", "Kodi & vibali"),
+                Triple(tr(language, "Afya / NHIF", "Health / Insurance"), "NHIF", "Afya & bima"),
+                Triple(tr(language, "Marejesho ya Mkopo", "Loan Installment"), "", "Mkopo & marejesho"),
+                Triple(tr(language, "Manunuzi ya Bidhaa", "Inventory / Stock"), "", "Manunuzi ya bidhaa")
+            )
+        }
     }
 
     Dialog(
@@ -1133,17 +1171,19 @@ private fun BillEditorSheet(
                         onSelect = { idx ->
                             val homeSelected = idx == 1
                             isHouseholdBill = homeSelected
-                            if (homeSelected) {
-                                category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                                if (name.isBlank()) name = tr(language, "Bili ya Nyumbani", "Household Bill")
-                            } else if (category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
-                                category = FormatUtils.billCategories.first()
+                            val allowedNames = if (homeSelected) {
+                                FormatUtils.householdBillCategories
+                            } else {
+                                FormatUtils.personalBillCategories
+                            }
+                            if (allowedNames.none { it.equals(category, ignoreCase = true) }) {
+                                category = allowedNames.first()
                             }
                         },
                         testTags = listOf("bill_type_personal", "bill_type_household")
                     )
 
-                    // Compact Quick Bill Templates Strip
+                    // Scoped Quick Bill Templates Strip (stays strictly inside selected Household vs Personal tab)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1163,13 +1203,7 @@ private fun BillEditorSheet(
                                     if (presetPayee.isNotBlank() && payee.isBlank()) {
                                         payee = presetPayee
                                     }
-                                    if (presetCat.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
-                                        isHouseholdBill = true
-                                        category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                                    } else {
-                                        isHouseholdBill = false
-                                        category = presetCat
-                                    }
+                                    category = presetCat
                                     errorText = null
                                 },
                                 shape = CircleShape,
@@ -1211,17 +1245,15 @@ private fun BillEditorSheet(
                             when {
                                 slash.hasSlashTag && slash.detectedBucket == AutoBucket.HOUSEHOLD_BILL -> {
                                     isHouseholdBill = true
-                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                                }
-                                slash.hasSlashTag && slash.detectedBucket == AutoBucket.BILL -> {
-                                    isHouseholdBill = false
-                                    if (category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
-                                        category = FormatUtils.billCategories.first()
+                                    if (FormatUtils.householdBillCategories.none { it.equals(category, ignoreCase = true) }) {
+                                        category = FormatUtils.householdBillCategories.first()
                                     }
                                 }
-                                AutoAccountingEngine.isHouseholdText(newVal) -> {
-                                    isHouseholdBill = true
-                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                slash.hasSlashTag && (slash.detectedBucket == AutoBucket.BILL || slash.detectedBucket == AutoBucket.EXPENSE) -> {
+                                    isHouseholdBill = false
+                                    if (FormatUtils.personalBillCategories.none { it.equals(category, ignoreCase = true) }) {
+                                        category = FormatUtils.personalBillCategories.first()
+                                    }
                                 }
                                 newVal.isNotBlank() -> {
                                     val matched = CategoryAnalyticsEngine.autoMatchCategoryForText(
@@ -1231,10 +1263,6 @@ private fun BillEditorSheet(
                                     )
                                     if (matched != null) {
                                         category = matched.category.name
-                                        isHouseholdBill = matched.category.name.equals(
-                                            AutoAccountingEngine.HOUSEHOLD_CATEGORY,
-                                            ignoreCase = true
-                                        )
                                     }
                                 }
                             }
@@ -1297,15 +1325,18 @@ private fun BillEditorSheet(
                         testTag = "bill_auto_cat_pill"
                     )
 
-                    // Always display Pop-List Bill Category Selector for both Personal and Household Bills
+                    // Scoped Pop-List Category Picker (Household Categories vs Personal Categories — never flips tab)
                     CompactCategoryPickerField(
-                        label = tr(language, "Kundi la Bili (${availableBillCats.size})", "Bill Category (${availableBillCats.size})"),
+                        label = if (isHouseholdBill) {
+                            tr(language, "Kundi la Bili ya Nyumbani (${availableBillCats.size})", "Household Bill Category (${availableBillCats.size})")
+                        } else {
+                            tr(language, "Kundi la Bili Binafsi (${availableBillCats.size})", "Personal Bill Category (${availableBillCats.size})")
+                        },
                         categories = availableBillCats,
                         selectedCategoryName = category,
                         language = language,
                         onSelectCategory = { picked ->
                             category = picked
-                            isHouseholdBill = picked.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)
                         },
                         onOpenCategoryManager = onOpenCategoryManager,
                         newCategoryButtonTestTag = "bill_editor_new_category_chip",
@@ -1320,17 +1351,18 @@ private fun BillEditorSheet(
                             when {
                                 slash.hasSlashTag && slash.detectedBucket == AutoBucket.HOUSEHOLD_BILL -> {
                                     isHouseholdBill = true
-                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                    if (FormatUtils.householdBillCategories.none { it.equals(category, ignoreCase = true) }) {
+                                        category = FormatUtils.householdBillCategories.first()
+                                    }
                                 }
                                 slash.hasSlashTag && slash.detectedBucket == AutoBucket.BILL -> {
                                     isHouseholdBill = false
-                                    if (category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
-                                        category = FormatUtils.billCategories.first()
+                                    if (FormatUtils.personalBillCategories.none { it.equals(category, ignoreCase = true) }) {
+                                        category = FormatUtils.personalBillCategories.first()
                                     }
                                 }
                                 AutoAccountingEngine.isHouseholdParty(newVal, learnedHouseholdNames) -> {
                                     isHouseholdBill = true
-                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
                                 }
                             }
                         },
@@ -1350,7 +1382,6 @@ private fun BillEditorSheet(
                             payee = selected.name
                             if (selected.role == PartyRole.HOUSEHOLD) {
                                 isHouseholdBill = true
-                                category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
                                 if (name.isBlank()) name = tr(language, "Bili ya Nyumbani", "Household Bill")
                             }
                         }
@@ -1449,7 +1480,7 @@ private fun BillEditorSheet(
                             defaultOperation = tz.mengidata.app.data.accounting.FeeOperationType.SEND_SAME_NETWORK,
                             contextText = "$name $payee $notes",
                             compact = true,
-                            category = if (isHouseholdBill) AutoAccountingEngine.HOUSEHOLD_CATEGORY else category
+                            category = category
                         )
                     }
 
@@ -1502,10 +1533,14 @@ private fun BillEditorSheet(
                             val cleanPayee = AutoAccountingEngine.stripSlashTag(payee).ifBlank {
                                 if (nameSlash.hasSlashTag) nameSlash.cleanName else ""
                             }
-                            val resolvedCategory = if (isHouseholdBill) {
-                                AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                            val resolvedScope = if (isHouseholdBill) {
+                                AutoAccountingEngine.BILL_SCOPE_HOUSEHOLD
                             } else {
-                                category
+                                AutoAccountingEngine.BILL_SCOPE_PERSONAL
+                            }
+                            val resolvedCategory = category.ifBlank {
+                                if (isHouseholdBill) FormatUtils.householdBillCategories.first()
+                                else FormatUtils.personalBillCategories.first()
                             }
                             val feeOverride: Double? = when {
                                 !paid || !NetworkFeeEngine.hasFeeByDefault(method) -> 0.0
@@ -1530,7 +1565,8 @@ private fun BillEditorSheet(
                                     recurring = recurring,
                                     paid = paid,
                                     paidDate = if (paid) base.paidDate.ifBlank { FormatUtils.todayIso() } else "",
-                                    notes = notes.trim()
+                                    notes = notes.trim(),
+                                    billScope = resolvedScope
                                 ),
                                 feeOverride
                             )

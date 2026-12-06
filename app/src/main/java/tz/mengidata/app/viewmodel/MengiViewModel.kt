@@ -1408,12 +1408,23 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun markInvoicePaid(invoiceId: String) {
         launchSafe {
             val before = repository.markInvoicePaid(invoiceId) ?: return@launchSafe
-            emitNotice(
-                message = tr(
+            val split = before.labourSplit
+            val cur = settings.value.currency.ifBlank { "TZS" }
+            val msg = if (split.hasBothMaterialAndLabour) {
+                tr(
+                    language.value,
+                    "Imelipwa! Labour Charge (${FormatUtils.formatCompactMoney(split.netLabourTotal, cur)}) imeingizwa kama mapato yako (Vifaa ${FormatUtils.formatCompactMoney(split.netMaterialTotal, cur)} vimetengwa).",
+                    "Paid! Only Labour Charge (${FormatUtils.formatCompactMoney(split.netLabourTotal, cur)}) was synced as your income (Materials ${FormatUtils.formatCompactMoney(split.netMaterialTotal, cur)} excluded)."
+                )
+            } else {
+                tr(
                     language.value,
                     "Ankara imewekwa imelipwa na kuingizwa kwenye mapato.",
                     "Invoice marked paid and synced to income."
-                ),
+                )
+            }
+            emitNotice(
+                message = msg,
                 undoLabel = tr(language.value, "Tendua", "Undo"),
                 onUndo = {
                     launchSafe {
@@ -1435,12 +1446,22 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun recordInvoicePayment(invoiceId: String, addedAmount: Double) {
         launchSafe {
             val before = repository.recordInvoicePayment(invoiceId, addedAmount) ?: return@launchSafe
-            emitNotice(
-                message = tr(
+            val split = before.labourSplit
+            val msg = if (split.hasBothMaterialAndLabour) {
+                tr(
+                    language.value,
+                    "Malipo yamerekodiwa! Sehemu ya Labour Charge pekee (${split.labourSharePercent}%) imeingizwa kwenye mapato yako.",
+                    "Partial payment recorded! Only the Labour Charge share (${split.labourSharePercent}%) was synced to your income."
+                )
+            } else {
+                tr(
                     language.value,
                     "Malipo ya awamu yamerekodiwa na kuingizwa kwenye mapato.",
                     "Partial payment recorded and synced to income."
-                ),
+                )
+            }
+            emitNotice(
+                message = msg,
                 undoLabel = tr(language.value, "Tendua", "Undo"),
                 onUndo = {
                     launchSafe {
@@ -1470,16 +1491,31 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val cur = s.currency.ifBlank { "TZS" }
         val biz = s.businessName.ifBlank { "Mengidata" }
         val lang = language.value
+        val split = item.labourSplit
         return buildString {
             appendLine("*$biz — ${tr(lang, "ANKARA", "INVOICE")} ${item.invoice.number}*")
             appendLine("${tr(lang, "Mteja", "Customer")}: ${item.invoice.customerName}")
             appendLine("${tr(lang, "Tarehe", "Date")}: ${item.invoice.issueDate} | ${tr(lang, "Mwisho", "Due")}: ${item.invoice.dueDate}")
             appendLine()
-            item.orderedItems.forEach { line ->
-                appendLine("• ${line.description} (${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
+            if (split.hasBothMaterialAndLabour) {
+                appendLine("*1. ${tr(lang, "VIFAA / MATERIALS", "MATERIALS")}*")
+                split.materialItems.forEach { line ->
+                    appendLine("• ${line.description} (${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
+                }
+                appendLine("_${tr(lang, "Jumla ya Vifaa", "Materials Subtotal")}: ${FormatUtils.formatMoney(split.materialSubtotal, cur)}_")
+                appendLine()
+                appendLine("*2. ${tr(lang, "LABOUR CHARGE / UFUNDI", "LABOUR CHARGE")}*")
+                split.labourItems.forEach { line ->
+                    appendLine("• ${line.description} (${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
+                }
+                appendLine("_${tr(lang, "Jumla ya Labour Charge", "Labour Charge Subtotal")}: ${FormatUtils.formatMoney(split.labourSubtotal, cur)}_")
+            } else {
+                item.orderedItems.forEach { line ->
+                    appendLine("• ${line.description} (${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
+                }
             }
             appendLine()
-            appendLine("${tr(lang, "Jumla Kuu", "Total")}: ${FormatUtils.formatMoney(item.total, cur)}")
+            appendLine("*${tr(lang, "Jumla Kuu", "Grand Total")}: ${FormatUtils.formatMoney(item.total, cur)}*")
             if (item.invoice.amountPaid > 0.005) {
                 appendLine("${tr(lang, "Imelipwa", "Paid")}: ${FormatUtils.formatMoney(item.invoice.amountPaid, cur)}")
             }
