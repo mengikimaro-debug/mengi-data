@@ -148,12 +148,15 @@ fun DashboardScreen(
     onExportCategoryCsv: () -> Unit,
     onDownloadUpdate: (UpdateInfo) -> Unit = {},
     onCancelDownloadUpdate: () -> Unit = {},
-    onOpenInstallPermissionSettings: () -> Unit = {}
+    onOpenInstallPermissionSettings: () -> Unit = {},
+    onOpenUpdateScreen: () -> Unit = {},
+    onInstallReadyApk: (UpdateInfo, String) -> Unit = { info, _ -> onDownloadUpdate(info) }
 ) {
     val colors = LocalMengiColors.current
     val currency = settings.currency.ifBlank { "TZS" }
     var showSmartEntry by remember { mutableStateOf(false) }
     var showCategoryManager by remember { mutableStateOf(false) }
+    var dismissedUpdateVersion by remember { mutableStateOf<String?>(null) }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -166,6 +169,41 @@ fun DashboardScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Sleek Non-Intrusive Software Update Banner (Available / Downloading / ReadyToInstall / Permission)
+            val bannerVersion = when (updateState) {
+                is UpdateUiState.Available -> updateState.info.version
+                is UpdateUiState.ReadyToInstall -> updateState.info.version
+                is UpdateUiState.Downloading -> updateState.info.version
+                is UpdateUiState.Verifying -> updateState.info.version
+                is UpdateUiState.PermissionRequired -> updateState.info.version
+                else -> null
+            }
+            val showUpdateBanner = bannerVersion != null && (
+                updateState is UpdateUiState.Downloading ||
+                    updateState is UpdateUiState.Verifying ||
+                    updateState is UpdateUiState.ReadyToInstall ||
+                    dismissedUpdateVersion != bannerVersion
+                )
+            if (showUpdateBanner) {
+                item(key = "dashboard_update_banner") {
+                    DashboardUpdateCapsule(
+                        updateState = updateState,
+                        language = language,
+                        onOpenSettings = onOpenUpdateScreen,
+                        onDownloadUpdate = { info ->
+                            val current = updateState
+                            if (current is UpdateUiState.ReadyToInstall) {
+                                onInstallReadyApk(current.info, current.apkPath)
+                            } else {
+                                onDownloadUpdate(info)
+                            }
+                        },
+                        onCancelDownload = onCancelDownloadUpdate,
+                        onOpenInstallPermissionSettings = onOpenInstallPermissionSettings
+                    )
+                }
+            }
+
             // High Bill Today Soft Alert Banner
             if (zeroLossLedger.isTodayBillHigh) {
                 item(key = "high_bill_alert") {

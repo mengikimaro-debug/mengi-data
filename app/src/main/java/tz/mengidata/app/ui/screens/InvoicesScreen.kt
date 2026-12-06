@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -41,12 +42,15 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -58,9 +62,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -683,10 +692,22 @@ private fun InvoiceRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val issueDateTime = FormatUtils.formatDateWithTime(
+                    dateIso = item.invoice.issueDate,
+                    timestampIso = item.invoice.createdAt,
+                    lang = language
+                )
+                val dateSummary = if (item.invoice.dueDate.isNotBlank()) {
+                    "$issueDateTime → ${item.invoice.dueDate}"
+                } else {
+                    issueDateTime
+                }
                 Text(
-                    text = "${item.invoice.issueDate} → ${item.invoice.dueDate}",
+                    text = dateSummary,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -939,6 +960,33 @@ private fun InvoiceDetailSheet(
                                     Icon(Icons.Rounded.Delete, contentDescription = tr(language, "Futa", "Delete"), tint = MaterialTheme.colorScheme.error)
                                 }
                             }
+                        }
+
+                        val detailDateTime = FormatUtils.formatDateWithTime(
+                            dateIso = item.invoice.issueDate,
+                            timestampIso = item.invoice.createdAt,
+                            lang = language
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (item.invoice.dueDate.isNotBlank()) {
+                                    "${tr(language, "Tarehe", "Date")}: $detailDateTime · ${tr(language, "Mwisho", "Due")}: ${item.invoice.dueDate}"
+                                } else {
+                                    "${tr(language, "Tarehe", "Date")}: $detailDateTime"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
 
                         if (customerContactLine.isNotBlank()) {
@@ -1630,7 +1678,16 @@ private fun InvoiceBuilderSheet(
     var customerAddress by rememberSaveable(keyId) { mutableStateOf(initial?.invoice?.customerAddress ?: "") }
     var issueDate by rememberSaveable(keyId) { mutableStateOf(initial?.invoice?.issueDate ?: FormatUtils.todayIso()) }
     var dueDate by rememberSaveable(keyId) {
-        mutableStateOf(initial?.invoice?.dueDate ?: FormatUtils.addDaysIso(FormatUtils.todayIso(), 14))
+        mutableStateOf(initial?.invoice?.dueDate ?: "")
+    }
+    var hasDueDate by rememberSaveable(keyId) {
+        mutableStateOf(initial?.invoice?.dueDate?.isNotBlank() == true)
+    }
+    var showIssueDatePicker by remember { mutableStateOf(false) }
+    var showDueDatePicker by remember { mutableStateOf(false) }
+    val invoiceTimeLabel = remember(keyId, initial?.invoice?.createdAt) {
+        FormatUtils.formatTimeFromIso(initial?.invoice?.createdAt.orEmpty())
+            .ifBlank { FormatUtils.nowTimeHHmm() }
     }
     var state by rememberSaveable(keyId) { mutableStateOf(initial?.invoice?.state ?: "issued") }
     val editorCurrency = settings.currency.ifBlank { "TZS" }
@@ -2188,14 +2245,143 @@ private fun InvoiceBuilderSheet(
                                     modifier = Modifier.weight(1f).testTag("invoice_number_input")
                                 )
                                 OutlinedTextField(
-                                    value = dueDate,
-                                    onValueChange = { dueDate = it },
-                                    label = { Text(tr(language, "Mwisho", "Due Date")) },
+                                    value = issueDate,
+                                    onValueChange = { issueDate = it },
+                                    label = { Text("${tr(language, "Tarehe", "Date")} · $invoiceTimeLabel") },
                                     singleLine = true,
+                                    trailingIcon = {
+                                        IconButton(
+                                            onClick = { showIssueDatePicker = true },
+                                            modifier = Modifier.testTag("invoice_issue_date_picker_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CalendarMonth,
+                                                contentDescription = tr(language, "Chagua tarehe ya ankara", "Pick issue date")
+                                            )
+                                        }
+                                    },
                                     shape = OneUiFieldShape,
                                     colors = oneUiTextFieldColors(),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).testTag("invoice_issue_date_input")
                                 )
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.subtleSurface,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = tr(language, "Tarehe ya Mwisho (Hiari)", "Due Date (Optional)"),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = if (hasDueDate) {
+                                                    tr(language, "Hariri tarehe au chagua siku hapa chini", "Edit the date or pick a preset below")
+                                                } else {
+                                                    tr(language, "Haijawekwa — mteja anaweza kulipa siku hiyo hiyo", "Not set — customer can pay same day")
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = hasDueDate,
+                                            onCheckedChange = { enabled ->
+                                                hasDueDate = enabled
+                                                if (enabled && dueDate.isBlank()) {
+                                                    dueDate = issueDate.ifBlank { FormatUtils.todayIso() }
+                                                } else if (!enabled) {
+                                                    dueDate = ""
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("invoice_due_date_toggle")
+                                        )
+                                    }
+
+                                    if (hasDueDate) {
+                                        val baseIssue = issueDate.ifBlank { FormatUtils.todayIso() }
+                                        val duePresets = remember(baseIssue, language) {
+                                            listOf(
+                                                tr(language, "Leo (Siku hiyo hiyo)", "Same Day") to baseIssue,
+                                                tr(language, "+3 Siku", "+3 Days") to FormatUtils.addDaysIso(baseIssue, 3),
+                                                tr(language, "+7 Siku", "+7 Days") to FormatUtils.addDaysIso(baseIssue, 7),
+                                                tr(language, "+14 Siku", "+14 Days") to FormatUtils.addDaysIso(baseIssue, 14)
+                                            )
+                                        }
+                                        OutlinedTextField(
+                                            value = dueDate,
+                                            onValueChange = { dueDate = it },
+                                            label = { Text(tr(language, "Tarehe ya Mwisho (YYYY-MM-DD)", "Due Date (YYYY-MM-DD)")) },
+                                            singleLine = true,
+                                            trailingIcon = {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    IconButton(
+                                                        onClick = { showDueDatePicker = true },
+                                                        modifier = Modifier.testTag("invoice_due_date_picker_btn")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.CalendarMonth,
+                                                            contentDescription = tr(language, "Chagua tarehe ya mwisho", "Pick due date")
+                                                        )
+                                                    }
+                                                    if (dueDate.isNotBlank()) {
+                                                        IconButton(
+                                                            onClick = {
+                                                                dueDate = ""
+                                                                hasDueDate = false
+                                                            },
+                                                            modifier = Modifier.testTag("invoice_due_date_clear_btn")
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.Close,
+                                                                contentDescription = tr(language, "Ondoa tarehe ya mwisho", "Clear due date")
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            shape = OneUiFieldShape,
+                                            colors = oneUiTextFieldColors(),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("invoice_due_date_input")
+                                        )
+
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            duePresets.forEach { (chipLabel, presetIso) ->
+                                                FilterChip(
+                                                    selected = dueDate.trim() == presetIso,
+                                                    onClick = { dueDate = presetIso },
+                                                    label = {
+                                                        Text(
+                                                            text = chipLabel,
+                                                            style = MaterialTheme.typography.labelMedium
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             if (invoiceUniqueCheck.isValidLength && !invoiceUniqueCheck.isAvailable) {
@@ -2480,7 +2666,7 @@ private fun InvoiceBuilderSheet(
                                     customerEmail = customerEmail.trim(),
                                     customerAddress = customerAddress.trim(),
                                     issueDate = issueDate.ifBlank { FormatUtils.todayIso() },
-                                    dueDate = dueDate.ifBlank { FormatUtils.todayIso() },
+                                    dueDate = if (hasDueDate) dueDate.trim() else "",
                                     discount = discount,
                                     vatRate = vatRate,
                                     amountPaid = paidAmount,
@@ -2507,6 +2693,82 @@ private fun InvoiceBuilderSheet(
                     }
                 }
             }
+        }
+    }
+
+    if (showIssueDatePicker) {
+        val initialMillis = remember(issueDate) {
+            runCatching {
+                LocalDate.parse(issueDate.trim().take(10))
+                    .atStartOfDay(ZoneOffset.UTC)
+                    .toInstant()
+                    .toEpochMilli()
+            }.getOrNull()
+        }
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showIssueDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            issueDate = Instant.ofEpochMilli(millis)
+                                .atZone(ZoneOffset.UTC)
+                                .toLocalDate()
+                                .toString()
+                        }
+                        showIssueDatePicker = false
+                    }
+                ) {
+                    Text(tr(language, "Chagua", "Select"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showIssueDatePicker = false }) {
+                    Text(tr(language, "Ghairi", "Cancel"))
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    if (showDueDatePicker) {
+        val seedIso = dueDate.trim().ifBlank { issueDate.ifBlank { FormatUtils.todayIso() } }
+        val initialMillis = remember(seedIso) {
+            runCatching {
+                LocalDate.parse(seedIso.take(10))
+                    .atStartOfDay(ZoneOffset.UTC)
+                    .toInstant()
+                    .toEpochMilli()
+            }.getOrNull()
+        }
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDueDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            dueDate = Instant.ofEpochMilli(millis)
+                                .atZone(ZoneOffset.UTC)
+                                .toLocalDate()
+                                .toString()
+                            hasDueDate = true
+                        }
+                        showDueDatePicker = false
+                    }
+                ) {
+                    Text(tr(language, "Chagua", "Select"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDueDatePicker = false }) {
+                    Text(tr(language, "Ghairi", "Cancel"))
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
         }
     }
 }

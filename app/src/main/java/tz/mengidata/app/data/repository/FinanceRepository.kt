@@ -262,37 +262,131 @@ class FinanceRepository(
 
     suspend fun ensureDefaultCategoriesSeeded(): Int {
         val rawExisting = categoryDao.getAll()
-        // Auto-remove any duplicate categories with the same normalized @handle name
+        // 1. Auto-remove any duplicate or numbered-clone categories (e.g. "Transaction 1..8", "Transport 2..8")
         val deduplicated = UniqueIdentityGuard.deduplicateCategories(rawExisting)
-        val keptIds = deduplicated.map { it.id }.toSet()
+        val keptById = deduplicated.associateBy { it.id }
+        val renamedSurviving = mutableListOf<TransactionCategoryEntity>()
         rawExisting.forEach { cat ->
-            if (cat.id !in keptIds) {
+            val kept = keptById[cat.id]
+            if (kept == null) {
+                val canonical = UniqueIdentityGuard.findCanonicalCategoryFor(
+                    rawCategoryName = cat.name,
+                    canonicalCategories = deduplicated,
+                    preferredType = cat.type
+                )
+                if (canonical != null && !canonical.name.equals(cat.name, ignoreCase = false)) {
+                    txnDao.renameCategory(cat.name, canonical.name, cat.type)
+                }
                 categoryDao.deleteById(cat.id)
+            } else if (kept.name != cat.name) {
+                txnDao.renameCategory(cat.name, kept.name, kept.type)
+                renamedSurviving += kept
             }
         }
 
         val existingIds = deduplicated.map { it.id }.toSet()
-        val existingHandleKeys = deduplicated.flatMap {
-            listOf(
-                UniqueIdentityGuard.normalizeNameKey(it.name),
-                UniqueIdentityGuard.normalizeCompactHandle(it.name)
-            )
-        }.toSet()
         val missingDefaults = CategoryAnalyticsEngine.defaultCategories().filter { def ->
             def.id !in existingIds &&
-                UniqueIdentityGuard.normalizeNameKey(def.name) !in existingHandleKeys &&
-                UniqueIdentityGuard.normalizeCompactHandle(def.name) !in existingHandleKeys
+                deduplicated.none { existing ->
+                    UniqueIdentityGuard.isSameCategoryIdentity(existing.name, def.name)
+                }
         }
         val migratedLegacyGreen = deduplicated.filter {
             it.colorHex.trim().uppercase() in CategoryAnalyticsEngine.legacyGreenHexCodes
         }.map {
             it.copy(colorHex = "#2C4C70")
         }
-        val toUpsert = missingDefaults + migratedLegacyGreen
+        val toUpsert = (renamedSurviving + missingDefaults + migratedLegacyGreen)
+            .associateBy { it.id }
+            .values
+            .toList()
         if (toUpsert.isNotEmpty()) {
             categoryDao.upsertAll(toUpsert)
         }
+
+        // 2. Automatically heal existing transactions, bills, and pending transactions whose
+        //    category or title previously got numbered ("Transaction 1..8", "Transport 2..8")
+        val canonicalPool = UniqueIdentityGuard.deduplicateCategories(categoryDao.getAll())
+        healNumberedRecordsLocked(canonicalPool)
+
         return missingDefaults.size
+    }
+
+    /**
+     * Automatically collapses any legacy numbered category or cloned record names
+     * (e.g. "Transaction 1..8", "Transport 2..8") across transactions, bills, and pending records
+     * back to their single clean canonical name when upgrading to a new version.
+     */
+    private suspend fun healNumberedRecordsLocked(canonicalCategories: List<TransactionCategoryEntity>): Int {
+        var healed = 0
+
+        val healedTxns = mutableListOf<TransactionEntity>()
+        txnDao.getAll().forEach { txn ->
+            val rawCat = txn.category.trim()
+            val resolvedCat = if (rawCat.isNotBlank()) {
+                UniqueIdentityGuard.findCanonicalCategoryFor(
+                    rawCategoryName = rawCat,
+                    canonicalCategories = canonicalCategories,
+                    preferredType = txn.type
+                )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawCat).ifBlank { rawCat }
+            } else {
+                rawCat
+            }
+            val healedDesc = UniqueIdentityGuard.healLegacyNumberedLabel(txn.description)
+            if (resolvedCat != txn.category || healedDesc != txn.description) {
+                healedTxns += txn.copy(category = resolvedCat, description = healedDesc)
+            }
+        }
+        if (healedTxns.isNotEmpty()) {
+            txnDao.upsertAll(healedTxns)
+            healed += healedTxns.size
+        }
+
+        val healedBills = mutableListOf<BillEntity>()
+        billDao.getAll().forEach { bill ->
+            val rawCat = bill.category.trim()
+            val resolvedCat = if (rawCat.isNotBlank()) {
+                UniqueIdentityGuard.findCanonicalCategoryFor(
+                    rawCategoryName = rawCat,
+                    canonicalCategories = canonicalCategories,
+                    preferredType = "expense"
+                )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawCat).ifBlank { rawCat }
+            } else {
+                rawCat
+            }
+            val healedName = UniqueIdentityGuard.healLegacyNumberedLabel(bill.name)
+            if (resolvedCat != bill.category || healedName != bill.name) {
+                healedBills += bill.copy(category = resolvedCat, name = healedName)
+            }
+        }
+        if (healedBills.isNotEmpty()) {
+            billDao.upsertAll(healedBills)
+            healed += healedBills.size
+        }
+
+        val healedPending = mutableListOf<PendingTransactionEntity>()
+        pendingTxnDao.getAll().forEach { pending ->
+            val rawCat = pending.category.trim()
+            val resolvedCat = if (rawCat.isNotBlank()) {
+                UniqueIdentityGuard.findCanonicalCategoryFor(
+                    rawCategoryName = rawCat,
+                    canonicalCategories = canonicalCategories,
+                    preferredType = pending.type
+                )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawCat).ifBlank { rawCat }
+            } else {
+                rawCat
+            }
+            val healedDesc = UniqueIdentityGuard.healLegacyNumberedLabel(pending.description)
+            if (resolvedCat != pending.category || healedDesc != pending.description) {
+                healedPending += pending.copy(category = resolvedCat, description = healedDesc)
+            }
+        }
+        if (healedPending.isNotEmpty()) {
+            pendingTxnDao.upsertAll(healedPending)
+            healed += healedPending.size
+        }
+
+        return healed
     }
 
     suspend fun restoreDefaultCategories(): Int {
@@ -312,14 +406,15 @@ class FinanceRepository(
         previousName: String? = null
     ): TransactionCategoryEntity {
         val saved = db.withTransaction {
-            val cleanName = category.name.trim().removePrefix("@").trim()
+            val rawClean = category.name.trim().removePrefix("@").trim()
+            val cleanName = UniqueIdentityGuard.stripTrailingCloneNumber(rawClean).ifBlank { rawClean }
             val cleanType = if (category.type == "expense") "expense" else "income"
             val allCategories = categoryDao.getAll()
             val duplicateMatch = allCategories.firstOrNull { existing ->
                 existing.id != category.id &&
-                    UniqueIdentityGuard.isSameIdentity(existing.name, cleanName)
+                    UniqueIdentityGuard.isSameCategoryIdentity(existing.name, cleanName)
             }
-            // If an existing category already owns this @handle name, reuse its ID instead of creating a duplicate
+            // Every category stands alone as ONE — never spawn numbered clones ("Transport 2, 3, 4, 5")
             val resolvedId = when {
                 category.id.isNotBlank() && duplicateMatch == null -> category.id
                 duplicateMatch != null -> duplicateMatch.id
@@ -365,6 +460,8 @@ class FinanceRepository(
      */
     suspend fun reconcileLedgerIntegrity(): Int = db.withTransaction {
         var repaired = 0
+        // Always auto-heal any numbered categories or cloned record names during reconciliation
+        ensureDefaultCategoriesSeeded()
         val allTxns = txnDao.getAll()
         allTxns.forEach { t ->
             val sanitizedAmt = FinancialMathEngine.safeMoney(t.amount)
@@ -412,7 +509,7 @@ class FinanceRepository(
             val cleanDiscount = FinancialMathEngine.safeMoney(inv.discount)
             val cleanVat = FinancialMathEngine.safePercent(inv.vatRate)
             val cleanIssue = SystemStabilityEngine.sanitizeIsoDate(inv.issueDate)
-            val cleanDue = SystemStabilityEngine.sanitizeIsoDate(inv.dueDate, cleanIssue)
+            val cleanDue = SystemStabilityEngine.sanitizeOptionalIsoDate(inv.dueDate)
             val cleanPaidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(inv.paidDate)
             val rawPaid = FinancialMathEngine.safeMoney(inv.amountPaid)
             val clampedPaid = if (invWithItems.items.isNotEmpty()) {
@@ -776,7 +873,7 @@ class FinanceRepository(
                             number = "",
                             customerName = invCustomer,
                             issueDate = cleanDate,
-                            dueDate = FormatUtils.addDaysIso(cleanDate, 14),
+                            dueDate = "",
                             amountPaid = amount,
                             state = "issued",
                             paidDate = cleanDate,
@@ -855,10 +952,10 @@ class FinanceRepository(
         var appliedFee = 0.0
         db.withTransaction {
             val allTxns = txnDao.getAll()
-            val allCategories = categoryDao.getAll()
+            val allCategories = UniqueIdentityGuard.deduplicateCategories(categoryDao.getAll())
 
-            // Automatic unique description for new manual/wallet/depends transactions
-            val skipUniqueSources = setOf(
+            // Keep the user's exact clean description (never auto-append 2, 3, 4, 5)
+            val skipAutoCatSources = setOf(
                 AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
                 AutoAccountingEngine.NETWORK_FEE_SOURCE,
                 "bill",
@@ -866,23 +963,14 @@ class FinanceRepository(
                 "pending",
                 "savings"
             )
-            val resolvedDesc = if (isNew && withId.description.isNotBlank() && withId.source !in skipUniqueSources) {
-                val descCheck = UniqueIdentityGuard.checkTransactionDescriptionAvailability(
-                    candidateDesc = withId.description,
-                    existingTransactions = allTxns,
-                    editingTransactionId = null
-                )
-                if (descCheck.isAvailable) withId.description else descCheck.autoResolvedName
-            } else {
-                withId.description
-            }
+            val resolvedDesc = withId.description
 
-            // Auto-match category if blank or generic fallback
+            // Auto-match category if blank or generic fallback, and always resolve to the single canonical category
             val isGenericCategory = withId.category.isBlank() ||
                 withId.category.equals("Matumizi mengine", ignoreCase = true) ||
                 withId.category.equals("Mapato mengine", ignoreCase = true) ||
                 withId.category.equals("Mengineyo", ignoreCase = true)
-            val autoMatchedCat = if (isGenericCategory && withId.source !in skipUniqueSources) {
+            val autoMatchedCat = if (isGenericCategory && withId.source !in skipAutoCatSources) {
                 CategoryAnalyticsEngine.autoMatchCategoryForText(
                     inputText = "$resolvedDesc ${withId.party}".trim(),
                     categories = allCategories,
@@ -891,9 +979,15 @@ class FinanceRepository(
             } else {
                 null
             }
+            val rawChosenCat = autoMatchedCat ?: withId.category
+            val canonicalCat = UniqueIdentityGuard.findCanonicalCategoryFor(
+                rawCategoryName = rawChosenCat,
+                canonicalCategories = allCategories,
+                preferredType = withId.type
+            )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawChosenCat).ifBlank { rawChosenCat }
             val prepared = withId.copy(
                 description = resolvedDesc,
-                category = autoMatchedCat ?: withId.category
+                category = canonicalCat
             )
             val clean = when {
                 !prepared.isIncome && AutoAccountingEngine.isHouseholdTransaction(prepared) -> {
@@ -1275,12 +1369,7 @@ class FinanceRepository(
             } else {
                 "Kutoa Pesa Cash ($normalizedChannel → Taslimu)"
             }
-            val uniqueCheck = UniqueIdentityGuard.checkTransactionDescriptionAvailability(
-                candidateDesc = rawDesc,
-                existingTransactions = txnDao.getAll(),
-                editingTransactionId = null
-            )
-            val finalDesc = if (uniqueCheck.isAvailable) rawDesc else uniqueCheck.autoResolvedName
+            val finalDesc = rawDesc
             val cashCategory = "Kutoa Pesa Taslimu"
             val partyNote = party.trim().takeIf { it.isNotBlank() }?.let { " · Wakala/ATM: $it" }.orEmpty()
 
@@ -1528,22 +1617,23 @@ class FinanceRepository(
         var savedTxn: TransactionEntity? = null
         db.withTransaction {
             val rawDesc = description.trim().ifBlank { "Matumizi Binafsi (Depends)" }
-            val uniqueCheck = UniqueIdentityGuard.checkTransactionDescriptionAvailability(
-                candidateDesc = rawDesc,
-                existingTransactions = txnDao.getAll(),
-                editingTransactionId = null
-            )
-            val finalDesc = if (uniqueCheck.isAvailable) rawDesc else uniqueCheck.autoResolvedName
+            val finalDesc = rawDesc
+            val allCategories = UniqueIdentityGuard.deduplicateCategories(categoryDao.getAll())
             val rawCat = category.trim()
-            val finalCat = if (rawCat.isBlank() || rawCat.equals("Matumizi mengine", ignoreCase = true)) {
+            val matchedOrRawCat = if (rawCat.isBlank() || rawCat.equals("Matumizi mengine", ignoreCase = true)) {
                 CategoryAnalyticsEngine.autoMatchCategoryForText(
                     inputText = "$finalDesc ${party.trim()}".trim(),
-                    categories = categoryDao.getAll(),
+                    categories = allCategories,
                     preferredType = "expense"
                 )?.category?.name ?: "Matumizi mengine"
             } else {
                 rawCat
             }
+            val finalCat = UniqueIdentityGuard.findCanonicalCategoryFor(
+                rawCategoryName = matchedOrRawCat,
+                canonicalCategories = allCategories,
+                preferredType = "expense"
+            )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(matchedOrRawCat).ifBlank { matchedOrRawCat }
             val txn = TransactionEntity(
                 id = "txn_${UUID.randomUUID()}",
                 type = "expense",
@@ -1694,7 +1784,7 @@ class FinanceRepository(
         val number = if (invNumCheck.isAvailable) rawNumber else invNumCheck.autoResolvedName
         val nowTs = FormatUtils.nowIsoTimestamp()
         val safeIssueDate = SystemStabilityEngine.sanitizeIsoDate(invoice.issueDate)
-        val safeDueDate = SystemStabilityEngine.sanitizeIsoDate(invoice.dueDate, safeIssueDate)
+        val safeDueDate = SystemStabilityEngine.sanitizeOptionalIsoDate(invoice.dueDate)
         val cleanDiscount = FinancialMathEngine.safeMoney(invoice.discount)
         val cleanVat = FinancialMathEngine.safePercent(invoice.vatRate)
         val rawAmountPaid = FinancialMathEngine.safeMoney(invoice.amountPaid)
@@ -1757,7 +1847,7 @@ class FinanceRepository(
                 state = "issued",
                 amountPaid = current.total,
                 paidDate = FormatUtils.todayIso(),
-                updatedAt = FormatUtils.todayIso()
+                updatedAt = FormatUtils.nowIsoTimestamp()
             )
             val linkedId = syncInvoiceTransactionLocked(updated, current.orderedItems)
             invoiceDao.upsertInvoice(updated.copy(linkedTxnId = linkedId))
@@ -1813,7 +1903,7 @@ class FinanceRepository(
                 id = newId,
                 number = nextNum,
                 issueDate = today,
-                dueDate = FormatUtils.addDaysIso(today, 14),
+                dueDate = if (current.invoice.dueDate.isBlank()) "" else today,
                 amountPaid = 0.0,
                 state = "draft",
                 paidDate = "",
@@ -1909,22 +1999,10 @@ class FinanceRepository(
         explicitFeeOverride: Double? = null
     ): BillEntity {
         val cleanRawName = bill.name.trim().removePrefix("@").trim()
-        val allBills = billDao.getAll()
-        val allCategories = categoryDao.getAll()
-        val allGoals = savingsDao.getGoals()
-        val check = UniqueIdentityGuard.checkBillNameAvailability(
-            candidateName = cleanRawName,
-            existingBills = allBills,
-            existingCategories = allCategories,
-            existingGoals = allGoals,
-            editingBillId = bill.id.takeIf { it.isNotBlank() }
-        )
-        val uniqueBillName = if (check.isAvailable) {
-            cleanRawName
-        } else {
-            check.autoResolvedName.ifBlank { "$cleanRawName (${FormatUtils.todayIso()})" }
-        }
-        val autoCategory = if (bill.category.isBlank() || bill.category.equals("Mengineyo", ignoreCase = true) || bill.category.equals("Matumizi mengine", ignoreCase = true)) {
+        val allCategories = UniqueIdentityGuard.deduplicateCategories(categoryDao.getAll())
+        // Keep the user's exact clean bill name (never auto-append 2, 3, 4, 5)
+        val uniqueBillName = cleanRawName
+        val rawAutoCat = if (bill.category.isBlank() || bill.category.equals("Mengineyo", ignoreCase = true) || bill.category.equals("Matumizi mengine", ignoreCase = true)) {
             CategoryAnalyticsEngine.autoMatchCategoryForText(
                 inputText = "$uniqueBillName ${bill.payee}".trim(),
                 categories = allCategories,
@@ -1933,6 +2011,11 @@ class FinanceRepository(
         } else {
             bill.category
         }
+        val autoCategory = UniqueIdentityGuard.findCanonicalCategoryFor(
+            rawCategoryName = rawAutoCat,
+            canonicalCategories = allCategories,
+            preferredType = "expense"
+        )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawAutoCat).ifBlank { rawAutoCat }
         val isNew = bill.id.isBlank()
         val id = if (isNew) "bill_${UUID.randomUUID()}" else bill.id
         val normalizedScope = AutoAccountingEngine.normalizeBillScope(bill.billScope)
@@ -2006,17 +2089,7 @@ class FinanceRepository(
             val existing = billDao.getById(billId) ?: return@withTransaction null
             val nextDue = FormatUtils.addMonthsIso(existing.dueDate.ifBlank { FormatUtils.todayIso() }, 1)
             val baseRootName = existing.name.replace(Regex("\\s*\\(\\d{4}-\\d{2}(-\\d{2})?\\)$"), "").trim()
-            val candidateNextName = "$baseRootName (${nextDue.take(7)})"
-            val check = UniqueIdentityGuard.checkBillNameAvailability(
-                candidateName = candidateNextName,
-                existingBills = billDao.getAll(),
-                editingBillId = null
-            )
-            val uniqueNextName = if (check.isAvailable) {
-                candidateNextName
-            } else {
-                check.autoResolvedName.ifBlank { "$baseRootName ($nextDue)" }
-            }
+            val uniqueNextName = "$baseRootName (${nextDue.take(7)})"
             val nextBill = existing.copy(
                 id = "bill_${UUID.randomUUID()}",
                 name = uniqueNextName,
@@ -2126,19 +2199,7 @@ class FinanceRepository(
         val safeCurrent = SystemStabilityEngine.safeMoney(goal.currentAmount)
         val initialDeposit = if (isNewGoal && safeCurrent > 0.0) safeCurrent else 0.0
         db.withTransaction {
-            val rawTitle = goal.title.trim().removePrefix("@").trim()
-            val check = UniqueIdentityGuard.checkSavingsGoalTitleAvailability(
-                candidateTitle = rawTitle,
-                existingGoals = savingsDao.getGoals(),
-                existingBills = billDao.getAll(),
-                existingCategories = categoryDao.getAll(),
-                editingGoalId = goal.id.takeIf { it.isNotBlank() }
-            )
-            val uniqueTitle = if (check.isAvailable) {
-                rawTitle
-            } else {
-                check.autoResolvedName.ifBlank { "$rawTitle ($today)" }
-            }
+            val uniqueTitle = goal.title.trim().removePrefix("@").trim()
             val clean = goal.copy(
                 id = goal.id.ifBlank { "svg_${UUID.randomUUID()}" },
                 title = uniqueTitle,
@@ -2496,7 +2557,7 @@ class FinanceRepository(
                         customerEmail = o.optString("customerEmail", ""),
                         customerAddress = o.optString("customerAddress", ""),
                         issueDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("issueDate")),
-                        dueDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("dueDate")),
+                        dueDate = SystemStabilityEngine.sanitizeOptionalIsoDate(o.optString("dueDate")),
                         discount = SystemStabilityEngine.safeJsonMoney(o, "discount"),
                         vatRate = SystemStabilityEngine.safeJsonPercent(o, "vatRate"),
                         amountPaid = SystemStabilityEngine.safeJsonMoney(o, "amountPaid"),
@@ -3026,7 +3087,7 @@ class FinanceRepository(
                 customerEmail = o.optString("customerEmail", ""),
                 customerAddress = o.optString("customerAddress", ""),
                 issueDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("issueDate")),
-                dueDate = SystemStabilityEngine.sanitizeIsoDate(o.optString("dueDate")),
+                dueDate = SystemStabilityEngine.sanitizeOptionalIsoDate(o.optString("dueDate")),
                 discount = SystemStabilityEngine.safeJsonMoney(o, "discount"),
                 vatRate = SystemStabilityEngine.safeJsonPercent(o, "vatRate"),
                 amountPaid = SystemStabilityEngine.safeJsonMoney(o, "amountPaid"),
@@ -3365,31 +3426,27 @@ class FinanceRepository(
                 val cleanAmount = FinancialMathEngine.safeMoney(item.amount)
                 val cleanPaid = FinancialMathEngine.safeMoney(item.paidAmount).coerceIn(0.0, cleanAmount)
                 val cleanType = if (item.type == "income") "income" else "expense"
-                val rawDesc = item.description.trim()
-                val uniqueDesc = if (rawDesc.isNotBlank()) {
-                    val check = UniqueIdentityGuard.checkPendingTitleAvailability(
-                        candidateTitle = rawDesc,
-                        existingPending = pendingTxnDao.getAll(),
-                        editingPendingId = item.id.takeIf { it.isNotBlank() }
-                    )
-                    if (check.isAvailable) rawDesc else check.autoResolvedName
-                } else {
-                    rawDesc
-                }
+                val uniqueDesc = item.description.trim()
+                val allCategories = UniqueIdentityGuard.deduplicateCategories(categoryDao.getAll())
                 val rawCat = item.category.trim()
-                val resolvedCategory = if (rawCat.isBlank() ||
+                val matchedOrRaw = if (rawCat.isBlank() ||
                     rawCat.equals("Mengineyo", ignoreCase = true) ||
                     rawCat.equals("Matumizi mengine", ignoreCase = true) ||
                     rawCat.equals("Mapato mengine", ignoreCase = true)
                 ) {
                     CategoryAnalyticsEngine.autoMatchCategoryForText(
                         inputText = "$uniqueDesc ${item.party}".trim(),
-                        categories = categoryDao.getAll(),
+                        categories = allCategories,
                         preferredType = cleanType
                     )?.category?.name ?: rawCat.ifBlank { "Mengineyo" }
                 } else {
                     rawCat
                 }
+                val resolvedCategory = UniqueIdentityGuard.findCanonicalCategoryFor(
+                    rawCategoryName = matchedOrRaw,
+                    canonicalCategories = allCategories,
+                    preferredType = cleanType
+                )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(matchedOrRaw).ifBlank { matchedOrRaw }
                 val base = item.copy(
                     id = item.id.ifBlank { "ptx_${UUID.randomUUID().toString().take(12)}" },
                     type = cleanType,

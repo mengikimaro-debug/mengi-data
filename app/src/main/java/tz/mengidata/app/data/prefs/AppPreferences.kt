@@ -64,6 +64,9 @@ class AppPreferences(context: Context) {
     private val _autoUpdateEnabled = MutableStateFlow(safeGetBoolean(KEY_AUTO_UPDATE, true))
     val autoUpdateEnabled: StateFlow<Boolean> = _autoUpdateEnabled.asStateFlow()
 
+    private val _lastUpdateCheckMs = MutableStateFlow(safeGetLong(KEY_LAST_UPDATE_CHECK, 0L))
+    val lastUpdateCheckMs: StateFlow<Long> = _lastUpdateCheckMs.asStateFlow()
+
     private val _autoPhoneBackupEnabled = MutableStateFlow(safeGetBoolean(KEY_AUTO_PHONE_BACKUP, true))
     val autoPhoneBackupEnabled: StateFlow<Boolean> = _autoPhoneBackupEnabled.asStateFlow()
 
@@ -291,12 +294,17 @@ class AppPreferences(context: Context) {
         _pinLockEnabled.value = false
     }
 
+    fun recordUpdateCheckTime(timestampMs: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, timestampMs).apply()
+        _lastUpdateCheckMs.value = timestampMs
+    }
+
     fun shouldAutoCheckUpdates(): Boolean {
         if (!_autoUpdateEnabled.value) return false
         val now = System.currentTimeMillis()
         val last = safeGetLong(KEY_LAST_UPDATE_CHECK, 0L)
         if (now - last < AUTO_UPDATE_CHECK_INTERVAL_MS) return false
-        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, now).apply()
+        recordUpdateCheckTime(now)
         return true
     }
 

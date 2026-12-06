@@ -62,7 +62,7 @@ data class InvoiceEntity(
     val customerEmail: String = "",
     val customerAddress: String = "",
     val issueDate: String = FormatUtils.todayIso(),
-    val dueDate: String = FormatUtils.addDaysIso(FormatUtils.todayIso(), 14),
+    val dueDate: String = "",
     val discount: Double = 0.0,
     val vatRate: Double = 0.0,
     val amountPaid: Double = 0.0,

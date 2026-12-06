@@ -313,8 +313,13 @@ object InvoicePdfGenerator {
         }
 
         drawDetailRow(tr(language, "Namba", "Invoice #"), "#${inv.number}")
-        drawDetailRow(tr(language, "Tarehe", "Date"), inv.issueDate.ifBlank { "—" })
-        drawDetailRow(tr(language, "Mwisho", "Due"), inv.dueDate.ifBlank { "—" })
+        drawDetailRow(
+            tr(language, "Tarehe", "Date"),
+            FormatUtils.formatDateWithTime(inv.issueDate, inv.createdAt, language)
+        )
+        if (inv.dueDate.isNotBlank()) {
+            drawDetailRow(tr(language, "Mwisho", "Due"), inv.dueDate)
+        }
 
         // ==================== 3. CLEAN LINE-ITEMS TABLE (CIRCLE BULLETS, NON-BOLD) ====================
         var y = infoCardRect.bottom + 16f

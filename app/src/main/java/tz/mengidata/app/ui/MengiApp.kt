@@ -1385,11 +1385,13 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onReconcileLedger = viewModel::reconcileLedgerNow,
                                             onExportColorExcel = viewModel::exportColorExcelReport,
                                             onExportCategoryCsv = { viewModel.exportCategoryAnalyticsCsv(selectedPeriod) },
-                                            onDownloadUpdate = viewModel::startUpdateDownloadAndInstall,
+                                            onDownloadUpdate = { info -> viewModel.startUpdateDownloadAndInstall(info, installImmediately = true) },
                                             onCancelDownloadUpdate = viewModel::cancelUpdateDownload,
                                             onOpenInstallPermissionSettings = {
                                                 runCatching { context.startActivity(viewModel.openInstallPermissionSettings()) }
-                                            }
+                                            },
+                                            onOpenUpdateScreen = { openUpdateScreen() },
+                                            onInstallReadyApk = viewModel::installReadyUpdate
                                         )
                                     }
 
@@ -1622,16 +1624,21 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         popExitTransition = { secondaryPopExit() }
                                     ) {
                                         val autoUpdateEnabled by viewModel.autoUpdateEnabled.collectAsStateWithLifecycle()
+                                        val lastUpdateCheckMs by viewModel.lastUpdateCheckMs.collectAsStateWithLifecycle()
                                         val updateState by viewModel.updateState.collectAsStateWithLifecycle()
                                         UpdateScreen(
                                             language = language,
                                             autoUpdateEnabled = autoUpdateEnabled,
                                             updateState = updateState,
                                             devicePerformance = devicePerformance,
+                                            lastCheckedMs = lastUpdateCheckMs,
                                             onSetAutoUpdate = viewModel::setAutoUpdateEnabled,
-                                            onCheckUpdates = { viewModel.checkForUpdates(silentIfUpToDate = false) },
-                                            onDownloadUpdate = viewModel::startUpdateDownloadAndInstall,
+                                            onCheckUpdates = { viewModel.checkForUpdates(silentIfUpToDate = false, autoDownload = false) },
+                                            onDownloadUpdate = { info -> viewModel.startUpdateDownloadAndInstall(info, installImmediately = true) },
+                                            onInstallReadyApk = viewModel::installReadyUpdate,
                                             onCancelDownload = viewModel::cancelUpdateDownload,
+                                            onCancelInstall = viewModel::cancelPendingInstall,
+                                            onClearUpdateCache = viewModel::clearUpdateCache,
                                             onOpenInstallPermissionSettings = {
                                                 runCatching { context.startActivity(viewModel.openInstallPermissionSettings()) }
                                             },

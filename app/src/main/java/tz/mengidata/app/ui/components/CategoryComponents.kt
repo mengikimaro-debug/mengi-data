@@ -1488,7 +1488,7 @@ fun CategoryManagerSheet(
                             OutlinedTextField(
                                 value = nameInput,
                                 onValueChange = { nameInput = it; errorText = null },
-                                label = { Text(tr(language, "Jina la kundi la kipekee (@handle) *", "Unique category name (@handle) *")) },
+                                label = { Text(tr(language, "Jina la kundi (Moja tu) *", "Category name (Single unique) *")) },
                                 placeholder = { Text(tr(language, "mf. Mafuta na Usafirishaji", "e.g. Fuel & Delivery")) },
                                 singleLine = true,
                                 isError = uniqueCheck.isValidLength && !uniqueCheck.isAvailable,
@@ -1504,10 +1504,7 @@ fun CategoryManagerSheet(
                                 language = language,
                                 entityTypeSw = "Kundi",
                                 entityTypeEn = "Category",
-                                onSelectSuggestion = { suggested ->
-                                    nameInput = suggested
-                                    errorText = null
-                                },
+                                onSelectSuggestion = null,
                                 testTag = "category_unique_handle_status"
                             )
 
@@ -2614,8 +2611,8 @@ fun UniqueHandleStatusBar(
                         Text(
                             text = tr(
                                 language,
-                                "Kama username za mitandao ya kijamii, jina '${check.conflictExistingName}' haliwezi kurudiwa ili kuepuka kuvuruga hesabu.",
-                                "Like social media @usernames, '${check.conflictExistingName}' cannot be reused so accounting totals stay accurate."
+                                "Kila kundi linajitegemea peke yake — kundi '${check.conflictExistingName}' tayari lipo na haliruhusiwi kuzalisha nakala kama 2, 3, 4 au 5.",
+                                "Each category stands alone as one — '${check.conflictExistingName}' already exists and numbered copies (2, 3, 4, 5) are not allowed."
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface

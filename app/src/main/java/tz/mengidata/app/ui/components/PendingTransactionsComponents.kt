@@ -655,7 +655,12 @@ private fun PendingConversationListRow(
                             modifier = Modifier.size(11.dp)
                         )
                         Text(
-                            text = FormatUtils.friendlyDateLabel(item.expectedDate, language),
+                            text = FormatUtils.formatDateWithTime(
+                                dateIso = item.expectedDate,
+                                timestampIso = item.createdAt,
+                                lang = language,
+                                friendly = true
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (item.isOverdue) FontWeight.Bold else FontWeight.Medium,
                             color = if (item.isOverdue) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -961,7 +966,12 @@ fun PendingTransactionDetailPopup(
                                 contentColor = statusFg
                             )
                             StatusPill(
-                                text = FormatUtils.friendlyDateLabel(item.expectedDate, language),
+                                text = FormatUtils.formatDateWithTime(
+                                    dateIso = item.expectedDate,
+                                    timestampIso = item.createdAt,
+                                    lang = language,
+                                    friendly = true
+                                ),
                                 containerColor = if (item.isOverdue) colors.expenseSoft else MaterialTheme.colorScheme.surface,
                                 contentColor = if (item.isOverdue) colors.expense else MaterialTheme.colorScheme.onSurface
                             )
@@ -1918,19 +1928,6 @@ fun PendingTransactionEditorSheet(
                             .testTag("pending_title_input")
                     )
 
-                    UniqueHandleStatusBar(
-                        check = pendingUniqueCheck,
-                        language = language,
-                        entityTypeSw = "Muamala Unaosubiri",
-                        entityTypeEn = "Pending Record",
-                        autoResolveMode = true,
-                        onSelectSuggestion = { suggested ->
-                            description = suggested
-                            errorText = null
-                        },
-                        testTag = "pending_unique_handle_status"
-                    )
-
                     // Amount & Expected Date
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -2270,11 +2267,7 @@ fun PendingTransactionEditorSheet(
                                 description = resolvedTitle
                             )
                             val cleanDesc = AutoAccountingEngine.stripSlashTag(resolvedTitle).trim().removePrefix("@").trim().ifBlank { resolvedTitle }
-                            val finalDesc = if (!pendingUniqueCheck.isValidLength || pendingUniqueCheck.isAvailable) {
-                                cleanDesc
-                            } else {
-                                pendingUniqueCheck.autoResolvedName
-                            }
+                            val finalDesc = cleanDesc
                             val cleanParty = AutoAccountingEngine.stripSlashTag(party).ifBlank { party.trim() }
                             onSave(
                                 base.copy(

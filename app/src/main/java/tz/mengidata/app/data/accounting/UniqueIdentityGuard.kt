@@ -32,9 +32,14 @@ object UniqueIdentityGuard {
 
     private val whitespaceRegex = Regex("\\s+")
     private val nonAlnumRegex = Regex("[^a-z0-9]")
+    // Matches auto-generated numbered clone suffixes like "Transaction 1", "Transaction 8",
+    // "Transport 2", "Transport-4", "Transport #5", "Transport (3)".
+    // Limits to 1..99 preceded by whitespace or separator so real years ("2026") and 3-digit IDs ("001") are untouched.
+    private val trailingCloneNumberRegex = Regex("(?:\\s+[-_#]?|\\s*[-_#]\\s*)\\(?([1-9]\\d?)\\)?$")
+    private val invoiceRefGuardRegex = Regex("\\b(?:inv|md|ankara|invoice|receipt|risiti|ref)\\b|#[a-z]{1,4}-?\\d", RegexOption.IGNORE_CASE)
 
     /**
-     * Normalizes a name into a canonical social-media-style comparison key:
+     * Normalizes a name into a canonical comparison key:
      * - Strips leading '@'
      * - Trims & collapses internal whitespace
      * - Lowercases using root locale
@@ -50,6 +55,37 @@ object UniqueIdentityGuard {
     }
 
     /**
+     * Strips auto-generated trailing clone numbers (e.g. "Transaction 1", "Transaction 8",
+     * "Transport 2", "Transport 3", "Transport (4)" -> "Transaction" / "Transport") so numbered
+     * clones cannot masquerade as separate categories or records.
+     */
+    fun stripTrailingCloneNumber(raw: String): String {
+        var current = raw
+            .trim()
+            .removePrefix("@")
+            .trim()
+            .replace(whitespaceRegex, " ")
+        while (true) {
+            val match = trailingCloneNumberRegex.find(current) ?: break
+            val stripped = current.substring(0, match.range.first).trim()
+            if (stripped.length < 2) break
+            current = stripped
+        }
+        return current
+    }
+
+    /**
+     * Safely heals auto-numbered legacy transaction/bill/pending titles (e.g. "Transaction 1..8",
+     * "Transport 2..8") back to their clean single base name while preserving real invoice/receipt numbers.
+     */
+    fun healLegacyNumberedLabel(raw: String): String {
+        val trimmed = raw.trim().replace(whitespaceRegex, " ")
+        if (trimmed.isBlank() || invoiceRefGuardRegex.containsMatchIn(trimmed)) return trimmed
+        val stripped = stripTrailingCloneNumber(trimmed)
+        return stripped.ifBlank { trimmed }
+    }
+
+    /**
      * Strict compact handle slug (strips punctuation/spaces) so "Kodi-Ya-Nyumba" and
      * "Kodi ya Nyumba" are also detected as identical handles.
      */
@@ -60,7 +96,7 @@ object UniqueIdentityGuard {
     }
 
     /**
-     * Formats a user-facing @handle preview similar to social networks (e.g. "@umeme_luku").
+     * Formats a user-facing @handle preview (e.g. "@umeme_luku").
      */
     fun formatSocialHandle(raw: String): String {
         val clean = normalizeNameKey(raw)
@@ -83,9 +119,42 @@ object UniqueIdentityGuard {
     }
 
     /**
-     * Checks whether a Category name is unique across ALL categories (Income & Expense,
-     * including both raw and localized Swahili/English names) as well as existing Bills
-     * and Savings Goals if strict cross-system isolation is enabled.
+     * Returns true when [a] and [b] represent the same standalone category, including:
+     * - exact or punctuation-normalized equality
+     * - Swahili/English localized equivalents (e.g. "Usafiri" <-> "Transport")
+     * - numbered clone variants (e.g. "Transport 2", "Transport 3", "Transport 4", "Transport 5" <-> "Transport"/"Usafiri")
+     */
+    fun isSameCategoryIdentity(a: String, b: String): Boolean {
+        val baseA = stripTrailingCloneNumber(a)
+        val baseB = stripTrailingCloneNumber(b)
+        if (baseA.isBlank() || baseB.isBlank()) return false
+
+        val variantsA = listOf(
+            a,
+            baseA,
+            FormatUtils.localizedCategory(baseA, AppLanguage.SW),
+            FormatUtils.localizedCategory(baseA, AppLanguage.EN)
+        ).distinct()
+
+        val variantsB = listOf(
+            b,
+            baseB,
+            FormatUtils.localizedCategory(baseB, AppLanguage.SW),
+            FormatUtils.localizedCategory(baseB, AppLanguage.EN)
+        ).distinct()
+
+        for (va in variantsA) {
+            for (vb in variantsB) {
+                if (isSameIdentity(va, vb)) return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Checks whether a Category name is strictly standalone and unique across ALL categories
+     * (Income & Expense, raw + localized Swahili/English + numbered clone suffixes like "Transport 2..5").
+     * Categories NEVER auto-generate numbered clones ("Transport 2", "Transport 3", etc.).
      */
     fun checkCategoryNameAvailability(
         candidateName: String,
@@ -95,6 +164,7 @@ object UniqueIdentityGuard {
         editingCategoryId: String? = null
     ): IdentityCheckResult {
         val clean = candidateName.trim().removePrefix("@").trim().replace(whitespaceRegex, " ")
+        val baseClean = stripTrailingCloneNumber(clean)
         val key = normalizeNameKey(clean)
         val handle = formatSocialHandle(clean)
 
@@ -108,35 +178,12 @@ object UniqueIdentityGuard {
             )
         }
 
-        // 1. Check all existing categories (both income and expense, raw + localized Sw/En)
+        // 1. Check all existing categories (both income and expense, raw + localized Sw/En + numbered clones)
         val activeCategories = existingCategories.filter { it.id != editingCategoryId }
-        val takenKeys = mutableSetOf<String>()
-        activeCategories.forEach { cat ->
-            takenKeys += normalizeNameKey(cat.name)
-            takenKeys += normalizeCompactHandle(cat.name)
-            takenKeys += normalizeNameKey(FormatUtils.localizedCategory(cat.name, AppLanguage.SW))
-            takenKeys += normalizeNameKey(FormatUtils.localizedCategory(cat.name, AppLanguage.EN))
-        }
-        existingBills.forEach { bill ->
-            takenKeys += normalizeNameKey(bill.name)
-            takenKeys += normalizeCompactHandle(bill.name)
-        }
-        existingGoals.forEach { goal ->
-            takenKeys += normalizeNameKey(goal.title)
-            takenKeys += normalizeCompactHandle(goal.title)
-        }
-
         for (cat in activeCategories) {
-            val swName = FormatUtils.localizedCategory(cat.name, AppLanguage.SW)
-            val enName = FormatUtils.localizedCategory(cat.name, AppLanguage.EN)
-            if (isSameIdentity(clean, cat.name) || isSameIdentity(clean, swName) || isSameIdentity(clean, enName)) {
+            if (isSameCategoryIdentity(clean, cat.name)) {
                 val typeSw = if (cat.type.equals("income", ignoreCase = true)) "Kundi la Mapato" else "Kundi la Matumizi"
                 val typeEn = if (cat.type.equals("income", ignoreCase = true)) "Income Category" else "Expense Category"
-                val nextSuggestions = buildUniqueSuggestions(
-                    baseName = clean,
-                    takenKeys = takenKeys,
-                    suffixesSw = listOf("Biashara", "Nyumbani", "Binafsi", "Maalum", "Mpya")
-                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -146,20 +193,31 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = typeSw,
                     conflictEntityLabelEn = typeEn,
                     conflictExistingName = cat.name,
-                    suggestions = nextSuggestions,
-                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
+                    suggestions = emptyList(),
+                    autoResolvedName = cat.name
                 )
             }
         }
 
-        // 2. Check against existing Bills (if a bill already uses this exact name)
+        // 2. Also forbid creating a numbered clone category like "Transport 2" even when typed standalone
+        if (!baseClean.equals(clean, ignoreCase = true)) {
+            return IdentityCheckResult(
+                candidateRaw = clean,
+                normalizedHandle = key,
+                displayHandle = handle,
+                isValidLength = true,
+                isAvailable = false,
+                conflictEntityLabelSw = "Kundi la Namba (Hairuhusiwi)",
+                conflictEntityLabelEn = "Numbered Clone Category (Not Allowed)",
+                conflictExistingName = baseClean,
+                suggestions = emptyList(),
+                autoResolvedName = baseClean
+            )
+        }
+
+        // 3. Check against existing Bills (if a bill already uses this exact name)
         for (bill in existingBills) {
             if (isSameIdentity(clean, bill.name)) {
-                val nextSuggestions = buildUniqueSuggestions(
-                    baseName = clean,
-                    takenKeys = takenKeys,
-                    suffixesSw = listOf("Kundi", "Jumla", "Biashara", "Nyumbani")
-                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -169,20 +227,15 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Jina la Bili",
                     conflictEntityLabelEn = "Bill Name",
                     conflictExistingName = bill.name,
-                    suggestions = nextSuggestions,
-                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
+                    suggestions = emptyList(),
+                    autoResolvedName = bill.name
                 )
             }
         }
 
-        // 3. Check against existing Savings Goals
+        // 4. Check against existing Savings Goals
         for (goal in existingGoals) {
             if (isSameIdentity(clean, goal.title)) {
-                val nextSuggestions = buildUniqueSuggestions(
-                    baseName = clean,
-                    takenKeys = takenKeys,
-                    suffixesSw = listOf("Kundi", "Bajeti", "Matumizi")
-                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -192,8 +245,8 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Lengo la Akiba",
                     conflictEntityLabelEn = "Savings Goal",
                     conflictExistingName = goal.title,
-                    suggestions = nextSuggestions,
-                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
+                    suggestions = emptyList(),
+                    autoResolvedName = goal.title
                 )
             }
         }
@@ -208,7 +261,8 @@ object UniqueIdentityGuard {
     }
 
     /**
-     * Checks whether a Bill name is unique across all Bills and system names.
+     * Checks Bill name validity without auto-generating numbered clones ("Transport 2", "Transport 3", ...).
+     * Users can keep a single clean bill name (e.g. "Transport", "LUKU") without suffixes being appended.
      */
     fun checkBillNameAvailability(
         candidateName: String,
@@ -248,10 +302,10 @@ object UniqueIdentityGuard {
 
         for (bill in otherBills) {
             if (isSameIdentity(clean, bill.name)) {
-                val nextSuggestions = buildUniqueSuggestions(
+                val nextSuggestions = buildDescriptiveSuggestions(
                     baseName = clean,
                     takenKeys = takenKeys,
-                    suffixesSw = listOf("Nyumbani", "Ofisi", "Awamu 2", FormatUtils.todayIso().take(7), "Mpya")
+                    suffixesSw = listOf("Nyumbani", "Ofisi", FormatUtils.todayIso().take(7), "Mpya")
                 )
                 return IdentityCheckResult(
                     candidateRaw = clean,
@@ -263,14 +317,14 @@ object UniqueIdentityGuard {
                     conflictEntityLabelEn = "Existing Bill (${bill.category})",
                     conflictExistingName = bill.name,
                     suggestions = nextSuggestions,
-                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
+                    autoResolvedName = clean
                 )
             }
         }
 
         for (goal in existingGoals) {
             if (isSameIdentity(clean, goal.title)) {
-                val nextSuggestions = buildUniqueSuggestions(
+                val nextSuggestions = buildDescriptiveSuggestions(
                     baseName = clean,
                     takenKeys = takenKeys,
                     suffixesSw = listOf("Bili", "Malipo", "Ofisi", "Nyumbani")
@@ -285,7 +339,7 @@ object UniqueIdentityGuard {
                     conflictEntityLabelEn = "Savings Goal",
                     conflictExistingName = goal.title,
                     suggestions = nextSuggestions,
-                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
+                    autoResolvedName = clean
                 )
             }
         }
@@ -300,7 +354,8 @@ object UniqueIdentityGuard {
     }
 
     /**
-     * Checks whether a Savings Goal title is unique across all Savings Goals, Bills, and Categories.
+     * Checks whether a Savings Goal title is unique across all Savings Goals and Bills,
+     * never auto-appending numbered clone suffixes ("2, 3, 4, 5").
      */
     fun checkSavingsGoalTitleAvailability(
         candidateTitle: String,
@@ -340,10 +395,10 @@ object UniqueIdentityGuard {
 
         for (goal in otherGoals) {
             if (isSameIdentity(clean, goal.title)) {
-                val nextSuggestions = buildUniqueSuggestions(
+                val nextSuggestions = buildDescriptiveSuggestions(
                     baseName = clean,
                     takenKeys = takenKeys,
-                    suffixesSw = listOf("Awamu 2", FormatUtils.todayIso().take(4), "Maalum", "Familia")
+                    suffixesSw = listOf(FormatUtils.todayIso().take(4), "Maalum", "Familia", "Biashara")
                 )
                 return IdentityCheckResult(
                     candidateRaw = clean,
@@ -355,14 +410,14 @@ object UniqueIdentityGuard {
                     conflictEntityLabelEn = "Existing Savings Goal",
                     conflictExistingName = goal.title,
                     suggestions = nextSuggestions,
-                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
+                    autoResolvedName = clean
                 )
             }
         }
 
         for (bill in existingBills) {
             if (isSameIdentity(clean, bill.name)) {
-                val nextSuggestions = buildUniqueSuggestions(
+                val nextSuggestions = buildDescriptiveSuggestions(
                     baseName = clean,
                     takenKeys = takenKeys,
                     suffixesSw = listOf("Akiba", "Hazina", "Lengo")
@@ -377,7 +432,7 @@ object UniqueIdentityGuard {
                     conflictEntityLabelEn = "Bill Name",
                     conflictExistingName = bill.name,
                     suggestions = nextSuggestions,
-                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
+                    autoResolvedName = clean
                 )
             }
         }
@@ -422,7 +477,7 @@ object UniqueIdentityGuard {
 
         for (item in otherInvoices) {
             if (isSameIdentity(clean, item.invoice.number)) {
-                val nextSuggestions = buildUniqueSuggestions(
+                val nextSuggestions = buildInvoiceSuggestions(
                     baseName = clean,
                     takenKeys = takenKeys,
                     suffixesSw = listOf("B", "REV2", FormatUtils.todayIso().takeLast(2))
@@ -437,7 +492,7 @@ object UniqueIdentityGuard {
                     conflictEntityLabelEn = "Invoice (${item.invoice.customerName})",
                     conflictExistingName = item.invoice.number,
                     suggestions = nextSuggestions,
-                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean-2"
+                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean-B"
                 )
             }
         }
@@ -452,8 +507,8 @@ object UniqueIdentityGuard {
     }
 
     /**
-     * Checks whether a Transaction description/reference title is unique among recorded transactions
-     * so users never accidentally log two identically named entries that muddle statement reconciliation.
+     * Checks transaction description status without ever auto-appending clone numbers ("2, 3, 4, 5").
+     * Repeated everyday expenses like "Transport" keep their clean original title.
      */
     fun checkTransactionDescriptionAvailability(
         candidateDesc: String,
@@ -475,19 +530,8 @@ object UniqueIdentityGuard {
         }
 
         val others = existingTransactions.filter { it.id != editingTransactionId }
-        val takenKeys = mutableSetOf<String>()
-        others.forEach {
-            takenKeys += normalizeNameKey(it.description)
-            takenKeys += normalizeCompactHandle(it.description)
-        }
-
         for (txn in others) {
             if (isSameIdentity(clean, txn.description)) {
-                val nextSuggestions = buildUniqueSuggestions(
-                    baseName = clean,
-                    takenKeys = takenKeys,
-                    suffixesSw = listOf(FormatUtils.todayIso(), "Awamu 2", "Mpya")
-                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -497,8 +541,8 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Muamala (${txn.date.take(10)})",
                     conflictEntityLabelEn = "Transaction (${txn.date.take(10)})",
                     conflictExistingName = txn.description,
-                    suggestions = nextSuggestions,
-                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
+                    suggestions = emptyList(),
+                    autoResolvedName = clean
                 )
             }
         }
@@ -513,7 +557,7 @@ object UniqueIdentityGuard {
     }
 
     /**
-     * Checks whether a Pending Transaction title is unique across pending items and bills.
+     * Checks pending transaction title status without ever auto-appending clone numbers ("2, 3, 4, 5").
      */
     fun checkPendingTitleAvailability(
         candidateTitle: String,
@@ -535,19 +579,8 @@ object UniqueIdentityGuard {
         }
 
         val others = existingPending.filter { it.id != editingPendingId }
-        val takenKeys = mutableSetOf<String>()
-        others.forEach {
-            takenKeys += normalizeNameKey(it.description)
-            takenKeys += normalizeCompactHandle(it.description)
-        }
-
         for (item in others) {
             if (isSameIdentity(clean, item.description)) {
-                val nextSuggestions = buildUniqueSuggestions(
-                    baseName = clean,
-                    takenKeys = takenKeys,
-                    suffixesSw = listOf("Awamu 2", FormatUtils.todayIso().take(7), "Mpya")
-                )
                 return IdentityCheckResult(
                     candidateRaw = clean,
                     normalizedHandle = key,
@@ -557,8 +590,8 @@ object UniqueIdentityGuard {
                     conflictEntityLabelSw = "Muamala unaosubiri (${item.expectedDate})",
                     conflictEntityLabelEn = "Pending Record (${item.expectedDate})",
                     conflictExistingName = item.description,
-                    suggestions = nextSuggestions,
-                    autoResolvedName = nextSuggestions.firstOrNull() ?: "$clean 2"
+                    suggestions = emptyList(),
+                    autoResolvedName = clean
                 )
             }
         }
@@ -573,48 +606,84 @@ object UniqueIdentityGuard {
     }
 
     /**
-     * Deduplicates any category list so that even if legacy rows had duplicate normalized names,
-     * only the primary canonical category is returned.
+     * Deduplicates any category list so each category stands alone as ONE canonical entry:
+     * - Collapses exact / case / punctuation duplicates
+     * - Collapses bilingual equivalents (e.g. "Usafiri" and "Transport")
+     * - Collapses numbered clones (e.g. "Transport 2", "Transport 3", "Transport 4", "Transport 5")
+     *   back into the single primary category.
      */
     fun deduplicateCategories(
         categories: List<TransactionCategoryEntity>
     ): List<TransactionCategoryEntity> {
-        val seenKeys = mutableSetOf<String>()
         val result = mutableListOf<TransactionCategoryEntity>()
         val sorted = categories.sortedWith(
             compareByDescending<TransactionCategoryEntity> { it.isDefault }
+                .thenBy { !stripTrailingCloneNumber(it.name).equals(it.name.trim(), ignoreCase = true) }
                 .thenBy { it.createdAt }
         )
         for (cat in sorted) {
-            val key = normalizeNameKey(cat.name)
-            val compact = normalizeCompactHandle(cat.name)
-            if (key.isNotBlank() && key !in seenKeys && compact !in seenKeys) {
-                seenKeys += key
-                seenKeys += compact
-                result += cat
+            val cleanBase = stripTrailingCloneNumber(cat.name)
+            if (cleanBase.isBlank()) continue
+            val alreadyExists = result.any { existing -> isSameCategoryIdentity(existing.name, cat.name) }
+            if (!alreadyExists) {
+                // If only a numbered clone existed (e.g. "Transport 2" with no base "Transport"),
+                // promote it cleanly to its single base name ("Transport").
+                val canonical = if (!cleanBase.equals(cat.name.trim(), ignoreCase = true)) {
+                    cat.copy(name = cleanBase)
+                } else {
+                    cat
+                }
+                result += canonical
             }
         }
         return result
     }
 
-    private fun buildUniqueSuggestions(
+    /**
+     * Finds the single canonical surviving category for any raw or numbered-clone category name
+     * (e.g. "Transport 3" -> "Usafiri" / "Transport").
+     */
+    fun findCanonicalCategoryFor(
+        rawCategoryName: String,
+        canonicalCategories: List<TransactionCategoryEntity>,
+        preferredType: String? = null
+    ): TransactionCategoryEntity? {
+        if (rawCategoryName.isBlank()) return null
+        val matches = canonicalCategories.filter { isSameCategoryIdentity(it.name, rawCategoryName) }
+        if (matches.isEmpty()) return null
+        if (preferredType != null) {
+            matches.firstOrNull { it.type.equals(preferredType, ignoreCase = true) }?.let { return it }
+        }
+        return matches.firstOrNull { it.isDefault } ?: matches.first()
+    }
+
+    private fun buildDescriptiveSuggestions(
         baseName: String,
         takenKeys: Set<String>,
         suffixesSw: List<String>
     ): List<String> {
         val suggestions = mutableListOf<String>()
-        for (num in 2..99) {
-            val candidate = "$baseName $num"
-            if (normalizeNameKey(candidate) !in takenKeys && normalizeCompactHandle(candidate) !in takenKeys) {
-                suggestions += candidate
-                if (suggestions.size >= 2) break
-            }
-        }
         for (suffix in suffixesSw) {
             val candidate = "$baseName - $suffix"
             if (normalizeNameKey(candidate) !in takenKeys && normalizeCompactHandle(candidate) !in takenKeys) {
                 suggestions += candidate
-                if (suggestions.size >= 4) break
+                if (suggestions.size >= 3) break
+            }
+        }
+        return suggestions.distinct().take(3)
+    }
+
+    private fun buildInvoiceSuggestions(
+        baseName: String,
+        takenKeys: Set<String>,
+        suffixesSw: List<String>
+    ): List<String> {
+        val suggestions = mutableListOf<String>()
+        for (suffix in suffixesSw) {
+            val candidate = "$baseName-$suffix"
+            if (normalizeNameKey(candidate) !in takenKeys && normalizeCompactHandle(candidate) !in takenKeys) {
+                suggestions += candidate
+                if (suggestions.size >= 3) break
             }
         }
         return suggestions.distinct().take(3)

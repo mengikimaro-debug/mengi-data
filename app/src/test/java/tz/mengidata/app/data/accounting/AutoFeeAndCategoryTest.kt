@@ -186,7 +186,7 @@ class AutoFeeAndCategoryTest {
     }
 
     @Test
-    fun `unique identity guard auto-resolves duplicate bill names cleanly while keeping category duplicates blocked`() {
+    fun `unique identity guard never generates numbered clones while keeping category duplicates blocked`() {
         val bills = listOf(
             BillEntity(id = "b1", name = "LUKU", category = "Umeme & maji", amount = 30_000.0),
             BillEntity(id = "b2", name = "LUKU 2", category = "Umeme & maji", amount = 40_000.0)
@@ -196,24 +196,25 @@ class AutoFeeAndCategoryTest {
             existingBills = bills
         )
         assertFalse(billCheck.isAvailable)
-        assertEquals("LUKU 3", billCheck.autoResolvedName)
+        assertEquals("LUKU", billCheck.autoResolvedName)
 
-        // Verify the autoResolvedName is itself strictly available
-        val verifyResolved = UniqueIdentityGuard.checkBillNameAvailability(
-            candidateName = billCheck.autoResolvedName,
-            existingBills = bills
-        )
-        assertTrue(verifyResolved.isAvailable)
-
-        // Categories still enforce strict duplicate rejection
+        // Categories strictly reject duplicates and numbered clones
         val cats = listOf(
-            TransactionCategoryEntity(id = "c1", name = "Umeme & maji", type = "expense")
+            TransactionCategoryEntity(id = "c1", name = "Umeme & maji", type = "expense"),
+            TransactionCategoryEntity(id = "c2", name = "Usafiri", type = "expense")
         )
         val catCheck = UniqueIdentityGuard.checkCategoryNameAvailability(
             candidateName = "umeme & maji",
             existingCategories = cats
         )
         assertFalse(catCheck.isAvailable)
+        assertTrue(catCheck.suggestions.isEmpty())
+
+        val cloneCatCheck = UniqueIdentityGuard.checkCategoryNameAvailability(
+            candidateName = "Transport 2",
+            existingCategories = cats
+        )
+        assertFalse(cloneCatCheck.isAvailable)
     }
 
     @Test

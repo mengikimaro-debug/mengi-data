@@ -449,7 +449,7 @@ class MengiNotificationManager(private val context: Context) {
     ): Int {
         val today = FormatUtils.todayIso()
         val overdueOrTodayBills = bills.filter { !it.paid && it.dueDate <= today }
-        val overdueInvoices = invoices.filter { !it.isDraft && it.balance > 0.0 && it.invoice.dueDate < today }
+        val overdueInvoices = invoices.filter { !it.isDraft && it.balance > 0.0 && it.invoice.dueDate.isNotBlank() && it.invoice.dueDate < today }
 
         if (overdueOrTodayBills.isEmpty() && overdueInvoices.isEmpty()) return 0
 

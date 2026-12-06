@@ -11,7 +11,8 @@ data class UpdateInfo(
     val downloadUrl: String,
     val assetName: String,
     val expectedSizeBytes: Long,
-    val htmlReleaseUrl: String
+    val htmlReleaseUrl: String,
+    val publishedAt: String = ""
 )
 
 data class DownloadProgress(
@@ -20,7 +21,8 @@ data class DownloadProgress(
     val totalBytes: Long,
     val speedBytesPerSec: Long,
     val etaSeconds: Long,
-    val activeStreams: Int
+    val activeStreams: Int,
+    val resumedFromBytes: Long = 0L
 )
 
 sealed interface UpdateUiState {
@@ -39,9 +41,14 @@ sealed interface UpdateUiState {
         val totalBytes: Long,
         val speedBytesPerSec: Long = 0L,
         val etaSeconds: Long = -1L,
-        val activeStreams: Int = 1
+        val activeStreams: Int = 1,
+        val isResumed: Boolean = false
     ) : UpdateUiState
     data class Verifying(val info: UpdateInfo) : UpdateUiState
+    data class ReadyToInstall(
+        val info: UpdateInfo,
+        val apkPath: String
+    ) : UpdateUiState
     data class Installing(
         val info: UpdateInfo,
         val apkPath: String? = null

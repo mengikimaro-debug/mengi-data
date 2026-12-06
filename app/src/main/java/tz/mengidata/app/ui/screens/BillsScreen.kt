@@ -673,8 +673,8 @@ private fun BillCard(
     val formattedAmount = remember(bill.amount, currency) {
         FormatUtils.formatMoney(bill.amount, currency)
     }
-    val friendlyDueDate = remember(bill.dueDate, language) {
-        FormatUtils.friendlyDateLabel(bill.dueDate, language)
+    val friendlyDueDate = remember(bill.dueDate, bill.createdAt, language) {
+        FormatUtils.formatDateWithTime(bill.dueDate, bill.createdAt, language, friendly = true)
     }
     val highColors = bucketVisualColors(AutoBucket.HIGH_BILL_TODAY)
     val householdColors = bucketVisualColors(AutoBucket.HOUSEHOLD_BILL)
@@ -1193,13 +1193,7 @@ private fun BillEditorSheet(
                             val selectedPreset = name.equals(presetName, ignoreCase = true)
                             Surface(
                                 onClick = {
-                                    val presetUnique = UniqueIdentityGuard.checkBillNameAvailability(
-                                        candidateName = presetName,
-                                        existingBills = existingBills,
-                                        existingCategories = categories,
-                                        editingBillId = initial?.id
-                                    )
-                                    name = if (presetUnique.isAvailable) presetName else presetUnique.autoResolvedName
+                                    name = presetName
                                     if (presetPayee.isNotBlank() && payee.isBlank()) {
                                         payee = presetPayee
                                     }
@@ -1267,7 +1261,7 @@ private fun BillEditorSheet(
                                 }
                             }
                         },
-                        label = { Text(tr(language, "Jina la Bili la Kipekee (@handle) *", "Unique Bill Name (@handle) *"), style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(tr(language, "Jina la Bili *", "Bill Name *"), style = MaterialTheme.typography.labelSmall) },
                         placeholder = {
                             Text(
                                 tr(language, "Mf. LUKU Nyumbani au Jina/household", "e.g. LUKU Home or Name/household"),
@@ -1280,19 +1274,6 @@ private fun BillEditorSheet(
                         shape = OneUiFieldShape,
                         colors = oneUiTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("bill_name_input")
-                    )
-
-                    UniqueHandleStatusBar(
-                        check = billUniqueCheck,
-                        language = language,
-                        entityTypeSw = "Bili",
-                        entityTypeEn = "Bill",
-                        autoResolveMode = true,
-                        onSelectSuggestion = { suggested ->
-                            name = suggested
-                            errorText = null
-                        },
-                        testTag = "bill_unique_handle_status"
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1529,7 +1510,7 @@ private fun BillEditorSheet(
                                 if (isHouseholdBill) tr(language, "Bili ya Nyumbani", "Household Bill")
                                 else tr(language, "Bili", "Bill")
                             }
-                            val finalUniqueName = if (billUniqueCheck.isAvailable) cleanName else billUniqueCheck.autoResolvedName
+                            val finalUniqueName = cleanName
                             val cleanPayee = AutoAccountingEngine.stripSlashTag(payee).ifBlank {
                                 if (nameSlash.hasSlashTag) nameSlash.cleanName else ""
                             }

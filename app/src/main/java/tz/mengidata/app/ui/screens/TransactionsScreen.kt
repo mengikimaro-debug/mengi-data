@@ -809,8 +809,8 @@ fun TransactionsScreen(
                                                 Text(
                                                     text = tr(
                                                         language,
-                                                        "Bado ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)} · ${FormatUtils.friendlyDateLabel(item.expectedDate, language)}",
-                                                        "Left ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)} · ${FormatUtils.friendlyDateLabel(item.expectedDate, language)}"
+                                                        "Bado ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)} · ${FormatUtils.formatDateWithTime(item.expectedDate, item.createdAt, language, friendly = true)}",
+                                                        "Left ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)} · ${FormatUtils.formatDateWithTime(item.expectedDate, item.createdAt, language, friendly = true)}"
                                                     ),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1470,6 +1470,33 @@ private fun LedgerTransactionRow(
                         )
                     }
                 }
+                val timeLabel = remember(txn.createdAt) {
+                    FormatUtils.formatTimeFromIso(txn.createdAt)
+                }
+                if (timeLabel.isNotBlank()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = timeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -1904,7 +1931,7 @@ private fun TransactionEditorSheet(
                                 }
                             }
                         },
-                        label = { Text(tr(language, "Jina / Maelezo ya Kipekee (@handle) *", "Unique Description (@handle) *"), style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(tr(language, "Maelezo / Kichwa *", "Description / Title *"), style = MaterialTheme.typography.labelSmall) },
                         placeholder = {
                             Text(
                                 tr(language, "Mf. Mauzo au Jina/household", "e.g. Sales or Name/household"),
@@ -1919,19 +1946,6 @@ private fun TransactionEditorSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("txn_description_input")
-                    )
-
-                    UniqueHandleStatusBar(
-                        check = txnUniqueCheck,
-                        language = language,
-                        entityTypeSw = "Muamala",
-                        entityTypeEn = "Transaction",
-                        autoResolveMode = true,
-                        onSelectSuggestion = { suggested ->
-                            description = suggested
-                            errorText = null
-                        },
-                        testTag = "txn_unique_handle_status"
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2294,11 +2308,7 @@ private fun TransactionEditorSheet(
                                     ?: partySlash.suggestedSavingsGoalTitle
                                     ?: detected.bucket.label(language)
                             }
-                            val finalUniqueDesc = if (!txnUniqueCheck.isValidLength || txnUniqueCheck.isAvailable) {
-                                cleanDesc
-                            } else {
-                                txnUniqueCheck.autoResolvedName
-                            }
+                            val finalUniqueDesc = cleanDesc
                             val isHousehold = isHouseholdSelected || (type == "expense" && (
                                 AutoAccountingEngine.isHouseholdParty(party, learnedHouseholdNames) ||
                                     AutoAccountingEngine.isHouseholdText("$description $category")

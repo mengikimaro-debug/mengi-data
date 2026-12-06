@@ -586,36 +586,6 @@ fun AutoLedgerEditDialog(
                         .testTag("auto_ledger_edit_desc_input")
                 )
 
-                if (description.trim().length >= 2 && !uniqueCheck.isAvailable) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WarningAmber,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Jina hili tayari lipo; ukihifadhi litapewa utambulisho wa kipekee kiotomatiki (${uniqueCheck.autoResolvedName}).",
-                                    "Title already exists; saving will auto-assign a unique handle (${uniqueCheck.autoResolvedName})."
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        }
-                    }
-                }
-
                 AutoCategoryMatchPill(
                     match = autoMatchedCategory,
                     language = language,
@@ -761,7 +731,7 @@ fun AutoLedgerEditDialog(
                             onClick = {
                                 if (canSave) {
                                     val cleanDesc = description.trim()
-                                    val resolvedDesc = if (uniqueCheck.isAvailable) cleanDesc else uniqueCheck.autoResolvedName
+                                    val resolvedDesc = cleanDesc
                                     val updated = transaction.copy(
                                         type = if (isTransfer) transaction.type else selectedType,
                                         description = resolvedDesc,

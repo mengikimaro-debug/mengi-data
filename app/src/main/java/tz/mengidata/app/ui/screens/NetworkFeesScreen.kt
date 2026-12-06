@@ -766,7 +766,7 @@ private fun FeeHistoryRow(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${FormatUtils.localizedMethod(txn.method, language)} · ${FormatUtils.friendlyDateLabel(txn.date, language)}",
+                        text = "${FormatUtils.localizedMethod(txn.method, language)} · ${FormatUtils.formatDateWithTime(txn.date, txn.createdAt, language, friendly = true)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

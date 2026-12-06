@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -81,8 +83,55 @@ class AppUpdateManager(private val context: Context) {
         )
     }
 
+    private val httpCachePrefs by lazy {
+        context.getSharedPreferences(PREFS_HTTP_CACHE, Context.MODE_PRIVATE)
+    }
+
     val currentVersionName: String
         get() = normalizeVersion(BuildConfig.VERSION_NAME).ifEmpty { BuildConfig.VERSION_NAME }
+
+    fun isNetworkConnected(): Boolean {
+        return runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return@runCatching true
+            val active = cm.activeNetwork ?: return@runCatching false
+            val caps = cm.getNetworkCapabilities(active) ?: return@runCatching false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.getOrDefault(true)
+    }
+
+    fun isUnmeteredNetwork(): Boolean {
+        return runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return@runCatching true
+            val active = cm.activeNetwork ?: return@runCatching false
+            val caps = cm.getNetworkCapabilities(active) ?: return@runCatching false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        }.getOrDefault(true)
+    }
+
+    suspend fun getUpdateCacheSizeBytes(): Long = withContext(Dispatchers.IO) {
+        val updatesDir = File(context.cacheDir, UPDATES_CACHE_DIR)
+        if (!updatesDir.exists()) return@withContext 0L
+        updatesDir.listFiles()?.sumOf { file -> if (file.isFile) file.length() else 0L } ?: 0L
+    }
+
+    suspend fun clearUpdateCache(): Long = withContext(Dispatchers.IO) {
+        val updatesDir = File(context.cacheDir, UPDATES_CACHE_DIR)
+        var freedBytes = 0L
+        if (updatesDir.exists()) {
+            updatesDir.listFiles()?.forEach { file ->
+                val len = if (file.isFile) file.length() else 0L
+                if (file.delete()) {
+                    freedBytes += len
+                }
+            }
+        }
+        httpCachePrefs.edit().clear().apply()
+        freedBytes
+    }
 
     fun canRequestPackageInstalls(): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
@@ -130,7 +179,7 @@ class AppUpdateManager(private val context: Context) {
      * so users never have to re-download after granting install permission or retrying.
      */
     suspend fun findValidCachedApk(info: UpdateInfo): File? = withContext(Dispatchers.IO) {
-        val updatesDir = File(context.cacheDir, "mengidata_updates")
+        val updatesDir = File(context.cacheDir, UPDATES_CACHE_DIR)
         val apkFile = File(updatesDir, "mengidata-update-${info.version}.apk")
         if (!apkFile.exists() || apkFile.length() != info.expectedSizeBytes) return@withContext null
         runCatching {
@@ -208,7 +257,16 @@ class AppUpdateManager(private val context: Context) {
     }
 
     suspend fun checkForUpdate(): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
+        if (!isNetworkConnected()) {
+            return@withContext Result.failure(
+                IllegalStateException("Hakuna mtandao wa intaneti. Unganisha Wi-Fi au data kisha jaribu tena.")
+            )
+        }
+
+        val cachedEtag = httpCachePrefs.getString(KEY_ETAG, null)
+        val cachedJson = httpCachePrefs.getString(KEY_CACHED_RELEASE_JSON, null)
         var lastError: Throwable? = null
+
         for (attempt in 0..1) {
             val attemptResult = runCatching {
                 val connection = openHttpsConnection(
@@ -217,48 +275,39 @@ class AppUpdateManager(private val context: Context) {
                     readTimeoutMs = 10_000
                 )
                 connection.setRequestProperty("Accept", "application/vnd.github+json")
+                if (!cachedEtag.isNullOrBlank() && !cachedJson.isNullOrBlank()) {
+                    connection.setRequestProperty("If-None-Match", cachedEtag)
+                }
                 try {
                     val code = connection.responseCode
-                    if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-                        throw IllegalStateException("Hakuna release ya umma iliyochapishwa kwenye GitHub bado.")
+                    if (code == HttpURLConnection.HTTP_NOT_MODIFIED && !cachedJson.isNullOrBlank()) {
+                        return@runCatching parseReleaseJson(cachedJson)
+                    }
+                    if (code == HttpURLConnection.HTTP_FORBIDDEN || code == HttpURLConnection.HTTP_NOT_FOUND) {
+                        val fallback = runCatching { checkForUpdateViaWebRedirect() }
+                        if (fallback.isSuccess) {
+                            return@runCatching fallback.getOrNull()
+                        }
+                        if (code == HttpURLConnection.HTTP_FORBIDDEN && !cachedJson.isNullOrBlank()) {
+                            return@runCatching parseReleaseJson(cachedJson)
+                        }
+                        if (code == HttpURLConnection.HTTP_NOT_FOUND) {
+                            throw IllegalStateException("Hakuna release ya umma iliyochapishwa kwenye GitHub bado.")
+                        }
+                        throw IllegalStateException("GitHub imefikia kikomo cha maombi kwa muda. Jaribu tena baada ya dakika chache.")
                     }
                     if (code !in 200..299) {
                         throw IllegalStateException("GitHub haipatikani sasa (HTTP $code).")
                     }
                     val bodyText = readUtf8Bounded(connection.inputStream, MAX_JSON_BYTES)
-                    val release = JSONObject(bodyText)
-                    val tagVersion = normalizeVersion(release.optString("tag_name", ""))
-                    if (tagVersion.isEmpty()) {
-                        throw IllegalStateException("Release ya GitHub haina namba ya toleo sahihi.")
-                    }
-
-                    if (compareVersions(tagVersion, currentVersionName) <= 0) {
-                        return@runCatching null // Already up to date
-                    }
-
-                    val apkAsset = findApkAsset(release.optJSONArray("assets"))
-                        ?: throw IllegalStateException("Toleo $tagVersion halina faili la APK bado.")
-
-                    val downloadUrl = apkAsset.optString("browser_download_url", "")
-                    val assetName = apkAsset.optString("name", "Mengidata.apk")
-                    val size = apkAsset.optLong("size", 0L)
-                    val uri = Uri.parse(downloadUrl)
-
-                    if (!"https".equals(uri.scheme, ignoreCase = true) ||
-                        uri.host !in ALLOWED_INITIAL_HOSTS ||
-                        size <= 0L || size > MAX_APK_BYTES
-                    ) {
-                        throw IllegalStateException("Anwani au ukubwa wa APK ya release si salama.")
-                    }
-
-                    UpdateInfo(
-                        version = tagVersion,
-                        releaseNotes = release.optString("body", "").trim(),
-                        downloadUrl = downloadUrl,
-                        assetName = assetName,
-                        expectedSizeBytes = size,
-                        htmlReleaseUrl = release.optString("html_url", RELEASES_PAGE_URL)
-                    )
+                    val newEtag = connection.getHeaderField("ETag")
+                    httpCachePrefs.edit().apply {
+                        putString(KEY_CACHED_RELEASE_JSON, bodyText)
+                        if (!newEtag.isNullOrBlank()) {
+                            putString(KEY_ETAG, newEtag)
+                        }
+                    }.apply()
+                    parseReleaseJson(bodyText)
                 } finally {
                     connection.disconnect()
                 }
@@ -277,6 +326,94 @@ class AppUpdateManager(private val context: Context) {
         Result.failure(lastError ?: IllegalStateException("Imeshindwa kukagua sasisho."))
     }
 
+    private fun parseReleaseJson(bodyText: String): UpdateInfo? {
+        val release = JSONObject(bodyText)
+        val tagVersion = normalizeVersion(release.optString("tag_name", ""))
+        if (tagVersion.isEmpty()) {
+            throw IllegalStateException("Release ya GitHub haina namba ya toleo sahihi.")
+        }
+
+        if (compareVersions(tagVersion, currentVersionName) <= 0) {
+            return null // Already up to date
+        }
+
+        val apkAsset = findApkAsset(release.optJSONArray("assets"))
+            ?: throw IllegalStateException("Toleo $tagVersion halina faili la APK bado.")
+
+        val downloadUrl = apkAsset.optString("browser_download_url", "")
+        val assetName = apkAsset.optString("name", "Mengidata.apk")
+        val size = apkAsset.optLong("size", 0L)
+        val uri = Uri.parse(downloadUrl)
+
+        if (!"https".equals(uri.scheme, ignoreCase = true) ||
+            uri.host !in ALLOWED_INITIAL_HOSTS ||
+            size <= 0L || size > MAX_APK_BYTES
+        ) {
+            throw IllegalStateException("Anwani au ukubwa wa APK ya release si salama.")
+        }
+
+        return UpdateInfo(
+            version = tagVersion,
+            releaseNotes = release.optString("body", "").trim(),
+            downloadUrl = downloadUrl,
+            assetName = assetName,
+            expectedSizeBytes = size,
+            htmlReleaseUrl = release.optString("html_url", RELEASES_PAGE_URL),
+            publishedAt = release.optString("published_at", "").trim()
+        )
+    }
+
+    /**
+     * Web-redirect fallback used when GitHub REST API hits the unauthenticated 60 req/hr limit (HTTP 403)
+     * or returns 404. Resolves `.../releases/latest` -> `Location: .../releases/tag/<tag>` and probes
+     * the direct HTTPS APK URL over GitHub's CDN.
+     */
+    private fun checkForUpdateViaWebRedirect(): UpdateInfo? {
+        val conn = openHttpsConnection(
+            RELEASES_PAGE_URL,
+            connectTimeoutMs = 8_000,
+            readTimeoutMs = 10_000
+        ).apply {
+            requestMethod = "HEAD"
+        }
+        val location = try {
+            val status = conn.responseCode
+            if (status in REDIRECT_CODES) {
+                conn.getHeaderField("Location")
+            } else {
+                null
+            }
+        } finally {
+            conn.disconnect()
+        }
+
+        val rawTag = location?.let { extractTagFromReleaseUrl(it) }
+            ?: throw IllegalStateException("Imeshindwa kupata toleo jipya kutoka GitHub.")
+        val tagVersion = normalizeVersion(rawTag)
+        if (tagVersion.isEmpty()) {
+            throw IllegalStateException("Release ya GitHub haina namba ya toleo sahihi.")
+        }
+        if (compareVersions(tagVersion, currentVersionName) <= 0) {
+            return null
+        }
+
+        val directUrl = "$RELEASES_DOWNLOAD_BASE_URL/$rawTag/Mengidata.apk"
+        val resolved = resolveDirectDownloadTarget(directUrl)
+        if (resolved.contentLength <= 0L || resolved.contentLength > MAX_APK_BYTES) {
+            throw IllegalStateException("Toleo $tagVersion halina faili la APK linaloweza kupakuliwa sasa.")
+        }
+
+        return UpdateInfo(
+            version = tagVersion,
+            releaseNotes = "",
+            downloadUrl = directUrl,
+            assetName = "Mengidata.apk",
+            expectedSizeBytes = resolved.contentLength,
+            htmlReleaseUrl = "$RELEASES_TAG_BASE_URL/$rawTag",
+            publishedAt = ""
+        )
+    }
+
     private data class ResolvedDownloadTarget(
         val finalUrl: String,
         val contentLength: Long,
@@ -290,13 +427,27 @@ class AppUpdateManager(private val context: Context) {
         onProgress: (DownloadProgress) -> Unit,
         onVerifying: () -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
-        var targetFile: File? = null
-        try {
-            val updatesDir = File(context.cacheDir, "mengidata_updates").apply { mkdirs() }
-            updatesDir.listFiles()?.forEach { it.delete() }
-            val apkFile = File(updatesDir, "mengidata-update-${info.version}.apk")
-            targetFile = apkFile
+        if (!isNetworkConnected()) {
+            return@withContext Result.failure(
+                IllegalStateException("Hakuna mtandao wa intaneti. Unganisha Wi-Fi au data kisha jaribu tena.")
+            )
+        }
 
+        val updatesDir = File(context.cacheDir, UPDATES_CACHE_DIR).apply { mkdirs() }
+        val finalApkFile = File(updatesDir, "mengidata-update-${info.version}.apk")
+        val resumablePartFile = File(updatesDir, "mengidata-update-${info.version}.apk.part")
+        val turboPartFile = File(updatesDir, "mengidata-update-${info.version}.turbo.part")
+        val keepNames = setOf(finalApkFile.name, resumablePartFile.name)
+
+        // Clean stale files from older versions while keeping current resumable .part intact
+        updatesDir.listFiles()?.forEach { file ->
+            if (file.name !in keepNames) {
+                file.delete()
+            }
+        }
+
+        var stagingFileForVerification: File? = null
+        try {
             val resolved = resolveDirectDownloadTarget(info.downloadUrl)
             val totalBytes = when {
                 resolved.contentLength > 0L -> {
@@ -312,54 +463,112 @@ class AppUpdateManager(private val context: Context) {
             val maxUsefulStreams = ((totalBytes + WORK_STEAL_CHUNK_BYTES - 1L) / WORK_STEAL_CHUNK_BYTES)
                 .toInt()
                 .coerceAtLeast(1)
-            val safeStreams = maxParallelStreams.coerceIn(1, TURBO_STREAMS).coerceAtMost(maxUsefulStreams)
-            val useTurboParallel = resolved.supportsByteRanges && totalBytes >= MIN_PARALLEL_BYTES && safeStreams > 1
+            val networkStreamCap = if (isUnmeteredNetwork()) TURBO_STREAMS else CELLULAR_MAX_STREAMS
+            val safeStreams = maxParallelStreams
+                .coerceIn(1, networkStreamCap)
+                .coerceAtMost(maxUsefulStreams)
+
+            val hasResumablePart = resumablePartFile.exists() &&
+                resumablePartFile.length() in 1L until totalBytes &&
+                resolved.supportsByteRanges
+            val useTurboParallel = !hasResumablePart &&
+                resolved.supportsByteRanges &&
+                totalBytes >= MIN_PARALLEL_BYTES &&
+                safeStreams > 1
             val activeStreams = if (useTurboParallel) safeStreams else 1
 
+            val initialDownloaded = if (hasResumablePart) resumablePartFile.length() else 0L
+            val initialPct = if (totalBytes > 0L) ((initialDownloaded * 100L) / totalBytes).toInt().coerceIn(0, 99) else 0
             onProgress(
                 DownloadProgress(
-                    percent = 0,
-                    downloadedBytes = 0L,
+                    percent = initialPct,
+                    downloadedBytes = initialDownloaded,
                     totalBytes = totalBytes,
                     speedBytesPerSec = 0L,
                     etaSeconds = -1L,
-                    activeStreams = activeStreams
+                    activeStreams = activeStreams,
+                    resumedFromBytes = initialDownloaded
                 )
             )
 
-            val downloadedBytes = if (useTurboParallel) {
-                downloadParallelTurbo(
-                    finalUrl = resolved.finalUrl,
-                    apkFile = apkFile,
-                    totalBytes = totalBytes,
-                    streamCount = safeStreams,
-                    bufferBytes = safeBufferBytes,
-                    onProgress = onProgress
-                )
+            val downloadedBytes: Long
+            if (useTurboParallel) {
+                val turboOutcome = runCatching {
+                    downloadParallelTurbo(
+                        finalUrl = resolved.finalUrl,
+                        apkFile = turboPartFile,
+                        totalBytes = totalBytes,
+                        streamCount = safeStreams,
+                        bufferBytes = safeBufferBytes,
+                        onProgress = onProgress
+                    )
+                }
+                val turboError = turboOutcome.exceptionOrNull()
+                if (turboError is CancellationException) {
+                    turboPartFile.delete()
+                    throw turboError
+                }
+                if (turboOutcome.isSuccess) {
+                    stagingFileForVerification = turboPartFile
+                    downloadedBytes = turboOutcome.getOrThrow()
+                } else {
+                    // Cleanly fall back to resumable single-stream if parallel turbo fails on cellular/proxy
+                    turboPartFile.delete()
+                    stagingFileForVerification = resumablePartFile
+                    downloadedBytes = downloadSingleStreamResumable(
+                        initialUrl = resolved.finalUrl,
+                        partFile = resumablePartFile,
+                        totalBytes = totalBytes,
+                        supportsByteRanges = resolved.supportsByteRanges,
+                        bufferBytes = safeBufferBytes,
+                        onProgress = onProgress
+                    )
+                }
             } else {
-                downloadSingleStreamBuffered(
+                stagingFileForVerification = resumablePartFile
+                downloadedBytes = downloadSingleStreamResumable(
                     initialUrl = resolved.finalUrl,
-                    apkFile = apkFile,
+                    partFile = resumablePartFile,
                     totalBytes = totalBytes,
+                    supportsByteRanges = resolved.supportsByteRanges,
                     bufferBytes = safeBufferBytes,
                     onProgress = onProgress
                 )
             }
 
-            if (downloadedBytes != info.expectedSizeBytes || apkFile.length() != info.expectedSizeBytes) {
+            val staged = stagingFileForVerification
+                ?: throw IllegalStateException("Faili la sasisho halikupatikana.")
+            if (downloadedBytes != info.expectedSizeBytes || staged.length() != info.expectedSizeBytes) {
                 throw IllegalStateException(
                     "APK haikupakuliwa yote ($downloadedBytes / ${info.expectedSizeBytes} bytes)."
                 )
             }
 
             onVerifying()
-            verifyDownloadedApk(apkFile, info.version)
-            Result.success(apkFile)
+            try {
+                verifyDownloadedApk(staged, info.version)
+            } catch (verifyErr: Throwable) {
+                // Corrupted or tampered APK must be discarded completely so next attempt downloads fresh
+                staged.delete()
+                finalApkFile.delete()
+                throw verifyErr
+            }
+
+            if (finalApkFile.exists()) {
+                finalApkFile.delete()
+            }
+            val promoted = staged.renameTo(finalApkFile)
+            if (!promoted) {
+                staged.copyTo(finalApkFile, overwrite = true)
+                staged.delete()
+            }
+            Result.success(finalApkFile)
         } catch (ce: CancellationException) {
-            targetFile?.delete()
+            turboPartFile.delete()
+            // Keep resumablePartFile intact if partially downloaded so next retry resumes cleanly
             throw ce
         } catch (e: Throwable) {
-            targetFile?.delete()
+            turboPartFile.delete()
             Result.failure(e)
         }
     }
@@ -641,26 +850,37 @@ class AppUpdateManager(private val context: Context) {
     }
 
     /**
-     * High-throughput single-stream fallback with 128 KB BufferedInputStream/BufferedOutputStream
-     * and real-time speed/ETA telemetry.
+     * High-throughput resumable single-stream downloader using HTTP Range (`bytes=N-`) when a
+     * valid `.part` file exists, falling back cleanly to a full stream if the server returns 200 OK.
      */
-    private suspend fun downloadSingleStreamBuffered(
+    private suspend fun downloadSingleStreamResumable(
         initialUrl: String,
-        apkFile: File,
+        partFile: File,
         totalBytes: Long,
+        supportsByteRanges: Boolean,
         bufferBytes: Int,
         onProgress: (DownloadProgress) -> Unit
     ): Long {
+        val existingBytes = if (supportsByteRanges && partFile.exists() && partFile.length() in 1L until totalBytes) {
+            partFile.length()
+        } else {
+            0L
+        }
+        val headers = buildMap {
+            put("Accept-Encoding", "identity")
+            put("Connection", "keep-alive")
+            if (existingBytes > 0L) {
+                put("Range", "bytes=$existingBytes-")
+            }
+        }
         val connection = openHttpsFollowingRedirects(
             initialUrl = initialUrl,
-            extraHeaders = mapOf(
-                "Accept-Encoding" to "identity",
-                "Connection" to "keep-alive"
-            )
+            extraHeaders = headers
         )
         try {
             val status = connection.responseCode
-            if (status !in 200..299) {
+            val isResumed = existingBytes > 0L && status == HttpURLConnection.HTTP_PARTIAL
+            if (!isResumed && status !in 200..299) {
                 throw IllegalStateException("Imeshindwa kupakua APK (HTTP $status).")
             }
             val contentLength = connection.contentLengthLong
@@ -668,14 +888,15 @@ class AppUpdateManager(private val context: Context) {
                 throw IllegalStateException("APK imezidi ukubwa unaoruhusiwa (100 MB).")
             }
 
-            var downloaded = 0L
+            val resumedOffset = if (isResumed) existingBytes else 0L
+            var downloaded = resumedOffset
             val startMs = SystemClock.elapsedRealtime()
             var lastEmitMs = startMs
-            var prevBytes = 0L
+            var prevBytes = downloaded
             var emaSpeed = 0.0
 
             BufferedInputStream(connection.inputStream, bufferBytes).use { input ->
-                BufferedOutputStream(FileOutputStream(apkFile), bufferBytes).use { output ->
+                BufferedOutputStream(FileOutputStream(partFile, isResumed), bufferBytes).use { output ->
                     val buffer = ByteArray(bufferBytes)
                     while (true) {
                         coroutineContext.ensureActive()
@@ -704,7 +925,8 @@ class AppUpdateManager(private val context: Context) {
                                     totalBytes = totalBytes,
                                     speedBytesPerSec = displaySpeed,
                                     etaSeconds = eta,
-                                    activeStreams = 1
+                                    activeStreams = 1,
+                                    resumedFromBytes = resumedOffset
                                 )
                             )
                             prevBytes = downloaded
@@ -1037,6 +1259,15 @@ class AppUpdateManager(private val context: Context) {
             "https://api.github.com/repos/mengikimaro-debug/mengi-data/releases/latest"
         const val RELEASES_PAGE_URL =
             "https://github.com/mengikimaro-debug/mengi-data/releases/latest"
+        private const val RELEASES_TAG_BASE_URL =
+            "https://github.com/mengikimaro-debug/mengi-data/releases/tag"
+        private const val RELEASES_DOWNLOAD_BASE_URL =
+            "https://github.com/mengikimaro-debug/mengi-data/releases/download"
+
+        private const val UPDATES_CACHE_DIR = "mengidata_updates"
+        private const val PREFS_HTTP_CACHE = "mengidata_update_http_cache"
+        private const val KEY_ETAG = "github_release_etag"
+        private const val KEY_CACHED_RELEASE_JSON = "github_release_json"
 
         private val ALLOWED_INITIAL_HOSTS = setOf("github.com", "objects.githubusercontent.com")
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
@@ -1044,6 +1275,7 @@ class AppUpdateManager(private val context: Context) {
         private const val MAX_JSON_BYTES = 2 * 1024 * 1024
         private const val MAX_REDIRECTS = 6
         private const val TURBO_STREAMS = 16
+        private const val CELLULAR_MAX_STREAMS = 4
         private const val MIN_PARALLEL_BYTES = 256L * 1024L
         private const val MIN_DYNAMIC_CHUNK_BYTES = 512L * 1024L
         private const val WORK_STEAL_CHUNK_BYTES = 2L * 1024L * 1024L
@@ -1068,6 +1300,42 @@ class AppUpdateManager(private val context: Context) {
                 if (av != bv) return av.compareTo(bv)
             }
             return 0
+        }
+
+        /**
+         * Extracts the release tag from a GitHub release redirect URL such as
+         * `https://github.com/owner/repo/releases/tag/v15.4.0`.
+         */
+        fun extractTagFromReleaseUrl(url: String): String? {
+            val match = Regex("/releases/tag/([^/?#]+)").find(url.trim())
+            return match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+        }
+
+        /**
+         * Parses raw GitHub Markdown release notes into clean, readable bullet lines for Compose UI.
+         */
+        fun formatReleaseNotesLines(raw: String, maxLines: Int = 8): List<String> {
+            if (raw.isBlank()) return emptyList()
+            return raw.lineSequence()
+                .map { line ->
+                    line.trim()
+                        .replace(Regex("^#{1,6}\\s+"), "")
+                        .replace(Regex("^[-*•+]\\s+"), "")
+                        .replace(Regex("^\\d+[.)]\\s+"), "")
+                        .replace("**", "")
+                        .replace("__", "")
+                        .replace("`", "")
+                        .trim()
+                }
+                .filter { line ->
+                    line.isNotBlank() &&
+                        !line.startsWith("---") &&
+                        !line.startsWith("http://", ignoreCase = true) &&
+                        !line.startsWith("https://", ignoreCase = true)
+                }
+                .distinct()
+                .take(maxLines)
+                .toList()
         }
     }
 }

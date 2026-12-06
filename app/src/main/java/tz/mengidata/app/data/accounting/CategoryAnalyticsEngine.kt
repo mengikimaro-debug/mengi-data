@@ -664,14 +664,24 @@ object CategoryAnalyticsEngine {
     ): List<CategoryBreakdownItem> {
         if (txns.isEmpty()) return emptyList()
 
-        val defaultLookup = defaultCategories().associateBy { "${it.type}:${it.name.trim().lowercase()}" }
+        val defaults = defaultCategories()
+        val defaultLookup = defaults.associateBy { "${it.type}:${it.name.trim().lowercase()}" }
+        val canonicalPool = UniqueIdentityGuard.deduplicateCategories(lookup.values.toList() + defaults)
 
         return txns
             .groupBy { txn ->
                 when {
                     type == "expense" && AutoAccountingEngine.isHouseholdTransaction(txn) -> AutoAccountingEngine.HOUSEHOLD_CATEGORY
                     type == "expense" && AutoAccountingEngine.isSavingsTransaction(txn) -> "Akiba"
-                    else -> txn.category.trim().ifBlank { fallbackName }
+                    else -> {
+                        val rawCat = txn.category.trim().ifBlank { fallbackName }
+                        val stripped = UniqueIdentityGuard.stripTrailingCloneNumber(rawCat).ifBlank { rawCat }
+                        UniqueIdentityGuard.findCanonicalCategoryFor(
+                            rawCategoryName = stripped,
+                            canonicalCategories = canonicalPool,
+                            preferredType = type
+                        )?.name ?: stripped
+                    }
                 }
             }
             .entries

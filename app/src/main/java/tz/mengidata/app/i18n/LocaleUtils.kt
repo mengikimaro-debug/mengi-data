@@ -171,6 +171,45 @@ object FormatUtils {
         }
     }
 
+    fun nowTimeHHmm(): String =
+        LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
+
+    private val isoTimeRegex = Regex("(?:T|\\s)(\\d{2}:\\d{2})")
+
+    /**
+     * Extracts a clean 24-hour clock string (`HH:mm`, e.g. `14:35`) from an ISO timestamp
+     * such as `2026-12-06T14:35:12.123`. Returns empty string if no time component exists.
+     */
+    fun formatTimeFromIso(timestampIso: String): String {
+        val match = isoTimeRegex.find(timestampIso.trim()) ?: return ""
+        return match.groupValues.getOrNull(1).orEmpty()
+    }
+
+    /**
+     * Combines an ISO date (or friendly date label) with the HH:mm clock time extracted
+     * from [timestampIso], e.g. `2026-12-06 · 14:35` or `Leo · 6 Des · 14:35`.
+     */
+    fun formatDateWithTime(
+        dateIso: String,
+        timestampIso: String,
+        lang: AppLanguage,
+        friendly: Boolean = false
+    ): String {
+        val cleanDate = dateIso.trim()
+        val baseDate = when {
+            cleanDate.isBlank() -> ""
+            friendly -> friendlyDateLabel(cleanDate, lang)
+            else -> cleanDate.take(10)
+        }
+        val timePart = formatTimeFromIso(timestampIso).ifBlank { formatTimeFromIso(cleanDate) }
+        return when {
+            baseDate.isNotBlank() && timePart.isNotBlank() -> "$baseDate · $timePart"
+            baseDate.isNotBlank() -> baseDate
+            timePart.isNotBlank() -> timePart
+            else -> "—"
+        }
+    }
+
     fun friendlyDateLabel(isoDate: String, lang: AppLanguage): String {
         val clean = isoDate.trim()
         if (clean.length < 10) return clean

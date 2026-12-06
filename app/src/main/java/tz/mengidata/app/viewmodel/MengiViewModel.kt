@@ -194,6 +194,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     val performanceMode: StateFlow<PerformanceModePreference> = prefs.performanceMode
     val language: StateFlow<AppLanguage> = prefs.language
     val autoUpdateEnabled: StateFlow<Boolean> = prefs.autoUpdateEnabled
+    val lastUpdateCheckMs: StateFlow<Long> = prefs.lastUpdateCheckMs
     val autoPhoneBackupEnabled: StateFlow<Boolean> = prefs.autoPhoneBackupEnabled
     val pendingReinstallRestore: StateFlow<Boolean> = prefs.pendingReinstallRestore
     val restorePromptDismissed: StateFlow<Boolean> = prefs.restorePromptDismissed
@@ -947,7 +948,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 if (prefs.shouldAutoCheckUpdates()) {
-                    checkForUpdates(silentIfUpToDate = true)
+                    checkForUpdates(silentIfUpToDate = true, autoDownload = true)
                 }
             }
         }
@@ -1495,7 +1496,13 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         return buildString {
             appendLine("*$biz — ${tr(lang, "ANKARA", "INVOICE")} ${item.invoice.number}*")
             appendLine("${tr(lang, "Mteja", "Customer")}: ${item.invoice.customerName}")
-            appendLine("${tr(lang, "Tarehe", "Date")}: ${item.invoice.issueDate} | ${tr(lang, "Mwisho", "Due")}: ${item.invoice.dueDate}")
+            val dateWithTime = FormatUtils.formatDateWithTime(item.invoice.issueDate, item.invoice.createdAt, lang)
+            val dateLine = if (item.invoice.dueDate.isNotBlank()) {
+                "${tr(lang, "Tarehe", "Date")}: $dateWithTime | ${tr(lang, "Mwisho", "Due")}: ${item.invoice.dueDate}"
+            } else {
+                "${tr(lang, "Tarehe", "Date")}: $dateWithTime"
+            }
+            appendLine(dateLine)
             appendLine()
             if (split.hasBothMaterialAndLabour) {
                 appendLine("*1. ${tr(lang, "VIFAA / MATERIALS", "MATERIALS")}*")
@@ -3217,7 +3224,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun checkForUpdates(silentIfUpToDate: Boolean = false, autoDownload: Boolean = true) {
+    fun checkForUpdates(silentIfUpToDate: Boolean = false, autoDownload: Boolean = false) {
         val current = _updateState.value
         if (current is UpdateUiState.Checking ||
             current is UpdateUiState.Downloading ||
@@ -3230,6 +3237,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             _updateState.value = UpdateUiState.Checking
             updateManager.checkForUpdate()
                 .onSuccess { info ->
+                    prefs.recordUpdateCheckTime()
                     if (info == null) {
                         lastUpdateInfo = null
                         _updateState.value = if (silentIfUpToDate) {
@@ -3239,9 +3247,16 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     } else {
                         lastUpdateInfo = info
-                        if (autoDownload) {
-                            // Automatically download and verify the update without requiring an install button tap
-                            startUpdateDownloadAndInstall(info)
+                        val cachedApk = updateManager.findValidCachedApk(info)
+                        if (cachedApk != null) {
+                            lastVerifiedApkPath = cachedApk.absolutePath
+                            _updateState.value = UpdateUiState.ReadyToInstall(info, cachedApk.absolutePath)
+                        } else if (autoDownload) {
+                            // Quietly download & verify in background during auto-checks (never ambush user with system install sheet)
+                            startUpdateDownloadAndInstall(
+                                info = info,
+                                installImmediately = !silentIfUpToDate
+                            )
                         } else {
                             _updateState.value = UpdateUiState.Available(info)
                         }
@@ -3259,7 +3274,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startUpdateDownloadAndInstall(info: UpdateInfo) {
+    fun startUpdateDownloadAndInstall(info: UpdateInfo, installImmediately: Boolean = true) {
         lastUpdateInfo = info
         directFallbackAttempted = false
         updateDownloadJob?.cancel()
@@ -3282,7 +3297,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         totalBytes = info.expectedSizeBytes,
                         speedBytesPerSec = 0L,
                         etaSeconds = -1L,
-                        activeStreams = perf.downloadParallelStreams
+                        activeStreams = perf.downloadParallelStreams,
+                        isResumed = false
                     )
                     val downloadResult = updateManager.downloadAndVerifyApk(
                         info = info,
@@ -3296,7 +3312,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                                 totalBytes = progress.totalBytes,
                                 speedBytesPerSec = progress.speedBytesPerSec,
                                 etaSeconds = progress.etaSeconds,
-                                activeStreams = progress.activeStreams
+                                activeStreams = progress.activeStreams,
+                                isResumed = progress.resumedFromBytes > 0L
                             )
                         },
                         onVerifying = {
@@ -3329,6 +3346,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
 
+                if (!installImmediately) {
+                    // Ready for one-tap installation whenever the user chooses
+                    _updateState.value = UpdateUiState.ReadyToInstall(info, verifiedApk.absolutePath)
+                    return@launch
+                }
+
                 // APK is already downloaded & verified! Check install permission right before installation.
                 if (!updateManager.canRequestPackageInstalls()) {
                     _updateState.value = UpdateUiState.PermissionRequired(info, isApkDownloaded = true)
@@ -3347,6 +3370,52 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 _updateState.value = UpdateUiState.Available(info)
                 throw ce
             }
+        }
+    }
+
+    fun installReadyUpdate(info: UpdateInfo, apkPath: String) {
+        lastUpdateInfo = info
+        if (apkPath.isNotBlank()) {
+            lastVerifiedApkPath = apkPath
+        }
+        startUpdateDownloadAndInstall(info, installImmediately = true)
+    }
+
+    fun cancelPendingInstall() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        val info = lastUpdateInfo
+        val cachedPath = lastVerifiedApkPath?.takeIf { File(it).exists() }
+        _updateState.value = when {
+            info != null && cachedPath != null -> UpdateUiState.ReadyToInstall(info, cachedPath)
+            info != null -> UpdateUiState.Available(info)
+            else -> UpdateUiState.Idle
+        }
+    }
+
+    fun clearUpdateCache() {
+        launchSafe(Dispatchers.IO) {
+            val freedBytes = updateManager.clearUpdateCache()
+            lastVerifiedApkPath = null
+            val current = _updateState.value
+            if (current is UpdateUiState.ReadyToInstall) {
+                _updateState.value = UpdateUiState.Available(current.info)
+            }
+            val freedMb = freedBytes / (1024.0 * 1024.0)
+            val msg = if (freedBytes > 0L) {
+                tr(
+                    language.value,
+                    String.format(java.util.Locale.US, "Cache ya masasisho imesafishwa (%.1f MB zimepatikana).", freedMb),
+                    String.format(java.util.Locale.US, "Update cache cleared (%.1f MB freed).", freedMb)
+                )
+            } else {
+                tr(
+                    language.value,
+                    "Cache ya masasisho tayari ni safi.",
+                    "Update cache is already clean."
+                )
+            }
+            emitNotice(msg)
         }
     }
 
@@ -3468,7 +3537,17 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             if (state is UpdateUiState.PermissionRequired && updateManager.canRequestPackageInstalls()) {
                 withContext(Dispatchers.Main) {
                     // Automatically install the already-downloaded APK as soon as "Allow from this source" is enabled
-                    startUpdateDownloadAndInstall(state.info)
+                    startUpdateDownloadAndInstall(state.info, installImmediately = true)
+                }
+            } else if (state is UpdateUiState.Installing) {
+                // User returned from Android's system install sheet without completing installation -> never leave UI stuck!
+                val candidatePath = (state.apkPath ?: lastVerifiedApkPath)?.takeIf { File(it).exists() }
+                if (AppUpdateManager.compareVersions(state.info.version, updateManager.currentVersionName) <= 0) {
+                    _updateState.value = UpdateUiState.Success(state.info.version)
+                } else if (candidatePath != null) {
+                    _updateState.value = UpdateUiState.ReadyToInstall(state.info, candidatePath)
+                } else {
+                    _updateState.value = UpdateUiState.Available(state.info)
                 }
             } else if (state is UpdateUiState.Idle && prefs.shouldAutoCheckUpdates()) {
                 withContext(Dispatchers.Main) {

@@ -130,6 +130,7 @@ fun UpdateCenterCard(
         is UpdateUiState.PermissionRequired -> updateState.info.version
         is UpdateUiState.Downloading -> updateState.info.version
         is UpdateUiState.Verifying -> updateState.info.version
+        is UpdateUiState.ReadyToInstall -> updateState.info.version
         is UpdateUiState.Installing -> updateState.info.version
         is UpdateUiState.Success -> updateState.version
         else -> null
@@ -139,6 +140,7 @@ fun UpdateCenterCard(
         is UpdateUiState.Downloading -> updateState.totalBytes
         is UpdateUiState.PermissionRequired -> updateState.info.expectedSizeBytes
         is UpdateUiState.Verifying -> updateState.info.expectedSizeBytes
+        is UpdateUiState.ReadyToInstall -> updateState.info.expectedSizeBytes
         is UpdateUiState.Installing -> updateState.info.expectedSizeBytes
         else -> 0L
     }
@@ -263,7 +265,7 @@ fun UpdateCenterCard(
                 val activePipelineStep = when (updateState) {
                     is UpdateUiState.Downloading -> 1
                     is UpdateUiState.Verifying -> 2
-                    is UpdateUiState.Installing -> 3
+                    is UpdateUiState.ReadyToInstall, is UpdateUiState.Installing -> 3
                     is UpdateUiState.Success -> 4
                     else -> 0
                 }
@@ -521,6 +523,62 @@ fun UpdateCenterCard(
                                         style = MaterialTheme.typography.labelLarge,
                                         color = VaultTextPrimary
                                     )
+                                }
+                            }
+                        }
+
+                        is UpdateUiState.ReadyToInstall -> {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = TurboMintSoft,
+                                border = BorderStroke(1.dp, TurboMint.copy(alpha = 0.65f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.InstallMobile,
+                                            contentDescription = null,
+                                            tint = TurboMint,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Column {
+                                            Text(
+                                                text = tr(language, "v${state.info.version} Imepakuliwa — Tayari Kusakinisha", "v${state.info.version} Downloaded — Ready to Install"),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = TurboMint
+                                            )
+                                            Text(
+                                                text = tr(language, "APK imehakikiwa salama. Bonyeza kusakinisha sasa.", "APK verified safely. Tap below to install now."),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = VaultTextPrimary
+                                            )
+                                        }
+                                    }
+                                    Button(
+                                        onClick = { onDownloadUpdate(state.info) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = TurboMint,
+                                            contentColor = VaultObsidian
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 44.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = tr(language, "Sakinisha Sasa", "Install Now"),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -798,6 +856,7 @@ fun DashboardUpdateCapsule(
     val isVisible = updateState is UpdateUiState.Available ||
         updateState is UpdateUiState.Downloading ||
         updateState is UpdateUiState.Verifying ||
+        updateState is UpdateUiState.ReadyToInstall ||
         updateState is UpdateUiState.Installing ||
         updateState is UpdateUiState.PermissionRequired
 
@@ -988,6 +1047,37 @@ fun DashboardUpdateCapsule(
                             )
                         ) {
                             Text(tr(language, "Ruhusu", "Allow"), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                is UpdateUiState.ReadyToInstall -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.InstallMobile, contentDescription = null, tint = TurboMint, modifier = Modifier.size(22.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr(language, "v${updateState.info.version} ipo tayari!", "v${updateState.info.version} ready!"),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TurboMint
+                            )
+                            Text(
+                                text = tr(language, "Imepakuliwa na kuthibitishwa — gusa kusakinisha", "Downloaded & verified — tap to install"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = VaultTextMuted
+                            )
+                        }
+                        Button(
+                            onClick = { onDownloadUpdate(updateState.info) },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = TurboMint,
+                                contentColor = VaultObsidian
+                            )
+                        ) {
+                            Text(tr(language, "Sakinisha", "Install"), fontWeight = FontWeight.Bold)
                         }
                     }
                 }

@@ -706,25 +706,13 @@ private fun SavingsGoalEditorSheet(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it; errorText = null },
-                        label = { Text(tr(language, "Jina la Lengo la Kipekee (@handle) *", "Unique Goal Title (@handle) *")) },
+                        label = { Text(tr(language, "Jina la Lengo la Akiba *", "Savings Goal Title *")) },
                         placeholder = { Text(tr(language, "Mfano: Jina/rentsaving au Akiba ya Kodi", "e.g. Name/rentsaving or Rent Savings")) },
                         singleLine = true,
                         isError = false,
                         shape = OneUiFieldShape,
                         colors = oneUiTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("savings_goal_title_input")
-                    )
-                    UniqueHandleStatusBar(
-                        check = goalUniqueCheck,
-                        language = language,
-                        entityTypeSw = "Lengo la Akiba",
-                        entityTypeEn = "Savings Goal",
-                        autoResolveMode = true,
-                        onSelectSuggestion = { suggested ->
-                            title = suggested
-                            errorText = null
-                        },
-                        testTag = "savings_goal_unique_handle_status"
                     )
                     if (knownParties.isNotEmpty()) {
                         RecognizedNameSuggestionsBar(
@@ -809,7 +797,7 @@ private fun SavingsGoalEditorSheet(
                             val resolvedTitle = (parsed.suggestedSavingsGoalTitle
                                 ?: AutoAccountingEngine.stripSlashTag(title).ifBlank { title.trim() })
                                 .trim().removePrefix("@").trim()
-                            val finalTitle = if (goalUniqueCheck.isAvailable) resolvedTitle else goalUniqueCheck.autoResolvedName
+                            val finalTitle = resolvedTitle
                             val resolvedNotes = if (
                                 parsed.hasSlashTag &&
                                 parsed.cleanName.isNotBlank() &&

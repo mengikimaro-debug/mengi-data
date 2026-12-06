@@ -1,11 +1,14 @@
 package tz.mengidata.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -31,14 +34,18 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
@@ -58,10 +65,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
@@ -77,8 +84,11 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.system.DevicePerformanceProfile
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import tz.mengidata.app.updater.AppUpdateManager
 import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -97,23 +107,25 @@ fun SidebarUpdateNavItem(
     val colors = LocalMengiColors.current
 
     val isAvailable = updateState is UpdateUiState.Available
+    val isReady = updateState is UpdateUiState.ReadyToInstall
     val isDownloading = updateState is UpdateUiState.Downloading
     val isCheckingOrVerifying = updateState is UpdateUiState.Checking || updateState is UpdateUiState.Verifying
     val isPermissionOrError = updateState is UpdateUiState.PermissionRequired || updateState is UpdateUiState.Error
 
     val pillBg = when {
-        isAvailable || isDownloading || updateState is UpdateUiState.UpToDate -> colors.incomeSoft
+        isAvailable || isReady || isDownloading || updateState is UpdateUiState.UpToDate -> colors.incomeSoft
         isPermissionOrError -> colors.warningSoft
         else -> MaterialTheme.colorScheme.primaryContainer
     }
     val pillFg = when {
-        isAvailable || isDownloading || updateState is UpdateUiState.UpToDate -> colors.income
+        isAvailable || isReady || isDownloading || updateState is UpdateUiState.UpToDate -> colors.income
         isPermissionOrError -> colors.warning
         else -> MaterialTheme.colorScheme.primary
     }
 
     val pillText = when (updateState) {
         is UpdateUiState.Available -> "v${updateState.info.version}"
+        is UpdateUiState.ReadyToInstall -> tr(language, "Sakinisha", "Ready")
         is UpdateUiState.Downloading -> "${updateState.progressPercent}%"
         is UpdateUiState.Verifying -> "SHA"
         is UpdateUiState.Installing -> "APK"
@@ -127,7 +139,7 @@ fun SidebarUpdateNavItem(
             Text(
                 text = tr(language, "Masasisho ya App", "Software Update"),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (selected || isAvailable || isDownloading) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected || isAvailable || isReady || isDownloading) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -138,6 +150,7 @@ fun SidebarUpdateNavItem(
             Icon(
                 imageVector = when (updateState) {
                     is UpdateUiState.Available -> Icons.Rounded.CloudDownload
+                    is UpdateUiState.ReadyToInstall -> Icons.Rounded.InstallMobile
                     is UpdateUiState.Downloading -> Icons.Rounded.Bolt
                     else -> Icons.Rounded.SystemUpdate
                 },
@@ -149,7 +162,7 @@ fun SidebarUpdateNavItem(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                if (isAvailable || isDownloading) {
+                if (isAvailable || isReady || isDownloading) {
                     PulsingStatusDot(
                         color = colors.income,
                         size = 6.dp
@@ -192,8 +205,8 @@ fun SidebarUpdateNavItem(
 
 /**
  * Clean, spacious Samsung One UI 8.5 / Google Pixel System Update full-screen experience (`UpdateScreen`).
- * Eliminates visual clutter in favor of refined Material 3 Expressive typography, generous whitespace,
- * a signature centered squircle app emblem, clear status hierarchy, and one prominent pill action.
+ * Features a 4-step animated update pipeline stepper, zero-wait ReadyToInstall flow, HTTP Range resume
+ * indicator, formatted bullet release notes, Last Checked history, Zero-Loss Backup assurance, and cache cleanup.
  */
 @Composable
 fun UpdateScreen(
@@ -209,7 +222,11 @@ fun UpdateScreen(
     onOpenReleasesBrowser: () -> Unit,
     onDirectInstallApk: (String) -> Unit,
     onUninstallOldApp: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lastCheckedMs: Long = 0L,
+    onInstallReadyApk: (UpdateInfo, String) -> Unit = { _, path -> onDirectInstallApk(path) },
+    onCancelInstall: () -> Unit = onCancelDownload,
+    onClearUpdateCache: (() -> Unit)? = null
 ) {
     val colors = LocalMengiColors.current
 
@@ -218,6 +235,7 @@ fun UpdateScreen(
         is UpdateUiState.PermissionRequired -> updateState.info.version
         is UpdateUiState.Downloading -> updateState.info.version
         is UpdateUiState.Verifying -> updateState.info.version
+        is UpdateUiState.ReadyToInstall -> updateState.info.version
         is UpdateUiState.Installing -> updateState.info.version
         is UpdateUiState.Success -> updateState.version
         else -> null
@@ -227,9 +245,20 @@ fun UpdateScreen(
         is UpdateUiState.Available -> updateState.info
         is UpdateUiState.Downloading -> updateState.info
         is UpdateUiState.Verifying -> updateState.info
+        is UpdateUiState.ReadyToInstall -> updateState.info
         is UpdateUiState.Installing -> updateState.info
         is UpdateUiState.PermissionRequired -> updateState.info
+        is UpdateUiState.Error -> updateState.retryInfo
         else -> null
+    }
+
+    val pipelineStep: Int = when (updateState) {
+        is UpdateUiState.Checking -> 0
+        is UpdateUiState.Downloading -> 1
+        is UpdateUiState.Verifying -> 2
+        is UpdateUiState.ReadyToInstall, is UpdateUiState.Installing -> 3
+        is UpdateUiState.Success -> 4
+        else -> -1
     }
 
     Box(
@@ -256,10 +285,13 @@ fun UpdateScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Top Status Pill
-                        val isNewReady = updateState is UpdateUiState.Available || updateState is UpdateUiState.Downloading
+                        val isNewReady = updateState is UpdateUiState.Available ||
+                            updateState is UpdateUiState.Downloading ||
+                            updateState is UpdateUiState.ReadyToInstall ||
+                            updateState is UpdateUiState.Success
                         val isErrorOrPerm = updateState is UpdateUiState.Error || updateState is UpdateUiState.PermissionRequired
 
+                        // Top Status Pill
                         Surface(
                             shape = CircleShape,
                             color = when {
@@ -292,12 +324,14 @@ fun UpdateScreen(
                                 Text(
                                     text = when (updateState) {
                                         is UpdateUiState.Available -> tr(language, "TOLEO JIPYA LINAPATIKANA", "NEW UPDATE AVAILABLE")
+                                        is UpdateUiState.ReadyToInstall -> tr(language, "IMEPAKULIWA — TAYARI KUSAKINISHA", "DOWNLOADED — READY TO INSTALL")
                                         is UpdateUiState.Downloading -> tr(language, "INAPAKUA SASISHO", "DOWNLOADING UPDATE")
                                         is UpdateUiState.Checking -> tr(language, "INAKAGUA GITHUB...", "CHECKING FOR UPDATES...")
                                         is UpdateUiState.Verifying -> tr(language, "INATHIBITISHA SHA-256", "VERIFYING INTEGRITY")
                                         is UpdateUiState.Installing -> tr(language, "INASAKINISHA APK", "INSTALLING UPDATE")
                                         is UpdateUiState.PermissionRequired -> tr(language, "RUHUSA INAHITAJIKA", "PERMISSION REQUIRED")
                                         is UpdateUiState.Error -> tr(language, "ILANI YA SASISHO", "UPDATE NOTICE")
+                                        is UpdateUiState.Success -> tr(language, "IMESAKINISHWA KIKAMILIFU", "UPDATE COMPLETED")
                                         else -> tr(language, "TOLEO RASMI LA GITHUB", "OFFICIAL RELEASE CHANNEL")
                                     },
                                     style = MaterialTheme.typography.labelSmall,
@@ -311,7 +345,7 @@ fun UpdateScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(20.dp))
 
                         // Centered App Squircle Emblem with Floating Status Badge
                         Box(contentAlignment = Alignment.BottomEnd) {
@@ -341,7 +375,10 @@ fun UpdateScreen(
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    if (updateState is UpdateUiState.Checking || updateState is UpdateUiState.Verifying) {
+                                    if (updateState is UpdateUiState.Checking ||
+                                        updateState is UpdateUiState.Verifying ||
+                                        updateState is UpdateUiState.Installing
+                                    ) {
                                         CircularProgressIndicator(
                                             strokeWidth = 2.2.dp,
                                             color = Color.White,
@@ -351,6 +388,7 @@ fun UpdateScreen(
                                         Icon(
                                             imageVector = when (updateState) {
                                                 is UpdateUiState.Available -> Icons.Rounded.CloudDownload
+                                                is UpdateUiState.ReadyToInstall -> Icons.Rounded.InstallMobile
                                                 is UpdateUiState.Downloading -> Icons.Rounded.Bolt
                                                 is UpdateUiState.Error -> Icons.Rounded.ErrorOutline
                                                 is UpdateUiState.PermissionRequired -> Icons.Rounded.Security
@@ -365,14 +403,19 @@ fun UpdateScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(16.dp))
 
                         // Bold Expressive Title
                         val mainHeadline = when (updateState) {
                             is UpdateUiState.Available -> tr(
                                 language,
-                                "VaultLedger v${updateState.info.version} Ipo Tayari",
-                                "VaultLedger v${updateState.info.version} Is Ready"
+                                "VaultLedger v${updateState.info.version} Inapatikana",
+                                "VaultLedger v${updateState.info.version} Available"
+                            )
+                            is UpdateUiState.ReadyToInstall -> tr(
+                                language,
+                                "v${updateState.info.version} Ipo Tayari Kusakinishwa",
+                                "v${updateState.info.version} Ready to Install"
                             )
                             is UpdateUiState.Downloading -> tr(
                                 language,
@@ -424,7 +467,7 @@ fun UpdateScreen(
                             textAlign = TextAlign.Center
                         )
 
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
 
                         // Version Transition Pill Row
                         Row(
@@ -470,10 +513,37 @@ fun UpdateScreen(
                             }
                         }
 
+                        // 4-Step Animated Update Pipeline Stepper
+                        AnimatedVisibility(
+                            visible = pipelineStep >= 0,
+                            enter = fadeIn(tween(220)) + expandVertically(),
+                            exit = fadeOut(tween(180)) + shrinkVertically()
+                        ) {
+                            Column {
+                                Spacer(Modifier.height(16.dp))
+                                UpdatePipelineStepper(
+                                    activeStep = pipelineStep,
+                                    language = language
+                                )
+                            }
+                        }
+
                         val descriptionText = when (updateState) {
-                            is UpdateUiState.Available -> if (updateState.info.expectedSizeBytes > 0L) {
-                                formatCompactSize(updateState.info.expectedSizeBytes)
-                            } else ""
+                            is UpdateUiState.Available -> buildString {
+                                if (updateState.info.expectedSizeBytes > 0L) {
+                                    append(formatCompactSize(updateState.info.expectedSizeBytes))
+                                }
+                                val dateTag = updateState.info.publishedAt.take(10)
+                                if (dateTag.length == 10) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(dateTag)
+                                }
+                            }
+                            is UpdateUiState.ReadyToInstall -> tr(
+                                language,
+                                "APK imepakuliwa na kuthibitishwa saini yake. Data zako zote ziko salama.",
+                                "APK downloaded and signature-verified. All your data is safely backed up."
+                            )
                             is UpdateUiState.Downloading -> {
                                 val done = formatCompactSize(updateState.downloadedBytes)
                                 val total = if (updateState.totalBytes > 0L) formatCompactSize(updateState.totalBytes) else "..."
@@ -481,13 +551,21 @@ fun UpdateScreen(
                             }
                             is UpdateUiState.Installing -> tr(
                                 language,
-                                "Bonyeza 'Install / Update' kwenye dirisha la Android.",
-                                "Tap 'Install / Update' on the Android prompt."
+                                "Bonyeza 'Install / Update' kwenye dirisha la Android. Kama halijatokea, bonyeza kitufe hapa chini.",
+                                "Tap 'Install / Update' on the Android prompt. If it didn't appear, tap below."
                             )
                             is UpdateUiState.PermissionRequired -> tr(
                                 language,
-                                "Ruhusu 'Install unknown apps' kwa VaultLedger.",
-                                "Allow 'Install unknown apps' for VaultLedger."
+                                if (updateState.isApkDownloaded) {
+                                    "APK tayari imepakuliwa! Ruhusu 'Install unknown apps' kwa VaultLedger ili ikamilishe."
+                                } else {
+                                    "Ruhusu 'Install unknown apps' kwa VaultLedger."
+                                },
+                                if (updateState.isApkDownloaded) {
+                                    "APK is already downloaded! Allow 'Install unknown apps' for VaultLedger to finish."
+                                } else {
+                                    "Allow 'Install unknown apps' for VaultLedger."
+                                }
                             )
                             is UpdateUiState.Error -> updateState.message
                             else -> ""
@@ -506,7 +584,7 @@ fun UpdateScreen(
 
                         Spacer(Modifier.height(22.dp))
 
-                        // Dynamic Action Area (Clean, Uncluttered)
+                        // Dynamic Action Area
                         AnimatedContent(
                             targetState = updateState,
                             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
@@ -527,7 +605,7 @@ fun UpdateScreen(
                                             .testTag("download_update_btn")
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.InstallMobile,
+                                            imageVector = Icons.Rounded.CloudDownload,
                                             contentDescription = null,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -544,6 +622,37 @@ fun UpdateScreen(
                                     }
                                 }
 
+                                is UpdateUiState.ReadyToInstall -> {
+                                    Button(
+                                        onClick = { onInstallReadyApk(state.info, state.apkPath) },
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = colors.income,
+                                            contentColor = Color.White
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(54.dp)
+                                            .testTag("install_ready_update_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.InstallMobile,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = tr(
+                                                language,
+                                                "Sakinisha Sasa (Imepakuliwa)",
+                                                "Install Now (Downloaded)"
+                                            ),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+
                                 is UpdateUiState.Downloading -> {
                                     val animatedProgress by animateFloatAsState(
                                         targetValue = (state.progressPercent / 100f).coerceIn(0.02f, 1f),
@@ -552,8 +661,21 @@ fun UpdateScreen(
                                     )
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
+                                        if (state.isResumed) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.Center
+                                            ) {
+                                                StatusPill(
+                                                    text = tr(language, "Inaendelea palipoishia (Resumed)", "Resuming partial download"),
+                                                    containerColor = colors.incomeSoft,
+                                                    contentColor = colors.income
+                                                )
+                                            }
+                                        }
+
                                         LinearProgressIndicator(
                                             progress = { animatedProgress },
                                             modifier = Modifier
@@ -577,8 +699,8 @@ fun UpdateScreen(
                                                 modifier = Modifier.weight(1f)
                                             )
                                             CleanMetricPill(
-                                                label = tr(language, "Mkondo", "Turbo"),
-                                                value = "${state.activeStreams}× NIO",
+                                                label = tr(language, "Mkondo", "Streams"),
+                                                value = if (state.activeStreams > 1) "${state.activeStreams}× NIO" else "1× Resume",
                                                 accent = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.weight(1f)
                                             )
@@ -608,6 +730,70 @@ fun UpdateScreen(
                                     }
                                 }
 
+                                is UpdateUiState.Installing -> {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(8.dp)
+                                                .clip(CircleShape),
+                                            color = colors.income,
+                                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            strokeCap = StrokeCap.Round
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Button(
+                                                onClick = {
+                                                    val path = state.apkPath
+                                                    if (!path.isNullOrBlank()) {
+                                                        onDirectInstallApk(path)
+                                                    } else {
+                                                        onDownloadUpdate(state.info)
+                                                    }
+                                                },
+                                                shape = CircleShape,
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = colors.income,
+                                                    contentColor = Color.White
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1.4f)
+                                                    .height(50.dp)
+                                                    .testTag("reopen_installer_btn")
+                                            ) {
+                                                Icon(Icons.Rounded.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = tr(language, "Fungua Kisakinishi", "Open Installer"),
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            OutlinedButton(
+                                                onClick = onCancelInstall,
+                                                shape = CircleShape,
+                                                modifier = Modifier
+                                                    .weight(0.9f)
+                                                    .height(50.dp)
+                                                    .testTag("cancel_install_btn")
+                                            ) {
+                                                Text(
+                                                    text = tr(language, "Ghairi", "Cancel"),
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
                                 is UpdateUiState.Checking,
                                 is UpdateUiState.Verifying -> {
                                     LinearProgressIndicator(
@@ -626,6 +812,7 @@ fun UpdateScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(52.dp)
+                                            .testTag("allow_install_permission_btn")
                                     ) {
                                         Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(19.dp))
                                         Spacer(Modifier.width(8.dp))
@@ -665,6 +852,7 @@ fun UpdateScreen(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .height(50.dp)
+                                                    .testTag("retry_update_btn")
                                             ) {
                                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                                 Spacer(Modifier.width(6.dp))
@@ -722,10 +910,13 @@ fun UpdateScreen(
                 }
             }
 
-            // 2. Release Notes Card (only shown when a pending update provides release notes)
+            // 2. Formatted Release Notes Card (with clean circular bullet items + publish date)
             val remoteNotesBody = activeInfo?.releaseNotes?.trim()?.takeIf { it.isNotBlank() }
             if (remoteNotesBody != null && activeInfo != null) {
                 item {
+                    val formattedBullets = remember(remoteNotesBody) {
+                        AppUpdateManager.formatReleaseNotesLines(remoteNotesBody)
+                    }
                     MengiCard(contentPadding = 20.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -734,7 +925,8 @@ fun UpdateScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.AutoAwesome,
@@ -750,15 +942,27 @@ fun UpdateScreen(
                                     ),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            if (activeInfo.expectedSizeBytes > 0L) {
-                                StatusPill(
-                                    text = formatCompactSize(activeInfo.expectedSizeBytes),
-                                    containerColor = colors.incomeSoft,
-                                    contentColor = colors.income
-                                )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val publishedDate = activeInfo.publishedAt.take(10)
+                                if (publishedDate.length == 10) {
+                                    StatusPill(
+                                        text = publishedDate,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (activeInfo.expectedSizeBytes > 0L) {
+                                    StatusPill(
+                                        text = formatCompactSize(activeInfo.expectedSizeBytes),
+                                        containerColor = colors.incomeSoft,
+                                        contentColor = colors.income
+                                    )
+                                }
                             }
                         }
 
@@ -769,35 +973,75 @@ fun UpdateScreen(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = remoteNotesBody,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(16.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (formattedBullets.isNotEmpty()) {
+                                    formattedBullets.forEach { point ->
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .padding(top = 7.dp)
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(colors.income)
+                                            )
+                                            Text(
+                                                text = point,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = remoteNotesBody,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // 3. Clean One UI 8.5 Grouped Update Settings Card
+            // 3. Clean One UI 8.5 Grouped Update Settings, Safety & Maintenance Card
             item {
                 MengiCard(contentPadding = 20.dp) {
-                    // Row 1: Auto-Check Updates Switch
+                    // Row 1: Auto-Download Updates Switch (non-intrusive background download)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = tr(language, "Pakua Masasisho Kiotomatiki", "Auto-Download Updates"),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                        Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(end = 12.dp)
-                        )
+                                .padding(end = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = tr(language, "Pakua Masasisho Kiotomatiki", "Auto-Download Updates"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Hupakua kimyakimya na kukuarifu usakinishe ukipenda.",
+                                    "Downloads quietly in background and prompts when ready."
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Switch(
                             checked = autoUpdateEnabled,
                             onCheckedChange = onSetAutoUpdate,
@@ -809,7 +1053,118 @@ fun UpdateScreen(
                     HorizontalDivider(color = colors.cardBorder)
                     Spacer(Modifier.height(14.dp))
 
-                    // Row 2: Official GitHub Releases Page Link
+                    // Row 2: Last Checked Timestamp
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = tr(language, "Ukaguzi wa Mwisho", "Last Checked"),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = formatLastCheckedLabel(lastCheckedMs, language),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Row 3: Zero-Loss Auto-Backup Safety Guarantee
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.incomeSoft.copy(alpha = 0.65f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = colors.income,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Hifadhi Salama: Data zako huhifadhiwa kiotomatiki kabla ya kila sasisho.",
+                                    "Zero-Loss Safety: Your records are automatically backed up before every update."
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = colors.cardBorder)
+                    Spacer(Modifier.height(14.dp))
+
+                    // Row 4: Clear Update Cache (when wired)
+                    if (onClearUpdateCache != null) {
+                        Surface(
+                            onClick = onClearUpdateCache,
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("clear_update_cache_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteSweep,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = tr(language, "Safisha Cache ya Masasisho", "Clear Update Cache"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDone,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+
+                    // Row 5: Official GitHub Releases Page Link
                     Surface(
                         onClick = onOpenReleasesBrowser,
                         shape = RoundedCornerShape(16.dp),
@@ -855,6 +1210,92 @@ fun UpdateScreen(
 }
 
 @Composable
+private fun UpdatePipelineStepper(
+    activeStep: Int,
+    language: AppLanguage
+) {
+    val colors = LocalMengiColors.current
+    val steps = listOf(
+        tr(language, "Kagua", "Check"),
+        tr(language, "Pakua", "Download"),
+        tr(language, "Thibitisha", "Verify"),
+        tr(language, "Sakinisha", "Install")
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        steps.forEachIndexed { index, label ->
+            val isCompleted = activeStep > index
+            val isCurrent = activeStep == index
+            val nodeColor = when {
+                isCompleted -> colors.income
+                isCurrent -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.surfaceContainerHighest
+            }
+            val textColor = when {
+                isCompleted -> colors.income
+                isCurrent -> MaterialTheme.colorScheme.onSurface
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(nodeColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isCompleted) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "${index + 1}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isCurrent) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isCurrent || isCompleted) FontWeight.Bold else FontWeight.Normal,
+                    color = textColor,
+                    maxLines = 1
+                )
+            }
+
+            if (index < steps.lastIndex) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(bottom = 16.dp, start = 4.dp, end = 4.dp)
+                        .height(2.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (activeStep > index) colors.income
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CleanMetricPill(
     label: String,
     value: String,
@@ -889,6 +1330,21 @@ private fun CleanMetricPill(
     }
 }
 
+private fun formatLastCheckedLabel(timestampMs: Long, language: AppLanguage): String {
+    if (timestampMs <= 0L) {
+        return tr(language, "Bado haijakaguliwa", "Never checked")
+    }
+    val deltaMs = (System.currentTimeMillis() - timestampMs).coerceAtLeast(0L)
+    val mins = deltaMs / 60_000L
+    val hours = deltaMs / 3_600_000L
+    return when {
+        mins < 1L -> tr(language, "Sasa hivi", "Just now")
+        mins < 60L -> tr(language, "Dakika $mins zilizopita", "${mins}m ago")
+        hours < 24L -> tr(language, "Saa $hours zilizopita", "${hours}h ago")
+        else -> SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date(timestampMs))
+    }
+}
+
 private fun formatCompactSize(bytes: Long): String {
     if (bytes <= 0L) return "0 MB"
     val mb = bytes / (1024.0 * 1024.0)
@@ -909,3 +1365,4 @@ private fun formatCompactEta(seconds: Long): String {
     val rem = seconds % 60L
     return if (mins > 0L) "${mins}m ${rem}s" else "${rem}s"
 }
+
