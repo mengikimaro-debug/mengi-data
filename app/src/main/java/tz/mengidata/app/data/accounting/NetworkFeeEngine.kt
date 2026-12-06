@@ -110,8 +110,75 @@ object NetworkFeeEngine {
         ).totalFee
     }
 
+    private val feeExemptCategoryKeys: Set<String> = setOf(
+        "mtandao & simu",
+        "internet & simu",
+        "internet & phone",
+        "internet & mobile",
+        "intaneti & simu",
+        "data & airtime",
+        "communication",
+        "bando",
+        "internet",
+        "intaneti",
+        "airtime",
+        "vocha"
+    )
+
+    private val feeExemptBundleSignals: List<String> = listOf(
+        "bando",
+        "mabando",
+        "kifurushi",
+        "vifurushi",
+        "internet bundle",
+        "data bundle",
+        "bando la internet",
+        "bando la intaneti",
+        "kununua bando",
+        "nunua bando",
+        "buy bundle",
+        "airtime",
+        "vocha",
+        "salio la simu",
+        "muda wa maongezi",
+        "internet & phone",
+        "mtandao & simu",
+        "internet & simu",
+        "intaneti & simu"
+    )
+
+    private val dataUnitRegex = Regex("\\b\\d+\\s?(gb|mb)\\b")
+
+    /**
+     * Returns true when a bill or expense is buying an internet/data bundle, airtime/voucher,
+     * or uses the "Internet & Phone" ("Mtandao & simu" / "Internet & simu") category,
+     * which carry ZERO (0 TZS) mobile-money or bank transaction fees in Tanzania.
+     */
+    fun isFeeExemptPurchase(
+        category: String = "",
+        description: String = "",
+        party: String = ""
+    ): Boolean {
+        val normCat = category.trim().lowercase(Locale.ROOT)
+        if (normCat.isNotEmpty()) {
+            if (normCat in feeExemptCategoryKeys) return true
+            if (
+                (normCat.contains("internet") || normCat.contains("intaneti") || normCat.contains("mtandao")) &&
+                (normCat.contains("simu") || normCat.contains("phone") || normCat.contains("mobile") || normCat.contains("bando"))
+            ) {
+                return true
+            }
+        }
+        val combined = "$description $party".trim().lowercase(Locale.ROOT)
+        if (combined.isEmpty()) return false
+        if (feeExemptBundleSignals.any { combined.contains(it) }) return true
+        if (dataUnitRegex.containsMatchIn(combined)) return true
+        return false
+    }
+
     /**
      * Resolves the automatic network/bank fee for any outgoing Wallet or Ledger transaction.
+     * - Internet bundles, airtime, and "Internet & Phone" ("Mtandao & simu") bills carry ZERO fee (0 TZS).
      * - When [explicitFeeOverride] is null (default automatic mode), automatically computes the exact
      *   Tanzania tariff fee down to the single shilling for every fee-bearing channel.
      * - When [explicitFeeOverride] is provided (e.g. 0.0 for zero-fee promo waiver), respects it cleanly.
@@ -121,7 +188,10 @@ object NetworkFeeEngine {
         amount: Double,
         currency: String = "TZS",
         operationType: FeeOperationType = FeeOperationType.CASH_OUT,
-        explicitFeeOverride: Double? = null
+        explicitFeeOverride: Double? = null,
+        category: String = "",
+        description: String = "",
+        party: String = ""
     ): TariffQuote {
         val normChannel = FormatUtils.normalizePaymentMethod(channel)
         if (!amount.isFinite() || amount <= 0.005 || !hasFeeByDefault(normChannel)) {
@@ -129,6 +199,17 @@ object NetworkFeeEngine {
                 channelKey = normChannel,
                 operationType = operationType,
                 amount = FinancialMathEngine.safeMoney(amount),
+                totalFee = 0.0,
+                isAutoCalculated = true
+            )
+        }
+        if (isFeeExemptPurchase(category = category, description = description, party = party)) {
+            return TariffQuote(
+                channelKey = normChannel,
+                operationType = operationType,
+                amount = FinancialMathEngine.safeMoney(amount),
+                operatorFee = 0.0,
+                governmentLevy = 0.0,
                 totalFee = 0.0,
                 isAutoCalculated = true
             )

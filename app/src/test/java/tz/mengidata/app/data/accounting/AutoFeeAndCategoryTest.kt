@@ -405,4 +405,130 @@ class AutoFeeAndCategoryTest {
         assertEquals(2, summary.lipaNambaCount)
         assertEquals(400.0 + 350.0, summary.lipaNambaTotal, 0.01)
     }
+
+    @Test
+    fun `direct cash-out moves money to Cash Taslimu without counting principal as expense`() {
+        val cashOutQuote = NetworkFeeEngine.resolveAutomaticFee(
+            channel = "M-Pesa",
+            amount = 50_000.0,
+            currency = "TZS",
+            operationType = FeeOperationType.CASH_OUT
+        )
+        assertTrue(cashOutQuote.totalFee > 0.0)
+
+        val txns = listOf(
+            // Initial M-Pesa deposit of 200,000 TZS
+            TransactionEntity(
+                id = "dep_1",
+                type = "income",
+                date = "2026-04-12",
+                description = "Mauzo ya siku",
+                category = "Mauzo",
+                amount = 200_000.0,
+                method = "M-Pesa",
+                source = AutoAccountingEngine.WALLET_SOURCE
+            ),
+            // Direct Cash-Out: 50,000 TZS from M-Pesa -> Taslimu (paired WALLET_TRANSFER_SOURCE)
+            TransactionEntity(
+                id = "csh_out_1",
+                type = "expense",
+                date = "2026-04-12",
+                description = "Kutoa Pesa Cash (M-Pesa → Taslimu)",
+                party = "Taslimu",
+                category = "Kutoa Pesa Taslimu",
+                amount = 50_000.0,
+                method = "M-Pesa",
+                reference = "CSH-ABC123",
+                source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                linkedId = "csh_in_1"
+            ),
+            TransactionEntity(
+                id = "csh_in_1",
+                type = "income",
+                date = "2026-04-12",
+                description = "Kutoa Pesa Cash (M-Pesa → Taslimu)",
+                party = "M-Pesa",
+                category = "Kutoa Pesa Taslimu",
+                amount = 50_000.0,
+                method = "Taslimu",
+                reference = "CSH-ABC123",
+                source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                linkedId = "csh_out_1"
+            ),
+            // Only the automatic Cash-Out fee is recorded as a fee expense on M-Pesa
+            TransactionEntity(
+                id = "fee_csh_1",
+                type = "expense",
+                date = "2026-04-12",
+                description = "Makato ya M-Pesa (Kutoa Pesa Cash)",
+                category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
+                amount = cashOutQuote.totalFee,
+                method = "M-Pesa",
+                source = AutoAccountingEngine.NETWORK_FEE_SOURCE,
+                linkedId = "csh_out_1"
+            )
+        )
+
+        val wallet = WalletEngine.computeSnapshot(txns, emptyList(), todayIso = "2026-04-12")
+        val mpesa = wallet.channels.first { it.channelKey == "M-Pesa" }
+        val taslimu = wallet.channels.first { it.channelKey == "Taslimu" }
+
+        // M-Pesa decreases by 50,000 + fee; Taslimu (Cash) increases by 50,000
+        assertEquals(200_000.0 - 50_000.0 - cashOutQuote.totalFee, mpesa.balance, 0.01)
+        assertEquals(50_000.0, taslimu.balance, 0.01)
+
+        // Total money out is ONLY the Wakala fee, NOT the 50,000 Cash principal!
+        assertEquals(cashOutQuote.totalFee, wallet.totalMoneyOut, 0.01)
+        assertEquals(cashOutQuote.totalFee, wallet.totalNetworkFees, 0.01)
+        assertEquals(200_000.0 - cashOutQuote.totalFee, wallet.totalBalance, 0.01)
+    }
+
+    @Test
+    fun `internet bundle purchases and Internet and Phone bills incur zero network fees`() {
+        // Selecting "Mtandao & simu" (localized as "Internet & Phone") on a bill paid via M-Pesa -> TSh 0
+        val swCatQuote = NetworkFeeEngine.resolveAutomaticFee(
+            channel = "M-Pesa",
+            amount = 20_000.0,
+            currency = "TZS",
+            operationType = FeeOperationType.SEND_SAME_NETWORK,
+            category = "Mtandao & simu",
+            description = "Malipo ya mwezi"
+        )
+        assertEquals(0.0, swCatQuote.totalFee, 0.001)
+
+        // Selecting English "Internet & Phone" or "Internet & simu" -> TSh 0
+        val enCatQuote = NetworkFeeEngine.resolveAutomaticFee(
+            channel = "Tigo Pesa",
+            amount = 15_000.0,
+            currency = "TZS",
+            operationType = FeeOperationType.SEND_SAME_NETWORK,
+            category = "Internet & Phone",
+            description = "Simu"
+        )
+        assertEquals(0.0, enCatQuote.totalFee, 0.001)
+
+        // Buying internet bundle ("kununua bando la internet" / "10GB") -> TSh 0 regardless of category
+        val bundleQuote = NetworkFeeEngine.resolveAutomaticFee(
+            channel = "Airtel Money",
+            amount = 10_000.0,
+            currency = "TZS",
+            operationType = FeeOperationType.CASH_OUT,
+            category = "Matumizi mengine",
+            description = "Kununua bando la internet 10GB"
+        )
+        assertEquals(0.0, bundleQuote.totalFee, 0.001)
+
+        // Normal bills (e.g., Electricity / Rent) still apply automatic fees
+        val rentQuote = NetworkFeeEngine.resolveAutomaticFee(
+            channel = "M-Pesa",
+            amount = 100_000.0,
+            currency = "TZS",
+            operationType = FeeOperationType.SEND_SAME_NETWORK,
+            category = "Kodi ya pango",
+            description = "Kodi ya nyumba"
+        )
+        assertTrue(rentQuote.totalFee > 0.0)
+    }
 }
+
+

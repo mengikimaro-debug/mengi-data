@@ -67,6 +67,8 @@ import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartyRole
 import tz.mengidata.app.data.accounting.PartySummary
 import tz.mengidata.app.data.accounting.ZeroLossLedgerSummary
+import tz.mengidata.app.data.db.TransactionCategoryEntity
+import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
@@ -456,7 +458,11 @@ fun AutoAccountingSheet(
     language: AppLanguage,
     onVerifyLedger: () -> Unit,
     onExportColorExcel: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    transactions: List<TransactionEntity> = emptyList(),
+    categories: List<TransactionCategoryEntity> = emptyList(),
+    onSaveTransaction: (TransactionEntity) -> Unit = {},
+    onDeleteTransaction: (String) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -478,6 +484,14 @@ fun AutoAccountingSheet(
                 language = language,
                 onVerifyLedger = onVerifyLedger,
                 onExportColorExcel = onExportColorExcel
+            )
+            AutoLedgerEditableSection(
+                transactions = transactions,
+                categories = categories,
+                currency = currency,
+                language = language,
+                onSaveTransaction = onSaveTransaction,
+                onDeleteTransaction = onDeleteTransaction
             )
             MengiCard(contentPadding = 14.dp) {
                 ReportColorLegendStrip(language = language)

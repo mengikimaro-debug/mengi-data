@@ -1637,13 +1637,19 @@ fun MengiApp(viewModel: MengiViewModel) {
 
         if (showAutoAccountingSheet) {
             val zeroLossLedger by viewModel.zeroLossLedger.collectAsStateWithLifecycle()
+            val ledgerTransactions by viewModel.transactions.collectAsStateWithLifecycle()
+            val ledgerCategories by viewModel.categories.collectAsStateWithLifecycle()
             AutoAccountingSheet(
                 ledger = zeroLossLedger,
                 currency = settings.currency.ifBlank { "TZS" },
                 language = language,
                 onVerifyLedger = viewModel::reconcileLedgerNow,
                 onExportColorExcel = viewModel::exportColorExcelReport,
-                onDismiss = { showAutoAccountingSheet = false }
+                onDismiss = { showAutoAccountingSheet = false },
+                transactions = ledgerTransactions,
+                categories = ledgerCategories,
+                onSaveTransaction = { updated -> viewModel.saveTransaction(updated) },
+                onDeleteTransaction = viewModel::deleteTransaction
             )
         }
 

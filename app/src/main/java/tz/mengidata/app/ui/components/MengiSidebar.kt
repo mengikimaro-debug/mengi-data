@@ -210,7 +210,7 @@ fun MengiSidebarSheet(
                                         text = settings.businessName.ifBlank { "VaultLedger" },
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2),
+                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -251,7 +251,7 @@ fun MengiSidebarSheet(
                                                 if (themeState.isDark) "Badili kwenda Mwanga" else "Badili kwenda Giza",
                                                 if (themeState.isDark) "Switch to Light Mode" else "Switch to Dark Mode"
                                             ),
-                                            tint = if (colors.isDark) Color(0xFFD4AC82) else Color(0xFFECEAE3),
+                                            tint = if (colors.isDark) Color(0xFFD4AC82) else Color(0xFFFFFFFF),
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -269,7 +269,7 @@ fun MengiSidebarSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = tr(language, "Funga menyu", "Close menu"),
-                                            tint = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFECEAE3),
+                                            tint = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFFFFFFF),
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -300,13 +300,13 @@ fun MengiSidebarSheet(
                                         text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(zeroLossLedger.verifiedCashBalance, currency),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2),
+                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Surface(
-                                    color = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFECEAE3),
+                                    color = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
                                     shape = CircleShape
                                 ) {
                                     Text(
@@ -325,8 +325,8 @@ fun MengiSidebarSheet(
 
             val itemColors = NavigationDrawerItemDefaults.colors(
                 selectedContainerColor = if (colors.isDark) Color(0xFF2B425B) else Color(0xFF253447),
-                selectedIconColor = if (colors.isDark) Color(0xFFEBF0F7) else Color(0xFFF6F5F2),
-                selectedTextColor = if (colors.isDark) Color(0xFFEBF0F7) else Color(0xFFF6F5F2),
+                selectedIconColor = if (colors.isDark) Color(0xFFEBF0F7) else Color(0xFFFFFFFF),
+                selectedTextColor = if (colors.isDark) Color(0xFFEBF0F7) else Color(0xFFFFFFFF),
                 unselectedContainerColor = MaterialTheme.colorScheme.surface,
                 unselectedIconColor = if (colors.isDark) Color(0xFFB0BDCB) else Color(0xFF2E3F54),
                 unselectedTextColor = if (colors.isDark) Color(0xFFE8ECF2) else Color(0xFF1A222E)

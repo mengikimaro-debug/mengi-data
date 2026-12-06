@@ -108,11 +108,12 @@ fun MengiCard(
             borderColor != null -> BorderStroke(1.dp, borderColor)
             highContrast -> BorderStroke(1.2.dp, colors.cardBorder)
             colors.isDark -> BorderStroke(0.6.dp, colors.cardBorder)
-            else -> null
+            else -> BorderStroke(1.dp, colors.cardBorder)
         }
     }
     val shape = MaterialTheme.shapes.large // 28.dp Android 17 expressive rounded container
-    val shadow = if (colors.isDark || highContrast) 0.dp else 1.5.dp
+    val shadow = if (colors.isDark || highContrast) 0.dp else 1.dp
+    val tonal = if (colors.isDark) 1.dp else 0.dp
 
     if (onClick != null) {
         Surface(
@@ -121,7 +122,7 @@ fun MengiCard(
             shape = shape,
             color = containerColor,
             border = border,
-            tonalElevation = 1.dp,
+            tonalElevation = tonal,
             shadowElevation = shadow
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
@@ -132,7 +133,7 @@ fun MengiCard(
             shape = shape,
             color = containerColor,
             border = border,
-            tonalElevation = 1.dp,
+            tonalElevation = tonal,
             shadowElevation = shadow
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
@@ -237,7 +238,7 @@ fun OneUiSegmentedTabs(
                 val textColor by animateColorAsState(
                     targetValue = when {
                         selected && colors.isDark -> Color(0xFFEBF0F7)
-                        selected -> Color(0xFFF6F5F2)
+                        selected -> Color(0xFFFFFFFF)
                         colors.isDark -> Color(0xFFAEC0D4)
                         else -> Color(0xFF253447)
                     },
@@ -312,7 +313,7 @@ fun OneUiFloatingNavBar(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (colors.isDark) Color(0xFF161B23) else Color(0xFFFAF8F4),
+            color = if (colors.isDark) Color(0xFF161B23) else Color(0xFFFFFFFF),
             tonalElevation = 3.dp,
             border = if (colors.isDark) BorderStroke(1.dp, Color(0xFF2B3442)) else BorderStroke(1.dp, Color(0xFFCACCD4)),
             shadowElevation = if (colors.isDark) 6.dp else 8.dp,
@@ -347,7 +348,7 @@ fun OneUiFloatingNavBar(
                     val contentColor by animateColorAsState(
                         targetValue = when {
                             tab.selected && colors.isDark -> Color(0xFFEBF0F7)
-                            tab.selected -> Color(0xFFF6F5F2)
+                            tab.selected -> Color(0xFFFFFFFF)
                             colors.isDark -> Color(0xFFAEBCCB)
                             else -> Color(0xFF2E3F54)
                         },
@@ -443,7 +444,7 @@ fun OneUiFloatingFab(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(20.dp),
         color = if (colors.isDark) Color(0xFF2D445E) else Color(0xFF253447),
-        contentColor = if (colors.isDark) Color(0xFFEBF0F7) else Color(0xFFF6F5F2),
+        contentColor = if (colors.isDark) Color(0xFFEBF0F7) else Color(0xFFFFFFFF),
         border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF476688) else Color(0xFF394E68)),
         tonalElevation = 4.dp,
         shadowElevation = 4.dp,
@@ -540,9 +541,9 @@ fun PeriodSelectorRow(
             val bg by animateColorAsState(
                 targetValue = when {
                     isSelected && colors.isDark -> Color(0xFF2B425B)
-                    isSelected -> Color(0xFF253447)
+                    isSelected -> Color(0xFF162C47)
                     colors.isDark -> Color(0xFF171C24)
-                    else -> Color(0xFFFAF8F4)
+                    else -> Color(0xFFFFFFFF)
                 },
                 animationSpec = tween(180),
                 label = "period_bg"
@@ -550,9 +551,9 @@ fun PeriodSelectorRow(
             val fg by animateColorAsState(
                 targetValue = when {
                     isSelected && colors.isDark -> Color(0xFFEBF0F7)
-                    isSelected -> Color(0xFFF6F5F2)
+                    isSelected -> Color(0xFFFFFFFF)
                     colors.isDark -> Color(0xFFB5C2D2)
-                    else -> Color(0xFF253447)
+                    else -> Color(0xFF162C47)
                 },
                 animationSpec = tween(180),
                 label = "period_fg"
@@ -560,8 +561,8 @@ fun PeriodSelectorRow(
             val chipBorder = when {
                 isSelected && colors.isDark -> BorderStroke(1.dp, Color(0xFF496A8C))
                 colors.isDark -> BorderStroke(1.dp, Color(0xFF293240))
-                isSelected -> BorderStroke(1.dp, Color(0xFF253447))
-                else -> BorderStroke(1.dp, Color(0xFFC2C4CC))
+                isSelected -> BorderStroke(1.dp, Color(0xFF162C47))
+                else -> BorderStroke(1.dp, Color(0xFFCFD7E2))
             }
             Surface(
                 onClick = { onSelect(period) },

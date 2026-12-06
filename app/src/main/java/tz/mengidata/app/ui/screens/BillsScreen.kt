@@ -1447,8 +1447,9 @@ private fun BillEditorSheet(
                             currency = currency,
                             language = language,
                             defaultOperation = tz.mengidata.app.data.accounting.FeeOperationType.SEND_SAME_NETWORK,
-                            contextText = "$name $payee",
-                            compact = true
+                            contextText = "$name $payee $notes",
+                            compact = true,
+                            category = if (isHouseholdBill) AutoAccountingEngine.HOUSEHOLD_CATEGORY else category
                         )
                     }
 
@@ -1508,6 +1509,11 @@ private fun BillEditorSheet(
                             }
                             val feeOverride: Double? = when {
                                 !paid || !NetworkFeeEngine.hasFeeByDefault(method) -> 0.0
+                                NetworkFeeEngine.isFeeExemptPurchase(
+                                    category = resolvedCategory,
+                                    description = "$finalUniqueName $notes",
+                                    party = cleanPayee
+                                ) -> 0.0
                                 feeText.trim() == "0" -> 0.0
                                 feeText.isBlank() -> null
                                 else -> feeText.toDoubleOrNull()?.coerceAtLeast(0.0)

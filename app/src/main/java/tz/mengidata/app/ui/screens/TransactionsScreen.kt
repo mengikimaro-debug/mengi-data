@@ -2128,8 +2128,9 @@ private fun TransactionEditorSheet(
                             onFeeTextChange = { feeText = it },
                             currency = currency,
                             language = language,
-                            contextText = "$description $party",
-                            compact = true
+                            contextText = "$description $party $notes",
+                            compact = true,
+                            category = if (isHouseholdSelected) AutoAccountingEngine.HOUSEHOLD_CATEGORY else category
                         )
                     }
 

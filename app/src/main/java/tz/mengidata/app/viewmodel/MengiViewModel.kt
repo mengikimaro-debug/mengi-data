@@ -1611,7 +1611,10 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     amount = saved.amount,
                     currency = cur,
                     operationType = billOp,
-                    explicitFeeOverride = explicitFeeOverride
+                    explicitFeeOverride = explicitFeeOverride,
+                    category = saved.category,
+                    description = "${saved.name} ${saved.notes}",
+                    party = saved.payee
                 ).totalFee
             } else {
                 0.0
@@ -1797,7 +1800,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         channel: String,
         description: String,
         party: String = "",
-        category: String = "Matumizi mengine",
+        category: String = "Kutoa Pesa Taslimu",
         date: String = FormatUtils.todayIso(),
         feeAmount: Double? = null
     ) {
@@ -1807,12 +1810,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 val (saved, appliedFee) = result
                 refreshStorageStatus()
                 val cur = settings.value.currency.ifBlank { "TZS" }
-                val feePart = if (appliedFee > 0.005) " + ${tr(language.value, "Makato Auto", "Auto Fee")} ${FormatUtils.formatMoney(appliedFee, cur)}" else ""
+                val feePart = if (appliedFee > 0.005) " · ${tr(language.value, "Makato", "Fee")}: ${FormatUtils.formatMoney(appliedFee, cur)}" else ""
                 emitNotice(
                     tr(
                         language.value,
-                        "Imetoka kwenye Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}$feePart",
-                        "Withdrawn from Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}$feePart"
+                        "Umetoa pesa Cash (Taslimu) ${FormatUtils.formatMoney(saved.amount, cur)} kutoka ${saved.method}$feePart",
+                        "Cashed out ${FormatUtils.formatMoney(saved.amount, cur)} from ${saved.method} to Cash (Taslimu)$feePart"
                     )
                 )
             }

@@ -250,7 +250,7 @@ fun DashboardScreen(
                                         text = metrics.activePeriodLabel.ifBlank {
                                             FormatUtils.periodDisplayLabel(selectedPeriod, language, selectedPastMonthKey)
                                         },
-                                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFECEAE3),
+                                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
                                         contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFF1F2B3A)
                                     )
                                 }
@@ -261,14 +261,14 @@ fun DashboardScreen(
                                         Text(
                                             text = "••••••",
                                             style = MaterialTheme.typography.displayLarge,
-                                            color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
+                                            color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                                         )
                                     } else {
                                         AnimatedMoneyText(
                                             amount = metrics.netProfit,
                                             currency = currency,
                                             style = MaterialTheme.typography.displayLarge,
-                                            color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
+                                            color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                                         )
                                     }
                                 }
@@ -379,7 +379,7 @@ fun DashboardScreen(
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.Savings,
-                                        iconTint = if (colors.isDark) Color(0xFFD1A97D) else Color(0xFFECEAE3),
+                                        iconTint = if (colors.isDark) Color(0xFFD1A97D) else Color(0xFFFFFFFF),
                                         iconBg = if (colors.isDark) Color(0xFF332A1F) else Color(0xFF33394A),
                                         containerColor = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
                                         borderColor = if (colors.isDark) Color(0xFF2B394A) else Color(0xFF354961),
@@ -399,7 +399,7 @@ fun DashboardScreen(
                                         onClick = onQuickAddTransaction,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF314963) else Color(0xFFECEAE3),
+                                            containerColor = if (colors.isDark) Color(0xFF314963) else Color(0xFFFFFFFF),
                                             contentColor = if (colors.isDark) Color(0xFFEDF2F7) else Color(0xFF1F2B3A)
                                         ),
                                         contentPadding = PaddingValues(horizontal = 14.dp),
@@ -417,7 +417,7 @@ fun DashboardScreen(
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = if (colors.isDark) Color(0xFF233142) else Color(0xFF2E3F54),
-                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFF3F1EC)
+                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFFFFFFF)
                                         ),
                                         border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF394D63) else Color(0xFF465D78)),
                                         contentPadding = PaddingValues(horizontal = 12.dp),
@@ -435,7 +435,7 @@ fun DashboardScreen(
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = if (colors.isDark) Color(0xFF19222E) else Color(0xFF1D2836),
-                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFF3F1EC)
+                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFFFFFFF)
                                         ),
                                         border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF324254) else Color(0xFF3A4E66)),
                                         contentPadding = PaddingValues(horizontal = 12.dp),
@@ -1072,7 +1072,7 @@ private fun HeroStatChip(
                         text = "••••",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
+                        color = if (isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                     )
                 } else {
                     AnimatedMoneyText(
@@ -1080,7 +1080,7 @@ private fun HeroStatChip(
                         currency = currency,
                         compact = compact,
                         style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                        color = if (isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
+                        color = if (isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                     )
                 }
             }

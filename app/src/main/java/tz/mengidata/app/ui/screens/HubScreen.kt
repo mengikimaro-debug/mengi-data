@@ -180,7 +180,7 @@ fun HubScreen(
                                     selected && colors.isDark -> Color(0xFF2B425B)
                                     selected -> Color(0xFF253447)
                                     colors.isDark -> Color(0xFF171C24)
-                                    else -> Color(0xFFFAF8F4)
+                                    else -> Color(0xFFFFFFFF)
                                 },
                                 border = when {
                                     selected && colors.isDark -> BorderStroke(1.dp, Color(0xFF496A8C))
@@ -197,7 +197,7 @@ fun HubScreen(
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                                     color = when {
                                         selected && colors.isDark -> Color(0xFFEBF0F7)
-                                        selected -> Color(0xFFF6F5F2)
+                                        selected -> Color(0xFFFFFFFF)
                                         colors.isDark -> Color(0xFFB5C2D2)
                                         else -> Color(0xFF253447)
                                     },
@@ -370,7 +370,7 @@ private fun OneUiSavingsVaultSummaryCard(
                     )
                     StatusPill(
                         text = "$pct% · ${goals.size} ${tr(language, "malengo", "goals")}",
-                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFECEAE3),
+                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
                         contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFF1F2B3A)
                     )
                 }
@@ -379,7 +379,7 @@ private fun OneUiSavingsVaultSummaryCard(
                     amount = totalSaved,
                     currency = currency,
                     style = MaterialTheme.typography.displayLarge,
-                    color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
+                    color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                 )
 
                 Box(

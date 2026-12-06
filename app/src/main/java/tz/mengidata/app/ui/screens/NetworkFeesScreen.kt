@@ -252,7 +252,7 @@ fun NetworkFeesScreen(
                                             "${summary.totalCount} makato",
                                             "${summary.totalCount} fees"
                                         ),
-                                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFECEAE3),
+                                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
                                         contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFF1F2B3A)
                                     )
                                 }
@@ -261,14 +261,14 @@ fun NetworkFeesScreen(
                                     Text(
                                         text = "••••••",
                                         style = MaterialTheme.typography.displayLarge,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
+                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                                     )
                                 } else {
                                     AnimatedMoneyText(
                                         amount = summary.totalInPeriod,
                                         currency = currency,
                                         style = MaterialTheme.typography.displayLarge,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
+                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                                     )
                                 }
 
@@ -318,7 +318,7 @@ fun NetworkFeesScreen(
                                     onClick = { showRecordSheet = true },
                                     shape = CircleShape,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (colors.isDark) Color(0xFF314963) else Color(0xFFECEAE3),
+                                        containerColor = if (colors.isDark) Color(0xFF314963) else Color(0xFFFFFFFF),
                                         contentColor = if (colors.isDark) Color(0xFFEDF2F7) else Color(0xFF1F2B3A)
                                     ),
                                     modifier = Modifier
@@ -601,7 +601,7 @@ private fun FeeHeroBucketTile(
                 text = if (masked) "••••••" else FormatUtils.formatMoney(amount, currency),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2),
+                color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

@@ -213,7 +213,7 @@ fun WalletScreen(
                                         } else {
                                             "${tr(language, "Jumla", "Net")}: ${FormatUtils.formatCompactMoney(snapshot.combinedNetWorth, currency)}"
                                         },
-                                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFECEAE3),
+                                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
                                         contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFF1F2B3A)
                                     )
                                 }
@@ -222,14 +222,14 @@ fun WalletScreen(
                                     Text(
                                         text = "••••••",
                                         style = MaterialTheme.typography.displayLarge,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
+                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                                     )
                                 } else {
                                     AnimatedMoneyText(
                                         amount = snapshot.totalBalance,
                                         currency = currency,
                                         style = MaterialTheme.typography.displayLarge,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
+                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                                     )
                                 }
 
@@ -273,7 +273,7 @@ fun WalletScreen(
                                         onClick = { showDepositSheet = true },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF314963) else Color(0xFFECEAE3),
+                                            containerColor = if (colors.isDark) Color(0xFF314963) else Color(0xFFFFFFFF),
                                             contentColor = if (colors.isDark) Color(0xFFEDF2F7) else Color(0xFF1F2B3A)
                                         ),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
@@ -291,7 +291,7 @@ fun WalletScreen(
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = if (colors.isDark) Color(0xFF233142) else Color(0xFF2E3F54),
-                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFF3F1EC)
+                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFFFFFFF)
                                         ),
                                         border = BorderStroke(
                                             1.dp,
@@ -312,7 +312,7 @@ fun WalletScreen(
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = if (colors.isDark) Color(0xFF19222E) else Color(0xFF1D2836),
-                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFF3F1EC)
+                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFFFFFFF)
                                         ),
                                         border = BorderStroke(
                                             1.dp,
@@ -976,7 +976,7 @@ private fun WalletHeroStatTile(
                 text = if (masked) "••••••" else FormatUtils.formatMoney(amount, currency),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2),
+                color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1008,7 +1008,7 @@ private fun WalletChannelCard(
         selected -> Color(0xFF253447)
         else -> MaterialTheme.colorScheme.surface
     }
-    val titleColor = if (selected) Color(0xFFF6F5F2) else MaterialTheme.colorScheme.onSurface
+    val titleColor = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface
     val subColor = if (selected) Color(0xFFCBD6E2) else MaterialTheme.colorScheme.onSurfaceVariant
     val border = when {
         selected && colors.isDark -> BorderStroke(1.2.dp, Color(0xFF5D84AE))
@@ -1069,7 +1069,7 @@ private fun WalletChannelCard(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = when {
-                    selected -> Color(0xFFF6F5F2)
+                    selected -> Color(0xFFFFFFFF)
                     channel.balance < 0.0 -> colors.expense
                     else -> MaterialTheme.colorScheme.onSurface
                 },

@@ -50,17 +50,17 @@ val ExpressiveBodyFamily = FontFamily(
 )
 
 // Android 17 Matte Material 3 Expressive Tonal Palette (Zero Green / Zero Glare / Zero Glow, WCAG AA/AAA Verified)
-// Light Mode Matte Palette:
-// Calm Warm Stone Off-White Canvas (#F3F1EC) & Matte Alabaster Cards (#FAF8F4)
-// Paired with Deep Matte Indigo-Navy (#253447) & Slate Blue (#3A5270) — zero green, zero glare
-private val M3LightCanvas = Color(0xFFF3F1EC)          // Calm Matte Warm Stone Canvas (Zero Green)
-private val M3LightSurface = Color(0xFFFAF8F4)         // Soft Matte Alabaster Card Surface
-private val M3LightContainerLow = Color(0xFFECE9E2)    // Matte Stone Container Low
-private val M3LightContainer = Color(0xFFE3DFD7)       // Matte Stone Container
-private val M3LightContainerHigh = Color(0xFFDAD5CC)   // Matte Stone Container High
-private val M3LightContainerHighest = Color(0xFFD0CAC0)
-private val M3LightOutline = Color(0xFF778190)         // Muted Matte Slate-Blue Outline
-private val M3LightOutlineVariant = Color(0xFFD2D5DC)  // Soft Matte Slate Card Border
+// Light Mode Pure White Palette:
+// Crisp Pure White Canvas (#FFFFFF) & Pure White Cards (#FFFFFF) with hairline cool-slate borders
+// Paired with Deep Navy Ink (#0F172A / #162C47) for razor-sharp readability across all balances & fonts
+private val M3LightCanvas = Color(0xFFFFFFFF)          // Crisp Pure White Canvas
+private val M3LightSurface = Color(0xFFFFFFFF)         // Pure White Card Surface
+private val M3LightContainerLow = Color(0xFFF6F8FA)    // Subtle Snow-White Container Low
+private val M3LightContainer = Color(0xFFEEF2F6)       // Crisp Neutral Container
+private val M3LightContainerHigh = Color(0xFFE4EAF1)   // Crisp Neutral Container High
+private val M3LightContainerHighest = Color(0xFFD8E0EA)
+private val M3LightOutline = Color(0xFF5A6779)         // Crisp Slate Outline
+private val M3LightOutlineVariant = Color(0xFFD5DCE5)  // Crisp Hairline Card Border on White
 
 // Dark Mode Matte Palette:
 // Calm Matte Charcoal-Obsidian Canvas (#11141A) & Matte Graphite-Navy Cards (#171C24)
@@ -74,56 +74,56 @@ private val M3DarkContainerHighest = Color(0xFF2F3A4A) // Highest Matte Containe
 private val M3DarkOutline = Color(0xFF4C596B)          // Calm Matte Steel Outline
 private val M3DarkOutlineVariant = Color(0xFF252D3A)   // Subtle Matte Card Border
 
-private val InkDark = Color(0xFF1A222E)                // Deep Matte Navy-Charcoal Ink (Zero Green)
-private val InkMutedLight = Color(0xFF4A5565)          // Calm Matte Slate-Navy Secondary Text
+private val InkDark = Color(0xFF0F172A)                // Deep Razor-Sharp Navy-Black Ink on White
+private val InkMutedLight = Color(0xFF2E3A4B)          // High-Contrast Slate Secondary Text on White
 private val InkSnow = Color(0xFFE8ECF2)                // Soft Matte Alabaster Text
 private val InkMutedDark = Color(0xFFA8B3C2)           // Muted Silver-Slate Secondary Text
 
-private val PinePrimaryLight = Color(0xFF253447)       // Calm Matte Deep Indigo-Navy (Zero Green)
-private val PineContainerLight = Color(0xFFD9E1EC)     // Soft Matte Slate-Blue Pill Container
-private val PineOnContainerLight = Color(0xFF182433)   // Deep Matte Navy Ink
+private val PinePrimaryLight = Color(0xFF162C47)       // Crisp Deep Navy Primary on White
+private val PineContainerLight = Color(0xFFE6EEF8)     // Clean Soft Ice-Blue Pill Container
+private val PineOnContainerLight = Color(0xFF0F223A)   // Deep Navy Ink on Container
 
 private val PinePrimaryDark = Color(0xFF84A7CC)        // Calm Matte Steel Blue (Non-glowing, Zero Green)
 private val PineOnPrimaryDark = Color(0xFF101A26)
 private val PineContainerDark = Color(0xFF2B425B)      // Matte Steel-Blue Active Selection Pill
 private val PineOnContainerDark = Color(0xFFEBF0F7)    // Soft Matte Alabaster on Active Pill
 
-private val SlateSecondaryLight = Color(0xFF394D66)    // Muted Matte Fjord Blue Secondary
-private val SlateContainerLight = Color(0xFFDFE5EE)
-private val SlateOnContainerLight = Color(0xFF1B2838)
+private val SlateSecondaryLight = Color(0xFF284363)    // Crisp Fjord Blue Secondary
+private val SlateContainerLight = Color(0xFFE9EFF6)
+private val SlateOnContainerLight = Color(0xFF13253B)
 
 private val SlateSecondaryDark = Color(0xFF9AB4D0)     // Muted Matte Powder-Steel Secondary
 private val SlateOnSecondaryDark = Color(0xFF13202E)
 private val SlateContainerDark = Color(0xFF243548)
 private val SlateOnContainerDark = Color(0xFFE5EDF7)
 
-private val ClayTertiaryLight = Color(0xFF73533D)      // Warm Matte Bronze-Clay Accent for Light Mode
-private val ClayContainerLight = Color(0xFFEBE1D8)
-private val ClayOnContainerLight = Color(0xFF2E1E14)
+private val ClayTertiaryLight = Color(0xFF6B482E)      // Rich Matte Bronze Accent on White
+private val ClayContainerLight = Color(0xFFF4EAE2)
+private val ClayOnContainerLight = Color(0xFF2B190D)
 
 private val ClayTertiaryDark = Color(0xFFD1966A)       // Soft Matte Warm Amber-Bronze
 private val ClayOnTertiaryDark = Color(0xFF24150A)
 private val ClayContainerDark = Color(0xFF3D2A1D)      // Matte Warm Bronze Badge Container
 private val ClayOnContainerDark = Color(0xFFF2DFD0)
 
-private val OchreWarningLight = Color(0xFF825626)
-private val OchreWarningSoftLight = Color(0xFFEDE2D3)
+private val OchreWarningLight = Color(0xFF8A4E10)
+private val OchreWarningSoftLight = Color(0xFFFCF3E6)
 private val OchreWarningDark = Color(0xFFD6A26D)       // Matte Amber-Sand Warning Font
 private val OchreWarningSoftDark = Color(0xFF332619)   // Matte Warm Umber Surface
 
-// Positive / Income tokens: Muted Matte Royal Slate-Blue (Zero Green anywhere)
-private val SageIncomeLight = Color(0xFF2C4C70)        // Matte Royal Slate-Blue Income in Light Mode (No Green)
-private val SageIncomeSoftLight = Color(0xFFDCE5F0)
+// Positive / Income tokens: Crisp Royal Slate-Blue (Zero Green anywhere)
+private val SageIncomeLight = Color(0xFF174978)        // Crisp Royal Navy-Blue Income on White
+private val SageIncomeSoftLight = Color(0xFFE8F1FA)
 private val SageIncomeDark = Color(0xFF82AEE0)         // Matte Sky-Steel Blue Income in Dark Mode (No Green)
 private val SageIncomeSoftDark = Color(0xFF1B2B3D)
 
-private val TerraExpenseLight = Color(0xFF8C4349)      // Muted Matte Rosewood Expense in Light Mode
-private val TerraExpenseSoftLight = Color(0xFFEEDCE0)
+private val TerraExpenseLight = Color(0xFF9F2836)      // High-Contrast Rosewood-Crimson Expense on White
+private val TerraExpenseSoftLight = Color(0xFFFBECEF)
 private val TerraExpenseDark = Color(0xFFD48A88)       // Muted Matte Terracotta-Rose in Dark Mode
 private val TerraExpenseSoftDark = Color(0xFF342123)
 
-private val MatteSavingsLight = Color(0xFF4E446B)      // Muted Matte Indigo-Plum Savings in Light Mode
-private val MatteSavingsSoftLight = Color(0xFFE3DFEC)
+private val MatteSavingsLight = Color(0xFF47377E)      // Crisp Deep Indigo Savings on White
+private val MatteSavingsSoftLight = Color(0xFFF0ECFA)
 private val MatteSavingsDark = Color(0xFFA89CC8)       // Muted Matte Lavender-Slate Savings in Dark Mode
 private val MatteSavingsSoftDark = Color(0xFF262235)
 
@@ -169,12 +169,12 @@ data class MengiExtendedColors(
 
 private val LightExtendedColors = MengiExtendedColors(
     isDark = false,
-    heroStart = Color(0xFF1F2B3A),
-    heroMid = Color(0xFF263547),
-    heroEnd = Color(0xFF2E3F54),
-    heroAccentGlow = Color(0xFF263547),
-    heroGoldGlow = Color(0xFF2E3F54),
-    lime = Color(0xFFD8E1EC),
+    heroStart = Color(0xFF132338),
+    heroMid = Color(0xFF1B304D),
+    heroEnd = Color(0xFF233D60),
+    heroAccentGlow = Color(0xFF1B304D),
+    heroGoldGlow = Color(0xFF233D60),
+    lime = Color(0xFFE6EEF8),
     limeSoft = PineContainerLight,
     limeInk = PineOnContainerLight,
     income = SageIncomeLight,
@@ -188,8 +188,8 @@ private val LightExtendedColors = MengiExtendedColors(
     cardBorder = M3LightOutlineVariant,
     subtleSurface = M3LightContainerLow,
     glassHighlight = M3LightContainerHigh,
-    dockSurface = M3LightSurface,
-    dockBorder = Color(0xFFC6C9D0)
+    dockSurface = Color(0xFFFFFFFF),
+    dockBorder = Color(0xFFCFD7E2)
 )
 
 private val DarkExtendedColors = MengiExtendedColors(
@@ -221,15 +221,15 @@ val LocalMengiColors = staticCompositionLocalOf { LightExtendedColors }
 
 internal val MengiLightColorScheme = lightColorScheme(
     primary = PinePrimaryLight,
-    onPrimary = Color(0xFFF6F5F2),
+    onPrimary = Color(0xFFFFFFFF),
     primaryContainer = PineContainerLight,
     onPrimaryContainer = PineOnContainerLight,
     secondary = SlateSecondaryLight,
-    onSecondary = Color(0xFFF6F5F2),
+    onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = SlateContainerLight,
     onSecondaryContainer = SlateOnContainerLight,
     tertiary = ClayTertiaryLight,
-    onTertiary = Color(0xFFF6F5F2),
+    onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = ClayContainerLight,
     onTertiaryContainer = ClayOnContainerLight,
     background = M3LightCanvas,
@@ -238,7 +238,7 @@ internal val MengiLightColorScheme = lightColorScheme(
     onSurface = InkDark,
     surfaceVariant = M3LightContainerHigh,
     onSurfaceVariant = InkMutedLight,
-    surfaceContainerLowest = M3LightSurface,
+    surfaceContainerLowest = Color(0xFFFFFFFF),
     surfaceContainerLow = M3LightContainerLow,
     surfaceContainer = M3LightContainer,
     surfaceContainerHigh = M3LightContainerHigh,
@@ -246,9 +246,9 @@ internal val MengiLightColorScheme = lightColorScheme(
     outline = M3LightOutline,
     outlineVariant = M3LightOutlineVariant,
     error = TerraExpenseLight,
-    onError = Color(0xFFFAF8F4),
+    onError = Color(0xFFFFFFFF),
     errorContainer = TerraExpenseSoftLight,
-    onErrorContainer = Color(0xFF4D1D22)
+    onErrorContainer = Color(0xFF4D121A)
 )
 
 internal val MengiDarkColorScheme = darkColorScheme(
@@ -327,47 +327,47 @@ val MengiTypography = Typography(
     ),
     titleSmall = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.5.sp,
-        lineHeight = 18.sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 14.sp,
+        lineHeight = 19.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
         lineHeight = 22.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 13.5.sp,
-        lineHeight = 19.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     ),
     bodySmall = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 17.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.5.sp,
+        lineHeight = 17.5.sp
     ),
     labelLarge = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 13.5.sp,
         lineHeight = 18.sp
     ),
     labelMedium = TextStyle(
         fontFamily = ExpressiveBodyFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 11.5.sp,
+        fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.2.sp
     ),
     labelSmall = TextStyle(
         fontFamily = ExpressiveBodyFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 10.5.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.7.sp
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.5.sp
     )
 )
 

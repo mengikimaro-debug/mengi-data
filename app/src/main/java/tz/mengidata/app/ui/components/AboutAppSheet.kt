@@ -171,10 +171,10 @@ fun AboutAppSheet(
                                         text = "VaultLedger",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFF6F5F2)
+                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                                     )
                                     Surface(
-                                        color = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFECEAE3),
+                                        color = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
                                         shape = CircleShape
                                     ) {
                                         Text(
@@ -253,28 +253,28 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Makato Otomatiki ya TZ (Kutoa, Kutuma & Lipa kwa Namba) kwa kila shilingi",
-                            "Automatic TZ Shilling Fees (Cash-Out, Send & Lipa kwa Namba)"
+                            "Light Mode nyeupe safi yenye maandishi meusi makali na salio linalosomeka kwa uwazi",
+                            "Crisp Pure White Light Mode with high-contrast fonts and ultra-clear balances"
                         ),
                         tr(
                             language,
-                            "Wallet, Depends na Zero-Loss Ledger iliyoboreshwa kwa uwazi kamili",
-                            "Upgraded Zero-Loss Wallet, Depends & Service Fee Analytics"
+                            "Kutoa Direct (Cash) kunahamisha pesa kwenda Taslimu bila kuhesabiwa kama matumizi",
+                            "Direct Cash-Out transfers to physical Cash (Taslimu) without counting as spending"
                         ),
                         tr(
                             language,
-                            "Majina yasiyorudia (Auto-Unique) & utambuzi wa Kategoria kiotomatiki",
-                            "Auto-Unique Names & Live Auto-Category Matching"
+                            "Hariri (Edit), tafuta na chuja rekodi moja kwa moja ndani ya Auto Ledger",
+                            "Full inline Edit, search, and bucket filtering directly inside Auto Ledger"
                         ),
                         tr(
                             language,
-                            "PDF inayobadilika (Simu & Kompyuta) na Ripoti ya Rangi ya Excel",
-                            "Flexible Desktop/Mobile PDF & Color Excel Reports"
+                            "Kununua bando la intaneti na bili za Internet & Phone hazina makato (TSh 0 · BURE)",
+                            "Zero network fees (TSh 0 · FREE) on Internet Bundles and Internet & Phone bills"
                         ),
                         tr(
                             language,
-                            "Mwonekano mpya wa Matte M3 Expressive na Injini ya Kasi & Ulinzi",
-                            "Unified Matte M3 Expressive UI & Crash-Guard Stability Engine"
+                            "Sarafu rasmi ya Tanzania (TSh) na makato otomatiki ya Kutoa, Kutuma & Lipa Namba",
+                            "Tanzania Shilling (TSh) focus with automatic Cash-Out, Send & Lipa Namba fees"
                         )
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {

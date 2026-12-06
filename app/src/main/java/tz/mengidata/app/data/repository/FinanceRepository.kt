@@ -1017,7 +1017,10 @@ class FinanceRepository(
                     amount = walletOutflowAmount,
                     currency = currency,
                     operationType = detectedOp,
-                    explicitFeeOverride = feeAmount
+                    explicitFeeOverride = feeAmount,
+                    category = clean.category,
+                    description = "${clean.description} ${clean.notes}",
+                    party = clean.party
                 )
                 if (quote.totalFee > 0.005) {
                     appliedFee = quote.totalFee
@@ -1234,66 +1237,91 @@ class FinanceRepository(
         return saved
     }
 
+    /**
+     * Direct Cash-Out ("Toa Pesa Direct / Cash"): converts digital/bank wallet funds
+     * (e.g., M-Pesa, Tigo Pesa, Airtel Money, Halopesa, Benki) into physical Cash ("Taslimu").
+     * Recorded as a paired WALLET_TRANSFER_SOURCE movement so the withdrawn principal is NOT
+     * counted as an expense or purchase; only the automatic Wakala/ATM cash-out fee (if any)
+     * is logged as a network/bank fee expense on the source channel.
+     */
     suspend fun withdrawFromWallet(
         amount: Double,
         channel: String,
         description: String,
         party: String = "",
-        category: String = "Matumizi mengine",
+        category: String = "Kutoa Pesa Taslimu",
         date: String = FormatUtils.todayIso(),
         feeAmount: Double? = null
     ): Pair<TransactionEntity, Double>? {
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         if (safeAmount <= 0.005) return null
         val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
+        // Physical Cash ("Taslimu") is already Cash; cannot cash out Taslimu into Taslimu.
+        if (FormatUtils.samePaymentMethod(normalizedChannel, "Taslimu")) return null
+
         val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
-        var resolvedTxn: TransactionEntity? = null
+        val outId = "txn_${UUID.randomUUID()}"
+        val inId = "txn_${UUID.randomUUID()}"
+        val ref = "CSH-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}"
+        val nowTs = FormatUtils.nowIsoTimestamp()
+        var resolvedOutTxn: TransactionEntity? = null
         var appliedFee = 0.0
+
         db.withTransaction {
-            val rawDesc = description.trim().ifBlank { "Kutoa Pesa ($normalizedChannel)" }
+            val cleanNote = description.trim()
+            val rawDesc = if (cleanNote.isNotBlank()) {
+                "Kutoa Cash ($normalizedChannel → Taslimu) · $cleanNote"
+            } else {
+                "Kutoa Pesa Cash ($normalizedChannel → Taslimu)"
+            }
             val uniqueCheck = UniqueIdentityGuard.checkTransactionDescriptionAvailability(
                 candidateDesc = rawDesc,
                 existingTransactions = txnDao.getAll(),
                 editingTransactionId = null
             )
             val finalDesc = if (uniqueCheck.isAvailable) rawDesc else uniqueCheck.autoResolvedName
-            val rawCat = category.trim()
-            val finalCategory = if (rawCat.isBlank() || rawCat.equals("Matumizi mengine", ignoreCase = true)) {
-                CategoryAnalyticsEngine.autoMatchCategoryForText(
-                    inputText = "$finalDesc ${party.trim()}".trim(),
-                    categories = categoryDao.getAll(),
-                    preferredType = "expense"
-                )?.category?.name ?: "Matumizi mengine"
-            } else {
-                rawCat
-            }
-            val txn = TransactionEntity(
-                id = "txn_${UUID.randomUUID()}",
+            val cashCategory = "Kutoa Pesa Taslimu"
+            val partyNote = party.trim().takeIf { it.isNotBlank() }?.let { " · Wakala/ATM: $it" }.orEmpty()
+
+            val outTxn = TransactionEntity(
+                id = outId,
                 type = "expense",
                 date = cleanDate,
                 description = finalDesc,
-                party = party.trim(),
-                category = finalCategory,
+                party = "Taslimu",
+                category = cashCategory,
                 amount = safeAmount,
                 method = normalizedChannel,
-                reference = "WAL-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}",
-                notes = "Pesa imetoka moja kwa moja kwenye Wallet ($normalizedChannel).",
-                source = AutoAccountingEngine.WALLET_SOURCE,
-                createdAt = FormatUtils.nowIsoTimestamp()
+                reference = ref,
+                notes = "Kutoa pesa Cash (Taslimu) kutoka $normalizedChannel — si matumizi wala manunuzi.$partyNote",
+                source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                linkedId = inId,
+                createdAt = nowTs
             )
-            txnDao.upsert(txn)
-            resolvedTxn = txn
-            val detectedOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
-                channel = normalizedChannel,
+            val inTxn = TransactionEntity(
+                id = inId,
+                type = "income",
+                date = cleanDate,
                 description = finalDesc,
-                party = party,
-                fallback = FeeOperationType.CASH_OUT
+                party = normalizedChannel,
+                category = cashCategory,
+                amount = safeAmount,
+                method = "Taslimu",
+                reference = ref,
+                notes = "Pesa Cash (Taslimu) imepokelewa baada ya kutoa kutoka $normalizedChannel.$partyNote",
+                source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                linkedId = outId,
+                createdAt = nowTs
             )
+            txnDao.upsert(outTxn)
+            txnDao.upsert(inTxn)
+            resolvedOutTxn = outTxn
+
             val quote = NetworkFeeEngine.resolveAutomaticFee(
                 channel = normalizedChannel,
                 amount = safeAmount,
                 currency = currentCurrencyLocked(),
-                operationType = detectedOp,
+                operationType = FeeOperationType.CASH_OUT,
                 explicitFeeOverride = feeAmount
             )
             if (quote.totalFee > 0.005) {
@@ -1301,14 +1329,14 @@ class FinanceRepository(
                 insertNetworkFeeLocked(
                     feeAmount = quote.totalFee,
                     channel = normalizedChannel,
-                    contextLabel = txn.description,
+                    contextLabel = outTxn.description,
                     date = cleanDate,
-                    linkedTxnId = txn.id,
+                    linkedTxnId = outTxn.id,
                     noteOverride = quote.buildAutoFeeNote()
                 )
             }
         }
-        val saved = resolvedTxn ?: return null
+        val saved = resolvedOutTxn ?: return null
         scheduleAutoBackup()
         return saved to appliedFee
     }
@@ -2037,7 +2065,10 @@ class FinanceRepository(
             amount = bill.amount,
             currency = currentCurrencyLocked(),
             operationType = detectedBillOp,
-            explicitFeeOverride = explicitFeeOverride
+            explicitFeeOverride = explicitFeeOverride,
+            category = bill.category,
+            description = "${bill.name} ${bill.notes}",
+            party = bill.payee
         )
         if (quote.totalFee > 0.005) {
             insertNetworkFeeLocked(
@@ -3407,7 +3438,10 @@ class FinanceRepository(
                 amount = paidAmt,
                 currency = currency,
                 operationType = detectedPendingOp,
-                explicitFeeOverride = null
+                explicitFeeOverride = null,
+                category = pending.category,
+                description = "${pending.description} ${pending.details}",
+                party = pending.party
             )
             if (quote.totalFee > 0.005) {
                 insertNetworkFeeLocked(
@@ -3456,7 +3490,10 @@ class FinanceRepository(
                     amount = ledgerTxn.amount,
                     currency = currency,
                     operationType = detectedCompleteOp,
-                    explicitFeeOverride = null
+                    explicitFeeOverride = null,
+                    category = pending.category,
+                    description = "${pending.description} ${pending.details}",
+                    party = pending.party
                 )
                 if (quote.totalFee > 0.005) {
                     insertNetworkFeeLocked(

@@ -202,13 +202,74 @@ fun NetworkBankFeeInputSection(
     language: AppLanguage,
     defaultOperation: FeeOperationType = FeeOperationType.CASH_OUT,
     contextText: String = "",
-    compact: Boolean = false
+    compact: Boolean = false,
+    category: String = ""
 ) {
     val channelType = NetworkFeeEngine.classifyChannel(channel)
     if (channelType == FeeChannelType.NONE) return
 
     val colors = LocalMengiColors.current
     val localizedChannel = FormatUtils.localizedMethod(channel, language)
+    val isFeeExempt = remember(category, contextText) {
+        NetworkFeeEngine.isFeeExemptPurchase(category = category, description = contextText)
+    }
+
+    if (isFeeExempt) {
+        LaunchedEffect(isFeeExempt, channel, mainAmount) {
+            if (feeText != "0") {
+                onFeeTextChange("0")
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(if (compact) 14.dp else 16.dp),
+            color = colors.subtleSurface,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("network_fee_exempt_banner")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 8.dp else 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = tr(
+                            language,
+                            "Hakuna Makato (Bando / Intaneti & Simu)",
+                            "No Network Fee (Internet Bundle / Phone)"
+                        ),
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = tr(
+                            language,
+                            "Kununua bando la intaneti au kulipia Intaneti & Simu kwenye $localizedChannel hakuna makato yoyote.",
+                            "Buying internet bundles or paying Internet & Phone via $localizedChannel has zero fees."
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+                StatusPill(
+                    text = tr(language, "TSh 0 · BURE", "TSh 0 · FREE"),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        return
+    }
+
     val effectiveDefaultOp = remember(channel, defaultOperation) {
         if (FormatUtils.samePaymentMethod(channel, "Lipa Namba")) {
             FeeOperationType.PAY_LIPA_NAMBA
@@ -554,32 +615,39 @@ fun WalletWithdrawSheet(
             }
         )
     }
-    var selectedChannel by remember { mutableStateOf(FormatUtils.normalizePaymentMethod(initialChannel)) }
+    val nonCashChannels = remember {
+        FormatUtils.paymentMethods.filter { !FormatUtils.samePaymentMethod(it, "Taslimu") }
+    }
+    val preferredCashOutChannel = remember(channels, nonCashChannels) {
+        channels.firstOrNull { !FormatUtils.samePaymentMethod(it.channelKey, "Taslimu") && it.balance > 0.0 }?.channelKey
+            ?: nonCashChannels.firstOrNull()
+            ?: "M-Pesa"
+    }
+    var selectedChannel by remember {
+        val normalizedInit = FormatUtils.normalizePaymentMethod(initialChannel)
+        mutableStateOf(
+            if (initialMode == WalletWithdrawMode.GENERAL && FormatUtils.samePaymentMethod(normalizedInit, "Taslimu")) {
+                preferredCashOutChannel
+            } else {
+                normalizedInit
+            }
+        )
+    }
     var amountText by remember { mutableStateOf("") }
     var feeText by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var party by remember { mutableStateOf("") }
     var selectedHouseholdBillId by remember { mutableStateOf<String?>(null) }
-    var selectedCategory by remember { mutableStateOf("Matumizi mengine") }
 
-    val availableExpenseCategories = remember(categories) {
-        (categories.filter { !it.isIncome } + CategoryAnalyticsEngine.defaultCategories().filter { !it.isIncome })
-            .distinctBy { it.name.lowercase() }
-    }
-    val autoMatchedCategory = remember(description, availableExpenseCategories, modeIndex) {
-        if (modeIndex == 2 && description.isNotBlank()) {
-            CategoryAnalyticsEngine.autoMatchCategoryForText(
-                inputText = description,
-                categories = availableExpenseCategories,
-                preferredType = "expense"
-            )
-        } else {
-            null
-        }
+    val visibleChannels = remember(modeIndex, nonCashChannels) {
+        if (modeIndex == 2) nonCashChannels else FormatUtils.paymentMethods
     }
 
     val selectedChannelBalance = remember(channels, selectedChannel) {
         channels.firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, selectedChannel) }?.balance ?: 0.0
+    }
+    val cashBalance = remember(channels) {
+        channels.firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, "Taslimu") }?.balance ?: 0.0
     }
 
     ModalBottomSheet(
@@ -606,12 +674,15 @@ fun WalletWithdrawSheet(
                 options = listOf(
                     tr(language, "Depends", "Depends"),
                     tr(language, "Household Bill", "Household Bill"),
-                    tr(language, "Kawaida", "Direct")
+                    tr(language, "Direct (Cash)", "Direct (Cash)")
                 ),
                 selectedIndex = modeIndex,
                 onSelect = { idx ->
                     modeIndex = idx
                     if (idx != 1) selectedHouseholdBillId = null
+                    if (idx == 2 && FormatUtils.samePaymentMethod(selectedChannel, "Taslimu")) {
+                        selectedChannel = preferredCashOutChannel
+                    }
                 },
                 testTags = listOf(
                     "wallet_withdraw_mode_depends",
@@ -656,8 +727,8 @@ fun WalletWithdrawSheet(
                             )
                             else -> tr(
                                 language,
-                                "Inakata pesa moja kwa moja kwenye njia ya Wallet uliyochagua.",
-                                "Deducts directly from your selected Wallet account."
+                                "Kutoa Direct kunahamisha pesa kutoka ${FormatUtils.localizedMethod(selectedChannel, language)} kuja pesa Cash (Taslimu — Salio sasa: ${FormatUtils.formatMoney(cashBalance, currency)}). SI matumizi wala manunuzi; ni makato ya Wakala/ATM pekee yatakayorekodiwa kama gharama.",
+                                "Direct withdrawal cashes out from ${FormatUtils.localizedMethod(selectedChannel, language)} into physical Cash (Taslimu — Current: ${FormatUtils.formatMoney(cashBalance, currency)}). NOT counted as spending or a purchase; only the agent/ATM fee applies."
                             )
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -672,7 +743,11 @@ fun WalletWithdrawSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = tr(language, "Toa Kutoka Wallet", "Withdraw From Wallet"),
+                    text = if (modeIndex == 2) {
+                        tr(language, "Toa Cash Kutoka", "Cash Out From")
+                    } else {
+                        tr(language, "Toa Kutoka Wallet", "Withdraw From Wallet")
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -691,7 +766,7 @@ fun WalletWithdrawSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FormatUtils.paymentMethods.forEach { ch ->
+                visibleChannels.forEach { ch ->
                     FilterChip(
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                         onClick = {
@@ -775,33 +850,23 @@ fun WalletWithdrawSheet(
                 currency = currency,
                 language = language,
                 defaultOperation = when {
+                    modeIndex == 2 -> FeeOperationType.CASH_OUT
                     FormatUtils.samePaymentMethod(selectedChannel, "Lipa Namba") -> FeeOperationType.PAY_LIPA_NAMBA
                     modeIndex == 1 -> FeeOperationType.SEND_SAME_NETWORK
                     else -> FeeOperationType.CASH_OUT
                 },
-                contextText = "$description $party"
+                contextText = if (modeIndex == 2) "kutoa pesa wakala cash out" else "$description $party"
             )
 
             OutlinedTextField(
                 value = description,
-                onValueChange = { newVal ->
-                    description = newVal
-                    if (modeIndex == 2 && newVal.isNotBlank()) {
-                        CategoryAnalyticsEngine.autoMatchCategoryForText(
-                            inputText = newVal,
-                            categories = availableExpenseCategories,
-                            preferredType = "expense"
-                        )?.let { matched ->
-                            selectedCategory = matched.category.name
-                        }
-                    }
-                },
+                onValueChange = { description = it },
                 label = {
                     Text(
                         when (modeIndex) {
                             0 -> tr(language, "Maelezo (Mf. Pesa ya wiki / Binafsi)", "Note (e.g. Weekly personal cash)")
                             1 -> tr(language, "Jina la Bili ya Nyumbani (Mf. Umeme, Chakula)", "Household Bill Title (e.g. Electricity, Groceries)")
-                            else -> tr(language, "Maelezo", "Description")
+                            else -> tr(language, "Maelezo (Hiari · Mf. Wakala Kariakoo / ATM)", "Note (Optional · e.g. Agent / ATM)")
                         }
                     )
                 },
@@ -813,26 +878,12 @@ fun WalletWithdrawSheet(
                     .testTag("wallet_withdraw_desc_input")
             )
 
-            if (modeIndex == 2) {
-                AutoCategoryMatchPill(
-                    match = autoMatchedCategory,
-                    language = language,
-                    testTag = "wallet_withdraw_auto_cat_pill"
-                )
-            }
-
-            if (modeIndex != 0) {
+            if (modeIndex == 1) {
                 OutlinedTextField(
                     value = party,
                     onValueChange = { party = it },
                     label = {
-                        Text(
-                            if (modeIndex == 1) {
-                                tr(language, "Mpokeaji / Mhusika (Hiari)", "Recipient / Payee (Optional)")
-                            } else {
-                                tr(language, "Mhusika (Hiari)", "Party (Optional)")
-                            }
-                        )
+                        Text(tr(language, "Mpokeaji / Mhusika (Hiari)", "Recipient / Payee (Optional)"))
                     },
                     singleLine = true,
                     shape = OneUiFieldShape,
@@ -846,9 +897,10 @@ fun WalletWithdrawSheet(
             } else {
                 0.0
             }
+            val canConfirmCashOut = parsedAmount > 0.0 && (modeIndex != 2 || !FormatUtils.samePaymentMethod(selectedChannel, "Taslimu"))
             Button(
                 onClick = {
-                    if (parsedAmount > 0.0) {
+                    if (canConfirmCashOut) {
                         when (modeIndex) {
                             0 -> onWithdrawToDepends(parsedAmount, selectedChannel, description, parsedFee)
                             1 -> onWithdrawForHouseholdBill(
@@ -863,14 +915,14 @@ fun WalletWithdrawSheet(
                                 parsedAmount,
                                 selectedChannel,
                                 description,
-                                party,
-                                selectedCategory,
+                                "",
+                                "Kutoa Pesa Taslimu",
                                 parsedFee
                             )
                         }
                     }
                 },
-                enabled = parsedAmount > 0.0,
+                enabled = canConfirmCashOut,
                 shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -881,7 +933,7 @@ fun WalletWithdrawSheet(
                     text = when (modeIndex) {
                         0 -> tr(language, "Weka Kwenye Depends", "Move to Depends")
                         1 -> tr(language, "Lipa Bili ya Nyumbani", "Pay Household Bill")
-                        else -> tr(language, "Toa Kwenye Wallet", "Withdraw from Wallet")
+                        else -> tr(language, "Toa Pesa Cash (Taslimu)", "Withdraw to Cash")
                     },
                     fontWeight = FontWeight.Bold
                 )
