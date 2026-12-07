@@ -89,6 +89,8 @@ import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
+import tz.mengidata.app.data.accounting.CategoryAnalyticsReport
+import tz.mengidata.app.data.accounting.CategoryBreakdownItem
 import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartyRole
@@ -103,7 +105,6 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
-import tz.mengidata.app.ui.components.CategoryAnalyticsCard
 import tz.mengidata.app.ui.components.CategoryManagerSheet
 import tz.mengidata.app.ui.components.CompactCategoryPickerField
 import tz.mengidata.app.ui.components.ConfirmActionDialog
@@ -121,10 +122,12 @@ import tz.mengidata.app.ui.components.PendingConversationListCard
 import tz.mengidata.app.ui.components.PendingTransactionDetailPopup
 import tz.mengidata.app.ui.components.PendingTransactionsSummaryCard
 import tz.mengidata.app.ui.components.PeriodSelectorRow
+import tz.mengidata.app.ui.components.QuickCategoryIconColorPickerDialog
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.accessibleCategoryAccent
 import tz.mengidata.app.ui.components.bucketVisualColors
+import tz.mengidata.app.ui.components.categoryAnalyticsLazyItems
 import tz.mengidata.app.ui.components.categoryIconForKey
 import tz.mengidata.app.ui.components.categoryIconForName
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
@@ -137,6 +140,7 @@ fun TransactionsScreen(
     transactions: List<TransactionEntity>,
     pendingTransactions: List<PendingTransactionEntity> = emptyList(),
     categories: List<TransactionCategoryEntity>,
+    categoryAnalytics: CategoryAnalyticsReport? = null,
     knownParties: List<PartySummary> = emptyList(),
     selectedPeriod: PeriodFilter,
     selectedPastMonthKey: String = FormatUtils.previousMonthKey(),
@@ -193,7 +197,13 @@ fun TransactionsScreen(
     var pendingDeleteTxnId by remember { mutableStateOf<String?>(null) }
     var pendingDeleteWaitingId by remember { mutableStateOf<String?>(null) }
 
-    val filteredPending = remember(pendingTransactions, pendingSearch, pendingFilter, pendingCategoryFilter, language) {
+    var analyticsShowExpense by remember { mutableStateOf(true) }
+    var customizingAnalyticsItem by remember { mutableStateOf<CategoryBreakdownItem?>(null) }
+    var analyticsLocalIconOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var analyticsLocalColorOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+
+    val filteredPending = remember(activeTab, pendingTransactions, pendingSearch, pendingFilter, pendingCategoryFilter, language) {
+        if (activeTab != "pending") return@remember emptyList()
         val q = pendingSearch.trim().lowercase()
         pendingTransactions.filter { item ->
             val filterOk = when (pendingFilter) {
@@ -224,13 +234,15 @@ fun TransactionsScreen(
         categories.associateBy { "${it.type}:${it.name.trim().lowercase()}" }
     }
 
-    val usedCategoryNames = remember(transactions, categories) {
+    val usedCategoryNames = remember(transactions, categories, showCategoryManager) {
+        if (!showCategoryManager) return@remember emptyList()
         val fromTxns = transactions.map { it.category.trim() }.filter { it.isNotBlank() }
         val fromDb = categories.map { it.name.trim() }.filter { it.isNotBlank() }
         (fromTxns + fromDb).distinct()
     }
 
-    val effectivePastMonths = remember(completedPastMonths, transactions, language) {
+    val effectivePastMonths = remember(completedPastMonths, transactions, language, selectedPeriod) {
+        if (selectedPeriod != PeriodFilter.LAST_MONTHS) return@remember completedPastMonths
         if (completedPastMonths.isNotEmpty()) {
             completedPastMonths
         } else {
@@ -245,7 +257,9 @@ fun TransactionsScreen(
         }
     }
 
-    val analyticsReport = remember(transactions, categories, selectedPeriod, selectedPastMonthKey, activeTab) {
+    // Prefer the ViewModel's pre-computed background Dispatchers.Default CategoryAnalyticsReport
+    // so opening Ledger -> Analytics is 0ms instant with zero main-thread blocking!
+    val analyticsReport = categoryAnalytics ?: remember(transactions, categories, selectedPeriod, selectedPastMonthKey, activeTab) {
         if (activeTab == "analytics") {
             CategoryAnalyticsEngine.analyze(transactions, categories, selectedPeriod, selectedPastMonthKey)
         } else {
@@ -253,34 +267,63 @@ fun TransactionsScreen(
         }
     }
 
-    val filtered = remember(transactions, search, typeFilter, categoryFilter, selectedPeriod, selectedPastMonthKey) {
+    val analyticsRawItems = remember(analyticsReport, analyticsShowExpense) {
+        if (analyticsReport == null) emptyList()
+        else if (analyticsShowExpense) analyticsReport.expenseBreakdown else analyticsReport.incomeBreakdown
+    }
+    val analyticsVisibleItems = remember(analyticsRawItems, analyticsLocalIconOverrides, analyticsLocalColorOverrides) {
+        if (analyticsLocalIconOverrides.isEmpty() && analyticsLocalColorOverrides.isEmpty()) {
+            analyticsRawItems.take(40)
+        } else {
+            analyticsRawItems.take(40).map { item ->
+                val key = "${item.type}:${item.categoryName.lowercase()}"
+                item.copy(
+                    iconKey = analyticsLocalIconOverrides[key] ?: item.iconKey,
+                    colorHex = analyticsLocalColorOverrides[key] ?: item.colorHex
+                )
+            }
+        }
+    }
+
+    val filtered = remember(transactions, search, typeFilter, categoryFilter, selectedPeriod, selectedPastMonthKey, language) {
         val q = search.trim().lowercase()
         transactions.filter { txn ->
-            val periodOk = FormatUtils.isDateInPeriod(txn.date, selectedPeriod, selectedPastMonthKey)
-            val bucket = AutoAccountingEngine.classifyTransaction(txn)
+            if (!FormatUtils.isDateInPeriod(txn.date, selectedPeriod, selectedPastMonthKey)) return@filter false
             val matchesType = when (typeFilter) {
                 "all" -> true
-                "direct" -> txn.source != "bill" && !AutoAccountingEngine.isSavingsTransaction(txn) && !AutoAccountingEngine.isHouseholdTransaction(txn)
                 "income" -> txn.isIncome
-                "expense" -> !txn.isIncome && bucket == AutoBucket.EXPENSE
-                "household" -> bucket == AutoBucket.HOUSEHOLD_BILL || AutoAccountingEngine.isHouseholdTransaction(txn)
-                "bill" -> bucket == AutoBucket.BILL || (txn.source == "bill" && !AutoAccountingEngine.isHouseholdTransaction(txn))
-                "savings" -> bucket == AutoBucket.SAVINGS || AutoAccountingEngine.isSavingsTransaction(txn)
+                "direct" -> txn.source != "bill" && !AutoAccountingEngine.isSavingsTransaction(txn) && !AutoAccountingEngine.isHouseholdTransaction(txn)
+                "expense" -> !txn.isIncome && AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.EXPENSE
+                "household" -> AutoAccountingEngine.isHouseholdTransaction(txn) || AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.HOUSEHOLD_BILL
+                "personal" -> !txn.isIncome && !AutoAccountingEngine.isHouseholdTransaction(txn) && !AutoAccountingEngine.isSavingsTransaction(txn)
+                "bill" -> AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.BILL || (txn.source == "bill" && !AutoAccountingEngine.isHouseholdTransaction(txn))
+                "savings" -> AutoAccountingEngine.isSavingsTransaction(txn) || AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.SAVINGS
                 else -> true
             }
+            if (!matchesType) return@filter false
+            val effectiveCat = txn.category.trim().ifBlank {
+                when {
+                    txn.isIncome -> "Mapato mengine"
+                    AutoAccountingEngine.isHouseholdTransaction(txn) -> AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                    AutoAccountingEngine.isSavingsTransaction(txn) -> "Akiba"
+                    else -> "Matumizi mengine"
+                }
+            }
             val matchesCategory = categoryFilter == null ||
-                txn.category.trim().equals(categoryFilter, ignoreCase = true)
-            val matchesQuery = q.isEmpty() ||
+                effectiveCat.equals(categoryFilter, ignoreCase = true) ||
+                UniqueIdentityGuard.isSameCategoryIdentity(effectiveCat, categoryFilter!!)
+            if (!matchesCategory) return@filter false
+            q.isEmpty() ||
                 txn.description.lowercase().contains(q) ||
                 txn.party.lowercase().contains(q) ||
                 txn.category.lowercase().contains(q) ||
                 FormatUtils.localizedCategory(txn.category, language).lowercase().contains(q) ||
                 txn.reference.lowercase().contains(q)
-            periodOk && matchesType && matchesCategory && matchesQuery
         }
     }
 
-    val groupedByDate = remember(filtered) {
+    val groupedByDate = remember(activeTab, filtered) {
+        if (activeTab != "list") return@remember emptyList()
         filtered
             .groupBy { it.date.ifBlank { FormatUtils.todayIso() } }
             .entries
@@ -288,10 +331,18 @@ fun TransactionsScreen(
             .map { it.key to it.value }
     }
 
-    val totalIn = remember(filtered) { filtered.filter { it.isIncome }.sumOf { it.amount } }
-    val totalOut = remember(filtered) { filtered.filter { !it.isIncome }.sumOf { it.amount } }
+    val (totalIn, totalOut) = remember(activeTab, filtered) {
+        if (activeTab != "list") return@remember (0.0 to 0.0)
+        var inc = 0.0
+        var out = 0.0
+        for (t in filtered) {
+            if (t.isIncome) inc += t.amount else out += t.amount
+        }
+        inc to out
+    }
     val netFiltered = totalIn - totalOut
-    val openPendingIncoming = remember(pendingTransactions) {
+    val openPendingIncoming = remember(activeTab, pendingTransactions) {
+        if (activeTab != "list") return@remember emptyList()
         pendingTransactions.filter { it.isIncome && !it.isFullyPaid }.sortedBy { it.expectedDate }
     }
     val colors = LocalMengiColors.current
@@ -615,39 +666,26 @@ fun TransactionsScreen(
                     }
                 }
             } else if (activeTab == "analytics" && analyticsReport != null) {
-
-                item(key = "analytics_breakdown") {
-                    CategoryAnalyticsCard(
-                        report = analyticsReport,
-                        currency = currency,
-                        language = language,
-                        maxVisibleItems = 25,
-                        onCategoryClick = { catName, catType ->
-                            categoryFilter = catName
-                            typeFilter = if (catType == "income") "income" else "all"
-                            activeTab = "list"
-                        },
-                        onManageCategories = {
-                            categoryManagerInitialType = "expense"
-                            showCategoryManager = true
-                        },
-                        onExportCategoryCsv = { onExportCategoryAnalyticsCsv(selectedPeriod) },
-                        onQuickCustomizeCategory = { catName, catType, newIcon, newColor ->
-                            val existing = categories.firstOrNull {
-                                it.type == catType && it.name.equals(catName, ignoreCase = true)
-                            }
-                            val entity = (existing ?: tz.mengidata.app.data.db.TransactionCategoryEntity(
-                                id = "",
-                                name = catName,
-                                type = catType
-                            )).copy(
-                                iconKey = newIcon,
-                                colorHex = newColor
-                            )
-                            onSaveCategory(entity, existing?.name)
-                        }
-                    )
-                }
+                categoryAnalyticsLazyItems(
+                    report = analyticsReport,
+                    showExpense = analyticsShowExpense,
+                    onSelectShowExpense = { analyticsShowExpense = it },
+                    visibleItems = analyticsVisibleItems,
+                    totalCategoryCount = analyticsRawItems.size,
+                    currency = currency,
+                    language = language,
+                    onCategoryClick = { catName, catType ->
+                        categoryFilter = catName
+                        typeFilter = if (catType == "income") "income" else "all"
+                        activeTab = "list"
+                    },
+                    onCustomizeItem = { item -> customizingAnalyticsItem = item },
+                    onManageCategories = {
+                        categoryManagerInitialType = if (analyticsShowExpense) "expense" else "income"
+                        showCategoryManager = true
+                    },
+                    onExportCategoryCsv = { onExportCategoryAnalyticsCsv(selectedPeriod) }
+                )
             } else {
                 // 2026 3-Column Solid Ledger Summary Bento Card
                 item(key = "summary_strip") {
@@ -872,6 +910,7 @@ fun TransactionsScreen(
                                 "income" to tr(language, "Mapato", "Income"),
                                 "expense" to tr(language, "Matumizi Yangu", "My Expenses"),
                                 "household" to tr(language, "Bili ya Nyumbani", "Household Bill"),
+                                "personal" to tr(language, "Bili Binafsi", "Personal Bill"),
                                 "savings" to tr(language, "Akiba", "Savings"),
                                 "bill" to tr(language, "Bili Zangu", "My Bills"),
                                 "direct" to tr(language, "Miamala Pekee", "Direct Only")
@@ -1150,6 +1189,32 @@ fun TransactionsScreen(
                 showPendingEditor = false
                 editingPending = null
             }
+        )
+    }
+
+    customizingAnalyticsItem?.let { target ->
+        QuickCategoryIconColorPickerDialog(
+            item = target,
+            language = language,
+            onApply = { newIconKey, newColorHex ->
+                val mapKey = "${target.type}:${target.categoryName.lowercase()}"
+                analyticsLocalIconOverrides = analyticsLocalIconOverrides + (mapKey to newIconKey)
+                analyticsLocalColorOverrides = analyticsLocalColorOverrides + (mapKey to newColorHex)
+                val existing = categories.firstOrNull {
+                    it.type == target.type && it.name.equals(target.categoryName, ignoreCase = true)
+                }
+                val entity = (existing ?: TransactionCategoryEntity(
+                    id = "",
+                    name = target.categoryName,
+                    type = target.type
+                )).copy(
+                    iconKey = newIconKey,
+                    colorHex = newColorHex
+                )
+                onSaveCategory(entity, existing?.name)
+                customizingAnalyticsItem = null
+            },
+            onDismiss = { customizingAnalyticsItem = null }
         )
     }
 

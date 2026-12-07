@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -100,6 +101,7 @@ import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.Hardware
 import androidx.compose.material.icons.rounded.HeadsetMic
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.HomeWork
 import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.Icecream
@@ -208,6 +210,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.CategoryAnalyticsReport
 import tz.mengidata.app.data.accounting.CategoryBreakdownItem
@@ -621,12 +624,16 @@ fun CategoryAnalyticsCard(
 
     val rawItems = if (showExpense) report.expenseBreakdown else report.incomeBreakdown
     val items = remember(rawItems, localIconOverrides, localColorOverrides) {
-        rawItems.map { item ->
-            val key = "${item.type}:${item.categoryName.lowercase()}"
-            item.copy(
-                iconKey = localIconOverrides[key] ?: item.iconKey,
-                colorHex = localColorOverrides[key] ?: item.colorHex
-            )
+        if (localIconOverrides.isEmpty() && localColorOverrides.isEmpty()) {
+            rawItems
+        } else {
+            rawItems.map { item ->
+                val key = "${item.type}:${item.categoryName.lowercase()}"
+                item.copy(
+                    iconKey = localIconOverrides[key] ?: item.iconKey,
+                    colorHex = localColorOverrides[key] ?: item.colorHex
+                )
+            }
         }
     }
     val activeTotal = if (showExpense) report.totalExpense else report.totalIncome
@@ -642,15 +649,16 @@ fun CategoryAnalyticsCard(
                 Text(
                     text = tr(language, "Uchambuzi wa Makundi", "Category Breakdown"),
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = tr(
                         language,
-                        "Gusa aikoni au rangi kubadili (${CategoryAnalyticsEngine.iconKeyOptions.size} aikoni · ${CategoryAnalyticsEngine.paletteHexOptions.size} rangi)",
-                        "Tap any icon or color to customize (${CategoryAnalyticsEngine.iconKeyOptions.size} icons · ${CategoryAnalyticsEngine.paletteHexOptions.size} colors)"
+                        "Gusa aikoni au rangi kubadilisha mwonekano",
+                        "Tap any icon or color to customize"
                     ),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -704,55 +712,47 @@ fun CategoryAnalyticsCard(
                 tr(language, "Mapato (${report.incomeBreakdown.size})", "Income (${report.incomeBreakdown.size})")
             ),
             selectedIndex = if (showExpense) 0 else 1,
-            onSelect = { showExpense = it == 0 },
+            onSelect = { showExpense = (it == 0) },
             testTags = listOf("analytics_tab_expense", "analytics_tab_income")
         )
 
         Spacer(Modifier.height(14.dp))
 
-        if (visibleItems.isEmpty()) {
-            Surface(
-                color = colors.subtleSurface,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = tr(
-                        language,
-                        "Hakuna miamala katika kipindi hiki bado.",
-                        "No categorized transactions in this period yet."
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp)
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (showExpense) {
-                        tr(language, "Jumla ya Matumizi", "Total Expenses")
-                    } else {
-                        tr(language, "Jumla ya Mapato", "Total Income")
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = FormatUtils.formatMoney(activeTotal, currency),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (showExpense) colors.expense else colors.income
-                )
-            }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (showExpense) tr(language, "Jumla ya Matumizi", "Total Expenses")
+                else tr(language, "Jumla ya Mapato", "Total Income"),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = FormatUtils.formatMoney(activeTotal, currency),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (showExpense) colors.expense else colors.income
+            )
+        }
 
+        if (items.isEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = tr(
+                    language,
+                    "Hakuna data ya makundi katika kipindi hiki bado.",
+                    "No category data in this period yet."
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
             Spacer(Modifier.height(10.dp))
 
             // Multi-Segment One UI Pill Proportion Bar
+            val barItems = remember(items) { items.take(10) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -761,7 +761,7 @@ fun CategoryAnalyticsCard(
                     .background(colors.subtleSurface),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                visibleItems.forEach { item ->
+                barItems.forEach { item ->
                     val segColor = accessibleCategoryAccent(item.colorHex)
                     val weight = (item.sharePercent / 100f).coerceAtLeast(0.03f)
                     Box(
@@ -775,13 +775,14 @@ fun CategoryAnalyticsCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // Interactive Icon + Color Legend Strip for all visible categories
+            // Interactive Icon + Color Legend Strip (capped to top 8)
+            val legendItems = remember(items) { items.take(8) }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                visibleItems.forEach { item ->
+                legendItems.forEach { item ->
                     val chipColor = accessibleCategoryAccent(item.colorHex)
                     val displayName = FormatUtils.localizedCategory(item.categoryName, language)
                     Surface(
@@ -791,7 +792,7 @@ fun CategoryAnalyticsCard(
                         border = BorderStroke(1.dp, chipColor.copy(alpha = 0.48f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
@@ -805,12 +806,12 @@ fun CategoryAnalyticsCard(
                                 imageVector = categoryIconForKey(item.iconKey),
                                 contentDescription = null,
                                 tint = chipColor,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = displayName,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -834,16 +835,17 @@ fun CategoryAnalyticsCard(
                 }
             }
 
-            if (items.size > visibleItems.size) {
-                Spacer(Modifier.height(10.dp))
+            if (items.size > maxVisibleItems) {
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = tr(
                         language,
-                        "+ makundi mengine ${items.size - visibleItems.size}",
-                        "+ ${items.size - visibleItems.size} more categories"
+                        "+ makundi mengine ${items.size - maxVisibleItems}",
+                        "+ ${items.size - maxVisibleItems} more categories"
                     ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -862,6 +864,247 @@ fun CategoryAnalyticsCard(
             },
             onDismiss = { customizingItem = null }
         )
+    }
+}
+
+/**
+ * High-performance, truly lazy-virtualized Ledger Analytics section for [LazyColumn].
+ * Emits a lightweight summary card + individual lazy category items so Compose only measures
+ * and lays out the visible viewport rows instead of inflating 25+ rows in a single frame.
+ */
+fun LazyListScope.categoryAnalyticsLazyItems(
+    report: CategoryAnalyticsReport,
+    showExpense: Boolean,
+    onSelectShowExpense: (Boolean) -> Unit,
+    visibleItems: List<CategoryBreakdownItem>,
+    totalCategoryCount: Int,
+    currency: String,
+    language: AppLanguage,
+    onCategoryClick: (categoryName: String, type: String) -> Unit,
+    onCustomizeItem: (CategoryBreakdownItem) -> Unit,
+    onManageCategories: () -> Unit,
+    onExportCategoryCsv: () -> Unit
+) {
+    item(key = "analytics_summary_header", contentType = "analytics_header") {
+        val colors = LocalMengiColors.current
+        val activeTotal = if (showExpense) report.totalExpense else report.totalIncome
+        val barItems = remember(visibleItems) { visibleItems.take(10) }
+        val legendItems = remember(visibleItems) { visibleItems.take(8) }
+
+        MengiCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr(language, "Uchambuzi wa Makundi", "Category Breakdown"),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = tr(
+                            language,
+                            "Gusa aikoni au rangi kubadilisha mwonekano",
+                            "Tap any icon or color to customize"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        onClick = onExportCategoryCsv,
+                        shape = CircleShape,
+                        color = colors.subtleSurface,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("export_category_analytics_csv_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.TableChart,
+                                contentDescription = tr(language, "Hamisha CSV ya makundi", "Export category CSV"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onManageCategories,
+                        shape = CircleShape,
+                        color = colors.subtleSurface,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("manage_categories_icon_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Category,
+                                contentDescription = tr(language, "Simamia makundi", "Manage categories"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            OneUiSegmentedTabs(
+                options = listOf(
+                    tr(language, "Matumizi (${report.expenseBreakdown.size})", "Expenses (${report.expenseBreakdown.size})"),
+                    tr(language, "Mapato (${report.incomeBreakdown.size})", "Income (${report.incomeBreakdown.size})")
+                ),
+                selectedIndex = if (showExpense) 0 else 1,
+                onSelect = { onSelectShowExpense(it == 0) },
+                testTags = listOf("analytics_tab_expense", "analytics_tab_income")
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (showExpense) tr(language, "Jumla ya Matumizi", "Total Expenses")
+                    else tr(language, "Jumla ya Mapato", "Total Income"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = FormatUtils.formatMoney(activeTotal, currency),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (showExpense) colors.expense else colors.income
+                )
+            }
+
+            if (barItems.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(12.dp)
+                        .clip(CircleShape)
+                        .background(colors.subtleSurface),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    barItems.forEach { item ->
+                        val segColor = accessibleCategoryAccent(item.colorHex)
+                        val weight = (item.sharePercent / 100f).coerceAtLeast(0.03f)
+                        Box(
+                            modifier = Modifier
+                                .weight(weight)
+                                .fillMaxHeight()
+                                .background(segColor)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    legendItems.forEach { item ->
+                        val chipColor = accessibleCategoryAccent(item.colorHex)
+                        val displayName = FormatUtils.localizedCategory(item.categoryName, language)
+                        Surface(
+                            onClick = { onCustomizeItem(item) },
+                            shape = CircleShape,
+                            color = chipColor.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                            border = BorderStroke(1.dp, chipColor.copy(alpha = 0.48f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(chipColor)
+                                )
+                                Icon(
+                                    imageVector = categoryIconForKey(item.iconKey),
+                                    contentDescription = null,
+                                    tint = chipColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = displayName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (visibleItems.isEmpty()) {
+        item(key = "analytics_empty_state", contentType = "analytics_empty") {
+            MengiCard {
+                Text(
+                    text = tr(
+                        language,
+                        "Hakuna data ya makundi katika kipindi hiki bado.",
+                        "No category data in this period yet."
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    } else {
+        itemsIndexed(
+            items = visibleItems,
+            key = { _, item -> "analytics_cat_${item.type}_${item.categoryName}" },
+            contentType = { _, _ -> "analytics_cat_row" }
+        ) { _, item ->
+            MengiCard(contentPadding = 14.dp) {
+                CategoryBreakdownRow(
+                    item = item,
+                    currency = currency,
+                    language = language,
+                    onClick = { onCategoryClick(item.categoryName, item.type) },
+                    onCustomizeIconAndColor = { onCustomizeItem(item) }
+                )
+            }
+        }
+
+        if (totalCategoryCount > visibleItems.size) {
+            item(key = "analytics_more_footer", contentType = "analytics_footer") {
+                Text(
+                    text = tr(
+                        language,
+                        "+ makundi mengine ${totalCategoryCount - visibleItems.size}",
+                        "+ ${totalCategoryCount - visibleItems.size} more categories"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+            }
+        }
     }
 }
 
@@ -898,7 +1141,7 @@ private fun CategoryBreakdownRow(
             .then(
                 if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
             )
-            .padding(vertical = 3.dp, horizontal = 2.dp),
+            .padding(vertical = 2.dp, horizontal = 2.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Row(
@@ -908,12 +1151,12 @@ private fun CategoryBreakdownRow(
         ) {
             val surfaceColor = MaterialTheme.colorScheme.surface
             val solidIconTileBg = remember(surfaceColor, accent, colors.isDark) {
-                lerp(surfaceColor, accent, if (colors.isDark) 0.26f else 0.16f)
+                lerp(surfaceColor, accent, if (colors.isDark) 0.24f else 0.14f)
             }
             // Tappable Icon & Color Badge with live color dot
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(46.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(solidIconTileBg)
                     .border(1.2.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
@@ -948,8 +1191,8 @@ private fun CategoryBreakdownRow(
                 ) {
                     Text(
                         text = displayCategory,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -959,7 +1202,7 @@ private fun CategoryBreakdownRow(
                         Surface(
                             onClick = onCustomizeIconAndColor,
                             shape = CircleShape,
-                            color = accent.copy(alpha = if (colors.isDark) 0.24f else 0.13f),
+                            color = accent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
                             modifier = Modifier.height(22.dp)
                         ) {
                             Row(
@@ -976,6 +1219,7 @@ private fun CategoryBreakdownRow(
                                 Text(
                                     text = iconSubtitle,
                                     style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = accent,
                                     maxLines = 1
                                 )
@@ -1003,18 +1247,26 @@ private fun CategoryBreakdownRow(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = formattedTotal,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = formattedShare,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = accent
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = accent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.38f))
+                ) {
+                    Text(
+                        text = formattedShare,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
             }
         }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1035,7 +1287,7 @@ private fun CategoryBreakdownRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun QuickCategoryIconColorPickerDialog(
+fun QuickCategoryIconColorPickerDialog(
     item: CategoryBreakdownItem,
     language: AppLanguage,
     onApply: (iconKey: String, colorHex: String) -> Unit,

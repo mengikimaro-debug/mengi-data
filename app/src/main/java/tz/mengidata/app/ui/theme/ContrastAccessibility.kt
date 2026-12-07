@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
 
@@ -20,6 +21,9 @@ object ContrastAccessibility {
 
     private val PureWhite = Color(0xFFFFFFFF)
     private val DeepInk = Color(0xFF090D16)
+
+    // Bounded lock-free cache prevents repeating 10-step luminance binary searches on every Compose frame
+    private val foregroundContrastCache = ConcurrentHashMap<Long, Color>(128)
 
     /**
      * Computes exact WCAG 2.1 contrast ratio between two opaque colors (range 1.0..21.0).
@@ -51,26 +55,39 @@ object ContrastAccessibility {
         background: Color,
         minRatio: Float = WCAG_AA_NORMAL
     ): Color {
-        if (contrastRatio(preferred, background) >= minRatio) return preferred
+        val ratioBucket = (minRatio * 10f).toInt().toLong() and 0xFFL
+        val prefArgb = (preferred.value.toLong() ushr 32) and 0xFFFFFFFFL
+        val bgArgb = (background.value.toLong() ushr 32) and 0xFFFFFFFFL
+        val cacheKey = prefArgb xor (bgArgb * 31L) xor (ratioBucket shl 56)
+        foregroundContrastCache[cacheKey]?.let { return it }
 
-        val whiteRatio = contrastRatio(PureWhite, background)
-        val inkRatio = contrastRatio(DeepInk, background)
-        val targetExtreme = if (whiteRatio >= inkRatio) PureWhite else DeepInk
+        val computed = if (contrastRatio(preferred, background) >= minRatio) {
+            preferred
+        } else {
+            val whiteRatio = contrastRatio(PureWhite, background)
+            val inkRatio = contrastRatio(DeepInk, background)
+            val targetExtreme = if (whiteRatio >= inkRatio) PureWhite else DeepInk
 
-        var low = 0f
-        var high = 1f
-        var best = targetExtreme
-        repeat(10) {
-            val mid = (low + high) / 2f
-            val candidate = lerp(preferred, targetExtreme, mid)
-            if (contrastRatio(candidate, background) >= minRatio) {
-                best = candidate
-                high = mid
-            } else {
-                low = mid
+            var low = 0f
+            var high = 1f
+            var best = targetExtreme
+            repeat(10) {
+                val mid = (low + high) / 2f
+                val candidate = lerp(preferred, targetExtreme, mid)
+                if (contrastRatio(candidate, background) >= minRatio) {
+                    best = candidate
+                    high = mid
+                } else {
+                    low = mid
+                }
             }
+            best
         }
-        return best
+        if (foregroundContrastCache.size > 512) {
+            foregroundContrastCache.clear()
+        }
+        foregroundContrastCache[cacheKey] = computed
+        return computed
     }
 
     /**

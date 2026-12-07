@@ -5,6 +5,7 @@ import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
+import java.math.BigDecimal
 import java.util.Locale
 import kotlin.math.max
 
@@ -345,30 +346,65 @@ object CategoryAnalyticsEngine {
         TransactionCategoryEntity("cat_exp_other", "Mengineyo", "expense", "tag", "#4A5563", 0.0, true, today)
     )
 
+    private val cachedDefaultsBase: List<TransactionCategoryEntity> by lazy {
+        defaultCategories(today = "2026-01-01")
+    }
+
+    private val cachedDefaultLookup: Map<String, TransactionCategoryEntity> by lazy {
+        cachedDefaultsBase.associateBy { "${it.type}:${it.name.trim().lowercase(Locale.ROOT)}" }
+    }
+
     fun analyze(
         transactions: List<TransactionEntity>,
         categories: List<TransactionCategoryEntity>,
         period: PeriodFilter = PeriodFilter.ALL,
         selectedPastMonthKey: String? = null
     ): CategoryAnalyticsReport {
-        val inPeriod = transactions.filter {
-            !AutoAccountingEngine.isWalletTransfer(it) &&
-                FormatUtils.isDateInPeriod(it.date, period, selectedPastMonthKey)
-        }
-        val categoryLookup = categories.associateBy { "${it.type}:${it.name.trim().lowercase()}" }
-
-        val incomeTxns = inPeriod.filter { it.isIncome }
-        val allExpenseTxns = inPeriod.filter { !it.isIncome }
-        val householdTxns = allExpenseTxns.filter { AutoAccountingEngine.isHouseholdTransaction(it) }
-        val savingsTxns = allExpenseTxns.filter { AutoAccountingEngine.isSavingsTransaction(it) }
-        val personalExpenseTxns = allExpenseTxns.filter {
-            !AutoAccountingEngine.isHouseholdTransaction(it) && !AutoAccountingEngine.isSavingsTransaction(it)
+        val categoryLookup = HashMap<String, TransactionCategoryEntity>(categories.size * 2)
+        for (cat in categories) {
+            categoryLookup["${cat.type}:${cat.name.trim().lowercase(Locale.ROOT)}"] = cat
         }
 
-        val totalIncome = FinancialMathEngine.sumMoneyOf(incomeTxns) { it.amount }
-        val totalPersonalExpense = FinancialMathEngine.sumMoneyOf(personalExpenseTxns) { it.amount }
-        val totalHouseholdBills = FinancialMathEngine.sumMoneyOf(householdTxns) { it.amount }
-        val totalSavingsOutflow = FinancialMathEngine.sumMoneyOf(savingsTxns) { it.amount }
+        // Build ONE canonical O(1) category index shared across both income & expense breakdowns
+        val canonicalPool = UniqueIdentityGuard.deduplicateCategories(categories + cachedDefaultsBase)
+        val canonicalIndex = UniqueIdentityGuard.buildCanonicalCategoryIndex(canonicalPool)
+
+        val incomeTxns = ArrayList<TransactionEntity>()
+        val expenseTxns = ArrayList<TransactionEntity>()
+        var incomeDec = BigDecimal.ZERO
+        var personalDec = BigDecimal.ZERO
+        var householdDec = BigDecimal.ZERO
+        var savingsDec = BigDecimal.ZERO
+        var analyzedCount = 0
+
+        for (txn in transactions) {
+            if (AutoAccountingEngine.isWalletTransfer(txn)) continue
+            if (!FormatUtils.isDateInPeriod(txn.date, period, selectedPastMonthKey)) continue
+            analyzedCount++
+            val amtDec = FinancialMathEngine.toSafeDecimal(txn.amount)
+            if (txn.isIncome) {
+                incomeTxns += txn
+                incomeDec = incomeDec.add(amtDec)
+            } else {
+                expenseTxns += txn
+                when {
+                    AutoAccountingEngine.isHouseholdTransaction(txn) -> {
+                        householdDec = householdDec.add(amtDec)
+                    }
+                    AutoAccountingEngine.isSavingsTransaction(txn) -> {
+                        savingsDec = savingsDec.add(amtDec)
+                    }
+                    else -> {
+                        personalDec = personalDec.add(amtDec)
+                    }
+                }
+            }
+        }
+
+        val totalIncome = FinancialMathEngine.roundNonNegativeMoney(incomeDec)
+        val totalPersonalExpense = FinancialMathEngine.roundNonNegativeMoney(personalDec)
+        val totalHouseholdBills = FinancialMathEngine.roundNonNegativeMoney(householdDec)
+        val totalSavingsOutflow = FinancialMathEngine.roundNonNegativeMoney(savingsDec)
         val totalExpense = FinancialMathEngine.addAllMoney(totalPersonalExpense, totalHouseholdBills, totalSavingsOutflow)
 
         val incomeBreakdown = buildBreakdown(
@@ -377,16 +413,18 @@ object CategoryAnalyticsEngine {
             total = totalIncome,
             fallbackName = "Mapato mengine",
             fallbackColor = "#2C4C70",
-            lookup = categoryLookup
+            lookup = categoryLookup,
+            canonicalIndex = canonicalIndex
         )
 
         val expenseBreakdown = buildBreakdown(
-            txns = allExpenseTxns,
+            txns = expenseTxns,
             type = "expense",
             total = totalExpense,
             fallbackName = "Matumizi mengine",
             fallbackColor = "#5E4D82",
-            lookup = categoryLookup
+            lookup = categoryLookup,
+            canonicalIndex = canonicalIndex
         )
 
         return CategoryAnalyticsReport(
@@ -398,7 +436,7 @@ object CategoryAnalyticsEngine {
             totalPersonalExpense = totalPersonalExpense,
             totalHouseholdBills = totalHouseholdBills,
             totalSavingsOutflow = totalSavingsOutflow,
-            totalTransactionsAnalyzed = inPeriod.size
+            totalTransactionsAnalyzed = analyzedCount
         )
     }
 
@@ -506,11 +544,14 @@ object CategoryAnalyticsEngine {
         setOf("dstv", "azam", "startimes", "netflix", "subscription") to listOf("Mtandao & simu", "Bili Zangu")
     )
 
+    private val nonAlnumRegex = Regex("[^a-z0-9]+")
+    private val whitespaceRegex = Regex("\\s+")
+
     private fun tokenizeForAutoCategory(raw: String): List<String> = raw
         .lowercase(Locale.ROOT)
-        .replace(Regex("[^a-z0-9]+"), " ")
+        .replace(nonAlnumRegex, " ")
         .trim()
-        .split(Regex("\\s+"))
+        .split(whitespaceRegex)
         .filter { token ->
             token.isNotBlank() &&
                 token !in autoCategoryStopWords &&
@@ -535,8 +576,8 @@ object CategoryAnalyticsEngine {
 
         val normInput = cleaned
             .lowercase(Locale.ROOT)
-            .replace(Regex("[^a-z0-9]+"), " ")
-            .replace(Regex("\\s+"), " ")
+            .replace(nonAlnumRegex, " ")
+            .replace(whitespaceRegex, " ")
             .trim()
         val inputTokens = tokenizeForAutoCategory(cleaned)
         if (normInput.isBlank()) return null
@@ -550,7 +591,7 @@ object CategoryAnalyticsEngine {
             val enName = FormatUtils.localizedCategory(rawName, AppLanguage.EN).trim()
 
             val candidateNames = listOf(rawName, swName, enName)
-                .map { it.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").replace(Regex("\\s+"), " ").trim() }
+                .map { it.lowercase(Locale.ROOT).replace(nonAlnumRegex, " ").replace(whitespaceRegex, " ").trim() }
                 .filter { it.isNotBlank() }
                 .distinct()
 
@@ -654,65 +695,77 @@ object CategoryAnalyticsEngine {
         return bestMatch
     }
 
+    private class BreakdownAccumulator {
+        var amountDec: BigDecimal = BigDecimal.ZERO
+        var count: Int = 0
+    }
+
     private fun buildBreakdown(
         txns: List<TransactionEntity>,
         type: String,
         total: Double,
         fallbackName: String,
         fallbackColor: String,
-        lookup: Map<String, TransactionCategoryEntity>
+        lookup: Map<String, TransactionCategoryEntity>,
+        canonicalIndex: UniqueIdentityGuard.CanonicalCategoryIndex
     ): List<CategoryBreakdownItem> {
         if (txns.isEmpty()) return emptyList()
 
-        val defaults = defaultCategories()
-        val defaultLookup = defaults.associateBy { "${it.type}:${it.name.trim().lowercase()}" }
-        val canonicalPool = UniqueIdentityGuard.deduplicateCategories(lookup.values.toList() + defaults)
+        // Local memo map avoids re-running strip/lookup for repeated identical raw category names
+        val resolvedNameCache = HashMap<String, String>(32)
+        val accumulators = LinkedHashMap<String, BreakdownAccumulator>(24)
 
-        return txns
-            .groupBy { txn ->
-                when {
-                    type == "expense" && AutoAccountingEngine.isHouseholdTransaction(txn) -> AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                    type == "expense" && AutoAccountingEngine.isSavingsTransaction(txn) -> "Akiba"
-                    else -> {
-                        val rawCat = txn.category.trim().ifBlank { fallbackName }
+        for (txn in txns) {
+            val catName = when {
+                type == "expense" && AutoAccountingEngine.isHouseholdTransaction(txn) ->
+                    AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                type == "expense" && AutoAccountingEngine.isSavingsTransaction(txn) ->
+                    "Akiba"
+                else -> {
+                    val rawCat = txn.category.trim().ifBlank { fallbackName }
+                    resolvedNameCache.getOrPut(rawCat) {
                         val stripped = UniqueIdentityGuard.stripTrailingCloneNumber(rawCat).ifBlank { rawCat }
-                        UniqueIdentityGuard.findCanonicalCategoryFor(
-                            rawCategoryName = stripped,
-                            canonicalCategories = canonicalPool,
-                            preferredType = type
-                        )?.name ?: stripped
+                        canonicalIndex.find(stripped, preferredType = type)?.name ?: stripped
                     }
                 }
             }
-            .entries
-            .mapIndexed { idx, (catName, group) ->
-                val isHousehold = catName.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)
-                val isSavings = catName.equals("Akiba", ignoreCase = true)
-                val key = "$type:${catName.lowercase()}"
-                val meta = lookup[key] ?: defaultLookup[key]
-                val sum = FinancialMathEngine.sumMoneyOf(group) { it.amount }
-                val share = FinancialMathEngine.percentageOf(sum, total, clamp0To100 = true).toFloat()
-                val resolvedIcon = when {
-                    isHousehold -> "home"
-                    isSavings -> "savings"
-                    else -> resolveSmartIconKey(catName, meta?.iconKey)
-                }
-                val resolvedColor = when {
-                    isHousehold -> "#0E7490"
-                    isSavings -> "#4338CA"
-                    else -> resolveDistinctColorHex(catName, meta?.colorHex, idx)
-                }
-                CategoryBreakdownItem(
-                    categoryName = catName,
-                    type = type,
-                    iconKey = resolvedIcon,
-                    colorHex = resolvedColor,
-                    totalAmount = sum,
-                    transactionCount = group.size,
-                    sharePercent = share,
-                    monthlyBudget = FinancialMathEngine.safeMoney(meta?.monthlyBudget ?: 0.0)
-                )
+            val acc = accumulators.getOrPut(catName) { BreakdownAccumulator() }
+            acc.amountDec = acc.amountDec.add(FinancialMathEngine.toSafeDecimal(txn.amount))
+            acc.count++
+        }
+
+        val items = ArrayList<CategoryBreakdownItem>(accumulators.size)
+        var idx = 0
+        for ((catName, acc) in accumulators) {
+            val isHousehold = catName.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)
+            val isSavings = catName.equals("Akiba", ignoreCase = true)
+            val key = "$type:${catName.lowercase(Locale.ROOT)}"
+            val meta = lookup[key] ?: cachedDefaultLookup[key]
+            val sum = FinancialMathEngine.roundNonNegativeMoney(acc.amountDec)
+            val share = FinancialMathEngine.percentageOf(sum, total, clamp0To100 = true).toFloat()
+            val resolvedIcon = when {
+                isHousehold -> "home"
+                isSavings -> "savings"
+                else -> resolveSmartIconKey(catName, meta?.iconKey)
             }
-            .sortedByDescending { it.totalAmount }
+            val resolvedColor = when {
+                isHousehold -> "#0E7490"
+                isSavings -> "#4338CA"
+                else -> resolveDistinctColorHex(catName, meta?.colorHex, idx)
+            }
+            items += CategoryBreakdownItem(
+                categoryName = catName,
+                type = type,
+                iconKey = resolvedIcon,
+                colorHex = resolvedColor,
+                totalAmount = sum,
+                transactionCount = acc.count,
+                sharePercent = share,
+                monthlyBudget = FinancialMathEngine.safeMoney(meta?.monthlyBudget ?: 0.0)
+            )
+            idx++
+        }
+        items.sortByDescending { it.totalAmount }
+        return items
     }
 }

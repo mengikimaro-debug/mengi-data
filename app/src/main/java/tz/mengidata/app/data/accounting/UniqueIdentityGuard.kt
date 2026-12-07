@@ -95,6 +95,8 @@ object UniqueIdentityGuard {
         return compact.ifBlank { base }
     }
 
+    private val handleStripRegex = Regex("[^a-z0-9_.-]")
+
     /**
      * Formats a user-facing @handle preview (e.g. "@umeme_luku").
      */
@@ -103,9 +105,75 @@ object UniqueIdentityGuard {
         if (clean.isBlank()) return "@"
         val slug = clean
             .replace(" ", "_")
-            .replace(Regex("[^a-z0-9_.-]"), "")
+            .replace(handleStripRegex, "")
             .trim('_')
         return "@${slug.ifBlank { clean.replace(" ", "_") }}"
+    }
+
+    /**
+     * Computes the canonical lookup keys (normalized + compact across raw, stripped, SW, and EN forms)
+     * in O(1) so category deduplication and analytics grouping run in linear time.
+     */
+    fun categoryIdentityKeys(raw: String): List<String> {
+        val base = stripTrailingCloneNumber(raw)
+        if (base.isBlank()) return emptyList()
+        val keys = LinkedHashSet<String>(6)
+        fun addVariant(v: String) {
+            val norm = normalizeNameKey(v)
+            if (norm.isNotBlank()) {
+                keys += norm
+                val compact = norm.replace(nonAlnumRegex, "")
+                if (compact.length >= 2) keys += compact
+            }
+        }
+        addVariant(base)
+        val sw = FormatUtils.localizedCategory(base, AppLanguage.SW)
+        if (!sw.equals(base, ignoreCase = true)) addVariant(sw)
+        val en = FormatUtils.localizedCategory(base, AppLanguage.EN)
+        if (!en.equals(base, ignoreCase = true) && !en.equals(sw, ignoreCase = true)) addVariant(en)
+        return keys.toList()
+    }
+
+    /**
+     * Pre-built O(1) lookup index mapping any raw, localized, or numbered-clone category name
+     * to its single surviving canonical [TransactionCategoryEntity].
+     */
+    class CanonicalCategoryIndex internal constructor(
+        private val byTypedKey: Map<String, TransactionCategoryEntity>,
+        private val byAnyKey: Map<String, TransactionCategoryEntity>
+    ) {
+        fun find(rawCategoryName: String, preferredType: String? = null): TransactionCategoryEntity? {
+            if (rawCategoryName.isBlank()) return null
+            val keys = categoryIdentityKeys(rawCategoryName)
+            if (keys.isEmpty()) return null
+            val pref = preferredType?.trim()?.lowercase(Locale.ROOT)
+            if (!pref.isNullOrEmpty()) {
+                for (k in keys) {
+                    byTypedKey["$pref:$k"]?.let { return it }
+                }
+            }
+            for (k in keys) {
+                byAnyKey[k]?.let { return it }
+            }
+            return null
+        }
+    }
+
+    fun buildCanonicalCategoryIndex(
+        canonicalCategories: List<TransactionCategoryEntity>
+    ): CanonicalCategoryIndex {
+        val byTyped = HashMap<String, TransactionCategoryEntity>(canonicalCategories.size * 4)
+        val byAny = HashMap<String, TransactionCategoryEntity>(canonicalCategories.size * 4)
+        val ordered = canonicalCategories.sortedByDescending { it.isDefault }
+        for (cat in ordered) {
+            val typeKey = cat.type.trim().lowercase(Locale.ROOT)
+            val keys = categoryIdentityKeys(cat.name)
+            for (k in keys) {
+                byTyped.putIfAbsent("$typeKey:$k", cat)
+                byAny.putIfAbsent(k, cat)
+            }
+        }
+        return CanonicalCategoryIndex(byTyped, byAny)
     }
 
     fun isSameIdentity(a: String, b: String): Boolean {
@@ -615,7 +683,9 @@ object UniqueIdentityGuard {
     fun deduplicateCategories(
         categories: List<TransactionCategoryEntity>
     ): List<TransactionCategoryEntity> {
-        val result = mutableListOf<TransactionCategoryEntity>()
+        if (categories.isEmpty()) return emptyList()
+        val result = ArrayList<TransactionCategoryEntity>(categories.size)
+        val seenKeys = HashSet<String>(categories.size * 4)
         val sorted = categories.sortedWith(
             compareByDescending<TransactionCategoryEntity> { it.isDefault }
                 .thenBy { !stripTrailingCloneNumber(it.name).equals(it.name.trim(), ignoreCase = true) }
@@ -624,10 +694,17 @@ object UniqueIdentityGuard {
         for (cat in sorted) {
             val cleanBase = stripTrailingCloneNumber(cat.name)
             if (cleanBase.isBlank()) continue
-            val alreadyExists = result.any { existing -> isSameCategoryIdentity(existing.name, cat.name) }
+            val keys = categoryIdentityKeys(cleanBase)
+            if (keys.isEmpty()) continue
+            var alreadyExists = false
+            for (k in keys) {
+                if (k in seenKeys) {
+                    alreadyExists = true
+                    break
+                }
+            }
             if (!alreadyExists) {
-                // If only a numbered clone existed (e.g. "Transport 2" with no base "Transport"),
-                // promote it cleanly to its single base name ("Transport").
+                seenKeys.addAll(keys)
                 val canonical = if (!cleanBase.equals(cat.name.trim(), ignoreCase = true)) {
                     cat.copy(name = cleanBase)
                 } else {
@@ -648,13 +725,28 @@ object UniqueIdentityGuard {
         canonicalCategories: List<TransactionCategoryEntity>,
         preferredType: String? = null
     ): TransactionCategoryEntity? {
-        if (rawCategoryName.isBlank()) return null
-        val matches = canonicalCategories.filter { isSameCategoryIdentity(it.name, rawCategoryName) }
-        if (matches.isEmpty()) return null
-        if (preferredType != null) {
-            matches.firstOrNull { it.type.equals(preferredType, ignoreCase = true) }?.let { return it }
+        if (rawCategoryName.isBlank() || canonicalCategories.isEmpty()) return null
+        val targetKeys = categoryIdentityKeys(rawCategoryName)
+        if (targetKeys.isEmpty()) return null
+        val targetSet = if (targetKeys.size <= 2) null else targetKeys.toHashSet()
+        var fallbackMatch: TransactionCategoryEntity? = null
+        for (cat in canonicalCategories) {
+            val catKeys = categoryIdentityKeys(cat.name)
+            val matched = if (targetSet != null) {
+                catKeys.any { it in targetSet }
+            } else {
+                catKeys.any { ck -> targetKeys.any { it == ck } }
+            }
+            if (matched) {
+                if (preferredType != null && cat.type.equals(preferredType, ignoreCase = true)) {
+                    return cat
+                }
+                if (fallbackMatch == null || (cat.isDefault && !fallbackMatch.isDefault)) {
+                    fallbackMatch = cat
+                }
+            }
         }
-        return matches.firstOrNull { it.isDefault } ?: matches.first()
+        return fallbackMatch
     }
 
     private fun buildDescriptiveSuggestions(

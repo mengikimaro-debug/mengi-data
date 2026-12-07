@@ -73,4 +73,39 @@ class CategoryAutoHealAndDateTest {
         assertFalse(FormatUtils.isOverdue("   "))
         assertTrue(FormatUtils.isOverdue("2020-01-01"))
     }
+
+    @Test
+    fun `canonical category index and analytics engine scale cleanly on 2000 transactions`() {
+        val defaults = CategoryAnalyticsEngine.defaultCategories("2026-12-06")
+        val index = UniqueIdentityGuard.buildCanonicalCategoryIndex(defaults)
+        assertEquals("Usafiri", index.find("Transport 4", "expense")?.name)
+        assertEquals("Usafiri", index.find("Usafiri 2", "expense")?.name)
+
+        val today = FormatUtils.todayIso()
+        val categories = listOf("Transport 2", "Transport 3", "Usafiri", "Chakula", "Umeme & maji", "Mauzo ya bidhaa")
+        val txns = (1..2000).map { i ->
+            val isInc = i % 4 == 0
+            tz.mengidata.app.data.db.TransactionEntity(
+                id = "txn_$i",
+                type = if (isInc) "income" else "expense",
+                date = today,
+                description = "Entry $i",
+                category = if (isInc) "Mauzo ya bidhaa" else categories[i % 5],
+                amount = 10_000.0
+            )
+        }
+
+        val startMs = System.currentTimeMillis()
+        val report = CategoryAnalyticsEngine.analyze(txns, defaults, tz.mengidata.app.i18n.PeriodFilter.ALL)
+        val elapsedMs = System.currentTimeMillis() - startMs
+
+        assertEquals(2000, report.totalTransactionsAnalyzed)
+        // Transport 2, Transport 3, and Usafiri must all collapse into ONE canonical "Usafiri" bucket
+        val transportBuckets = report.expenseBreakdown.filter {
+            it.categoryName.equals("Usafiri", ignoreCase = true) ||
+                it.categoryName.startsWith("Transport", ignoreCase = true)
+        }
+        assertEquals(1, transportBuckets.size)
+        assertTrue("Expected analytics on 2000 txns to finish quickly, took ${elapsedMs}ms", elapsedMs < 1500L)
+    }
 }

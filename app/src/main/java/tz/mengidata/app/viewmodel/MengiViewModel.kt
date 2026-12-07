@@ -43,6 +43,8 @@ import tz.mengidata.app.system.SystemHealthSnapshot
 import tz.mengidata.app.system.SystemStabilityEngine
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
+import tz.mengidata.app.data.accounting.BillsComparisonEngine
+import tz.mengidata.app.data.accounting.BillsComparisonSummary
 import tz.mengidata.app.data.accounting.BusinessHealthEngine
 import tz.mengidata.app.data.accounting.BusinessHealthReport
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
@@ -297,11 +299,16 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     private val _isConvertingCurrency = MutableStateFlow(false)
     val isConvertingCurrency: StateFlow<Boolean> = _isConvertingCurrency.asStateFlow()
 
+    private val warmSharing = SharingStarted.WhileSubscribed(
+        stopTimeoutMillis = 60_000L,
+        replayExpirationMillis = Long.MAX_VALUE
+    )
+
     val settings: StateFlow<BusinessSettingsEntity> = repository.settingsFlow
         .catch { emit(BusinessSettingsEntity()) }
         .stateIn(
             viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
+            warmSharing,
             BusinessSettingsEntity()
         )
 
@@ -309,7 +316,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .catch { emit(emptyList()) }
         .stateIn(
             viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
+            warmSharing,
             emptyList()
         )
 
@@ -317,7 +324,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .catch { emit(emptyList()) }
         .stateIn(
             viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
+            warmSharing,
             emptyList()
         )
 
@@ -325,7 +332,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .catch { emit(emptyList()) }
         .stateIn(
             viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
+            warmSharing,
             emptyList()
         )
 
@@ -333,7 +340,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .catch { emit(emptyList()) }
         .stateIn(
             viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
+            warmSharing,
             emptyList()
         )
 
@@ -341,7 +348,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .catch { emit(emptyList()) }
         .stateIn(
             viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
+            warmSharing,
             emptyList()
         )
 
@@ -349,7 +356,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .catch { emit(CategoryAnalyticsEngine.defaultCategories()) }
         .stateIn(
             viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
+            warmSharing,
             CategoryAnalyticsEngine.defaultCategories()
         )
 
@@ -357,7 +364,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .catch { emit(emptyList()) }
         .stateIn(
             viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
+            warmSharing,
             emptyList()
         )
 
@@ -365,7 +372,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .catch { emit(emptyList()) }
         .stateIn(
             viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
+            warmSharing,
             emptyList()
         )
 
@@ -387,7 +394,26 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CategoryAnalyticsReport())
+        .stateIn(viewModelScope, warmSharing, CategoryAnalyticsReport())
+
+    val billsComparison: StateFlow<BillsComparisonSummary> = combine(
+        bills,
+        transactions
+    ) { bls, txns ->
+        BillsComparisonEngine.analyze(
+            bills = bls,
+            transactions = txns
+        )
+    }
+        .catch { emit(BillsComparisonSummary(todayIso = FormatUtils.todayIso())) }
+        .conflate()
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
+            viewModelScope,
+            warmSharing,
+            BillsComparisonSummary(todayIso = FormatUtils.todayIso())
+        )
 
     private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
     val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
@@ -630,7 +656,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardMetrics())
+        .stateIn(viewModelScope, warmSharing, DashboardMetrics())
 
     val walletSnapshot: StateFlow<WalletSnapshot> = combine(
         transactions,
@@ -645,7 +671,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WalletSnapshot())
+        .stateIn(viewModelScope, warmSharing, WalletSnapshot())
 
     val networkFeeSummary: StateFlow<NetworkFeeSummary> = transactions
         .map { txns ->
@@ -658,7 +684,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NetworkFeeSummary())
+        .stateIn(viewModelScope, warmSharing, NetworkFeeSummary())
 
     val zeroLossLedger: StateFlow<ZeroLossLedgerSummary> = combine(
         transactions,
@@ -696,7 +722,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ZeroLossLedgerSummary())
+        .stateIn(viewModelScope, warmSharing, ZeroLossLedgerSummary())
 
     val businessHealth: StateFlow<BusinessHealthReport> = combine(
         transactions,
@@ -733,7 +759,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BusinessHealthReport())
+        .stateIn(viewModelScope, warmSharing, BusinessHealthReport())
 
     val partyDirectory: StateFlow<List<PartySummary>> = combine(
         transactions,
@@ -761,7 +787,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, warmSharing, emptyList())
 
     val phoneStorageStatus: StateFlow<PhoneStorageStatus> = repository.phoneStorageStatusFlow
 

@@ -182,7 +182,7 @@ class FinanceRepository(
                 }
             }
 
-            reconcileLedgerIntegrity()
+            reconcileLedgerIntegrity(skipCategorySeed = true)
             storageVault.refreshStatus()
             // Only schedule public auto-backup if database actually contains real user data (not untouched demo!)
             if (!isDatabaseOnlyDemoOrEmpty()) {
@@ -264,16 +264,13 @@ class FinanceRepository(
         val rawExisting = categoryDao.getAll()
         // 1. Auto-remove any duplicate or numbered-clone categories (e.g. "Transaction 1..8", "Transport 2..8")
         val deduplicated = UniqueIdentityGuard.deduplicateCategories(rawExisting)
+        val deduplicatedIndex = UniqueIdentityGuard.buildCanonicalCategoryIndex(deduplicated)
         val keptById = deduplicated.associateBy { it.id }
         val renamedSurviving = mutableListOf<TransactionCategoryEntity>()
         rawExisting.forEach { cat ->
             val kept = keptById[cat.id]
             if (kept == null) {
-                val canonical = UniqueIdentityGuard.findCanonicalCategoryFor(
-                    rawCategoryName = cat.name,
-                    canonicalCategories = deduplicated,
-                    preferredType = cat.type
-                )
+                val canonical = deduplicatedIndex.find(cat.name, preferredType = cat.type)
                 if (canonical != null && !canonical.name.equals(cat.name, ignoreCase = false)) {
                     txnDao.renameCategory(cat.name, canonical.name, cat.type)
                 }
@@ -286,10 +283,7 @@ class FinanceRepository(
 
         val existingIds = deduplicated.map { it.id }.toSet()
         val missingDefaults = CategoryAnalyticsEngine.defaultCategories().filter { def ->
-            def.id !in existingIds &&
-                deduplicated.none { existing ->
-                    UniqueIdentityGuard.isSameCategoryIdentity(existing.name, def.name)
-                }
+            def.id !in existingIds && deduplicatedIndex.find(def.name) == null
         }
         val migratedLegacyGreen = deduplicated.filter {
             it.colorHex.trim().uppercase() in CategoryAnalyticsEngine.legacyGreenHexCodes
@@ -306,7 +300,11 @@ class FinanceRepository(
 
         // 2. Automatically heal existing transactions, bills, and pending transactions whose
         //    category or title previously got numbered ("Transaction 1..8", "Transport 2..8")
-        val canonicalPool = UniqueIdentityGuard.deduplicateCategories(categoryDao.getAll())
+        val canonicalPool = if (toUpsert.isEmpty() && rawExisting.size == deduplicated.size) {
+            deduplicated
+        } else {
+            UniqueIdentityGuard.deduplicateCategories(categoryDao.getAll())
+        }
         healNumberedRecordsLocked(canonicalPool)
 
         return missingDefaults.size
@@ -319,16 +317,14 @@ class FinanceRepository(
      */
     private suspend fun healNumberedRecordsLocked(canonicalCategories: List<TransactionCategoryEntity>): Int {
         var healed = 0
+        val canonicalIndex = UniqueIdentityGuard.buildCanonicalCategoryIndex(canonicalCategories)
 
         val healedTxns = mutableListOf<TransactionEntity>()
         txnDao.getAll().forEach { txn ->
             val rawCat = txn.category.trim()
             val resolvedCat = if (rawCat.isNotBlank()) {
-                UniqueIdentityGuard.findCanonicalCategoryFor(
-                    rawCategoryName = rawCat,
-                    canonicalCategories = canonicalCategories,
-                    preferredType = txn.type
-                )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawCat).ifBlank { rawCat }
+                canonicalIndex.find(rawCat, preferredType = txn.type)?.name
+                    ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawCat).ifBlank { rawCat }
             } else {
                 rawCat
             }
@@ -346,11 +342,8 @@ class FinanceRepository(
         billDao.getAll().forEach { bill ->
             val rawCat = bill.category.trim()
             val resolvedCat = if (rawCat.isNotBlank()) {
-                UniqueIdentityGuard.findCanonicalCategoryFor(
-                    rawCategoryName = rawCat,
-                    canonicalCategories = canonicalCategories,
-                    preferredType = "expense"
-                )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawCat).ifBlank { rawCat }
+                canonicalIndex.find(rawCat, preferredType = "expense")?.name
+                    ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawCat).ifBlank { rawCat }
             } else {
                 rawCat
             }
@@ -368,11 +361,8 @@ class FinanceRepository(
         pendingTxnDao.getAll().forEach { pending ->
             val rawCat = pending.category.trim()
             val resolvedCat = if (rawCat.isNotBlank()) {
-                UniqueIdentityGuard.findCanonicalCategoryFor(
-                    rawCategoryName = rawCat,
-                    canonicalCategories = canonicalCategories,
-                    preferredType = pending.type
-                )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawCat).ifBlank { rawCat }
+                canonicalIndex.find(rawCat, preferredType = pending.type)?.name
+                    ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawCat).ifBlank { rawCat }
             } else {
                 rawCat
             }
@@ -458,10 +448,12 @@ class FinanceRepository(
      * Zero-loss ledger guard: verifies every paid bill and every paid invoice has its
      * matching transaction entry so no shilling entering or leaving is ever lost.
      */
-    suspend fun reconcileLedgerIntegrity(): Int = db.withTransaction {
+    suspend fun reconcileLedgerIntegrity(skipCategorySeed: Boolean = false): Int = db.withTransaction {
         var repaired = 0
-        // Always auto-heal any numbered categories or cloned record names during reconciliation
-        ensureDefaultCategoriesSeeded()
+        // Auto-heal any numbered categories or cloned record names during reconciliation (skip if just ran on launch)
+        if (!skipCategorySeed) {
+            ensureDefaultCategoriesSeeded()
+        }
         val allTxns = txnDao.getAll()
         allTxns.forEach { t ->
             val sanitizedAmt = FinancialMathEngine.safeMoney(t.amount)

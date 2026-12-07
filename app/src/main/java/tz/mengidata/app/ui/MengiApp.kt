@@ -1442,6 +1442,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
                                         val pendingTransactions by viewModel.pendingTransactions.collectAsStateWithLifecycle()
                                         val categories by viewModel.categories.collectAsStateWithLifecycle()
+                                        val categoryAnalytics by viewModel.categoryAnalytics.collectAsStateWithLifecycle()
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
                                         val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
                                         val selectedPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
@@ -1451,6 +1452,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             transactions = transactions,
                                             pendingTransactions = pendingTransactions,
                                             categories = categories,
+                                            categoryAnalytics = categoryAnalytics,
                                             knownParties = partyDirectory,
                                             selectedPeriod = selectedPeriod,
                                             selectedPastMonthKey = selectedPastMonthKey,
@@ -1557,12 +1559,14 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
                                         val categories by viewModel.categories.collectAsStateWithLifecycle()
                                         val zeroLossLedger by viewModel.zeroLossLedger.collectAsStateWithLifecycle()
+                                        val billsComparison by viewModel.billsComparison.collectAsStateWithLifecycle()
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
                                         BillsScreen(
                                             bills = bills,
                                             transactions = transactions,
                                             categories = categories,
                                             zeroLossLedger = zeroLossLedger,
+                                            comparisonOverride = billsComparison,
                                             knownParties = partyDirectory,
                                             currency = settings.currency.ifBlank { "TZS" },
                                             language = language,

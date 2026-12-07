@@ -88,6 +88,7 @@ import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.BillCategoryTab
 import tz.mengidata.app.data.accounting.BillLedgerEntry
 import tz.mengidata.app.data.accounting.BillsComparisonEngine
+import tz.mengidata.app.data.accounting.BillsComparisonSummary
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
@@ -132,6 +133,7 @@ fun BillsScreen(
     transactions: List<TransactionEntity> = emptyList(),
     categories: List<TransactionCategoryEntity> = emptyList(),
     zeroLossLedger: ZeroLossLedgerSummary,
+    comparisonOverride: BillsComparisonSummary? = null,
     knownParties: List<PartySummary> = emptyList(),
     currency: String,
     language: AppLanguage,
@@ -201,7 +203,7 @@ fun BillsScreen(
         merged.associateBy { it.name.trim().lowercase(Locale.ROOT) }
     }
 
-    val comparison = remember(bills, transactions) {
+    val comparison = comparisonOverride ?: remember(bills, transactions) {
         BillsComparisonEngine.analyze(
             bills = bills,
             transactions = transactions
