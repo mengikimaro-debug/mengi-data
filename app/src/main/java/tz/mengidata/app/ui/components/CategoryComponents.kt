@@ -1,9 +1,16 @@
 package tz.mengidata.app.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -192,6 +199,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -199,10 +207,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import tz.mengidata.app.system.LocalDevicePerformance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -618,7 +632,6 @@ fun CategoryAnalyticsCard(
     var showExpense by remember { mutableStateOf(true) }
     var customizingItem by remember { mutableStateOf<CategoryBreakdownItem?>(null) }
 
-    // Local visual overrides so even when onQuickCustomizeCategory is not wired, the user can immediately customize icons & colors
     var localIconOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var localColorOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
@@ -636,207 +649,47 @@ fun CategoryAnalyticsCard(
             }
         }
     }
-    val activeTotal = if (showExpense) report.totalExpense else report.totalIncome
     val visibleItems = remember(items, maxVisibleItems) { items.take(maxVisibleItems) }
 
-    MengiCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tr(language, "Uchambuzi wa Makundi", "Category Breakdown"),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = tr(
-                        language,
-                        "Gusa aikoni au rangi kubadilisha mwonekano",
-                        "Tap any icon or color to customize"
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (onExportCategoryCsv != null) {
-                    Surface(
-                        onClick = onExportCategoryCsv,
-                        shape = CircleShape,
-                        color = colors.subtleSurface,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .testTag("export_category_analytics_csv_btn")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.TableChart,
-                                contentDescription = tr(language, "Hamisha CSV ya makundi", "Export category CSV"),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                }
-                if (onManageCategories != null) {
-                    Surface(
-                        onClick = onManageCategories,
-                        shape = CircleShape,
-                        color = colors.subtleSurface,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .testTag("manage_categories_icon_btn")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Category,
-                                contentDescription = tr(language, "Simamia makundi", "Manage categories"),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        OneUiSegmentedTabs(
-            options = listOf(
-                tr(language, "Matumizi (${report.expenseBreakdown.size})", "Expenses (${report.expenseBreakdown.size})"),
-                tr(language, "Mapato (${report.incomeBreakdown.size})", "Income (${report.incomeBreakdown.size})")
-            ),
-            selectedIndex = if (showExpense) 0 else 1,
-            onSelect = { showExpense = (it == 0) },
-            testTags = listOf("analytics_tab_expense", "analytics_tab_income")
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AnalyticsHeroSummaryPanel(
+            report = report,
+            showExpense = showExpense,
+            onSelectShowExpense = { showExpense = it },
+            items = items,
+            currency = currency,
+            language = language,
+            onCustomizeItem = { customizingItem = it },
+            onManageCategories = onManageCategories,
+            onExportCategoryCsv = onExportCategoryCsv
         )
 
-        Spacer(Modifier.height(14.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (showExpense) tr(language, "Jumla ya Matumizi", "Total Expenses")
-                else tr(language, "Jumla ya Mapato", "Total Income"),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = FormatUtils.formatMoney(activeTotal, currency),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (showExpense) colors.expense else colors.income
-            )
-        }
-
-        if (items.isEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = tr(
-                    language,
-                    "Hakuna data ya makundi katika kipindi hiki bado.",
-                    "No category data in this period yet."
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            Spacer(Modifier.height(10.dp))
-
-            // Multi-Segment One UI Pill Proportion Bar
-            val barItems = remember(items) { items.take(10) }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(11.dp)
-                    .clip(CircleShape)
-                    .background(colors.subtleSurface),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                barItems.forEach { item ->
-                    val segColor = accessibleCategoryAccent(item.colorHex)
-                    val weight = (item.sharePercent / 100f).coerceAtLeast(0.03f)
-                    Box(
-                        modifier = Modifier
-                            .weight(weight)
-                            .fillMaxHeight()
-                            .background(segColor)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // Interactive Icon + Color Legend Strip (capped to top 8)
-            val legendItems = remember(items) { items.take(8) }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                legendItems.forEach { item ->
-                    val chipColor = accessibleCategoryAccent(item.colorHex)
-                    val displayName = FormatUtils.localizedCategory(item.categoryName, language)
-                    Surface(
-                        onClick = { customizingItem = item },
-                        shape = CircleShape,
-                        color = chipColor.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
-                        border = BorderStroke(1.dp, chipColor.copy(alpha = 0.48f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(chipColor)
-                            )
-                            Icon(
-                                imageVector = categoryIconForKey(item.iconKey),
-                                contentDescription = null,
-                                tint = chipColor,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = displayName,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+        if (items.isNotEmpty()) {
+            MengiCard(contentPadding = 0.dp) {
+                visibleItems.forEachIndexed { idx, item ->
+                    PremiumReveal(delayMillis = (idx * 30).coerceAtMost(120)) {
+                        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                            CategoryBreakdownRow(
+                                item = item,
+                                isTopRank = idx == 0,
+                                currency = currency,
+                                language = language,
+                                onClick = onCategoryClick?.let { cb -> { cb(item.categoryName, item.type) } },
+                                onCustomizeIconAndColor = { customizingItem = item }
                             )
                         }
                     }
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                visibleItems.forEach { item ->
-                    CategoryBreakdownRow(
-                        item = item,
-                        currency = currency,
-                        language = language,
-                        onClick = onCategoryClick?.let { cb -> { cb(item.categoryName, item.type) } },
-                        onCustomizeIconAndColor = { customizingItem = item }
-                    )
+                    if (idx < visibleItems.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                            thickness = 0.7.dp,
+                            color = colors.cardBorder.copy(alpha = 0.7f)
+                        )
+                    }
                 }
             }
 
             if (items.size > maxVisibleItems) {
-                Spacer(Modifier.height(8.dp))
                 Text(
                     text = tr(
                         language,
@@ -845,7 +698,8 @@ fun CategoryAnalyticsCard(
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 6.dp)
                 )
             }
         }
@@ -868,9 +722,463 @@ fun CategoryAnalyticsCard(
 }
 
 /**
+ * Obsidian Jet Black · Smoke Grey Analytics Hero Panel with animated Cherry Red partial neon edge,
+ * live sweeping donut chart, animated totals, and interactive legend chips.
+ */
+@Composable
+private fun AnalyticsHeroSummaryPanel(
+    report: CategoryAnalyticsReport,
+    showExpense: Boolean,
+    onSelectShowExpense: (Boolean) -> Unit,
+    items: List<CategoryBreakdownItem>,
+    currency: String,
+    language: AppLanguage,
+    onCustomizeItem: (CategoryBreakdownItem) -> Unit,
+    onManageCategories: (() -> Unit)?,
+    onExportCategoryCsv: (() -> Unit)?
+) {
+    val colors = LocalMengiColors.current
+    val activeTotal = if (showExpense) report.totalExpense else report.totalIncome
+    val topCategory = items.firstOrNull()
+    val totalEntries = remember(items) { items.sumOf { it.transactionCount } }
+    val barItems = remember(items) { items.take(8) }
+    val legendItems = remember(items) { items.take(8) }
+
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = colors.heroStart,
+        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
+        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .cherryRedPartialNeonEdge(
+                cornerRadius = 34.dp,
+                isDark = colors.isDark,
+                startFraction = 0.06f,
+                endFraction = 0.42f
+            )
+            .testTag("analytics_hero_card")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
+                    )
+                )
+        ) {
+            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
+
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Header Row: Live Eyebrow + Sleek Smoke Grey Action Capsule
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            if (showExpense) {
+                                AnimatedCherryPulseDot(size = 7.dp, isDark = true)
+                            } else {
+                                PulsingStatusDot(color = Color(0xFFD0D4DE), size = 7.dp)
+                            }
+                            Text(
+                                text = tr(language, "UCHAMBUZI WA MAKUNDI", "CATEGORY ANALYTICS"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFC2C7D2)
+                            )
+                        }
+                        Text(
+                            text = tr(
+                                language,
+                                "Gusa aikoni au rangi kubadilisha mwonekano",
+                                "Tap any icon or color to customize"
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF8E95A4),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (onExportCategoryCsv != null || onManageCategories != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF1A1D24),
+                            border = BorderStroke(1.dp, Color(0xFF2E323E))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (onExportCategoryCsv != null) {
+                                    Surface(
+                                        onClick = onExportCategoryCsv,
+                                        shape = CircleShape,
+                                        color = Color.Transparent,
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .testTag("export_category_analytics_csv_btn")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.TableChart,
+                                                contentDescription = tr(language, "Hamisha CSV ya makundi", "Export category CSV"),
+                                                tint = Color(0xFFD6DCE8),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                if (onManageCategories != null) {
+                                    Surface(
+                                        onClick = onManageCategories,
+                                        shape = CircleShape,
+                                        color = Color(0xFF262A34),
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .testTag("manage_categories_icon_btn")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Category,
+                                                contentDescription = tr(language, "Simamia makundi", "Manage categories"),
+                                                tint = Color(0xFFFB7185),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Expense vs Income Segmented Switcher
+                OneUiSegmentedTabs(
+                    options = listOf(
+                        tr(language, "Matumizi (${report.expenseBreakdown.size})", "Expenses (${report.expenseBreakdown.size})"),
+                        tr(language, "Mapato (${report.incomeBreakdown.size})", "Income (${report.incomeBreakdown.size})")
+                    ),
+                    selectedIndex = if (showExpense) 0 else 1,
+                    onSelect = { onSelectShowExpense(it == 0) },
+                    testTags = listOf("analytics_tab_expense", "analytics_tab_income")
+                )
+
+                // Hero Visual Row: Animated Radial Donut Chart + Live KPI Summary
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    AnimatedCategoryDonutChart(
+                        items = barItems,
+                        showExpense = showExpense,
+                        totalCategoryCount = items.size,
+                        language = language,
+                        modifier = Modifier.size(116.dp)
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (showExpense) {
+                                    tr(language, "Jumla ya Matumizi", "Total Expenses")
+                                } else {
+                                    tr(language, "Jumla ya Mapato", "Total Income")
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF9EA4B3)
+                            )
+                            AnimatedMoneyText(
+                                amount = activeTotal,
+                                currency = currency,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFFFFFFF)
+                            )
+                        }
+
+                        if (topCategory != null) {
+                            val topAccent = accessibleCategoryAccent(topCategory.colorHex)
+                            val topName = FormatUtils.localizedCategory(topCategory.categoryName, language)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xFF14161D),
+                                border = BorderStroke(1.dp, Color(0xFF282C36)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (showExpense) Color(0xFFF43F5E) else topAccent)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = tr(language, "Kundi Kuu · $totalEntries miamala", "Top · $totalEntries entries"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFF8E95A4),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "$topName (${String.format(Locale.US, "%.0f%%", topCategory.sharePercent)})",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFF3F4F6),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Multi-Segment Proportion Strip + Interactive Legend Chips
+                if (barItems.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF0A0B0E)),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        barItems.forEach { item ->
+                            val segColor = accessibleCategoryAccent(item.colorHex)
+                            val targetWeight = (item.sharePercent / 100f).coerceAtLeast(0.03f)
+                            val animWeight by animateFloatAsState(
+                                targetValue = targetWeight,
+                                animationSpec = tween(420, easing = FastOutSlowInEasing),
+                                label = "analytics_seg_${item.categoryName}"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(animWeight.coerceAtLeast(0.02f))
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(segColor)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        legendItems.forEach { item ->
+                            val chipColor = accessibleCategoryAccent(item.colorHex)
+                            val displayName = FormatUtils.localizedCategory(item.categoryName, language)
+                            val pctText = String.format(Locale.US, "%.0f%%", item.sharePercent)
+                            Surface(
+                                onClick = { onCustomizeItem(item) },
+                                shape = CircleShape,
+                                color = Color(0xFF171A21),
+                                border = BorderStroke(1.dp, chipColor.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(chipColor)
+                                    )
+                                    Icon(
+                                        imageVector = categoryIconForKey(item.iconKey),
+                                        contentDescription = null,
+                                        tint = chipColor,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "$displayName · $pctText",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFE6E9F0),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Animated Radial Donut Chart for Category Analytics with smooth sweep-in and
+ * a delicate orbiting Cherry Red optical arc on Expense mode.
+ */
+@Composable
+private fun AnimatedCategoryDonutChart(
+    items: List<CategoryBreakdownItem>,
+    showExpense: Boolean,
+    totalCategoryCount: Int,
+    language: AppLanguage,
+    modifier: Modifier = Modifier
+) {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val sweepAnim = remember(showExpense, items.size) { Animatable(if (animationsActive) 0f else 1f) }
+    LaunchedEffect(showExpense, items, animationsActive) {
+        if (!animationsActive) {
+            sweepAnim.snapTo(1f)
+        } else {
+            sweepAnim.snapTo(0f)
+            sweepAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = perf.scaledDuration(680).coerceIn(280, 780),
+                    easing = MengiMotion.EmphasizedDecelerate
+                )
+            )
+        }
+    }
+
+    val orbitAngle: Float = if (animationsActive) {
+        val inf = rememberInfiniteTransition(label = "donut_cherry_orbit")
+        val a by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 9000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "donut_cherry_orbit_deg"
+        )
+        a
+    } else {
+        -45f
+    }
+
+    val segmentColors = items.map { accessibleCategoryAccent(it.colorHex) }
+    val topShare = items.firstOrNull()?.sharePercent ?: 0f
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val strokePx = 11.dp.toPx()
+            val outerHaloInset = 2.dp.toPx()
+            val inset = strokePx / 2f + outerHaloInset + 3.dp.toPx()
+            val arcSize = Size(
+                width = (size.width - inset * 2f).coerceAtLeast(1f),
+                height = (size.height - inset * 2f).coerceAtLeast(1f)
+            )
+            val topLeft = Offset(inset, inset)
+
+            // Outer subtle animated Cherry Red (Expense) or Smoke Silver (Income) partial orbital accent
+            val outerRingInset = 1.5.dp.toPx()
+            val outerSize = Size(
+                width = (size.width - outerRingInset * 2f).coerceAtLeast(1f),
+                height = (size.height - outerRingInset * 2f).coerceAtLeast(1f)
+            )
+            val outerAccentColor = if (showExpense) Color(0xFFF43F5E) else Color(0xFFB0B6C4)
+            drawArc(
+                color = outerAccentColor.copy(alpha = if (showExpense) 0.42f else 0.25f),
+                startAngle = orbitAngle,
+                sweepAngle = 72f,
+                useCenter = false,
+                topLeft = Offset(outerRingInset, outerRingInset),
+                size = outerSize,
+                style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // Base track
+            drawArc(
+                color = Color(0xFF1E222B),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx)
+            )
+
+            if (items.isNotEmpty()) {
+                val totalPct = items.sumOf { it.sharePercent.toDouble() }.toFloat().coerceAtLeast(1f)
+                val gapDeg = if (items.size > 1) 4.5f else 0f
+                val maxAvailableDeg = (360f - gapDeg * items.size).coerceAtLeast(180f)
+                val revealDeg = 360f * sweepAnim.value
+                var cursor = -90f
+                var drawnSoFar = 0f
+
+                items.forEachIndexed { idx, item ->
+                    val segSweep = ((item.sharePercent / totalPct) * maxAvailableDeg).coerceAtLeast(4f)
+                    val remaining = (revealDeg - drawnSoFar).coerceAtLeast(0f)
+                    val visibleSweep = segSweep.coerceAtMost(remaining)
+                    if (visibleSweep > 0.5f) {
+                        drawArc(
+                            color = segmentColors[idx],
+                            startAngle = cursor,
+                            sweepAngle = visibleSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        )
+                    }
+                    cursor += segSweep + gapDeg
+                    drawnSoFar += segSweep + gapDeg
+                }
+            }
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = if (items.isNotEmpty()) "${topShare.toInt()}%" else "0%",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color(0xFFFFFFFF)
+            )
+            Text(
+                text = tr(language, "$totalCategoryCount makundi", "$totalCategoryCount cats"),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF9EA4B3),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
  * High-performance, truly lazy-virtualized Ledger Analytics section for [LazyColumn].
- * Emits a lightweight summary card + individual lazy category items so Compose only measures
- * and lays out the visible viewport rows instead of inflating 25+ rows in a single frame.
+ * Renders an Obsidian Jet Black hero analytics panel with animated Cherry Red edge & radial donut,
+ * followed by a crisp grouped statement card of animated category breakdown rows.
  */
 fun LazyListScope.categoryAnalyticsLazyItems(
     report: CategoryAnalyticsReport,
@@ -886,176 +1194,18 @@ fun LazyListScope.categoryAnalyticsLazyItems(
     onExportCategoryCsv: () -> Unit
 ) {
     item(key = "analytics_summary_header", contentType = "analytics_header") {
-        val colors = LocalMengiColors.current
-        val activeTotal = if (showExpense) report.totalExpense else report.totalIncome
-        val barItems = remember(visibleItems) { visibleItems.take(10) }
-        val legendItems = remember(visibleItems) { visibleItems.take(8) }
-
-        MengiCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tr(language, "Uchambuzi wa Makundi", "Category Breakdown"),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = tr(
-                            language,
-                            "Gusa aikoni au rangi kubadilisha mwonekano",
-                            "Tap any icon or color to customize"
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        onClick = onExportCategoryCsv,
-                        shape = CircleShape,
-                        color = colors.subtleSurface,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .testTag("export_category_analytics_csv_btn")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.TableChart,
-                                contentDescription = tr(language, "Hamisha CSV ya makundi", "Export category CSV"),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                    Surface(
-                        onClick = onManageCategories,
-                        shape = CircleShape,
-                        color = colors.subtleSurface,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .testTag("manage_categories_icon_btn")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Category,
-                                contentDescription = tr(language, "Simamia makundi", "Manage categories"),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            OneUiSegmentedTabs(
-                options = listOf(
-                    tr(language, "Matumizi (${report.expenseBreakdown.size})", "Expenses (${report.expenseBreakdown.size})"),
-                    tr(language, "Mapato (${report.incomeBreakdown.size})", "Income (${report.incomeBreakdown.size})")
-                ),
-                selectedIndex = if (showExpense) 0 else 1,
-                onSelect = { onSelectShowExpense(it == 0) },
-                testTags = listOf("analytics_tab_expense", "analytics_tab_income")
+        PremiumReveal(delayMillis = 0) {
+            AnalyticsHeroSummaryPanel(
+                report = report,
+                showExpense = showExpense,
+                onSelectShowExpense = onSelectShowExpense,
+                items = visibleItems,
+                currency = currency,
+                language = language,
+                onCustomizeItem = onCustomizeItem,
+                onManageCategories = onManageCategories,
+                onExportCategoryCsv = onExportCategoryCsv
             )
-
-            Spacer(Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (showExpense) tr(language, "Jumla ya Matumizi", "Total Expenses")
-                    else tr(language, "Jumla ya Mapato", "Total Income"),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = FormatUtils.formatMoney(activeTotal, currency),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (showExpense) colors.expense else colors.income
-                )
-            }
-
-            if (barItems.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(12.dp)
-                        .clip(CircleShape)
-                        .background(colors.subtleSurface),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    barItems.forEach { item ->
-                        val segColor = accessibleCategoryAccent(item.colorHex)
-                        val weight = (item.sharePercent / 100f).coerceAtLeast(0.03f)
-                        Box(
-                            modifier = Modifier
-                                .weight(weight)
-                                .fillMaxHeight()
-                                .background(segColor)
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    legendItems.forEach { item ->
-                        val chipColor = accessibleCategoryAccent(item.colorHex)
-                        val displayName = FormatUtils.localizedCategory(item.categoryName, language)
-                        Surface(
-                            onClick = { onCustomizeItem(item) },
-                            shape = CircleShape,
-                            color = chipColor.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
-                            border = BorderStroke(1.dp, chipColor.copy(alpha = 0.48f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(chipColor)
-                                )
-                                Icon(
-                                    imageVector = categoryIconForKey(item.iconKey),
-                                    contentDescription = null,
-                                    tint = chipColor,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = displayName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -1074,19 +1224,45 @@ fun LazyListScope.categoryAnalyticsLazyItems(
             }
         }
     } else {
+        item(key = "analytics_breakdown_list_header", contentType = "analytics_list_header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = tr(language, "ORODHA YA MAKUNDI", "CATEGORY BREAKDOWN"),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = tr(language, "${visibleItems.size} makundi", "${visibleItems.size} categories"),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         itemsIndexed(
             items = visibleItems,
             key = { _, item -> "analytics_cat_${item.type}_${item.categoryName}" },
             contentType = { _, _ -> "analytics_cat_row" }
-        ) { _, item ->
-            MengiCard(contentPadding = 14.dp) {
-                CategoryBreakdownRow(
-                    item = item,
-                    currency = currency,
-                    language = language,
-                    onClick = { onCategoryClick(item.categoryName, item.type) },
-                    onCustomizeIconAndColor = { onCustomizeItem(item) }
-                )
+        ) { idx, item ->
+            PremiumReveal(delayMillis = (idx * 28).coerceAtMost(130)) {
+                MengiCard(contentPadding = 14.dp) {
+                    CategoryBreakdownRow(
+                        item = item,
+                        isTopRank = idx == 0,
+                        currency = currency,
+                        language = language,
+                        onClick = { onCategoryClick(item.categoryName, item.type) },
+                        onCustomizeIconAndColor = { onCustomizeItem(item) }
+                    )
+                }
             }
         }
 
@@ -1100,7 +1276,7 @@ fun LazyListScope.categoryAnalyticsLazyItems(
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 6.dp)
                 )
             }
@@ -1111,6 +1287,7 @@ fun LazyListScope.categoryAnalyticsLazyItems(
 @Composable
 private fun CategoryBreakdownRow(
     item: CategoryBreakdownItem,
+    isTopRank: Boolean = false,
     currency: String,
     language: AppLanguage,
     onClick: (() -> Unit)?,
@@ -1127,12 +1304,10 @@ private fun CategoryBreakdownRow(
     val iconSubtitle = remember(item.iconKey, language) {
         categoryIconLabel(item.iconKey, language)
     }
-    val formattedTotal = remember(item.totalAmount, currency) {
-        FormatUtils.formatCompactMoney(item.totalAmount, currency)
-    }
     val formattedShare = remember(item.sharePercent) {
         String.format(Locale.US, "%.1f%%", item.sharePercent)
     }
+    val barColor = if (item.isOverBudget) colors.expense else accent
 
     Column(
         modifier = Modifier
@@ -1142,7 +1317,7 @@ private fun CategoryBreakdownRow(
                 if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
             )
             .padding(vertical = 2.dp, horizontal = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1151,15 +1326,14 @@ private fun CategoryBreakdownRow(
         ) {
             val surfaceColor = MaterialTheme.colorScheme.surface
             val solidIconTileBg = remember(surfaceColor, accent, colors.isDark) {
-                lerp(surfaceColor, accent, if (colors.isDark) 0.24f else 0.14f)
+                lerp(surfaceColor, accent, if (colors.isDark) 0.22f else 0.12f)
             }
-            // Tappable Icon & Color Badge with live color dot
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(44.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(solidIconTileBg)
-                    .border(1.2.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .border(1.dp, accent.copy(alpha = 0.50f), RoundedCornerShape(14.dp))
                     .then(
                         if (onCustomizeIconAndColor != null) {
                             Modifier.clickable { onCustomizeIconAndColor() }
@@ -1173,25 +1347,28 @@ private fun CategoryBreakdownRow(
                     imageVector = categoryIconForKey(item.iconKey),
                     contentDescription = displayCategory,
                     tint = accent,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(3.dp)
-                        .size(8.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(accent)
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = displayCategory,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -1202,11 +1379,12 @@ private fun CategoryBreakdownRow(
                         Surface(
                             onClick = onCustomizeIconAndColor,
                             shape = CircleShape,
-                            color = accent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
-                            modifier = Modifier.height(22.dp)
+                            color = colors.subtleSurface,
+                            border = BorderStroke(0.75.dp, colors.cardBorder),
+                            modifier = Modifier.height(21.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
@@ -1220,7 +1398,7 @@ private fun CategoryBreakdownRow(
                                     text = iconSubtitle,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = accent,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1
                                 )
                             }
@@ -1244,44 +1422,42 @@ private fun CategoryBreakdownRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = formattedTotal,
-                    style = MaterialTheme.typography.titleMedium,
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                AnimatedMoneyText(
+                    amount = item.totalAmount,
+                    currency = currency,
+                    compact = true,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Surface(
                     shape = CircleShape,
-                    color = accent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.38f))
+                    color = accent.copy(alpha = if (colors.isDark) 0.20f else 0.12f),
+                    border = BorderStroke(0.8.dp, accent.copy(alpha = 0.42f))
                 ) {
                     Text(
                         text = formattedShare,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = accent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
                     )
                 }
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(CircleShape)
-                .background(colors.subtleSurface)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(shareFraction)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(accent)
-            )
-        }
+        AnimatedMetricProgressBar(
+            targetFraction = shareFraction,
+            fillColor = barColor,
+            trackColor = colors.subtleSurface,
+            height = 6.dp,
+            shimmerHighlight = isTopRank || item.isOverBudget,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

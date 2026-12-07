@@ -1,9 +1,15 @@
 package tz.mengidata.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -54,13 +60,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,6 +104,186 @@ fun oneUiTextFieldColors(): TextFieldColors {
         focusedBorderColor = MaterialTheme.colorScheme.primary,
         unfocusedBorderColor = Color.Transparent
     )
+}
+
+/**
+ * Draws an ultra-thin, distant, softly animated Cherry Red optical neon highlight along only a
+ * partial arc of a card's perimeter (never completing a full loop). A refined specular photon
+ * glides smoothly along the partial edge with gentle breathing luminescence while preserving
+ * the restrained Jet Black & Smoke Grey architectural aesthetic.
+ */
+fun Modifier.cherryRedPartialNeonEdge(
+    cornerRadius: Dp,
+    isDark: Boolean,
+    startFraction: Float = 0.08f,
+    endFraction: Float = 0.40f
+): Modifier = composed {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+
+    val sweepPhase: Float
+    val breathe: Float
+    if (animationsActive) {
+        val transition = rememberInfiniteTransition(label = "cherry_neon_edge_motion")
+        val animSweep by transition.animateFloat(
+            initialValue = 0.14f,
+            targetValue = 0.86f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "cherry_neon_sweep"
+        )
+        val animBreathe by transition.animateFloat(
+            initialValue = 0.78f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2700, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "cherry_neon_breathe"
+        )
+        sweepPhase = animSweep
+        breathe = animBreathe
+    } else {
+        sweepPhase = 0.52f
+        breathe = 1f
+    }
+
+    this.drawWithContent {
+        drawContent()
+        val halfStroke = 0.6.dp.toPx()
+        val left = halfStroke
+        val top = halfStroke
+        val right = (size.width - halfStroke).coerceAtLeast(left + 1f)
+        val bottom = (size.height - halfStroke).coerceAtLeast(top + 1f)
+        val maxRadius = minOf(right - left, bottom - top) / 2f
+        val r = cornerRadius.toPx().coerceIn(0f, maxRadius)
+
+        val outlinePath = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    left = left,
+                    top = top,
+                    right = right,
+                    bottom = bottom,
+                    cornerRadius = CornerRadius(r, r)
+                )
+            )
+        }
+        val measure = PathMeasure().apply { setPath(outlinePath, false) }
+        val total = measure.length
+        if (total <= 1f) return@drawWithContent
+
+        val startDist = (total * startFraction).coerceIn(0f, total)
+        val stopDist = (total * endFraction).coerceIn(startDist, total)
+        val segLen = stopDist - startDist
+        if (segLen <= 1f) return@drawWithContent
+
+        val partialPath = Path()
+        if (!measure.getSegment(startDist, stopDist, partialPath, true)) return@drawWithContent
+
+        val startPos = measure.getPosition(startDist)
+        val endPos = measure.getPosition(stopDist)
+        val coreColor = if (isDark) Color(0xFFFF6B86) else Color(0xFFE11D48)
+        val brightTipColor = if (isDark) Color(0xFFFFB4C4) else Color(0xFFFF6B86)
+        val glowColor = Color(0xFFF43F5E)
+
+        val focusStop = sweepPhase.coerceIn(0.18f, 0.82f)
+        val leftStop = (focusStop - 0.24f).coerceIn(0.05f, focusStop - 0.05f)
+        val rightStop = (focusStop + 0.24f).coerceIn(focusStop + 0.05f, 0.95f)
+
+        val ambientHaloBrush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.Transparent,
+                leftStop to glowColor.copy(alpha = ((if (isDark) 0.07f else 0.045f) * breathe).coerceAtMost(0.16f)),
+                focusStop to glowColor.copy(alpha = ((if (isDark) 0.13f else 0.085f) * breathe).coerceAtMost(0.22f)),
+                rightStop to glowColor.copy(alpha = ((if (isDark) 0.06f else 0.04f) * breathe).coerceAtMost(0.14f)),
+                1.00f to Color.Transparent
+            ),
+            start = startPos,
+            end = endPos
+        )
+        val midHaloBrush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.Transparent,
+                leftStop to glowColor.copy(alpha = ((if (isDark) 0.16f else 0.11f) * breathe).coerceAtMost(0.32f)),
+                focusStop to glowColor.copy(alpha = ((if (isDark) 0.28f else 0.19f) * breathe).coerceAtMost(0.42f)),
+                rightStop to glowColor.copy(alpha = ((if (isDark) 0.14f else 0.09f) * breathe).coerceAtMost(0.28f)),
+                1.00f to Color.Transparent
+            ),
+            start = startPos,
+            end = endPos
+        )
+        val filamentBrush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.Transparent,
+                leftStop to coreColor.copy(alpha = ((if (isDark) 0.42f else 0.30f) * breathe).coerceAtMost(0.75f)),
+                focusStop to coreColor.copy(alpha = ((if (isDark) 0.82f else 0.64f) * breathe).coerceAtMost(0.95f)),
+                rightStop to coreColor.copy(alpha = ((if (isDark) 0.34f else 0.24f) * breathe).coerceAtMost(0.68f)),
+                1.00f to Color.Transparent
+            ),
+            start = startPos,
+            end = endPos
+        )
+
+        drawPath(
+            path = partialPath,
+            brush = ambientHaloBrush,
+            style = Stroke(width = 5.4.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawPath(
+            path = partialPath,
+            brush = midHaloBrush,
+            style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawPath(
+            path = partialPath,
+            brush = filamentBrush,
+            style = Stroke(width = 0.88.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // Gliding optical photon glint along the partial Cherry Red filament
+        val glintSpan = (segLen * 0.20f).coerceAtLeast(8.dp.toPx())
+        val glintCenter = startDist + segLen * sweepPhase
+        val gStart = (glintCenter - glintSpan / 2f).coerceIn(startDist, stopDist)
+        val gEnd = (glintCenter + glintSpan / 2f).coerceIn(gStart, stopDist)
+        if (gEnd - gStart > 2f) {
+            val glintPath = Path()
+            if (measure.getSegment(gStart, gEnd, glintPath, true)) {
+                val gPosA = measure.getPosition(gStart)
+                val gPosB = measure.getPosition(gEnd)
+                val glintBrush = Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Transparent,
+                        0.5f to brightTipColor.copy(alpha = if (isDark) 0.85f else 0.65f),
+                        1.0f to Color.Transparent
+                    ),
+                    start = gPosA,
+                    end = gPosB
+                )
+                drawPath(
+                    path = glintPath,
+                    brush = glintBrush,
+                    style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
+                )
+                val dotPos = measure.getPosition(glintCenter.coerceIn(startDist, stopDist))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            brightTipColor.copy(alpha = if (isDark) 0.55f else 0.38f),
+                            glowColor.copy(alpha = if (isDark) 0.16f else 0.10f),
+                            Color.Transparent
+                        ),
+                        center = dotPos,
+                        radius = 4.6.dp.toPx()
+                    ),
+                    radius = 4.6.dp.toPx(),
+                    center = dotPos
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -237,8 +429,8 @@ fun OneUiSegmentedTabs(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = CircleShape,
-        color = if (colors.isDark) Color(0xFF191F28) else Color(0xFFE7E4DC),
-        border = if (colors.isDark) BorderStroke(1.dp, Color(0xFF2B3442)) else BorderStroke(1.dp, Color(0xFFC8CAD2))
+        color = if (colors.isDark) Color(0xFF16171C) else Color(0xFFE6E8ED),
+        border = if (colors.isDark) BorderStroke(1.dp, Color(0xFF2A2D36)) else BorderStroke(1.dp, Color(0xFFCFD3DC))
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -255,10 +447,10 @@ fun OneUiSegmentedTabs(
                 label = "seg_pill_slide"
             )
 
-            // Smoothly sliding spring capsule indicator
+            // Smoothly sliding Matte Smoke Grey spring capsule indicator
             Surface(
                 shape = CircleShape,
-                color = if (colors.isDark) Color(0xFF2B425B) else Color(0xFF253447),
+                color = if (colors.isDark) Color(0xFF3A3F4B) else Color(0xFF454A56),
                 shadowElevation = if (colors.isDark) 0.dp else 1.5.dp,
                 modifier = Modifier
                     .offset(x = indicatorOffset)
@@ -275,10 +467,9 @@ fun OneUiSegmentedTabs(
                     val selected = idx == clampedIndex
                     val textColor by animateColorAsState(
                         targetValue = when {
-                            selected && colors.isDark -> Color(0xFFEBF0F7)
                             selected -> Color(0xFFFFFFFF)
-                            colors.isDark -> Color(0xFFAEC0D4)
-                            else -> Color(0xFF253447)
+                            colors.isDark -> Color(0xFFA9AFBC)
+                            else -> Color(0xFF23262E)
                         },
                         animationSpec = if (textFgMs == 0) snap() else tween(textFgMs, easing = MengiMotion.StandardEasing),
                         label = "seg_pill_fg"
@@ -351,9 +542,9 @@ fun OneUiFloatingNavBar(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (colors.isDark) Color(0xFF161B23) else Color(0xFFFFFFFF),
+            color = if (colors.isDark) Color(0xFF111216) else Color(0xFFFFFFFF),
             tonalElevation = 3.dp,
-            border = if (colors.isDark) BorderStroke(1.dp, Color(0xFF2B3442)) else BorderStroke(1.dp, Color(0xFFCACCD4)),
+            border = if (colors.isDark) BorderStroke(1.dp, Color(0xFF2A2D36)) else BorderStroke(1.dp, Color(0xFFD0D4DC)),
             shadowElevation = if (colors.isDark) 6.dp else 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -379,16 +570,20 @@ fun OneUiFloatingNavBar(
                     label = "dock_pill_alpha"
                 )
 
-                // Gliding spring active capsule behind tabs
-                Box(
+                // Gliding Matte Smoke Grey active capsule behind tabs
+                Surface(
+                    shape = CircleShape,
+                    color = if (colors.isDark) Color(0xFF333845) else Color(0xFF383D4A),
+                    border = BorderStroke(
+                        0.8.dp,
+                        if (colors.isDark) Color(0xFF52586A) else Color(0xFF4F5566)
+                    ),
                     modifier = Modifier
                         .offset(x = indicatorOffset)
                         .width(slotWidth)
                         .height(56.dp)
                         .graphicsLayer { alpha = indicatorAlpha }
-                        .clip(CircleShape)
-                        .background(if (colors.isDark) Color(0xFF2B425B) else Color(0xFF253447))
-                )
+                ) {}
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -400,10 +595,9 @@ fun OneUiFloatingNavBar(
                         val isPressed by interactionSource.collectIsPressedAsState()
                         val contentColor by animateColorAsState(
                             targetValue = when {
-                                tab.selected && colors.isDark -> Color(0xFFEBF0F7)
                                 tab.selected -> Color(0xFFFFFFFF)
-                                colors.isDark -> Color(0xFFAEBCCB)
-                                else -> Color(0xFF2E3F54)
+                                colors.isDark -> Color(0xFFA7ACB8)
+                                else -> Color(0xFF2E323C)
                             },
                             animationSpec = if (dockColorMs == 0) snap() else tween(dockColorMs, easing = MengiMotion.StandardEasing),
                             label = "dock_fg"
@@ -505,13 +699,19 @@ fun OneUiFloatingFab(
         onClick = onClick,
         interactionSource = interactionSource,
         shape = RoundedCornerShape(20.dp),
-        color = if (colors.isDark) Color(0xFF2D445E) else Color(0xFF253447),
-        contentColor = if (colors.isDark) Color(0xFFEBF0F7) else Color(0xFFFFFFFF),
-        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF476688) else Color(0xFF394E68)),
+        color = if (colors.isDark) Color(0xFF282C36) else Color(0xFF252933),
+        contentColor = Color(0xFFFFFFFF),
+        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF464C5C) else Color(0xFF424756)),
         tonalElevation = 4.dp,
-        shadowElevation = 4.dp,
+        shadowElevation = 6.dp,
         modifier = modifier
             .size(58.dp)
+            .cherryRedPartialNeonEdge(
+                cornerRadius = 20.dp,
+                isDark = colors.isDark,
+                startFraction = 0.06f,
+                endFraction = 0.36f
+            )
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -521,6 +721,7 @@ fun OneUiFloatingFab(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
+                tint = Color(0xFFFFFFFF),
                 modifier = Modifier
                     .size(26.dp)
                     .graphicsLayer { rotationZ = iconRotate }
@@ -538,8 +739,8 @@ fun SectionEyebrow(
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = if (isDark) Color(0xFF1E2938) else Color(0xFFDFE5EE),
-        border = if (isDark) BorderStroke(0.8.dp, Color(0xFF354860)) else BorderStroke(0.8.dp, Color(0xFFB5C0D0))
+        color = if (isDark) Color(0xFF1B1D24) else Color(0xFFE8EAEE),
+        border = if (isDark) BorderStroke(0.8.dp, Color(0xFF323642)) else BorderStroke(0.8.dp, Color(0xFFC4C9D4))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -550,13 +751,13 @@ fun SectionEyebrow(
                 modifier = Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(if (isDark) Color(0xFF84A7CC) else Color(0xFF253447))
+                    .background(if (isDark) Color(0xFF9EA4B2) else Color(0xFF4B505C))
             )
             Text(
                 text = text.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = if (isDark) Color(0xFFDCE6F2) else Color(0xFF1D2938)
+                color = if (isDark) Color(0xFFECEEF2) else Color(0xFF14161B)
             )
         }
     }
@@ -620,9 +821,9 @@ fun PeriodSelectorRow(
             )
             val bg by animateColorAsState(
                 targetValue = when {
-                    isSelected && colors.isDark -> Color(0xFF2B425B)
-                    isSelected -> Color(0xFF162C47)
-                    colors.isDark -> Color(0xFF171C24)
+                    isSelected && colors.isDark -> Color(0xFF3A3F4B)
+                    isSelected -> Color(0xFF454A56)
+                    colors.isDark -> Color(0xFF14161B)
                     else -> Color(0xFFFFFFFF)
                 },
                 animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
@@ -630,19 +831,18 @@ fun PeriodSelectorRow(
             )
             val fg by animateColorAsState(
                 targetValue = when {
-                    isSelected && colors.isDark -> Color(0xFFEBF0F7)
                     isSelected -> Color(0xFFFFFFFF)
-                    colors.isDark -> Color(0xFFB5C2D2)
-                    else -> Color(0xFF162C47)
+                    colors.isDark -> Color(0xFFB5BAC6)
+                    else -> Color(0xFF1A1C22)
                 },
                 animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
                 label = "period_fg"
             )
             val chipBorder = when {
-                isSelected && colors.isDark -> BorderStroke(1.dp, Color(0xFF496A8C))
-                colors.isDark -> BorderStroke(1.dp, Color(0xFF293240))
-                isSelected -> BorderStroke(1.dp, Color(0xFF162C47))
-                else -> BorderStroke(1.dp, Color(0xFFCFD7E2))
+                isSelected && colors.isDark -> BorderStroke(1.dp, Color(0xFF626878))
+                colors.isDark -> BorderStroke(1.dp, Color(0xFF2A2E38))
+                isSelected -> BorderStroke(1.dp, Color(0xFF454A56))
+                else -> BorderStroke(1.dp, Color(0xFFD0D4DC))
             }
             Surface(
                 onClick = { onSelect(period) },
@@ -701,28 +901,28 @@ fun PastMonthSelectorRow(
             val isSelected = month.monthKey == selectedMonthKey
             val bg by animateColorAsState(
                 targetValue = when {
-                    isSelected && colors.isDark -> Color(0xFF334C68)
-                    isSelected -> Color(0xFF2D435C)
-                    colors.isDark -> Color(0xFF131820)
-                    else -> Color(0xFFF3F0E8)
+                    isSelected && colors.isDark -> Color(0xFF3A3F4B)
+                    isSelected -> Color(0xFF454A56)
+                    colors.isDark -> Color(0xFF14161B)
+                    else -> Color(0xFFECEEF2)
                 },
                 animationSpec = tween(160),
                 label = "past_month_bg"
             )
             val fg by animateColorAsState(
                 targetValue = when {
-                    isSelected -> Color(0xFFF5F7FA)
-                    colors.isDark -> Color(0xFFAAB8C8)
-                    else -> Color(0xFF2C3A4C)
+                    isSelected -> Color(0xFFFFFFFF)
+                    colors.isDark -> Color(0xFFAAB0BC)
+                    else -> Color(0xFF252830)
                 },
                 animationSpec = tween(160),
                 label = "past_month_fg"
             )
             val border = when {
-                isSelected && colors.isDark -> BorderStroke(1.dp, Color(0xFF5D84AE))
-                isSelected -> BorderStroke(1.dp, Color(0xFF2D435C))
-                colors.isDark -> BorderStroke(1.dp, Color(0xFF26303D))
-                else -> BorderStroke(1.dp, Color(0xFFC8CAD2))
+                isSelected && colors.isDark -> BorderStroke(1.dp, Color(0xFF626878))
+                isSelected -> BorderStroke(1.dp, Color(0xFF454A56))
+                colors.isDark -> BorderStroke(1.dp, Color(0xFF2A2E38))
+                else -> BorderStroke(1.dp, Color(0xFFCDD2DB))
             }
             Surface(
                 onClick = { onSelectMonth(month.monthKey) },
@@ -747,9 +947,9 @@ fun PastMonthSelectorRow(
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        isSelected -> Color(0xFF9AC2EE)
-                                        colors.isDark -> Color(0xFF6B93C0)
-                                        else -> Color(0xFF3F648C)
+                                        isSelected -> Color(0xFFD8DCE4)
+                                        colors.isDark -> Color(0xFF9EA4B2)
+                                        else -> Color(0xFF565C6B)
                                     }
                                 )
                         )
@@ -1020,51 +1220,107 @@ fun ConfirmActionDialog(
 }
 
 /**
- * Subtle matte architectural geometric arc depth for v5.0 Hero cards.
- * Draws static hairline rings and a quiet corner accent with zero glow and zero GPU churn.
+ * Subtle matte architectural geometric arc depth for Hero cards with gentle,
+ * low-power orbital breathing motion that respects OS animation scale.
  */
 @Composable
 fun HeroArchitecturalBackdrop(
     modifier: Modifier = Modifier,
     ringColor: Color = Color(0xFFFFFFFF),
-    accentTint: Color = Color(0xFF9FB9D9)
+    accentTint: Color = Color(0xFF6B7285)
 ) {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val drift: Float
+    val sweepAngle: Float
+    if (animationsActive) {
+        val transition = rememberInfiniteTransition(label = "hero_arch_backdrop")
+        val d by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 6400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "hero_ring_drift"
+        )
+        val rot by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 18000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "hero_arc_orbit"
+        )
+        drift = d
+        sweepAngle = rot
+    } else {
+        drift = 0.5f
+        sweepAngle = 220f
+    }
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val anchor = Offset(w * 0.92f, h * 0.14f)
-        val strokeThin = 1.dp.toPx()
+        val anchor = Offset(
+            x = w * (0.89f + 0.022f * (drift - 0.5f)),
+            y = h * (0.16f + 0.03f * (drift - 0.5f))
+        )
+        val strokeThin = 0.9.dp.toPx()
+        val pulseScale = 0.97f + 0.06f * drift
 
         drawCircle(
-            color = accentTint.copy(alpha = 0.09f),
-            radius = h * 0.62f,
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    accentTint.copy(alpha = 0.14f + 0.05f * drift),
+                    accentTint.copy(alpha = 0.05f),
+                    Color.Transparent
+                ),
+                center = anchor,
+                radius = h * 0.84f * pulseScale
+            ),
+            radius = h * 0.84f * pulseScale,
             center = anchor
         )
+        val innerR = h * 0.42f * pulseScale
         drawCircle(
-            color = ringColor.copy(alpha = 0.08f),
-            radius = h * 0.44f,
+            color = ringColor.copy(alpha = 0.085f + 0.02f * drift),
+            radius = innerR,
             center = anchor,
             style = Stroke(width = strokeThin)
         )
         drawCircle(
             color = ringColor.copy(alpha = 0.055f),
-            radius = h * 0.78f,
+            radius = h * 0.76f * (1.03f - 0.05f * drift),
             center = anchor,
             style = Stroke(width = strokeThin)
         )
         drawCircle(
-            color = ringColor.copy(alpha = 0.04f),
+            color = ringColor.copy(alpha = 0.035f),
             radius = h * 1.12f,
             center = anchor,
             style = Stroke(width = strokeThin)
         )
-        // Subtle diagonal architectural hairline at bottom-left for balance
+        // Delicate orbiting specular arc on the inner architectural ring
+        val arcR = innerR
+        drawArc(
+            color = ringColor.copy(alpha = 0.22f),
+            startAngle = sweepAngle,
+            sweepAngle = 42f,
+            useCenter = false,
+            topLeft = Offset(anchor.x - arcR, anchor.y - arcR),
+            size = Size(arcR * 2f, arcR * 2f),
+            style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round)
+        )
+        // Subtle architectural hairline at bottom-left for balanced symmetry
         drawLine(
-            color = ringColor.copy(alpha = 0.045f),
+            color = ringColor.copy(alpha = 0.05f),
             start = Offset(0f, h * 0.86f),
-            end = Offset(w * 0.36f, h),
+            end = Offset(w * 0.38f, h),
             strokeWidth = strokeThin
         )
     }
 }
+
 

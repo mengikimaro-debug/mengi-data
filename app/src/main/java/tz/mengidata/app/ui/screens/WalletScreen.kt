@@ -88,6 +88,7 @@ import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.PulsingStatusDot
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
 @Composable
@@ -166,11 +167,17 @@ fun WalletScreen(
                         color = colors.heroStart,
                         border = BorderStroke(
                             1.dp,
-                            if (colors.isDark) Color(0xFF334254) else Color(0xFF3A4E66)
+                            if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)
                         ),
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .cherryRedPartialNeonEdge(
+                                cornerRadius = 34.dp,
+                                isDark = colors.isDark,
+                                startFraction = 0.08f,
+                                endFraction = 0.40f
+                            )
                             .testTag("wallet_hero_card")
                     ) {
                         Box(
@@ -197,14 +204,14 @@ fun WalletScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         PulsingStatusDot(
-                                            color = if (colors.isDark) Color(0xFF8AAEE0) else Color(0xFFA2C0E8),
+                                            color = if (colors.isDark) Color(0xFFA7ACB8) else Color(0xFFD0D4DE),
                                             size = 8.dp
                                         )
                                         Text(
                                             text = tr(language, "SALIO LA WALLET", "WALLET BALANCE"),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = if (colors.isDark) Color(0xFFBCCAD8) else Color(0xFFD2DCE8)
+                                            color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
                                         )
                                     }
                                     StatusPill(
@@ -213,8 +220,8 @@ fun WalletScreen(
                                         } else {
                                             "${tr(language, "Jumla", "Net")}: ${FormatUtils.formatCompactMoney(snapshot.combinedNetWorth, currency)}"
                                         },
-                                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFF1F2B3A)
+                                        containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
+                                        contentColor = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
                                     )
                                 }
 
@@ -241,8 +248,8 @@ fun WalletScreen(
                                     WalletHeroStatTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowDownward,
-                                        iconTint = if (colors.isDark) Color(0xFF8AB2E0) else Color(0xFFA6C4EB),
-                                        iconBg = if (colors.isDark) Color(0xFF1E2D40) else Color(0xFF283B52),
+                                        iconTint = if (colors.isDark) Color(0xFFD2D8E4) else Color(0xFFE2E6EF),
+                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
                                         label = tr(language, "Zilizoingia", "Money In"),
                                         amount = snapshot.totalMoneyIn,
                                         todayAmount = snapshot.todayIn,
@@ -253,8 +260,8 @@ fun WalletScreen(
                                     WalletHeroStatTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowUpward,
-                                        iconTint = if (colors.isDark) Color(0xFFD49490) else Color(0xFFE0AEB2),
-                                        iconBg = if (colors.isDark) Color(0xFF332325) else Color(0xFF3B282B),
+                                        iconTint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFFB7185),
+                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
                                         label = tr(language, "Zilizotoka", "Money Out"),
                                         amount = snapshot.totalMoneyOut,
                                         todayAmount = snapshot.todayOut,
@@ -273,8 +280,8 @@ fun WalletScreen(
                                         onClick = { showDepositSheet = true },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF314963) else Color(0xFFFFFFFF),
-                                            contentColor = if (colors.isDark) Color(0xFFEDF2F7) else Color(0xFF1F2B3A)
+                                            containerColor = if (colors.isDark) Color(0xFF454A56) else Color(0xFFFFFFFF),
+                                            contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
                                         ),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
@@ -290,12 +297,12 @@ fun WalletScreen(
                                         onClick = { withdrawSheetMode = WalletWithdrawMode.DEPENDS_PERSONAL },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF233142) else Color(0xFF2E3F54),
-                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFFFFFFF)
+                                            containerColor = if (colors.isDark) Color(0xFF22252E) else Color(0xFF282C36),
+                                            contentColor = Color(0xFFFFFFFF)
                                         ),
                                         border = BorderStroke(
                                             1.dp,
-                                            if (colors.isDark) Color(0xFF394D63) else Color(0xFF465D78)
+                                            if (colors.isDark) Color(0xFF393E4B) else Color(0xFF3E4351)
                                         ),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
@@ -311,12 +318,12 @@ fun WalletScreen(
                                         onClick = { showTransferSheet = true },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF19222E) else Color(0xFF1D2836),
-                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFFFFFFF)
+                                            containerColor = if (colors.isDark) Color(0xFF171920) else Color(0xFF1B1E26),
+                                            contentColor = Color(0xFFF2F3F5)
                                         ),
                                         border = BorderStroke(
                                             1.dp,
-                                            if (colors.isDark) Color(0xFF324254) else Color(0xFF3A4E66)
+                                            if (colors.isDark) Color(0xFF2E323D) else Color(0xFF343946)
                                         ),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
@@ -335,12 +342,12 @@ fun WalletScreen(
                                     onClick = { withdrawSheetMode = WalletWithdrawMode.HOUSEHOLD_BILL },
                                     shape = CircleShape,
                                     colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = if (colors.isDark) Color(0xFF262336) else Color(0xFF2B2840),
-                                        contentColor = if (colors.isDark) Color(0xFFDAD4EE) else Color(0xFFECE8F7)
+                                        containerColor = if (colors.isDark) Color(0xFF191B22) else Color(0xFF1F222B),
+                                        contentColor = Color(0xFFF2F3F5)
                                     ),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (colors.isDark) Color(0xFF453F63) else Color(0xFF524B73)
+                                        if (colors.isDark) Color(0xFF333845) else Color(0xFF393E4D)
                                     ),
                                     contentPadding = PaddingValues(horizontal = 14.dp),
                                     modifier = Modifier
@@ -348,7 +355,12 @@ fun WalletScreen(
                                         .height(48.dp)
                                         .testTag("wallet_household_bill_btn")
                                 ) {
-                                    Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        Icons.Rounded.Home,
+                                        contentDescription = null,
+                                        tint = if (colors.isDark) Color(0xFFFB7185) else Color(0xFFF43F5E),
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                     Spacer(Modifier.size(8.dp))
                                     Text(
                                         text = if (unpaidHouseholdBills.isNotEmpty()) {
@@ -943,8 +955,8 @@ private fun WalletHeroStatTile(
     val colors = LocalMengiColors.current
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
-        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B394A) else Color(0xFF354961)),
+        color = if (colors.isDark) Color(0xFF121419) else Color(0xFF171920),
+        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF282C36) else Color(0xFF2E323E)),
         modifier = modifier
     ) {
         Column(
@@ -967,7 +979,7 @@ private fun WalletHeroStatTile(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (colors.isDark) Color(0xFFB5C3D2) else Color(0xFFCBD6E2),
+                    color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -976,7 +988,7 @@ private fun WalletHeroStatTile(
                 text = if (masked) "••••••" else FormatUtils.formatMoney(amount, currency),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF),
+                color = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFFFFFFFF),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1004,15 +1016,15 @@ private fun WalletChannelCard(
 ) {
     val colors = LocalMengiColors.current
     val bg = when {
-        selected && colors.isDark -> Color(0xFF24374D)
-        selected -> Color(0xFF253447)
+        selected && colors.isDark -> Color(0xFF191B22)
+        selected -> Color(0xFF111216)
         else -> MaterialTheme.colorScheme.surface
     }
     val titleColor = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface
-    val subColor = if (selected) Color(0xFFCBD6E2) else MaterialTheme.colorScheme.onSurfaceVariant
+    val subColor = if (selected) Color(0xFFB4B9C4) else MaterialTheme.colorScheme.onSurfaceVariant
     val border = when {
-        selected && colors.isDark -> BorderStroke(1.2.dp, Color(0xFF5D84AE))
-        selected -> BorderStroke(1.2.dp, Color(0xFF253447))
+        selected && colors.isDark -> BorderStroke(1.3.dp, Color(0xFF6A7080))
+        selected -> BorderStroke(1.3.dp, Color(0xFF454A56))
         else -> BorderStroke(1.dp, colors.cardBorder)
     }
 
@@ -1037,14 +1049,14 @@ private fun WalletChannelCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (selected) Color(0xFF334C68) else colors.subtleSurface,
+                    color = if (selected) Color(0xFF2C303A) else colors.subtleSurface,
                     modifier = Modifier.size(32.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = walletChannelIcon(channel.channelKey),
                             contentDescription = null,
-                            tint = if (selected) Color(0xFFEDF2F7) else MaterialTheme.colorScheme.primary,
+                            tint = if (selected) Color(0xFFF43F5E) else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(17.dp)
                         )
                     }

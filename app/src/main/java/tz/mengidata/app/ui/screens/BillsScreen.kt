@@ -76,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -159,41 +160,10 @@ fun BillsScreen(
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
     val billFilterCategories = remember(categories, selectedCategoryTab) {
-        val isHouseholdTab = selectedCategoryTab == BillCategoryTab.HOUSEHOLD
-        val dbExpense = categories.filter { !it.isIncome }
-        val defaultExpense = CategoryAnalyticsEngine.defaultCategories().filter { !it.isIncome }
-        val seen = mutableSetOf<String>()
-        val result = mutableListOf<TransactionCategoryEntity>()
-        val byName = (dbExpense + defaultExpense).associateBy { it.name.trim().lowercase(Locale.ROOT) }
-        val scopedBaseNames = if (isHouseholdTab) {
-            FormatUtils.householdBillCategories
-        } else {
-            FormatUtils.personalBillCategories
-        }
-        scopedBaseNames.forEach { billCatName ->
-            val key = billCatName.trim().lowercase(Locale.ROOT)
-            if (key !in seen) {
-                seen += key
-                result += byName[key] ?: TransactionCategoryEntity(
-                    id = "bill_${if (isHouseholdTab) "home" else "pers"}_$key",
-                    name = billCatName,
-                    type = "expense",
-                    colorHex = if (isHouseholdTab) "#0F766E" else "#334B63",
-                    iconKey = if (isHouseholdTab) "home" else "receipt"
-                )
-            }
-        }
-        // Include user-created custom expense categories while preventing cross-scope leaks
-        dbExpense.filter { !it.isDefault }.forEach { cat ->
-            val key = cat.name.trim().lowercase(Locale.ROOT)
-            val isHouseholdOnlyName = key == AutoAccountingEngine.HOUSEHOLD_CATEGORY.lowercase(Locale.ROOT) || key == "bili ya nyumbani"
-            val isPersonalOnlyName = key == "bili zangu"
-            if (key !in seen && !(isHouseholdTab && isPersonalOnlyName) && !(!isHouseholdTab && isHouseholdOnlyName)) {
-                seen += key
-                result += cat
-            }
-        }
-        result
+        buildAllBillCategories(
+            categories = categories,
+            prioritizeHousehold = selectedCategoryTab == BillCategoryTab.HOUSEHOLD
+        )
     }
 
     val categoryLookup = remember(categories) {
@@ -376,39 +346,50 @@ fun BillsScreen(
                             )
                         }
 
-                        // Pop-List Category Filter Pill on Bills Screen
+                        // Pop-List Category Filter Pill on Bills Screen (Jet Black · Smoke Grey · restrained Cherry Red)
+                        val billColors = LocalMengiColors.current
+                        val catPillActive = showBillCategoryPop || billCategoryFilter != null
+                        val catPillBg = when {
+                            catPillActive && billColors.isDark -> Color(0xFF333845)
+                            catPillActive -> Color(0xFF454A56)
+                            billColors.isDark -> Color(0xFF14161B)
+                            else -> Color(0xFFFFFFFF)
+                        }
+                        val catPillBorder = if (catPillActive) Color(0xFF5A6072) else billColors.cardBorder
+                        val catPillFg = if (catPillActive) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
                         Surface(
                             onClick = { showBillCategoryPop = true },
                             shape = CircleShape,
-                            color = if (showBillCategoryPop || billCategoryFilter != null) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
+                            color = catPillBg,
+                            border = BorderStroke(1.dp, catPillBorder),
                             modifier = Modifier
-                                .heightIn(min = 38.dp)
+                                .heightIn(min = 36.dp)
                                 .testTag("bill_category_pop_filter_btn")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Category,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(16.dp)
+                                    tint = if (billCategoryFilter != null) {
+                                        if (billColors.isDark) Color(0xFFFB7185) else Color(0xFFF43F5E)
+                                    } else {
+                                        catPillFg
+                                    },
+                                    modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = if (billCategoryFilter != null) {
                                         FormatUtils.localizedCategory(billCategoryFilter!!, language) + " ▾"
                                     } else {
-                                        tr(language, "Makundi ▾", "Categories ▾")
+                                        tr(language, "Makundi (${billFilterCategories.size}) ▾", "Categories (${billFilterCategories.size}) ▾")
                                     },
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    fontWeight = if (catPillActive) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = catPillFg,
                                     maxLines = 1
                                 )
                             }
@@ -418,13 +399,14 @@ fun BillsScreen(
                             Surface(
                                 onClick = { billCategoryFilter = null },
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = if (billColors.isDark) Color(0xFF22252E) else Color(0xFFE7EAF0),
+                                border = BorderStroke(1.dp, billColors.cardBorder),
                                 modifier = Modifier
-                                    .heightIn(min = 34.dp)
+                                    .heightIn(min = 36.dp)
                                     .testTag("clear_bill_category_filter_chip")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -432,13 +414,13 @@ fun BillsScreen(
                                         text = FormatUtils.localizedCategory(billCategoryFilter!!, language),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1
                                     )
                                     Icon(
                                         Icons.Rounded.Close,
                                         contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
-                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        tint = if (billColors.isDark) Color(0xFFFB7185) else Color(0xFFC41438),
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
@@ -618,6 +600,63 @@ fun BillsScreen(
     }
 }
 
+/**
+ * Builds the complete list of ALL categories for Household Bill and Personal Bill pickers/filters.
+ * Keeps the active bill scope's most common categories first for fast picking, then appends every
+ * remaining bill, expense, default, and user-created category so no category is ever hidden.
+ */
+private fun buildAllBillCategories(
+    categories: List<TransactionCategoryEntity>,
+    prioritizeHousehold: Boolean
+): List<TransactionCategoryEntity> {
+    val dbAll = categories
+    val defaultAll = CategoryAnalyticsEngine.defaultCategories()
+    val seen = mutableSetOf<String>()
+    val result = mutableListOf<TransactionCategoryEntity>()
+    val byName = (defaultAll + dbAll).associateBy { it.name.trim().lowercase(Locale.ROOT) }
+
+    fun addByName(name: String, fallbackColor: String) {
+        val clean = name.trim()
+        if (clean.isBlank()) return
+        val key = clean.lowercase(Locale.ROOT)
+        if (key !in seen) {
+            seen += key
+            result += byName[key] ?: TransactionCategoryEntity(
+                id = "bill_all_$key",
+                name = clean,
+                type = "expense",
+                colorHex = fallbackColor,
+                iconKey = CategoryAnalyticsEngine.resolveSmartIconKey(clean, null)
+            )
+        }
+    }
+
+    val primaryNames = if (prioritizeHousehold) FormatUtils.householdBillCategories else FormatUtils.personalBillCategories
+    val secondaryNames = if (prioritizeHousehold) FormatUtils.personalBillCategories else FormatUtils.householdBillCategories
+
+    primaryNames.forEach { addByName(it, if (prioritizeHousehold) "#0F766E" else "#334B63") }
+    secondaryNames.forEach { addByName(it, if (prioritizeHousehold) "#334B63" else "#0F766E") }
+    FormatUtils.billCategories.forEach { addByName(it, "#475569") }
+    FormatUtils.expenseCategories.forEach { addByName(it, "#64748B") }
+
+    // Include ALL user-created and default categories (expense + any custom/other categories)
+    dbAll.forEach { cat ->
+        val key = cat.name.trim().lowercase(Locale.ROOT)
+        if (key.isNotBlank() && key !in seen) {
+            seen += key
+            result += cat
+        }
+    }
+    defaultAll.forEach { cat ->
+        val key = cat.name.trim().lowercase(Locale.ROOT)
+        if (key.isNotBlank() && key !in seen) {
+            seen += key
+            result += cat
+        }
+    }
+    return result
+}
+
 @Composable
 private fun BillsSolidFilterPill(
     label: String,
@@ -625,18 +664,25 @@ private fun BillsSolidFilterPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = LocalMengiColors.current
+    val bg = when {
+        selected && colors.isDark -> Color(0xFF333845)
+        selected -> Color(0xFF454A56)
+        colors.isDark -> Color(0xFF14161B)
+        else -> Color(0xFFFFFFFF)
+    }
+    val borderColor = if (selected) Color(0xFF5A6072) else colors.cardBorder
+    val fg = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         onClick = onClick,
         shape = CircleShape,
         color = bg,
-        tonalElevation = if (selected) 2.dp else 0.dp,
-        modifier = modifier.heightIn(min = 38.dp)
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier.heightIn(min = 36.dp)
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         ) {
             Text(
                 text = label,
@@ -989,41 +1035,10 @@ private fun BillEditorSheet(
         mutableStateOf(initial?.let { AutoAccountingEngine.isHouseholdBill(it) } ?: defaultHousehold)
     }
     val availableBillCats = remember(categories, isHouseholdBill) {
-        val dbExpense = categories.filter { !it.isIncome }
-        val defaultExpense = CategoryAnalyticsEngine.defaultCategories().filter { !it.isIncome }
-        val seen = mutableSetOf<String>()
-        val result = mutableListOf<TransactionCategoryEntity>()
-        val byName = (dbExpense + defaultExpense).associateBy { it.name.trim().lowercase(Locale.ROOT) }
-        val scopedBaseNames = if (isHouseholdBill) {
-            FormatUtils.householdBillCategories
-        } else {
-            FormatUtils.personalBillCategories
-        }
-        scopedBaseNames.forEach { billCatName ->
-            val key = billCatName.trim().lowercase(Locale.ROOT)
-            if (key !in seen) {
-                seen += key
-                val meta = byName[key]
-                result += meta ?: TransactionCategoryEntity(
-                    id = "bill_${if (isHouseholdBill) "home" else "pers"}_$key",
-                    name = billCatName,
-                    type = "expense",
-                    colorHex = if (isHouseholdBill) "#0F766E" else "#334B63",
-                    iconKey = if (isHouseholdBill) "home" else "receipt"
-                )
-            }
-        }
-        // Append custom user-created expense categories without mixing Household-only & Personal-only labels
-        dbExpense.filter { !it.isDefault }.forEach { cat ->
-            val key = cat.name.trim().lowercase(Locale.ROOT)
-            val isHouseholdOnlyName = key == AutoAccountingEngine.HOUSEHOLD_CATEGORY.lowercase(Locale.ROOT) || key == "bili ya nyumbani"
-            val isPersonalOnlyName = key == "bili zangu"
-            if (key !in seen && !(isHouseholdBill && isPersonalOnlyName) && !(!isHouseholdBill && isHouseholdOnlyName)) {
-                seen += key
-                result += cat
-            }
-        }
-        result
+        buildAllBillCategories(
+            categories = categories,
+            prioritizeHousehold = isHouseholdBill
+        )
     }
     var name by rememberSaveable(keyId) { mutableStateOf(initial?.name ?: "") }
     var payee by rememberSaveable(keyId) { mutableStateOf(initial?.payee ?: "") }
@@ -1173,13 +1188,12 @@ private fun BillEditorSheet(
                         onSelect = { idx ->
                             val homeSelected = idx == 1
                             isHouseholdBill = homeSelected
-                            val allowedNames = if (homeSelected) {
-                                FormatUtils.householdBillCategories
-                            } else {
-                                FormatUtils.personalBillCategories
-                            }
-                            if (allowedNames.none { it.equals(category, ignoreCase = true) }) {
-                                category = allowedNames.first()
+                            if (category.isBlank()) {
+                                category = if (homeSelected) {
+                                    FormatUtils.householdBillCategories.first()
+                                } else {
+                                    FormatUtils.personalBillCategories.first()
+                                }
                             }
                         },
                         testTags = listOf("bill_type_personal", "bill_type_household")

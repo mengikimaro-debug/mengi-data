@@ -201,7 +201,7 @@ fun NetworkFeesScreen(
                         color = colors.heroStart,
                         border = BorderStroke(
                             1.dp,
-                            if (colors.isDark) Color(0xFF334254) else Color(0xFF3A4E66)
+                            if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)
                         ),
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
@@ -232,7 +232,7 @@ fun NetworkFeesScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         PulsingStatusDot(
-                                            color = if (colors.isDark) Color(0xFFD49490) else Color(0xFFE0AEB2),
+                                            color = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFFB7185),
                                             size = 8.dp
                                         )
                                         Text(
@@ -243,7 +243,7 @@ fun NetworkFeesScreen(
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = if (colors.isDark) Color(0xFFBCCAD8) else Color(0xFFD2DCE8)
+                                            color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
                                         )
                                     }
                                     StatusPill(
@@ -252,8 +252,8 @@ fun NetworkFeesScreen(
                                             "${summary.totalCount} makato",
                                             "${summary.totalCount} fees"
                                         ),
-                                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFF1F2B3A)
+                                        containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
+                                        contentColor = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
                                     )
                                 }
 
@@ -261,14 +261,14 @@ fun NetworkFeesScreen(
                                     Text(
                                         text = "••••••",
                                         style = MaterialTheme.typography.displayLarge,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
+                                        color = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFFFFFFFF)
                                     )
                                 } else {
                                     AnimatedMoneyText(
                                         amount = summary.totalInPeriod,
                                         currency = currency,
                                         style = MaterialTheme.typography.displayLarge,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
+                                        color = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFFFFFFFF)
                                     )
                                 }
 
@@ -280,7 +280,7 @@ fun NetworkFeesScreen(
                                             "This Month: ${FormatUtils.formatCompactMoney(summary.thisMonthTotal, currency)} · Today: ${FormatUtils.formatCompactMoney(summary.todayTotal, currency)}"
                                         ),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (colors.isDark) Color(0xFFB5C3D2) else Color(0xFFCFD9E6)
+                                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
                                     )
                                 }
 
@@ -291,8 +291,8 @@ fun NetworkFeesScreen(
                                     FeeHeroBucketTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.PhoneAndroid,
-                                        iconTint = if (colors.isDark) Color(0xFF8AB2E0) else Color(0xFFA6C4EB),
-                                        iconBg = if (colors.isDark) Color(0xFF1E2D40) else Color(0xFF283B52),
+                                        iconTint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFFB7185),
+                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
                                         label = tr(language, "Mitandao ya Simu", "Mobile Networks"),
                                         amount = summary.mobileNetworksTotal,
                                         count = summary.mobileNetworksCount,
@@ -303,8 +303,8 @@ fun NetworkFeesScreen(
                                     FeeHeroBucketTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.AccountBalance,
-                                        iconTint = if (colors.isDark) Color(0xFFD4AC82) else Color(0xFFE6C5A1),
-                                        iconBg = if (colors.isDark) Color(0xFF31281E) else Color(0xFF3E3224),
+                                        iconTint = if (colors.isDark) Color(0xFFD2D8E4) else Color(0xFFE2E6EF),
+                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
                                         label = tr(language, "Benki & Kadi", "Banks & Cards"),
                                         amount = summary.banksTotal,
                                         count = summary.banksCount,
@@ -318,8 +318,8 @@ fun NetworkFeesScreen(
                                     onClick = { showRecordSheet = true },
                                     shape = CircleShape,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (colors.isDark) Color(0xFF314963) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFEDF2F7) else Color(0xFF1F2B3A)
+                                        containerColor = if (colors.isDark) Color(0xFF454A56) else Color(0xFFFFFFFF),
+                                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -568,8 +568,8 @@ private fun FeeHeroBucketTile(
     val colors = LocalMengiColors.current
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
-        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B394A) else Color(0xFF354961)),
+        color = if (colors.isDark) Color(0xFF121419) else Color(0xFF171920),
+        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF282C36) else Color(0xFF2E323E)),
         modifier = modifier
     ) {
         Column(
@@ -592,7 +592,7 @@ private fun FeeHeroBucketTile(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (colors.isDark) Color(0xFFB5C3D2) else Color(0xFFCBD6E2),
+                    color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

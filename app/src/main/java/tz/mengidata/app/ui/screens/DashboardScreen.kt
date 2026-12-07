@@ -74,11 +74,13 @@ import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.PastMonthSelectorRow
 import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
+import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
 import tz.mengidata.app.ui.components.PulsingStatusDot
 import tz.mengidata.app.ui.components.SmartAutoEntrySheet
 import tz.mengidata.app.ui.components.SpendingTrendsChartCard
 import tz.mengidata.app.ui.components.DashboardUpdateCapsule
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
@@ -209,10 +211,16 @@ fun DashboardScreen(
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,
                         color = colors.heroStart,
-                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF334254) else Color(0xFF3A4E66)),
+                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .cherryRedPartialNeonEdge(
+                                cornerRadius = 34.dp,
+                                isDark = colors.isDark,
+                                startFraction = 0.08f,
+                                endFraction = 0.40f
+                            )
                             .testTag("dashboard_hero_card")
                     ) {
                         Box(
@@ -239,20 +247,20 @@ fun DashboardScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        PulsingStatusDot(color = if (colors.isDark) Color(0xFF8AAEE0) else Color(0xFFA2C0E8), size = 8.dp)
+                                        AnimatedCherryPulseDot(size = 7.5.dp, isDark = true)
                                         Text(
                                             text = tr(language, "SALIO", "BALANCE"),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = if (colors.isDark) Color(0xFFBCCAD8) else Color(0xFFD2DCE8)
+                                            color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
                                         )
                                     }
                                     StatusPill(
                                         text = metrics.activePeriodLabel.ifBlank {
                                             FormatUtils.periodDisplayLabel(selectedPeriod, language, selectedPastMonthKey)
                                         },
-                                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFF1F2B3A)
+                                        containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
+                                        contentColor = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
                                     )
                                 }
 
@@ -282,7 +290,7 @@ fun DashboardScreen(
                                 val keptShare = (1f - personalShare - householdShare - savingsShare).coerceAtLeast(0f)
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (colors.isDark) Color(0xFF121821) else Color(0xFF17212D),
+                                    color = if (colors.isDark) Color(0xFF0A0B0E) else Color(0xFF0E1014),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(10.dp)
@@ -297,7 +305,7 @@ fun DashboardScreen(
                                                     .weight(keptShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(if (colors.isDark) Color(0xFF7FA8D6) else Color(0xFF8FB4DE))
+                                                    .background(if (colors.isDark) Color(0xFF9EA6B8) else Color(0xFFB4BCCB))
                                             )
                                         }
                                         if (personalShare > 0.01f) {
@@ -306,7 +314,7 @@ fun DashboardScreen(
                                                     .weight(personalShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(if (colors.isDark) Color(0xFFC98684) else Color(0xFFD69A98))
+                                                    .background(if (colors.isDark) Color(0xFF6B7180) else Color(0xFF7D8394))
                                             )
                                         }
                                         if (householdShare > 0.01f) {
@@ -315,7 +323,7 @@ fun DashboardScreen(
                                                     .weight(householdShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(if (colors.isDark) Color(0xFF9E94C4) else Color(0xFFB0A7D4))
+                                                    .background(if (colors.isDark) Color(0xFFB88C9E) else Color(0xFFC9A0B0))
                                             )
                                         }
                                         if (savingsShare > 0.01f) {
@@ -324,13 +332,13 @@ fun DashboardScreen(
                                                     .weight(savingsShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(if (colors.isDark) Color(0xFFC9A679) else Color(0xFFE5DFD3))
+                                                    .background(if (colors.isDark) Color(0xFFD4C4B0) else Color(0xFFE5DFD3))
                                             )
                                         }
                                     }
                                 }
 
-                                // Matte 2x2 Bento Stat Grid (Zero Green)
+                                // Matte 2x2 Bento Stat Grid
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -338,10 +346,10 @@ fun DashboardScreen(
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowDownward,
-                                        iconTint = if (colors.isDark) Color(0xFF8AB2E0) else Color(0xFFA6C4EB),
-                                        iconBg = if (colors.isDark) Color(0xFF1E2D40) else Color(0xFF283B52),
-                                        containerColor = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
-                                        borderColor = if (colors.isDark) Color(0xFF2B394A) else Color(0xFF354961),
+                                        iconTint = if (colors.isDark) Color(0xFFD2D8E4) else Color(0xFFE2E6EF),
+                                        iconBg = if (colors.isDark) Color(0xFF222630) else Color(0xFF262A35),
+                                        containerColor = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
+                                        borderColor = if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D),
                                         label = tr(language, "Mapato Yote", "Total Income"),
                                         amount = metrics.periodIncome,
                                         currency = currency,
@@ -350,10 +358,10 @@ fun DashboardScreen(
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowUpward,
-                                        iconTint = if (colors.isDark) Color(0xFFD49490) else Color(0xFFE0AEB2),
-                                        iconBg = if (colors.isDark) Color(0xFF332325) else Color(0xFF3B282B),
-                                        containerColor = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
-                                        borderColor = if (colors.isDark) Color(0xFF2B394A) else Color(0xFF354961),
+                                        iconTint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFFB7185),
+                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
+                                        containerColor = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
+                                        borderColor = if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D),
                                         label = tr(language, "Matumizi Yangu", "My Expenses"),
                                         amount = metrics.periodExpense,
                                         currency = currency,
@@ -368,10 +376,10 @@ fun DashboardScreen(
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.Home,
-                                        iconTint = if (colors.isDark) Color(0xFFA89EC9) else Color(0xFFC2BAE0),
-                                        iconBg = if (colors.isDark) Color(0xFF262336) else Color(0xFF2E2B42),
-                                        containerColor = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
-                                        borderColor = if (colors.isDark) Color(0xFF2B394A) else Color(0xFF354961),
+                                        iconTint = if (colors.isDark) Color(0xFFD2D8E4) else Color(0xFFE2E6EF),
+                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
+                                        containerColor = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
+                                        borderColor = if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D),
                                         label = tr(language, "Bili ya Nyumbani", "Household Bill"),
                                         amount = metrics.periodHouseholdBills,
                                         currency = currency,
@@ -380,10 +388,10 @@ fun DashboardScreen(
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.Savings,
-                                        iconTint = if (colors.isDark) Color(0xFFD1A97D) else Color(0xFFFFFFFF),
-                                        iconBg = if (colors.isDark) Color(0xFF332A1F) else Color(0xFF33394A),
-                                        containerColor = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
-                                        borderColor = if (colors.isDark) Color(0xFF2B394A) else Color(0xFF354961),
+                                        iconTint = if (colors.isDark) Color(0xFFD6CEC2) else Color(0xFFFFFFFF),
+                                        iconBg = if (colors.isDark) Color(0xFF26262C) else Color(0xFF2C2D35),
+                                        containerColor = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
+                                        borderColor = if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D),
                                         label = tr(language, "Akiba", "Savings"),
                                         amount = metrics.periodSavingsOutflow,
                                         currency = currency,
@@ -400,8 +408,8 @@ fun DashboardScreen(
                                         onClick = onQuickAddTransaction,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF314963) else Color(0xFFFFFFFF),
-                                            contentColor = if (colors.isDark) Color(0xFFEDF2F7) else Color(0xFF1F2B3A)
+                                            containerColor = if (colors.isDark) Color(0xFF454A56) else Color(0xFF484D5B),
+                                            contentColor = Color(0xFFFFFFFF)
                                         ),
                                         contentPadding = PaddingValues(horizontal = 14.dp),
                                         modifier = Modifier
@@ -417,10 +425,10 @@ fun DashboardScreen(
                                         onClick = { showSmartEntry = true },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF233142) else Color(0xFF2E3F54),
-                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFFFFFFF)
+                                            containerColor = if (colors.isDark) Color(0xFF22252D) else Color(0xFF242832),
+                                            contentColor = if (colors.isDark) Color(0xFFECEEF2) else Color(0xFFFFFFFF)
                                         ),
-                                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF394D63) else Color(0xFF465D78)),
+                                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF383D4A) else Color(0xFF3D4250)),
                                         contentPadding = PaddingValues(horizontal = 12.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -435,10 +443,10 @@ fun DashboardScreen(
                                         onClick = onOpenInvoices,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF19222E) else Color(0xFF1D2836),
-                                            contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFFFFFFF)
+                                            containerColor = if (colors.isDark) Color(0xFF16181E) else Color(0xFF191B22),
+                                            contentColor = if (colors.isDark) Color(0xFFECEEF2) else Color(0xFFFFFFFF)
                                         ),
-                                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF324254) else Color(0xFF3A4E66)),
+                                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2E323D) else Color(0xFF323744)),
                                         contentPadding = PaddingValues(horizontal = 12.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -467,6 +475,12 @@ fun DashboardScreen(
                         tonalElevation = 1.dp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .cherryRedPartialNeonEdge(
+                                cornerRadius = 22.dp,
+                                isDark = colors.isDark,
+                                startFraction = 0.12f,
+                                endFraction = 0.44f
+                            )
                             .testTag("dashboard_wallet_bar")
                     ) {
                         Row(
@@ -478,14 +492,14 @@ fun DashboardScreen(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = colors.incomeSoft,
+                                color = colors.subtleSurface,
                                 modifier = Modifier.size(44.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.AccountBalanceWallet,
                                         contentDescription = tr(language, "Wallet", "Wallet"),
-                                        tint = colors.income,
+                                        tint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFE11D48),
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -692,9 +706,9 @@ private fun HeroStatChip(
     currency: String,
     masked: Boolean = false,
     compact: Boolean = true,
-    containerColor: Color = Color(0xFF1B2634),
-    borderColor: Color = Color(0xFF354961),
-    iconBg: Color = Color(0xFF283B52)
+    containerColor: Color = Color(0xFF13151A),
+    borderColor: Color = Color(0xFF2A2E38),
+    iconBg: Color = Color(0xFF222630)
 ) {
     val isDark = LocalMengiColors.current.isDark
     Surface(
@@ -722,7 +736,7 @@ private fun HeroStatChip(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isDark) Color(0xFFB5C3D2) else Color(0xFFCFD9E6),
+                    color = if (isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

@@ -139,7 +139,7 @@ fun PendingTransactionsSummaryCard(
     Surface(
         shape = RoundedCornerShape(26.dp),
         color = colors.heroStart,
-        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF334254) else Color(0xFF284263)),
+        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
         shadowElevation = if (colors.isDark) 0.dp else 4.dp,
         modifier = modifier
             .fillMaxWidth()
@@ -183,7 +183,7 @@ fun PendingTransactionsSummaryCard(
                             Icon(
                                 imageVector = Icons.Rounded.Schedule,
                                 contentDescription = null,
-                                tint = heroInkPrimary,
+                                tint = if (overdueCount > 0) Color(0xFFF43F5E) else heroInkPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -207,10 +207,10 @@ fun PendingTransactionsSummaryCard(
                     }
                     Surface(
                         shape = CircleShape,
-                        color = if (overdueCount > 0) Color(0xFF991B1B) else Color.White.copy(alpha = 0.16f),
+                        color = if (overdueCount > 0) Color(0xFF4C1120) else Color.White.copy(alpha = 0.14f),
                         border = BorderStroke(
                             1.dp,
-                            if (overdueCount > 0) Color(0xFFFCA5A5).copy(alpha = 0.6f) else heroTileBorder
+                            if (overdueCount > 0) Color(0xFFF43F5E).copy(alpha = 0.65f) else heroTileBorder
                         )
                     ) {
                         Text(

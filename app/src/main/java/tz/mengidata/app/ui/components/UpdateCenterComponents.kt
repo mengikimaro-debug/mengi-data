@@ -90,20 +90,20 @@ import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
 import java.util.Locale
 
-// Bespoke Matte Obsidian-Steel-Champagne OTA Console Palette (Zero green, zero glare, high contrast in both Light & Dark themes)
-private val VaultObsidian = Color(0xFF151A20)
-private val VaultSlate = Color(0xFF1C232B)
-private val VaultEmeraldDeep = Color(0xFF1D2836)
-private val VaultPanel = Color(0xFF202830)
-private val VaultPanelBorder = Color(0xFF323E4A)
-private val VaultTextPrimary = Color(0xFFECEFF4)
-private val VaultTextMuted = Color(0xFFADB8C4)
-private val TurboMint = Color(0xFF82AEE0)
-private val TurboMintSoft = Color(0xFF1B2B3D)
-private val ChampagneGold = Color(0xFFCCA97E)
-private val ChampagneGoldSoft = Color(0xFF2E271E)
-private val AlertCoral = Color(0xFFD48A84)
-private val AlertCoralSoft = Color(0xFF332223)
+// Bespoke Matte Jet Black · Smoke Grey OTA Console Palette
+private val VaultObsidian = Color(0xFF0A0B0D)
+private val VaultSlate = Color(0xFF15171C)
+private val VaultEmeraldDeep = Color(0xFF242731)
+private val VaultPanel = Color(0xFF191B21)
+private val VaultPanelBorder = Color(0xFF2D313B)
+private val VaultTextPrimary = Color(0xFFF2F3F5)
+private val VaultTextMuted = Color(0xFFA7ACB8)
+private val TurboMint = Color(0xFFB8BDC9)
+private val TurboMintSoft = Color(0xFF2C303A)
+private val ChampagneGold = Color(0xFFD6CEC2)
+private val ChampagneGoldSoft = Color(0xFF26262C)
+private val AlertCoral = Color(0xFFF45B74)
+private val AlertCoralSoft = Color(0xFF2E141B)
 
 /**
  * Flagship bespoke OTA Update Console for SettingsScreen.

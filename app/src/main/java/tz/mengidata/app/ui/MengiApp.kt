@@ -2082,8 +2082,8 @@ private fun UnauthorizedCloneLockScreen(
     ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF171C24),
-            border = BorderStroke(1.dp, Color(0xFF334254)),
+            color = Color(0xFF121317),
+            border = BorderStroke(1.dp, Color(0xFF2D313B)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -2094,7 +2094,7 @@ private fun UnauthorizedCloneLockScreen(
                 Icon(
                     imageVector = Icons.Rounded.Copyright,
                     contentDescription = null,
-                    tint = Color(0xFFD6A46E),
+                    tint = Color(0xFFF43F5E),
                     modifier = Modifier.size(44.dp)
                 )
                 Text(
@@ -2105,14 +2105,14 @@ private fun UnauthorizedCloneLockScreen(
                     ),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFECEFF4),
+                    color = Color(0xFFF2F3F5),
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = report.tamperReason(language)
                         ?: CopyrightVault.prohibitionStatement(language),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFBAC6D4),
+                    color = Color(0xFFA7ACB8),
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(4.dp))
@@ -2120,7 +2120,7 @@ private fun UnauthorizedCloneLockScreen(
                     text = CopyrightVault.shortNotice(language),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF82AEE0),
+                    color = Color(0xFFFB7185),
                     textAlign = TextAlign.Center
                 )
             }

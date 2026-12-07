@@ -128,7 +128,7 @@ fun AboutAppSheet(
             Surface(
                 shape = RoundedCornerShape(26.dp),
                 color = colors.heroStart,
-                border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF334254) else Color(0xFF3A4E66)),
+                border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
@@ -151,8 +151,8 @@ fun AboutAppSheet(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
-                                border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF324357) else Color(0xFF384D66)),
+                                color = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
+                                border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2D313C) else Color(0xFF333845)),
                                 modifier = Modifier.size(52.dp)
                             ) {
                                 Image(
@@ -171,17 +171,17 @@ fun AboutAppSheet(
                                         text = "VaultLedger",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
+                                        color = Color(0xFFFFFFFF)
                                     )
                                     Surface(
-                                        color = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
+                                        color = Color(0xFF3E424E),
                                         shape = CircleShape
                                     ) {
                                         Text(
                                             text = "v${BuildConfig.VERSION_NAME}",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFF1F2B3A),
+                                            color = Color(0xFFFFFFFF),
                                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                         )
                                     }
@@ -193,7 +193,7 @@ fun AboutAppSheet(
                                         "Complete Ledger, Wallet & Business Suite · Release ${BuildConfig.VERSION_NAME}"
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (colors.isDark) Color(0xFFB5C3D2) else Color(0xFFCFD9E6),
+                                    color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -253,28 +253,28 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Light Mode nyeupe safi yenye maandishi meusi makali na salio linalosomeka kwa uwazi",
-                            "Crisp Pure White Light Mode with high-contrast fonts and ultra-clear balances"
+                            "Muundo mpya wa Jet Black & Smoke Grey wenye mng'ao laini unaotembea wa neon ya Cherry Red",
+                            "Refined Jet Black & Smoke Grey aesthetic with animated optical Cherry Red neon edge"
                         ),
                         tr(
                             language,
-                            "Kutoa Direct (Cash) kunahamisha pesa kwenda Taslimu bila kuhesabiwa kama matumizi",
-                            "Direct Cash-Out transfers to physical Cash (Taslimu) without counting as spending"
+                            "Ukurasa wa Miamala (Transactions) ulioboreshwa kwa kadi nadhifu za kila siku na vichujio safi",
+                            "Redesigned Transactions screen with grouped daily cards and crisp Smoke Grey filters"
                         ),
                         tr(
                             language,
-                            "Hariri (Edit), tafuta na chuja rekodi moja kwa moja ndani ya Auto Ledger",
-                            "Full inline Edit, search, and bucket filtering directly inside Auto Ledger"
+                            "Uchambuzi (Analytics) wenye chati ya duara inayojichora, baa za mwendo na kadi kuu ya Jet Black",
+                            "Upgraded Category Analytics with animated radial donut chart and smooth metric bars"
                         ),
                         tr(
                             language,
-                            "Kununua bando la intaneti na bili za Internet & Phone hazina makato (TSh 0 · BURE)",
-                            "Zero network fees (TSh 0 · FREE) on Internet Bundles and Internet & Phone bills"
+                            "Makundi yote sasa yanaonekana na kuchagulika upande wa Bili ya Nyumbani na Bili Binafsi",
+                            "All default and custom categories are now available for both Household and Personal Bills"
                         ),
                         tr(
                             language,
-                            "Sarafu rasmi ya Tanzania (TSh) na makato otomatiki ya Kutoa, Kutuma & Lipa Namba",
-                            "Tanzania Shilling (TSh) focus with automatic Cash-Out, Send & Lipa Namba fees"
+                            "Animation za kipekee na mwendo laini kwenye kadi kuu, salio na vitufe vya mfumo",
+                            "Signature fluid motion and subtle optical animations across hero cards and controls"
                         )
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {

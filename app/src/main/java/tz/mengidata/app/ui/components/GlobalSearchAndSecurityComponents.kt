@@ -379,8 +379,8 @@ fun PinLockScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF2B3745),
-                border = BorderStroke(1.5.dp, Color(0xFF56687A)),
+                color = Color(0xFF14151A),
+                border = BorderStroke(1.5.dp, Color(0xFF2E323D)),
                 shadowElevation = 4.dp,
                 modifier = Modifier.size(76.dp)
             ) {
@@ -396,7 +396,7 @@ fun PinLockScreen(
                 Text(
                     text = businessName.ifBlank { "VaultLedger" },
                     style = MaterialTheme.typography.headlineMedium,
-                    color = Color(0xFFE6EAF0)
+                    color = Color(0xFFF3F4F6)
                 )
                 Text(
                     text = when {
@@ -415,13 +415,13 @@ fun PinLockScreen(
                         else -> tr(language, "Ingiza namba ya siri ya tarakimu 4 kufungua", "Enter 4-digit PIN to unlock")
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (isError || !biometricErrorMessage.isNullOrBlank()) Color(0xFFD6C2A5) else Color(0xFFBDC7D4),
+                    color = if (isError || !biometricErrorMessage.isNullOrBlank()) Color(0xFFFB7185) else Color(0xFFA8ADB8),
                     textAlign = TextAlign.Center
                 )
             }
 
             if (pinLockEnabled) {
-                // 4 Security Code Dots (Calm Matte Solid)
+                // 4 Security Code Dots (Jet Black & Smoke Grey)
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     repeat(4) { idx ->
                         val filled = idx < entered.length
@@ -431,9 +431,9 @@ fun PinLockScreen(
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        isError -> Color(0xFFC2A684)
-                                        filled -> colors.lime
-                                        else -> Color(0xFF394654)
+                                        isError -> Color(0xFFF43F5E)
+                                        filled -> Color(0xFFD0D4DE)
+                                        else -> Color(0xFF2B2E38)
                                     }
                                 )
                         )
@@ -442,7 +442,7 @@ fun PinLockScreen(
 
                 Spacer(Modifier.height(4.dp))
 
-                // Calm Matte Solid Numeric Keypad
+                // Jet Black & Smoke Grey Numeric Keypad
                 val rows = listOf(
                     listOf("1", "2", "3"),
                     listOf("4", "5", "6"),
@@ -462,8 +462,8 @@ fun PinLockScreen(
                                         Surface(
                                             onClick = onRequestBiometricUnlock,
                                             shape = CircleShape,
-                                            color = Color(0xFF24476E),
-                                            border = BorderStroke(1.2.dp, Color(0xFF5D84B0)),
+                                            color = Color(0xFF3E434F),
+                                            border = BorderStroke(1.2.dp, Color(0xFF686F80)),
                                             modifier = Modifier
                                                 .size(68.dp)
                                                 .testTag("biometric_unlock_icon_btn")
@@ -472,7 +472,7 @@ fun PinLockScreen(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Fingerprint,
                                                     contentDescription = tr(language, "Fungua kwa Biometric", "Unlock with Biometrics"),
-                                                    tint = Color(0xFFE6EAF0),
+                                                    tint = Color(0xFFFFFFFF),
                                                     modifier = Modifier.size(28.dp)
                                                 )
                                             }
@@ -482,8 +482,8 @@ fun PinLockScreen(
                                         Surface(
                                             onClick = { if (entered.isNotEmpty()) entered = entered.dropLast(1) },
                                             shape = CircleShape,
-                                            color = Color(0xFF232C36),
-                                            border = BorderStroke(1.dp, Color(0xFF394654)),
+                                            color = Color(0xFF14151A),
+                                            border = BorderStroke(1.dp, Color(0xFF2B2E38)),
                                             modifier = Modifier
                                                 .size(68.dp)
                                                 .testTag("pin_key_del")
@@ -492,7 +492,7 @@ fun PinLockScreen(
                                                 Icon(
                                                     Icons.AutoMirrored.Rounded.Backspace,
                                                     contentDescription = tr(language, "Futa", "Delete"),
-                                                    tint = Color(0xFFE6EAF0),
+                                                    tint = Color(0xFFF3F4F6),
                                                     modifier = Modifier.size(24.dp)
                                                 )
                                             }
@@ -502,8 +502,8 @@ fun PinLockScreen(
                                         Surface(
                                             onClick = { appendDigit(key) },
                                             shape = CircleShape,
-                                            color = Color(0xFF2B3642),
-                                            border = BorderStroke(1.dp, Color(0xFF425163)),
+                                            color = Color(0xFF1C1E26),
+                                            border = BorderStroke(1.dp, Color(0xFF2F333E)),
                                             modifier = Modifier
                                                 .size(68.dp)
                                                 .testTag("pin_key_$key")
@@ -512,7 +512,7 @@ fun PinLockScreen(
                                                 Text(
                                                     text = key,
                                                     style = MaterialTheme.typography.headlineMedium,
-                                                    color = Color(0xFFE6EAF0)
+                                                    color = Color(0xFFF3F4F6)
                                                 )
                                             }
                                         }
@@ -526,8 +526,8 @@ fun PinLockScreen(
                 // Dedicated Biometric Vault Gate when Biometric Lock is active without a 4-digit PIN
                 Surface(
                     shape = RoundedCornerShape(28.dp),
-                    color = Color(0xFF1A2431),
-                    border = BorderStroke(1.dp, Color(0xFF384B61)),
+                    color = Color(0xFF121317),
+                    border = BorderStroke(1.dp, Color(0xFF2B2E38)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -537,15 +537,15 @@ fun PinLockScreen(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF243A54),
-                            border = BorderStroke(1.5.dp, Color(0xFF6A94C2)),
+                            color = Color(0xFF23262F),
+                            border = BorderStroke(1.5.dp, Color(0xFF5D6373)),
                             modifier = Modifier.size(72.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Fingerprint,
                                     contentDescription = tr(language, "Ulinzi wa Biometric", "Biometric Security"),
-                                    tint = Color(0xFFE4EEF8),
+                                    tint = Color(0xFFF2F3F5),
                                     modifier = Modifier.size(38.dp)
                                 )
                             }
@@ -558,14 +558,14 @@ fun PinLockScreen(
                             Icon(
                                 imageVector = Icons.Rounded.VerifiedUser,
                                 contentDescription = null,
-                                tint = Color(0xFFB68E5D),
+                                tint = Color(0xFFA7ACB8),
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = tr(language, "Ulinzi wa Faragha ya Fedha", "Financial Privacy Shield"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFDFC7A2)
+                                color = Color(0xFFD6DAE2)
                             )
                         }
 
@@ -573,7 +573,7 @@ fun PinLockScreen(
                             onClick = onRequestBiometricUnlock,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF2C5482),
+                                containerColor = Color(0xFF3E434F),
                                 contentColor = Color(0xFFFFFFFF)
                             ),
                             modifier = Modifier
@@ -594,7 +594,7 @@ fun PinLockScreen(
                             OutlinedButton(
                                 onClick = onOpenBiometricSettings,
                                 shape = CircleShape,
-                                border = BorderStroke(1.dp, Color(0xFF566B82)),
+                                border = BorderStroke(1.dp, Color(0xFF3A3F4B)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
@@ -602,7 +602,7 @@ fun PinLockScreen(
                             ) {
                                 Text(
                                     text = tr(language, "Sajili Alama ya Kidole / Kifuli", "Enroll Biometrics in Settings"),
-                                    color = Color(0xFFD5DFEA)
+                                    color = Color(0xFFD6DAE2)
                                 )
                             }
                         }

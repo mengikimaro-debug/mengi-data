@@ -96,19 +96,19 @@ data class ExcelReportPreviewState(
 )
 
 private object ExcelEditorialTokens {
-    val ObsidianDark = Color(0xFF141D28)
-    val SlateNavy = Color(0xFF253447)
-    val ObsidianMid = Color(0xFF1F2D3F)
-    val BronzeAccent = Color(0xFFB68E5D)
-    val BronzeSoftInk = Color(0xFFE7CEAC)
-    val BronzeTintBg = Color(0xFFF4EDE1)
+    val ObsidianDark = Color(0xFF0A0B0D)
+    val SlateNavy = Color(0xFF1B1E25)
+    val ObsidianMid = Color(0xFF14161B)
+    val BronzeAccent = Color(0xFF454A56)
+    val BronzeSoftInk = Color(0xFFD8DCE4)
+    val BronzeTintBg = Color(0xFFECEEF2)
     val IvoryPaper = Color(0xFFFFFFFF)
     val WarmAlabaster = Color(0xFFFFFFFF)
-    val WarmCanvas = Color(0xFFF6F8FA)
-    val LedgerBorder = Color(0xFFDCD6CA)
-    val TotalsRowBg = Color(0xFFE6ECF3)
-    val InkPrimary = Color(0xFF141D28)
-    val InkMuted = Color(0xFF566375)
+    val WarmCanvas = Color(0xFFF6F7F9)
+    val LedgerBorder = Color(0xFFD5D8E0)
+    val TotalsRowBg = Color(0xFFECEEF2)
+    val InkPrimary = Color(0xFF0A0B0E)
+    val InkMuted = Color(0xFF4A4E59)
 }
 
 /**

@@ -91,6 +91,7 @@ import tz.mengidata.app.ui.components.OneUiSheetShape
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
+import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
@@ -177,16 +178,16 @@ fun HubScreen(
                                 onClick = { goalFilter = key },
                                 shape = CircleShape,
                                 color = when {
-                                    selected && colors.isDark -> Color(0xFF2B425B)
-                                    selected -> Color(0xFF253447)
-                                    colors.isDark -> Color(0xFF171C24)
+                                    selected && colors.isDark -> Color(0xFF3A3F4B)
+                                    selected -> Color(0xFF454A56)
+                                    colors.isDark -> Color(0xFF16171C)
                                     else -> Color(0xFFFFFFFF)
                                 },
                                 border = when {
-                                    selected && colors.isDark -> BorderStroke(1.dp, Color(0xFF496A8C))
-                                    colors.isDark -> BorderStroke(1.dp, Color(0xFF293240))
-                                    selected -> BorderStroke(1.dp, Color(0xFF253447))
-                                    else -> BorderStroke(1.dp, Color(0xFFC2C4CC))
+                                    selected && colors.isDark -> BorderStroke(1.dp, Color(0xFF626878))
+                                    colors.isDark -> BorderStroke(1.dp, Color(0xFF2C2F3A))
+                                    selected -> BorderStroke(1.dp, Color(0xFF454A56))
+                                    else -> BorderStroke(1.dp, Color(0xFFD0D4DC))
                                 },
                                 tonalElevation = if (selected) 1.dp else 0.dp,
                                 modifier = Modifier.testTag("savings_filter_$key")
@@ -196,10 +197,9 @@ fun HubScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                                     color = when {
-                                        selected && colors.isDark -> Color(0xFFEBF0F7)
                                         selected -> Color(0xFFFFFFFF)
-                                        colors.isDark -> Color(0xFFB5C2D2)
-                                        else -> Color(0xFF253447)
+                                        colors.isDark -> Color(0xFFD2D6DF)
+                                        else -> Color(0xFF0A0B0E)
                                     },
                                     modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
                                 )
@@ -339,9 +339,16 @@ private fun OneUiSavingsVaultSummaryCard(
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = colors.heroStart,
-        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF334254) else Color(0xFF3A4E66)),
+        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .cherryRedPartialNeonEdge(
+                cornerRadius = 34.dp,
+                isDark = colors.isDark,
+                startFraction = 0.08f,
+                endFraction = 0.40f
+            )
     ) {
         Box(
             modifier = Modifier
@@ -366,12 +373,12 @@ private fun OneUiSavingsVaultSummaryCard(
                         text = tr(language, "JUMLA YA AKIBA", "TOTAL VAULT SAVINGS"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
-                        color = if (colors.isDark) Color(0xFFBCCAD8) else Color(0xFFD2DCE8)
+                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
                     )
                     StatusPill(
                         text = "$pct% · ${goals.size} ${tr(language, "malengo", "goals")}",
-                        containerColor = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
-                        contentColor = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFF1F2B3A)
+                        containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
+                        contentColor = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
                     )
                 }
 
@@ -387,14 +394,14 @@ private fun OneUiSavingsVaultSummaryCard(
                         .fillMaxWidth()
                         .height(10.dp)
                         .clip(CircleShape)
-                        .background(if (colors.isDark) Color(0xFF121821) else Color(0xFF17212D))
+                        .background(if (colors.isDark) Color(0xFF0A0B0E) else Color(0xFF0E1014))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(ratio.coerceAtLeast(if (totalSaved > 0) 0.03f else 0f))
                             .fillMaxHeight()
                             .clip(CircleShape)
-                            .background(if (colors.isDark) Color(0xFF7FA8D6) else Color(0xFFE5DFD3))
+                            .background(if (colors.isDark) Color(0xFF9EA6B8) else Color(0xFFD6DAE2))
                     )
                 }
 

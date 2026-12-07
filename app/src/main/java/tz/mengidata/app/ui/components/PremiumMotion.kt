@@ -226,3 +226,152 @@ fun PulsingStatusDot(
         )
     }
 }
+
+/**
+ * Signature Cherry Red dual-wave optical pulse dot for live accent highlights.
+ * Renders two staggered concentric breathing rings around a luminous Cherry Red core.
+ */
+@Composable
+fun AnimatedCherryPulseDot(
+    size: Dp = 8.dp,
+    isDark: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val perf = LocalDevicePerformance.current
+    val core = if (isDark) Color(0xFFFF5E7E) else Color(0xFFE11D48)
+    val halo = Color(0xFFF43F5E)
+    if (perf.animationScale <= 0.01f) {
+        Canvas(modifier = modifier.size(size * 2.3f)) {
+            val r = size.toPx() / 2f
+            drawCircle(color = halo.copy(alpha = 0.22f), radius = r * 1.85f)
+            drawCircle(color = core, radius = r)
+        }
+        return
+    }
+
+    val transition = rememberInfiniteTransition(label = "cherry_pulse_dot")
+    val wave1 by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "cherry_wave_1"
+    )
+    val wave2 = (wave1 + 0.5f) % 1f
+
+    Canvas(modifier = modifier.size(size * 2.3f)) {
+        val coreR = size.toPx() / 2f
+        drawCircle(
+            color = halo.copy(alpha = (1f - wave1) * 0.36f),
+            radius = coreR * (1.05f + 1.15f * wave1)
+        )
+        drawCircle(
+            color = halo.copy(alpha = (1f - wave2) * 0.28f),
+            radius = coreR * (1.05f + 1.15f * wave2)
+        )
+        drawCircle(
+            color = core.copy(alpha = 0.30f),
+            radius = coreR * 1.32f
+        )
+        drawCircle(
+            color = core,
+            radius = coreR
+        )
+        drawCircle(
+            color = Color(0xFFFFD6DF).copy(alpha = 0.72f),
+            radius = coreR * 0.38f,
+            center = androidx.compose.ui.geometry.Offset(
+                x = center.x - coreR * 0.24f,
+                y = center.y - coreR * 0.24f
+            )
+        )
+    }
+}
+
+/**
+ * Animated horizontal progress track that smoothly grows from 0 to [targetFraction]
+ * with emphasized deceleration physics and a subtle traveling optical sheen on Cherry Red fills.
+ */
+@Composable
+fun AnimatedMetricProgressBar(
+    targetFraction: Float,
+    fillColor: Color,
+    trackColor: Color,
+    height: Dp = 6.dp,
+    shimmerHighlight: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val clamped = targetFraction.coerceIn(0.02f, 1f)
+    val animProgress = remember { Animatable(if (animationsActive) 0f else clamped) }
+
+    LaunchedEffect(clamped, animationsActive) {
+        if (!animationsActive) {
+            animProgress.snapTo(clamped)
+        } else {
+            animProgress.animateTo(
+                targetValue = clamped,
+                animationSpec = tween(
+                    durationMillis = perf.scaledDuration(520).coerceIn(240, 640),
+                    easing = MengiMotion.EmphasizedDecelerate
+                )
+            )
+        }
+    }
+
+    val sheenPos = if (shimmerHighlight && animationsActive) {
+        val inf = rememberInfiniteTransition(label = "metric_bar_sheen")
+        val p by inf.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "metric_bar_sheen_pos"
+        )
+        p
+    } else {
+        -1f
+    }
+
+    Canvas(
+        modifier = modifier.size(width = 1.dp, height = height)
+    ) {
+        val h = size.height
+        val r = h / 2f
+        val corner = androidx.compose.ui.geometry.CornerRadius(r, r)
+        drawRoundRect(
+            color = trackColor,
+            cornerRadius = corner
+        )
+        val fillW = (size.width * animProgress.value).coerceAtLeast(h)
+        drawRoundRect(
+            color = fillColor,
+            size = androidx.compose.ui.geometry.Size(fillW, h),
+            cornerRadius = corner
+        )
+        if (shimmerHighlight && sheenPos in -0.3f..1.3f && fillW > h * 1.5f) {
+            val glintCenterX = fillW * sheenPos
+            val glintWidth = (fillW * 0.28f).coerceIn(h * 1.4f, fillW * 0.55f)
+            val brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.34f),
+                    Color.Transparent
+                ),
+                startX = (glintCenterX - glintWidth / 2f).coerceAtLeast(0f),
+                endX = (glintCenterX + glintWidth / 2f).coerceAtMost(fillW)
+            )
+            drawRoundRect(
+                brush = brush,
+                size = androidx.compose.ui.geometry.Size(fillW, h),
+                cornerRadius = corner
+            )
+        }
+    }
+}
+

@@ -79,6 +79,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -105,10 +108,13 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
+import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.CategoryManagerSheet
 import tz.mengidata.app.ui.components.CompactCategoryPickerField
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
+import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiFloatingFab
@@ -122,6 +128,7 @@ import tz.mengidata.app.ui.components.PendingConversationListCard
 import tz.mengidata.app.ui.components.PendingTransactionDetailPopup
 import tz.mengidata.app.ui.components.PendingTransactionsSummaryCard
 import tz.mengidata.app.ui.components.PeriodSelectorRow
+import tz.mengidata.app.ui.components.PulsingStatusDot
 import tz.mengidata.app.ui.components.QuickCategoryIconColorPickerDialog
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
@@ -130,6 +137,7 @@ import tz.mengidata.app.ui.components.bucketVisualColors
 import tz.mengidata.app.ui.components.categoryAnalyticsLazyItems
 import tz.mengidata.app.ui.components.categoryIconForKey
 import tz.mengidata.app.ui.components.categoryIconForName
+import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.viewmodel.PastMonthSummary
@@ -360,65 +368,91 @@ fun TransactionsScreen(
                     title = tr(language, "Miamala", "Transactions"),
                     trailing = {
                         Surface(
-                            onClick = {
-                                categoryManagerInitialType = "expense"
-                                showCategoryManager = true
-                            },
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            tonalElevation = 1.dp,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .testTag("txns_manage_categories_btn")
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, colors.cardBorder)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Category,
-                                    contentDescription = tr(language, "Simamia Makundi", "Manage Categories"),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        Surface(
-                            onClick = { onExportStatementPdf(selectedPeriod) },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            tonalElevation = 1.dp,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .testTag("txns_export_statement_pdf_btn")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PictureAsPdf,
-                                    contentDescription = tr(language, "Pakua Taarifa PDF", "Export Statement PDF"),
-                                    tint = colors.income,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                if (activeTab == "analytics") {
-                                    onExportCategoryAnalyticsCsv(selectedPeriod)
-                                } else {
-                                    onExportTransactionsCsv()
+                            Row(
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    onClick = {
+                                        categoryManagerInitialType = "expense"
+                                        showCategoryManager = true
+                                    },
+                                    shape = CircleShape,
+                                    color = Color.Transparent,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .testTag("txns_manage_categories_btn")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Category,
+                                            contentDescription = tr(language, "Simamia Makundi", "Manage Categories"),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
-                            },
-                            shape = CircleShape,
-                            modifier = Modifier.testTag("txns_screen_export_csv_btn")
-                        ) {
-                            Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(6.dp))
-                            Text(
-                                text = if (activeTab == "analytics") {
-                                    tr(language, "Makundi CSV", "Report CSV")
-                                } else {
-                                    tr(language, "CSV", "CSV")
-                                },
-                                maxLines = 1
-                            )
+                                Surface(
+                                    onClick = { onExportStatementPdf(selectedPeriod) },
+                                    shape = CircleShape,
+                                    color = Color.Transparent,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .testTag("txns_export_statement_pdf_btn")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PictureAsPdf,
+                                            contentDescription = tr(language, "Pakua Taarifa PDF", "Export Statement PDF"),
+                                            tint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFC41438),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = {
+                                        if (activeTab == "analytics") {
+                                            onExportCategoryAnalyticsCsv(selectedPeriod)
+                                        } else {
+                                            onExportTransactionsCsv()
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color = if (colors.isDark) Color(0xFF282C36) else Color(0xFF353A46),
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .testTag("txns_screen_export_csv_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.TableChart,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFFFFFF),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = if (activeTab == "analytics") {
+                                                tr(language, "CSV", "CSV")
+                                            } else {
+                                                "CSV"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFFFFFFF),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 )
@@ -540,32 +574,40 @@ fun TransactionsScreen(
 
                             // Crisp Category Filter Pill on Pending Transactions Tab
                             val catActive = showPendingCategoryPop || pendingCategoryFilter != null
+                            val catBg = when {
+                                catActive && colors.isDark -> Color(0xFF333845)
+                                catActive -> Color(0xFF454A56)
+                                colors.isDark -> Color(0xFF14161B)
+                                else -> Color(0xFFFFFFFF)
+                            }
+                            val catBorder = when {
+                                catActive -> Color(0xFF5A6072)
+                                else -> colors.cardBorder
+                            }
+                            val catFg = if (catActive) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
                             Surface(
                                 onClick = { showPendingCategoryPop = true },
                                 shape = CircleShape,
-                                color = if (catActive) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (catActive) MaterialTheme.colorScheme.primary else colors.cardBorder
-                                ),
+                                color = catBg,
+                                border = BorderStroke(1.dp, catBorder),
                                 modifier = Modifier
-                                    .heightIn(min = 38.dp)
+                                    .heightIn(min = 36.dp)
                                     .testTag("pending_category_pop_filter_btn")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Category,
                                         contentDescription = null,
-                                        tint = if (catActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(16.dp)
+                                        tint = if (pendingCategoryFilter != null) {
+                                            if (colors.isDark) Color(0xFFFB7185) else Color(0xFFF43F5E)
+                                        } else {
+                                            catFg
+                                        },
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = if (pendingCategoryFilter != null) {
@@ -573,9 +615,9 @@ fun TransactionsScreen(
                                         } else {
                                             tr(language, "Makundi ▾", "Categories ▾")
                                         },
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (catActive) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (catActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        color = catFg,
                                         maxLines = 1
                                     )
                                 }
@@ -585,27 +627,27 @@ fun TransactionsScreen(
                                 Surface(
                                     onClick = { pendingCategoryFilter = null },
                                     shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                                    modifier = Modifier.heightIn(min = 38.dp)
+                                    color = if (colors.isDark) Color(0xFF22252E) else Color(0xFFE7EAF0),
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier.heightIn(min = 36.dp)
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
                                             text = FormatUtils.localizedCategory(pendingCategoryFilter!!, language),
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1
                                         )
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(15.dp)
+                                            tint = if (colors.isDark) Color(0xFFFB7185) else Color(0xFFC41438),
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
                                 }
@@ -687,64 +729,127 @@ fun TransactionsScreen(
                     onExportCategoryCsv = { onExportCategoryAnalyticsCsv(selectedPeriod) }
                 )
             } else {
-                // 2026 3-Column Solid Ledger Summary Bento Card
+                // Obsidian Jet Black · Smoke Grey Ledger Hero Card with Partial Cherry Neon Edge
                 item(key = "summary_strip") {
-                    MengiCard(contentPadding = 16.dp) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            LedgerMetricTile(
-                                label = tr(language, "Mapato", "Income"),
-                                value = FormatUtils.formatCompactMoney(totalIn, currency),
-                                containerColor = colors.incomeSoft,
-                                accentColor = colors.income,
-                                modifier = Modifier.weight(1f)
+                    val flowTotal = (totalIn + totalOut).coerceAtLeast(1.0)
+                    val inShare = (totalIn / flowTotal).toFloat().coerceIn(0f, 1f)
+                    val outShare = (totalOut / flowTotal).toFloat().coerceIn(0f, 1f)
+                    Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = colors.heroStart,
+                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
+                        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .cherryRedPartialNeonEdge(
+                                cornerRadius = 34.dp,
+                                isDark = colors.isDark,
+                                startFraction = 0.08f,
+                                endFraction = 0.40f
                             )
-                            LedgerMetricTile(
-                                label = tr(language, "Matumizi", "Outflow"),
-                                value = FormatUtils.formatCompactMoney(totalOut, currency),
-                                containerColor = colors.expenseSoft,
-                                accentColor = colors.expense,
-                                modifier = Modifier.weight(1f)
-                            )
-                            LedgerMetricTile(
-                                label = tr(language, "Salio", "Net"),
-                                value = FormatUtils.formatCompactMoney(netFiltered, currency),
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                accentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        val flowTotal = (totalIn + totalOut).coerceAtLeast(1.0)
-                        val inShare = (totalIn / flowTotal).toFloat().coerceIn(0f, 1f)
-                        val outShare = (totalOut / flowTotal).toFloat().coerceIn(0f, 1f)
-                        Spacer(Modifier.height(12.dp))
-                        Row(
+                            .testTag("ledger_summary_hero_card")
+                    ) {
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(colors.subtleSurface),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
+                                    )
+                                )
                         ) {
-                            if (inShare > 0.01f) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(inShare)
-                                        .fillMaxHeight()
-                                        .clip(CircleShape)
-                                        .background(colors.income)
+                            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        AnimatedCherryPulseDot(
+                                            size = 7.dp,
+                                            isDark = true
+                                        )
+                                        Text(
+                                            text = tr(language, "MTIRIRIKO WA FEDHA", "NET CASHFLOW"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                                        )
+                                    }
+                                    StatusPill(
+                                        text = tr(language, "${filtered.size} miamala", "${filtered.size} entries"),
+                                        containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
+                                        contentColor = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
+                                    )
+                                }
+
+                                AnimatedMoneyText(
+                                    amount = netFiltered,
+                                    currency = currency,
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = Color(0xFFFFFFFF)
                                 )
-                            }
-                            if (outShare > 0.01f) {
-                                Box(
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    LedgerHeroStatTile(
+                                        icon = Icons.Rounded.ArrowDownward,
+                                        iconTint = Color(0xFFD6DCE8),
+                                        label = tr(language, "Mapato", "Income"),
+                                        value = "+" + FormatUtils.formatCompactMoney(totalIn, currency),
+                                        valueColor = Color(0xFFF3F4F6),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    LedgerHeroStatTile(
+                                        icon = Icons.Rounded.ArrowUpward,
+                                        iconTint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFFB7185),
+                                        label = tr(language, "Matumizi", "Outflow"),
+                                        value = "-" + FormatUtils.formatCompactMoney(totalOut, currency),
+                                        valueColor = Color(0xFFF3F4F6),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0xFF0A0B0E),
                                     modifier = Modifier
-                                        .weight(outShare)
-                                        .fillMaxHeight()
-                                        .clip(CircleShape)
-                                        .background(colors.expense)
-                                )
+                                        .fillMaxWidth()
+                                        .height(7.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        if (inShare > 0.01f) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(inShare)
+                                                    .fillMaxHeight()
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFFB0B6C4))
+                                            )
+                                        }
+                                        if (outShare > 0.01f) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(outShare)
+                                                    .fillMaxHeight()
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFF6B7180))
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -923,29 +1028,39 @@ fun TransactionsScreen(
                                 )
                             }
 
-                            // Compact Pop-View toggle pill for Category filtering
+                            // Compact Smoke Grey Pop-View toggle pill for Category filtering
+                            val catPillActive = showCategoryStrip || categoryFilter != null
+                            val catPillBg = when {
+                                catPillActive && colors.isDark -> Color(0xFF333845)
+                                catPillActive -> Color(0xFF454A56)
+                                colors.isDark -> Color(0xFF14161B)
+                                else -> Color(0xFFFFFFFF)
+                            }
+                            val catPillBorder = if (catPillActive) Color(0xFF5A6072) else colors.cardBorder
+                            val catPillFg = if (catPillActive) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
                             Surface(
                                 onClick = { showCategoryStrip = true },
                                 shape = CircleShape,
-                                color = if (showCategoryStrip || categoryFilter != null) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
+                                color = catPillBg,
+                                border = BorderStroke(1.dp, catPillBorder),
                                 modifier = Modifier
-                                    .heightIn(min = 38.dp)
+                                    .heightIn(min = 36.dp)
                                     .testTag("txn_category_pop_filter_btn")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Category,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(16.dp)
+                                        tint = if (categoryFilter != null) {
+                                            if (colors.isDark) Color(0xFFFB7185) else Color(0xFFF43F5E)
+                                        } else {
+                                            catPillFg
+                                        },
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = if (categoryFilter != null) {
@@ -954,8 +1069,8 @@ fun TransactionsScreen(
                                             tr(language, "Kundi ▾", "Category ▾")
                                         },
                                         style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        fontWeight = if (catPillActive) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = catPillFg,
                                         maxLines = 1
                                     )
                                 }
@@ -965,13 +1080,14 @@ fun TransactionsScreen(
                                 Surface(
                                     onClick = { categoryFilter = null },
                                     shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = if (colors.isDark) Color(0xFF22252E) else Color(0xFFE7EAF0),
+                                    border = BorderStroke(1.dp, colors.cardBorder),
                                     modifier = Modifier
-                                        .heightIn(min = 34.dp)
+                                        .heightIn(min = 36.dp)
                                         .testTag("clear_category_filter_chip")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
@@ -979,13 +1095,13 @@ fun TransactionsScreen(
                                             text = FormatUtils.localizedCategory(categoryFilter!!, language),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1
                                         )
                                         Icon(
                                             Icons.Rounded.Close,
                                             contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
-                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            tint = if (colors.isDark) Color(0xFFFB7185) else Color(0xFFC41438),
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
@@ -995,11 +1111,38 @@ fun TransactionsScreen(
 
                         if (showCategoryStrip) {
                             val filterCategories = remember(categories, typeFilter) {
+                                val merged = buildList {
+                                    val seen = mutableSetOf<String>()
+                                    val defaultMap = CategoryAnalyticsEngine.defaultCategories()
+                                        .associateBy { it.name.trim().lowercase() }
+                                    categories.forEach { cat ->
+                                        val key = cat.name.trim().lowercase()
+                                        if (key.isNotBlank() && seen.add(key)) add(cat)
+                                    }
+                                    CategoryAnalyticsEngine.defaultCategories().forEach { def ->
+                                        val key = def.name.trim().lowercase()
+                                        if (key.isNotBlank() && seen.add(key)) add(def)
+                                    }
+                                    (FormatUtils.householdBillCategories + FormatUtils.personalBillCategories + FormatUtils.billCategories + FormatUtils.expenseCategories).forEach { name ->
+                                        val key = name.trim().lowercase()
+                                        if (key.isNotBlank() && seen.add(key)) {
+                                            add(
+                                                defaultMap[key] ?: TransactionCategoryEntity(
+                                                    id = "txn_filter_$key",
+                                                    name = name,
+                                                    type = "expense",
+                                                    iconKey = CategoryAnalyticsEngine.resolveSmartIconKey(name, null),
+                                                    colorHex = "#475569"
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
                                 when (typeFilter) {
-                                    "income" -> categories.filter { it.isIncome }
-                                    "expense", "bill" -> categories.filter { !it.isIncome }
-                                    else -> categories
-                                }.ifEmpty { categories }
+                                    "income" -> merged.filter { it.isIncome }
+                                    "expense", "bill", "household", "personal" -> merged
+                                    else -> merged
+                                }.ifEmpty { merged }
                             }
                             tz.mengidata.app.ui.components.CompactCategoryGridPopDialog(
                                 title = tr(language, "Chuja Miamala kwa Kundi", "Filter Transactions by Category"),
@@ -1036,8 +1179,8 @@ fun TransactionsScreen(
                 } else {
                     groupedByDate.forEach { (dateIso, dayTxns) ->
                         item(
-                            key = "date_hdr_$dateIso",
-                            contentType = "date_header"
+                            key = "date_group_$dateIso",
+                            contentType = "txn_day_group"
                         ) {
                             val dayNet = remember(dayTxns) {
                                 dayTxns.sumOf { if (it.isIncome) it.amount else -it.amount }
@@ -1048,65 +1191,76 @@ fun TransactionsScreen(
                             val formattedDayNet = remember(dayNet, currency) {
                                 (if (dayNet >= 0.0) "+" else "") + FormatUtils.formatCompactMoney(dayNet, currency)
                             }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = friendlyDate,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceVariant
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                                     ) {
                                         Text(
-                                            text = "${dayTxns.size}",
+                                            text = friendlyDate,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = colors.subtleSurface,
+                                            border = BorderStroke(0.75.dp, colors.cardBorder)
+                                        ) {
+                                            Text(
+                                                text = "${dayTxns.size}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = formattedDayNet,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (dayNet >= 0.0) colors.income else colors.expense
+                                    )
+                                }
+
+                                MengiCard(contentPadding = 0.dp) {
+                                    dayTxns.forEachIndexed { index, txn ->
+                                        val catMeta = remember(categoryLookup, txn.type, txn.category) {
+                                            categoryLookup["${txn.type}:${txn.category.trim().lowercase()}"]
+                                        }
+                                        LedgerTransactionRow(
+                                            txn = txn,
+                                            categoryMeta = catMeta,
+                                            currency = currency,
+                                            language = language,
+                                            onEdit = {
+                                                editingTxn = txn
+                                                showEditor = true
+                                            },
+                                            onDuplicate = { onDuplicateTransaction(txn) },
+                                            onShareReceipt = { onShareTransactionReceipt(txn) },
+                                            onDelete = { pendingDeleteTxnId = txn.id }
+                                        )
+                                        if (index < dayTxns.lastIndex) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                                                thickness = 0.7.dp,
+                                                color = colors.cardBorder.copy(alpha = 0.7f)
+                                            )
+                                        }
                                     }
                                 }
-                                Text(
-                                    text = formattedDayNet,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (dayNet >= 0.0) colors.income else colors.expense
-                                )
-                            }
-                        }
-
-                        itemsIndexed(
-                            items = dayTxns,
-                            key = { _, txn -> txn.id },
-                            contentType = { _, _ -> "txn_row" }
-                        ) { _, txn ->
-                            val catMeta = remember(categoryLookup, txn.type, txn.category) {
-                                categoryLookup["${txn.type}:${txn.category.trim().lowercase()}"]
-                            }
-                            MengiCard(contentPadding = 0.dp) {
-                                LedgerTransactionRow(
-                                    txn = txn,
-                                    categoryMeta = catMeta,
-                                    currency = currency,
-                                    language = language,
-                                    onEdit = {
-                                        editingTxn = txn
-                                        showEditor = true
-                                    },
-                                    onDuplicate = { onDuplicateTransaction(txn) },
-                                    onShareReceipt = { onShareTransactionReceipt(txn) },
-                                    onDelete = { pendingDeleteTxnId = txn.id }
-                                )
                             }
                         }
                     }
@@ -1317,37 +1471,57 @@ fun TransactionsScreen(
 }
 
 @Composable
-private fun LedgerMetricTile(
+private fun LedgerHeroStatTile(
+    icon: ImageVector,
+    iconTint: Color,
     label: String,
     value: String,
-    containerColor: androidx.compose.ui.graphics.Color,
-    accentColor: androidx.compose.ui.graphics.Color,
+    valueColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalMengiColors.current
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = containerColor,
+        shape = RoundedCornerShape(18.dp),
+        color = if (colors.isDark) Color(0xFF121419) else Color(0xFF171920),
+        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF282C36) else Color(0xFF2E323E)),
         modifier = modifier
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = accentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = accentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Surface(
+                shape = CircleShape,
+                color = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
+                modifier = Modifier.size(30.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFA0A6B4),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = valueColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -1359,18 +1533,25 @@ private fun LedgerSolidFilterPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = LocalMengiColors.current
+    val bg = when {
+        selected && colors.isDark -> Color(0xFF333845)
+        selected -> Color(0xFF454A56)
+        colors.isDark -> Color(0xFF14161B)
+        else -> Color(0xFFFFFFFF)
+    }
+    val borderColor = if (selected) Color(0xFF5A6072) else colors.cardBorder
+    val fg = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         onClick = onClick,
         shape = CircleShape,
         color = bg,
-        tonalElevation = if (selected) 2.dp else 0.dp,
-        modifier = modifier.heightIn(min = 38.dp)
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier.heightIn(min = 36.dp)
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         ) {
             Text(
                 text = label,
@@ -1404,14 +1585,19 @@ private fun LedgerTransactionRow(
     val iconBg = when {
         isHousehold -> bColors.softBg
         isSavings -> colors.savingsSoft
-        txn.isIncome -> colors.incomeSoft
-        else -> colors.expenseSoft
+        txn.isIncome -> colors.subtleSurface
+        else -> if (colors.isDark) Color(0xFF1D161A) else Color(0xFFFDF2F4)
+    }
+    val iconBorder = when {
+        isHousehold || isSavings -> colors.cardBorder.copy(alpha = 0.65f)
+        txn.isIncome -> colors.cardBorder.copy(alpha = 0.8f)
+        else -> if (colors.isDark) Color(0xFF3A232B) else Color(0xFFF6D0D8)
     }
     val iconTint = when {
         isHousehold -> bColors.dot
         isSavings -> colors.savings
-        txn.isIncome -> colors.income
-        else -> categoryMeta?.let { accessibleCategoryAccent(it.colorHex) } ?: colors.expense
+        txn.isIncome -> if (colors.isDark) Color(0xFFD6DCE8) else Color(0xFF2B2F3A)
+        else -> if (colors.isDark) Color(0xFFFB7185) else Color(0xFFC41438)
     }
     val amountColor = when {
         txn.isIncome -> colors.income
@@ -1426,11 +1612,35 @@ private fun LedgerTransactionRow(
     val localizedMethod = remember(txn.method, language) {
         FormatUtils.localizedMethod(txn.method, language)
     }
-    val partyAndCat = remember(txn.party, localizedCat) {
-        listOf(txn.party.trim(), localizedCat)
-            .filter { it.isNotBlank() }
-            .distinct()
-            .joinToString(" · ")
+    val timeLabel = remember(txn.createdAt) {
+        FormatUtils.formatTimeFromIso(txn.createdAt)
+    }
+    val titleText = remember(txn.description, localizedCat) {
+        txn.description.trim().ifBlank { localizedCat }
+    }
+    val metadataLine = remember(txn.party, localizedCat, localizedMethod, timeLabel, titleText) {
+        val parts = buildList {
+            val partyClean = txn.party.trim()
+            if (partyClean.isNotBlank() && !partyClean.equals(titleText, ignoreCase = true)) {
+                add(partyClean)
+            }
+            if (localizedCat.isNotBlank() && !localizedCat.equals(titleText, ignoreCase = true)) {
+                add(localizedCat)
+            }
+            if (localizedMethod.isNotBlank()) add(localizedMethod)
+            if (timeLabel.isNotBlank()) add(timeLabel)
+        }.distinct()
+        parts.joinToString(" · ")
+    }
+    val mutedTagColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val secondaryTag: Pair<String, Color>? = remember(txn.source, txn.isIncome, txn.reference, isHousehold, isSavings, language, colors, mutedTagColor) {
+        when {
+            txn.source == "pending" -> tr(language, "Inayosubiri", "Pending") to (if (txn.isIncome) colors.income else colors.warning)
+            isHousehold -> tr(language, "Nyumbani", "Home") to bColors.ink
+            isSavings -> tr(language, "Akiba", "Savings") to colors.savings
+            txn.reference.isNotBlank() -> "#${txn.reference.take(10)}" to mutedTagColor
+            else -> null
+        }
     }
     val formattedAmount = remember(txn.amount, txn.isIncome, currency) {
         (if (txn.isIncome) "+" else "-") + FormatUtils.formatMoney(txn.amount, currency)
@@ -1440,15 +1650,16 @@ private fun LedgerTransactionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onEdit)
-            .padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
+            .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Left: Android 17 Tonal Squircle Icon Badge
+        // Left: Crisp Tonal Squircle Icon Badge
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             color = iconBg,
-            modifier = Modifier.size(46.dp)
+            border = BorderStroke(0.8.dp, iconBorder),
+            modifier = Modifier.size(42.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -1462,114 +1673,32 @@ private fun LedgerTransactionRow(
                     },
                     contentDescription = localizedCat.ifBlank { txn.type },
                     tint = iconTint,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }
 
-        // Center: Structured 3-Tier Data Hierarchy (Title -> Party/Category -> FlowRow Badges)
+        // Center: Ultra-scannable 2-Line Fintech Hierarchy
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = txn.description.ifBlank { localizedCat },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (partyAndCat.isNotBlank()) {
-                Text(
-                    text = partyAndCat,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = bColors.softBg
-                ) {
-                    Text(
-                        text = bucket.label(language),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = bColors.ink,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                    )
-                }
-                if (txn.source == "pending") {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (txn.isIncome) colors.incomeSoft else colors.warningSoft
-                    ) {
-                        Text(
-                            text = if (txn.isIncome) {
-                                tr(language, "Mapato · Inayosubiri Kuingia", "Income · Pending In")
-                            } else {
-                                tr(language, "Matumizi · Inayosubiri Kulipa", "Expense · Pending Out")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (txn.isIncome) colors.income else colors.warning,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                if (localizedMethod.isNotBlank()) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        Text(
-                            text = localizedMethod,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                val timeLabel = remember(txn.createdAt) {
-                    FormatUtils.formatTimeFromIso(txn.createdAt)
-                }
-                if (timeLabel.isNotBlank()) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Schedule,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Text(
-                                text = timeLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Right: Structured Amount + Clean Overflow Menu
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
                 Text(
                     text = formattedAmount,
                     style = MaterialTheme.typography.titleSmall,
@@ -1577,76 +1706,104 @@ private fun LedgerTransactionRow(
                     color = amountColor,
                     maxLines = 1
                 )
-                if (txn.reference.isNotBlank()) {
-                    Text(
-                        text = "#${txn.reference}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = metadataLine.ifBlank { bucket.label(language) },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp)
+                )
+                if (secondaryTag != null) {
+                    val (tagLabel, tagColor) = secondaryTag
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.subtleSurface,
+                        border = BorderStroke(0.6.dp, colors.cardBorder.copy(alpha = 0.7f))
+                    ) {
+                        Text(
+                            text = tagLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tagColor,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                        )
+                    }
                 }
             }
-            Box {
-                IconButton(
-                    onClick = { showMenu = true },
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = tr(language, "Chaguo zaidi", "More options"),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(tr(language, "Hariri Muamala", "Edit Transaction")) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                        onClick = {
-                            showMenu = false
-                            onEdit()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr(language, "Nakili kwa Leo", "Duplicate for Today")) },
-                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
-                        onClick = {
-                            showMenu = false
-                            onDuplicate()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr(language, "Tuma Risiti", "Share Receipt")) },
-                        leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
-                        onClick = {
-                            showMenu = false
-                            onShareReceipt()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                tr(language, "Futa Muamala", "Delete Transaction"),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        onClick = {
-                            showMenu = false
-                            onDelete()
-                        }
-                    )
-                }
+        }
+
+        // Right: Compact Overflow Menu
+        Box {
+            IconButton(
+                onClick = { showMenu = true },
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = tr(language, "Chaguo zaidi", "More options"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            DropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false },
+                containerColor = MaterialTheme.colorScheme.surface
+            ) {
+                DropdownMenuItem(
+                    text = { Text(tr(language, "Hariri Muamala", "Edit Transaction")) },
+                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                    onClick = {
+                        showMenu = false
+                        onEdit()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(tr(language, "Nakili kwa Leo", "Duplicate for Today")) },
+                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                    onClick = {
+                        showMenu = false
+                        onDuplicate()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(tr(language, "Tuma Risiti", "Share Receipt")) },
+                    leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                    onClick = {
+                        showMenu = false
+                        onShareReceipt()
+                    }
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            tr(language, "Futa Muamala", "Delete Transaction"),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        showMenu = false
+                        onDelete()
+                    }
+                )
             }
         }
     }
@@ -1697,10 +1854,27 @@ private fun TransactionEditorSheet(
                 combined += def
             }
         }
+        (FormatUtils.householdBillCategories + FormatUtils.personalBillCategories + FormatUtils.billCategories + FormatUtils.expenseCategories).forEach { billName ->
+            val key = billName.trim().lowercase()
+            if (key.isNotBlank() && key !in seen) {
+                seen += key
+                combined += TransactionCategoryEntity(
+                    id = "txn_all_$key",
+                    name = billName,
+                    type = "expense",
+                    iconKey = CategoryAnalyticsEngine.resolveSmartIconKey(billName, null),
+                    colorHex = "#475569"
+                )
+            }
+        }
         combined
     }
-    val availableCats = remember(allCategoriesWithDefaults, type) {
-        allCategoriesWithDefaults.filter { it.type == type }
+    val availableCats = remember(allCategoriesWithDefaults, type, isHouseholdSelected) {
+        if (isHouseholdSelected) {
+            allCategoriesWithDefaults
+        } else {
+            allCategoriesWithDefaults.filter { it.type == type }
+        }
     }
     val autoMatchedCategory = remember(description, allCategoriesWithDefaults, type) {
         if (description.isNotBlank()) {
@@ -2053,7 +2227,10 @@ private fun TransactionEditorSheet(
                         language = language,
                         onSelectCategory = { picked ->
                             category = picked
-                            isHouseholdSelected = picked.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)
+                            if (picked.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)) {
+                                isHouseholdSelected = true
+                                type = "expense"
+                            }
                         },
                         onOpenCategoryManager = { onOpenCategoryManager(type) },
                         newCategoryButtonTestTag = "editor_new_category_chip",
@@ -2390,7 +2567,7 @@ private fun TransactionEditorSheet(
                                 else -> initial?.source ?: "manual"
                             }
                             val resolvedCategory = when {
-                                isHousehold -> AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                isHousehold -> category.ifBlank { AutoAccountingEngine.HOUSEHOLD_CATEGORY }
                                 isSavings -> "Akiba"
                                 else -> category
                             }

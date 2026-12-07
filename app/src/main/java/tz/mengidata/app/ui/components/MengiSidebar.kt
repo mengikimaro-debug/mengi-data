@@ -160,13 +160,20 @@ fun MengiSidebarSheet(
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Matte Android 17 Header Card (Zero Green / Zero Glow / Zero Glare)
+            // Matte Android 17 Header Card (Jet Black · Smoke Grey · Partial Cherry Neon)
             Surface(
                 shape = RoundedCornerShape(30.dp),
                 color = colors.heroStart,
-                border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF334254) else Color(0xFF3A4E66)),
+                border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
                 shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .cherryRedPartialNeonEdge(
+                        cornerRadius = 30.dp,
+                        isDark = colors.isDark,
+                        startFraction = 0.08f,
+                        endFraction = 0.38f
+                    )
             ) {
                 Box(
                     modifier = Modifier
@@ -194,8 +201,8 @@ fun MengiSidebarSheet(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
-                                    color = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
-                                    border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF324357) else Color(0xFF384D66)),
+                                    color = Color(0xFF14151A),
+                                    border = BorderStroke(1.dp, Color(0xFF2E323D)),
                                     modifier = Modifier.size(44.dp)
                                 ) {
                                     Image(
@@ -210,7 +217,7 @@ fun MengiSidebarSheet(
                                         text = settings.businessName.ifBlank { "VaultLedger" },
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF),
+                                        color = Color(0xFFF3F4F6),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -220,7 +227,7 @@ fun MengiSidebarSheet(
                                             text = subtitle,
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Medium,
-                                            color = if (colors.isDark) Color(0xFFB5C3D2) else Color(0xFFCFD9E6),
+                                            color = Color(0xFFB4B9C4),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -237,8 +244,8 @@ fun MengiSidebarSheet(
                                         themeState.onSetThemeMode(next)
                                     },
                                     shape = CircleShape,
-                                    color = if (colors.isDark) Color(0xFF222F3E) else Color(0xFF1B2634),
-                                    border = BorderStroke(0.8.dp, if (colors.isDark) Color(0xFF384B61) else Color(0xFF384D66)),
+                                    color = Color(0xFF1A1C22),
+                                    border = BorderStroke(0.8.dp, Color(0xFF313540)),
                                     modifier = Modifier
                                         .size(40.dp)
                                         .testTag("sidebar_theme_toggle_btn")
@@ -251,7 +258,7 @@ fun MengiSidebarSheet(
                                                 if (themeState.isDark) "Badili kwenda Mwanga" else "Badili kwenda Giza",
                                                 if (themeState.isDark) "Switch to Light Mode" else "Switch to Dark Mode"
                                             ),
-                                            tint = if (colors.isDark) Color(0xFFD4AC82) else Color(0xFFFFFFFF),
+                                            tint = if (colors.isDark) Color(0xFFD0D4DE) else Color(0xFFFFFFFF),
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -259,8 +266,8 @@ fun MengiSidebarSheet(
                                 Surface(
                                     onClick = onCloseDrawer,
                                     shape = CircleShape,
-                                    color = if (colors.isDark) Color(0xFF222F3E) else Color(0xFF1B2634),
-                                    border = BorderStroke(0.8.dp, if (colors.isDark) Color(0xFF384B61) else Color(0xFF384D66)),
+                                    color = Color(0xFF1A1C22),
+                                    border = BorderStroke(0.8.dp, Color(0xFF313540)),
                                     modifier = Modifier
                                         .size(40.dp)
                                         .testTag("close_sidebar_btn")
@@ -269,7 +276,7 @@ fun MengiSidebarSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = tr(language, "Funga menyu", "Close menu"),
-                                            tint = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFFFFFFFF),
+                                            tint = Color(0xFFF3F4F6),
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -279,8 +286,8 @@ fun MengiSidebarSheet(
 
                         // Matte Balance Pill
                         Surface(
-                            color = if (colors.isDark) Color(0xFF141B24) else Color(0xFF1B2634),
-                            border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B394A) else Color(0xFF354961)),
+                            color = Color(0xFF121317),
+                            border = BorderStroke(1.dp, Color(0xFF2D313B)),
                             shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -294,26 +301,26 @@ fun MengiSidebarSheet(
                                         text = tr(language, "SALIO HALISI", "NET BALANCE"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (colors.isDark) Color(0xFFBCCAD8) else Color(0xFFD2DCE8)
+                                        color = Color(0xFFA8ADB8)
                                     )
                                     Text(
                                         text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(zeroLossLedger.verifiedCashBalance, currency),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF),
+                                        color = Color(0xFFF3F4F6),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Surface(
-                                    color = if (colors.isDark) Color(0xFF2B3A4C) else Color(0xFFFFFFFF),
+                                    color = Color(0xFF3E424E),
                                     shape = CircleShape
                                 ) {
                                     Text(
                                         text = "v${BuildConfig.VERSION_NAME}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (colors.isDark) Color(0xFFE6ECF2) else Color(0xFF1F2B3A),
+                                        color = Color(0xFFFFFFFF),
                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
@@ -324,12 +331,12 @@ fun MengiSidebarSheet(
             }
 
             val itemColors = NavigationDrawerItemDefaults.colors(
-                selectedContainerColor = if (colors.isDark) Color(0xFF2B425B) else Color(0xFF253447),
-                selectedIconColor = if (colors.isDark) Color(0xFFEBF0F7) else Color(0xFFFFFFFF),
-                selectedTextColor = if (colors.isDark) Color(0xFFEBF0F7) else Color(0xFFFFFFFF),
+                selectedContainerColor = if (colors.isDark) Color(0xFF3A3F4B) else Color(0xFF454A56),
+                selectedIconColor = Color(0xFFFFFFFF),
+                selectedTextColor = Color(0xFFFFFFFF),
                 unselectedContainerColor = MaterialTheme.colorScheme.surface,
-                unselectedIconColor = if (colors.isDark) Color(0xFFB0BDCB) else Color(0xFF2E3F54),
-                unselectedTextColor = if (colors.isDark) Color(0xFFE8ECF2) else Color(0xFF1A222E)
+                unselectedIconColor = if (colors.isDark) Color(0xFFA8ADB8) else Color(0xFF4A4E59),
+                unselectedTextColor = if (colors.isDark) Color(0xFFF3F4F6) else Color(0xFF0A0B0E)
             )
 
             // One UI 8.5 Grouped Navigation Squircle Card
