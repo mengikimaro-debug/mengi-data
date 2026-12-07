@@ -1736,6 +1736,89 @@ class FinanceRepository(
         return savedBill to appliedFee
     }
 
+    data class WalletBalanceReconciliationResult(
+        val channel: String,
+        val previousBalance: Double,
+        val actualBalance: Double,
+        val delta: Double,
+        val adjustmentTxn: TransactionEntity?
+    )
+
+    /**
+     * Calibrates a specific Wallet account (e.g., M-Pesa, Tigo Pesa, Airtel Money, Benki, Taslimu)
+     * to the exact real balance currently held in that account while preserving all historical
+     * pass-through inflows and outflows.
+     */
+    suspend fun reconcileWalletChannelBalance(
+        channel: String,
+        actualBalance: Double,
+        note: String = "",
+        date: String = FormatUtils.todayIso()
+    ): WalletBalanceReconciliationResult {
+        val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
+        val safeActual = FinancialMathEngine.safeMoney(actualBalance)
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
+        val cleanNote = note.trim()
+
+        val result = db.withTransaction {
+            val allTxns = txnDao.getAll()
+            val snapshot = tz.mengidata.app.data.accounting.WalletEngine.computeSnapshot(allTxns, emptyList())
+            val currentBal = snapshot.channels
+                .firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, normalizedChannel) }
+                ?.balance ?: 0.0
+
+            val deltaDec = java.math.BigDecimal.valueOf(safeActual)
+                .subtract(java.math.BigDecimal.valueOf(currentBal))
+            val delta = FinancialMathEngine.roundMoney(deltaDec)
+
+            if (kotlin.math.abs(delta) <= 0.005) {
+                return@withTransaction WalletBalanceReconciliationResult(
+                    channel = normalizedChannel,
+                    previousBalance = currentBal,
+                    actualBalance = safeActual,
+                    delta = 0.0,
+                    adjustmentTxn = null
+                )
+            }
+
+            val isDecrease = delta < 0.0
+            val adjustAmount = FinancialMathEngine.safeMoney(kotlin.math.abs(delta))
+            val defaultDesc = if (isDecrease) {
+                "Salio Halisi ($normalizedChannel) · Pesa zilizotolewa awali"
+            } else {
+                "Salio Halisi ($normalizedChannel) · Salio lililopo"
+            }
+            val adjustmentTxn = TransactionEntity(
+                id = "txn_bal_${UUID.randomUUID()}",
+                type = if (isDecrease) "expense" else "income",
+                date = cleanDate,
+                description = cleanNote.ifBlank { defaultDesc },
+                party = normalizedChannel,
+                category = "Marekebisho ya Salio",
+                amount = adjustAmount,
+                method = normalizedChannel,
+                reference = "BAL-SYNC",
+                notes = "Salio halisi la $normalizedChannel limewekwa kuwa ${FormatUtils.formatMoney(safeActual, "TZS")} (awali ${FormatUtils.formatMoney(currentBal, "TZS")}). Historia ya pesa zilizopita imehifadhiwa.",
+                source = AutoAccountingEngine.WALLET_SOURCE,
+                linkedId = null,
+                createdAt = FormatUtils.nowIsoTimestamp()
+            )
+            txnDao.upsert(adjustmentTxn)
+
+            WalletBalanceReconciliationResult(
+                channel = normalizedChannel,
+                previousBalance = currentBal,
+                actualBalance = safeActual,
+                delta = delta,
+                adjustmentTxn = adjustmentTxn
+            )
+        }
+        if (result.adjustmentTxn != null) {
+            scheduleAutoBackup()
+        }
+        return result
+    }
+
     // --- Invoices (with atomic linked-transaction sync) ---
 
     suspend fun nextInvoiceNumber(): String {
@@ -1832,7 +1915,10 @@ class FinanceRepository(
         return finalInvoice
     }
 
-    suspend fun markInvoicePaid(invoiceId: String): InvoiceWithItems? {
+    suspend fun markInvoicePaid(
+        invoiceId: String,
+        walletChannel: String? = null
+    ): InvoiceWithItems? {
         val result = db.withTransaction {
             val current = invoiceDao.getByIdWithItems(invoiceId) ?: return@withTransaction null
             val updated = current.invoice.copy(
@@ -1841,7 +1927,11 @@ class FinanceRepository(
                 paidDate = FormatUtils.todayIso(),
                 updatedAt = FormatUtils.nowIsoTimestamp()
             )
-            val linkedId = syncInvoiceTransactionLocked(updated, current.orderedItems)
+            val linkedId = syncInvoiceTransactionLocked(
+                invoice = updated,
+                items = current.orderedItems,
+                walletChannelOverride = walletChannel
+            )
             invoiceDao.upsertInvoice(updated.copy(linkedTxnId = linkedId))
             current
         }
@@ -1864,7 +1954,11 @@ class FinanceRepository(
         scheduleAutoBackup()
     }
 
-    suspend fun recordInvoicePayment(invoiceId: String, addedAmount: Double): InvoiceWithItems? {
+    suspend fun recordInvoicePayment(
+        invoiceId: String,
+        addedAmount: Double,
+        walletChannel: String? = null
+    ): InvoiceWithItems? {
         val safeAdded = FinancialMathEngine.safeMoney(addedAmount)
         if (safeAdded <= 0.0) return null
         val result = db.withTransaction {
@@ -1877,7 +1971,11 @@ class FinanceRepository(
                 paidDate = FormatUtils.todayIso(),
                 updatedAt = FormatUtils.todayIso()
             )
-            val linkedId = syncInvoiceTransactionLocked(updated, current.orderedItems)
+            val linkedId = syncInvoiceTransactionLocked(
+                invoice = updated,
+                items = current.orderedItems,
+                walletChannelOverride = walletChannel
+            )
             invoiceDao.upsertInvoice(updated.copy(linkedTxnId = linkedId))
             current
         }
@@ -1929,7 +2027,8 @@ class FinanceRepository(
 
     private suspend fun syncInvoiceTransactionLocked(
         invoice: InvoiceEntity,
-        items: List<InvoiceItemEntity> = emptyList()
+        items: List<InvoiceItemEntity> = emptyList(),
+        walletChannelOverride: String? = null
     ): String? {
         val split = InvoiceWithItems(invoice = invoice, items = items).labourSplit
         val ledgerIncomeAmount = if (items.isNotEmpty()) {
@@ -1943,18 +2042,34 @@ class FinanceRepository(
             return null
         }
         val txnId = invoice.linkedTxnId?.takeIf { it.isNotBlank() } ?: "txn_${UUID.randomUUID()}"
+        val existingMethod = invoice.linkedTxnId
+            ?.takeIf { it.isNotBlank() }
+            ?.let { txnDao.getById(it)?.method?.takeIf { m -> m.isNotBlank() } }
+        val targetWalletChannel = FormatUtils.normalizePaymentMethod(
+            walletChannelOverride?.takeIf { it.isNotBlank() }
+                ?: existingMethod
+                ?: "M-Pesa"
+        )
         val txnDate = invoice.paidDate.ifBlank { invoice.issueDate.ifBlank { FormatUtils.todayIso() } }
+        val hasLabour = split.hasLabourItems
         val isMixed = split.hasBothMaterialAndLabour
-        val txnDesc = if (isMixed) {
+        val txnDesc = if (hasLabour) {
             "Labour Charge · Ankara ${invoice.number}"
         } else {
             "Malipo ya ankara ${invoice.number}"
         }
-        val txnNotes = if (isMixed) {
-            val labourList = split.labourItemNames.take(3).joinToString(", ")
-            "Labour Charge (Pesa Yangu): ${FormatUtils.formatMoney(ledgerIncomeAmount, "TZS")} ($labourList) · Vifaa/Material (Siyo Pesa Yangu): ${FormatUtils.formatMoney(split.materialPortionOfPaid, "TZS")} · Jumla iliyolipwa: ${FormatUtils.formatMoney(invoice.amountPaid, "TZS")}"
-        } else {
-            "Imeundwa kiotomatiki kutoka ankara."
+        val txnNotes = when {
+            isMixed -> {
+                val labourList = split.labourItemNames.take(3).joinToString(", ")
+                "Labour Charge → Wallet ($targetWalletChannel): ${FormatUtils.formatMoney(ledgerIncomeAmount, "TZS")} ($labourList) · Vifaa/Material (Siyo Pesa Yangu): ${FormatUtils.formatMoney(split.materialPortionOfPaid, "TZS")} · Jumla iliyolipwa: ${FormatUtils.formatMoney(invoice.amountPaid, "TZS")}"
+            }
+            hasLabour -> {
+                val labourList = split.labourItemNames.take(3).joinToString(", ")
+                "Labour Charge → Wallet ($targetWalletChannel): ${FormatUtils.formatMoney(ledgerIncomeAmount, "TZS")} ($labourList) · Ankara imehifadhiwa kama nyaraka ya kumbukumbu."
+            }
+            else -> {
+                "Malipo ya ankara → Wallet ($targetWalletChannel). Ankara imehifadhiwa kama nyaraka ya kumbukumbu."
+            }
         }
         txnDao.upsert(
             TransactionEntity(
@@ -1965,7 +2080,7 @@ class FinanceRepository(
                 party = invoice.customerName,
                 category = "Malipo ya ankara",
                 amount = ledgerIncomeAmount,
-                method = "Benki",
+                method = targetWalletChannel,
                 reference = invoice.number,
                 notes = txnNotes,
                 source = "invoice",

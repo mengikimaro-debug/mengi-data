@@ -77,6 +77,8 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
+import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
@@ -88,8 +90,8 @@ import tz.mengidata.app.ui.components.OneUiSheetShape
 import tz.mengidata.app.ui.components.PastMonthSelectorRow
 import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
-import tz.mengidata.app.ui.components.PulsingStatusDot
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.viewmodel.PastMonthSummary
@@ -206,6 +208,12 @@ fun NetworkFeesScreen(
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .cherryRedPartialNeonEdge(
+                                cornerRadius = 34.dp,
+                                isDark = colors.isDark,
+                                startFraction = 0.08f,
+                                endFraction = 0.40f
+                            )
                             .testTag("network_fees_hero_card")
                     ) {
                         Box(
@@ -231,9 +239,9 @@ fun NetworkFeesScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        PulsingStatusDot(
-                                            color = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFFB7185),
-                                            size = 8.dp
+                                        AnimatedCherryPulseDot(
+                                            size = 7.5.dp,
+                                            isDark = true
                                         )
                                         Text(
                                             text = if (selectedPeriod == PeriodFilter.ALL) {
@@ -694,23 +702,13 @@ private fun ProviderFeeRow(
                     maxLines = 1
                 )
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            ) {
-                if (ratio > 0.01f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(ratio)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(accent)
-                    )
-                }
-            }
+            AnimatedMetricProgressBar(
+                targetFraction = ratio,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                fillColor = accent,
+                height = 6.dp,
+                shimmerHighlight = ratio > 0.12f
+            )
         }
     }
 }

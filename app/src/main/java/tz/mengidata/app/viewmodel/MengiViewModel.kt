@@ -1432,27 +1432,64 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun markInvoicePaid(invoiceId: String) {
+    fun markInvoicePaid(invoiceId: String, walletChannel: String = "M-Pesa") {
         launchSafe {
-            val before = repository.markInvoicePaid(invoiceId) ?: return@launchSafe
-            val split = before.labourSplit
-            val cur = settings.value.currency.ifBlank { "TZS" }
-            val msg = if (split.hasBothMaterialAndLabour) {
-                tr(
-                    language.value,
-                    "Imelipwa! Labour Charge (${FormatUtils.formatCompactMoney(split.netLabourTotal, cur)}) imeingizwa kama mapato yako (Vifaa ${FormatUtils.formatCompactMoney(split.netMaterialTotal, cur)} vimetengwa).",
-                    "Paid! Only Labour Charge (${FormatUtils.formatCompactMoney(split.netLabourTotal, cur)}) was synced as your income (Materials ${FormatUtils.formatCompactMoney(split.netMaterialTotal, cur)} excluded)."
+            val lang = language.value
+            val currentSettings = settings.value
+            val cur = currentSettings.currency.ifBlank { "TZS" }
+            val normalizedChannel = FormatUtils.normalizePaymentMethod(walletChannel)
+            val before = repository.markInvoicePaid(invoiceId, normalizedChannel) ?: return@launchSafe
+            val paidInvoice = before.invoice.copy(
+                state = "issued",
+                amountPaid = before.total,
+                paidDate = FormatUtils.todayIso(),
+                updatedAt = FormatUtils.nowIsoTimestamp()
+            )
+            val paidItem = InvoiceWithItems(invoice = paidInvoice, items = before.orderedItems)
+            // Automatically archive the Paid Invoice as a permanent PDF document on device
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val safeNumber = paidInvoice.number.ifBlank { "INV" }.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                    val prefix = if (lang == AppLanguage.EN) "Invoice" else "Ankara"
+                    val filename = "${prefix}_${safeNumber}_PAID.pdf"
+                    val pdfBytes = InvoicePdfGenerator.generatePdfBytes(paidItem, currentSettings, lang)
+                    if (pdfBytes.isNotEmpty()) {
+                        repository.savePdfToPublicDocuments(filename, pdfBytes)
+                    }
+                }
+            }
+            refreshStorageStatus()
+            refreshSavedPublicPdfs()
+            val split = paidItem.labourSplit
+            val channelLabel = FormatUtils.localizedMethod(normalizedChannel, lang)
+            notificationManager.notifyInvoiceEvent(
+                invoiceNumber = paidInvoice.number,
+                clientName = paidInvoice.customerName,
+                amount = split.recognizedIncomeAmountPaid,
+                currency = cur,
+                language = lang,
+                isPayment = true
+            )
+            val msg = when {
+                split.hasBothMaterialAndLabour -> tr(
+                    lang,
+                    "Imelipwa! Labour Charge (${FormatUtils.formatCompactMoney(split.netLabourTotal, cur)}) imeingia moja kwa moja kwenye Wallet ($channelLabel). Ankara imebaki kama Nyaraka ya Kumbukumbu.",
+                    "Paid! Labour Charge (${FormatUtils.formatCompactMoney(split.netLabourTotal, cur)}) went straight to Wallet ($channelLabel). Invoice archived as permanent Document."
                 )
-            } else {
-                tr(
-                    language.value,
-                    "Ankara imewekwa imelipwa na kuingizwa kwenye mapato.",
-                    "Invoice marked paid and synced to income."
+                split.hasLabourItems -> tr(
+                    lang,
+                    "Imelipwa! Labour Charge (${FormatUtils.formatCompactMoney(split.recognizedIncomeAmountPaid, cur)}) imeingia moja kwa moja kwenye Wallet ($channelLabel). Ankara imebaki kama Nyaraka ya Kumbukumbu.",
+                    "Paid! Labour Charge (${FormatUtils.formatCompactMoney(split.recognizedIncomeAmountPaid, cur)}) went straight to Wallet ($channelLabel). Invoice archived as permanent Document."
+                )
+                else -> tr(
+                    lang,
+                    "Ankara imelipwa → Wallet ($channelLabel) na imehifadhiwa kama Nyaraka ya Kumbukumbu.",
+                    "Invoice paid → Wallet ($channelLabel) and archived as permanent Document."
                 )
             }
             emitNotice(
                 message = msg,
-                undoLabel = tr(language.value, "Tendua", "Undo"),
+                undoLabel = tr(lang, "Tendua", "Undo"),
                 onUndo = {
                     launchSafe {
                         repository.saveInvoice(before.invoice, before.orderedItems)
@@ -1470,26 +1507,59 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun recordInvoicePayment(invoiceId: String, addedAmount: Double) {
+    fun recordInvoicePayment(
+        invoiceId: String,
+        addedAmount: Double,
+        walletChannel: String = "M-Pesa"
+    ) {
         launchSafe {
-            val before = repository.recordInvoicePayment(invoiceId, addedAmount) ?: return@launchSafe
-            val split = before.labourSplit
+            val lang = language.value
+            val currentSettings = settings.value
+            val cur = currentSettings.currency.ifBlank { "TZS" }
+            val normalizedChannel = FormatUtils.normalizePaymentMethod(walletChannel)
+            val before = repository.recordInvoicePayment(invoiceId, addedAmount, normalizedChannel) ?: return@launchSafe
+            val newPaid = (before.invoice.amountPaid + addedAmount).coerceAtMost(before.total)
+            val updatedItem = InvoiceWithItems(
+                invoice = before.invoice.copy(
+                    state = "issued",
+                    amountPaid = newPaid,
+                    paidDate = FormatUtils.todayIso()
+                ),
+                items = before.orderedItems
+            )
+            if (updatedItem.isPaid) {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val safeNumber = updatedItem.invoice.number.ifBlank { "INV" }.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                        val prefix = if (lang == AppLanguage.EN) "Invoice" else "Ankara"
+                        val filename = "${prefix}_${safeNumber}_PAID.pdf"
+                        val pdfBytes = InvoicePdfGenerator.generatePdfBytes(updatedItem, currentSettings, lang)
+                        if (pdfBytes.isNotEmpty()) {
+                            repository.savePdfToPublicDocuments(filename, pdfBytes)
+                        }
+                    }
+                }
+                refreshSavedPublicPdfs()
+            }
+            refreshStorageStatus()
+            val split = updatedItem.labourSplit
+            val channelLabel = FormatUtils.localizedMethod(normalizedChannel, lang)
             val msg = if (split.hasBothMaterialAndLabour) {
                 tr(
-                    language.value,
-                    "Malipo yamerekodiwa! Sehemu ya Labour Charge pekee (${split.labourSharePercent}%) imeingizwa kwenye mapato yako.",
-                    "Partial payment recorded! Only the Labour Charge share (${split.labourSharePercent}%) was synced to your income."
+                    lang,
+                    "Malipo yamerekodiwa! Labour Charge (${split.labourSharePercent}%) imeingia moja kwa moja kwenye Wallet ($channelLabel).",
+                    "Partial payment recorded! Labour Charge (${split.labourSharePercent}%) went straight to Wallet ($channelLabel)."
                 )
             } else {
                 tr(
-                    language.value,
-                    "Malipo ya awamu yamerekodiwa na kuingizwa kwenye mapato.",
-                    "Partial payment recorded and synced to income."
+                    lang,
+                    "Malipo ya awamu yamerekodiwa → Wallet ($channelLabel).",
+                    "Partial payment recorded → Wallet ($channelLabel)."
                 )
             }
             emitNotice(
                 message = msg,
-                undoLabel = tr(language.value, "Tendua", "Undo"),
+                undoLabel = tr(lang, "Tendua", "Undo"),
                 onUndo = {
                     launchSafe {
                         repository.saveInvoice(before.invoice, before.orderedItems)
@@ -2017,6 +2087,34 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
+        }
+    }
+
+    fun reconcileWalletChannelBalance(
+        channel: String,
+        actualBalance: Double,
+        note: String = "",
+        date: String = FormatUtils.todayIso()
+    ) {
+        launchSafe {
+            val res = repository.reconcileWalletChannelBalance(channel, actualBalance, note, date)
+            refreshStorageStatus()
+            val cur = settings.value.currency.ifBlank { "TZS" }
+            val channelLabel = FormatUtils.localizedMethod(res.channel, language.value)
+            val msg = if (res.adjustmentTxn == null) {
+                tr(
+                    language.value,
+                    "Salio la $channelLabel tayari ni sahihi (${FormatUtils.formatMoney(res.actualBalance, cur)}).",
+                    "$channelLabel balance is already exact (${FormatUtils.formatMoney(res.actualBalance, cur)})."
+                )
+            } else {
+                tr(
+                    language.value,
+                    "Salio halisi la $channelLabel limewekwa kuwa ${FormatUtils.formatMoney(res.actualBalance, cur)}. Historia ya pesa zilizopita imebaki salama.",
+                    "Actual balance for $channelLabel set to ${FormatUtils.formatMoney(res.actualBalance, cur)}. Pass-through history preserved."
+                )
+            }
+            emitNotice(msg)
         }
     }
 

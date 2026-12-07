@@ -1421,6 +1421,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onTransferBetweenWallets = { from, to, amt, note, fee ->
                                                 viewModel.transferBetweenWallets(from, to, amt, note, feeAmount = fee)
                                             },
+                                            onReconcileWalletBalance = { ch, actualBal, note ->
+                                                viewModel.reconcileWalletChannelBalance(ch, actualBal, note)
+                                            },
                                             onOpenNetworkFees = { openNetworkFees() },
                                             onOpenTransactions = { navigateTopLevel(TransactionsRoute) },
                                             onOpenInvoices = { navigateTopLevel(InvoicesRoute) },
@@ -1479,9 +1482,15 @@ fun MengiApp(viewModel: MengiViewModel) {
 
                                     composable<InvoicesRoute> {
                                         val invoices by viewModel.invoices.collectAsStateWithLifecycle()
+                                        val transactions by viewModel.transactions.collectAsStateWithLifecycle()
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
                                         val savedPublicPdfs by viewModel.savedPublicPdfs.collectAsStateWithLifecycle()
                                         val phonePermissions by viewModel.phonePermissions.collectAsStateWithLifecycle()
+                                        val invoiceWalletMethods = remember(transactions) {
+                                            transactions
+                                                .filter { it.source == "invoice" && !it.linkedId.isNullOrBlank() }
+                                                .associate { it.linkedId!! to it.method }
+                                        }
                                         InvoicesScreen(
                                             invoices = invoices,
                                             knownParties = partyDirectory,
@@ -1524,6 +1533,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             },
                                             onExportPdf = viewModel::exportInvoicePdf,
                                             onPrintPdf = { inv -> viewModel.printInvoicePdf(context, inv) },
+                                            invoiceWalletMethods = invoiceWalletMethods,
                                             savedPublicPdfs = savedPublicPdfs,
                                             storageManagerGranted = phonePermissions.storageManagerGranted,
                                             onRequestManageStoragePermission = requestManageStoragePermission,

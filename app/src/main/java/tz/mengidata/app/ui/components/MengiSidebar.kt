@@ -297,12 +297,18 @@ fun MengiSidebarSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column {
-                                    Text(
-                                        text = tr(language, "SALIO HALISI", "NET BALANCE"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFFA8ADB8)
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        AnimatedCherryPulseDot(size = 6.5.dp, isDark = true)
+                                        Text(
+                                            text = tr(language, "SALIO HALISI", "NET BALANCE"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFFA8ADB8)
+                                        )
+                                    }
                                     Text(
                                         text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(zeroLossLedger.verifiedCashBalance, currency),
                                         style = MaterialTheme.typography.titleMedium,
@@ -332,7 +338,7 @@ fun MengiSidebarSheet(
 
             val itemColors = NavigationDrawerItemDefaults.colors(
                 selectedContainerColor = if (colors.isDark) Color(0xFF3A3F4B) else Color(0xFF454A56),
-                selectedIconColor = Color(0xFFFFFFFF),
+                selectedIconColor = Color(0xFFFB7185),
                 selectedTextColor = Color(0xFFFFFFFF),
                 unselectedContainerColor = MaterialTheme.colorScheme.surface,
                 unselectedIconColor = if (colors.isDark) Color(0xFFA8ADB8) else Color(0xFF4A4E59),

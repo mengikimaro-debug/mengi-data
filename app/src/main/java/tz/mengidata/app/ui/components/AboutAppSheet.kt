@@ -129,7 +129,14 @@ fun AboutAppSheet(
                 shape = RoundedCornerShape(26.dp),
                 color = colors.heroStart,
                 border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .cherryRedPartialNeonEdge(
+                        cornerRadius = 26.dp,
+                        isDark = colors.isDark,
+                        startFraction = 0.08f,
+                        endFraction = 0.36f
+                    )
             ) {
                 Box(
                     modifier = Modifier
@@ -253,28 +260,28 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Muundo mpya wa Jet Black & Smoke Grey wenye mng'ao laini unaotembea wa neon ya Cherry Red",
-                            "Refined Jet Black & Smoke Grey aesthetic with animated optical Cherry Red neon edge"
+                            "Toleo la v7.0 System Overhaul: Kadi kuu za Jet Black Obsidian & neon nyembamba ya Cherry Red kwenye Dashboard, Wallet, Ankara, Akiba, Bili, Makato, Mipangilio na Kifuli",
+                            "v7.0 Full-System Overhaul: Unified Jet Black Obsidian heroes & Cherry Red accents across Dashboard, Wallet, Invoices, Savings, Bills, Fees, Settings & Lock Screen"
                         ),
                         tr(
                             language,
-                            "Ukurasa wa Miamala (Transactions) ulioboreshwa kwa kadi nadhifu za kila siku na vichujio safi",
-                            "Redesigned Transactions screen with grouped daily cards and crisp Smoke Grey filters"
+                            "Kituo cha Mfumo (Settings Control Center) chenye afya ya mfumo 0–100, hali ya ulinzi/hifadhi na kitufe cha kuboresha mfumo & kukagua salio papo hapo",
+                            "New Settings System Control Center with live 0–100 health score, security/backup/engine status, and 1-tap Optimize & Ledger Verification"
                         ),
                         tr(
                             language,
-                            "Uchambuzi (Analytics) wenye chati ya duara inayojichora, baa za mwendo na kadi kuu ya Jet Black",
-                            "Upgraded Category Analytics with animated radial donut chart and smooth metric bars"
+                            "Utafutaji & Amri za Haraka (Global Command Palette) unaotafuta hadi njia za malipo (M-Pesa/Tigo Pesa) na kuruka kwenda ukurasa wowote kwa mguso 1",
+                            "Upgraded Global Search & Quick Commands supporting payment-channel search (M-Pesa/Tigo Pesa) and 1-tap module jumping"
                         ),
                         tr(
                             language,
-                            "Makundi yote sasa yanaonekana na kuchagulika upande wa Bili ya Nyumbani na Bili Binafsi",
-                            "All default and custom categories are now available for both Household and Personal Bills"
+                            "Salio Halisi la Akaunti za Wallet, Ankara zilizolipwa kama Nyaraka za Kumbukumbu (PDF) na Labour Charge kuingia moja kwa moja Wallet",
+                            "Exact Wallet Account Balance Reconciliation, permanent Paid Invoice PDF archive, and direct-to-Wallet Labour Charge recognition"
                         ),
                         tr(
                             language,
-                            "Animation za kipekee na mwendo laini kwenye kadi kuu, salio na vitufe vya mfumo",
-                            "Signature fluid motion and subtle optical animations across hero cards and controls"
+                            "Dashboard Quick Hub (Miamala, Bili, Akiba, Excel), kipimo cha Afya ya Biashara chenye mwendo na baa za maendeleo zinazojijaza laini mfumo mzima",
+                            "Dashboard Quick Command Grid, animated Business Health gauge, and smooth metric progress bars across every module"
                         )
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {

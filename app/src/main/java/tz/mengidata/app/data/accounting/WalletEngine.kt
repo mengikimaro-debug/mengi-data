@@ -417,7 +417,12 @@ object WalletEngine {
         AutoAccountingEngine.isDependsAllocation(txn) -> tr(language, "Depends (Subiri)", "Depends (Reserve)")
         AutoAccountingEngine.isDependsSpend(txn) -> tr(language, "Depends", "Depends")
         AutoAccountingEngine.isWalletTransfer(txn) -> tr(language, "Uhamisho", "Transfer")
+        txn.source == AutoAccountingEngine.WALLET_SOURCE &&
+            txn.category.equals("Marekebisho ya Salio", ignoreCase = true) ->
+            tr(language, "Salio Halisi", "Balance Sync")
         txn.source == AutoAccountingEngine.WALLET_SOURCE -> tr(language, "Wallet", "Wallet")
+        txn.source == "invoice" && txn.description.contains("Labour", ignoreCase = true) ->
+            tr(language, "Labour · Ankara", "Invoice Labour")
         txn.source == "invoice" -> tr(language, "Ankara", "Invoice")
         txn.source == "pending" -> tr(language, "Inayosubiri", "Pending")
         AutoAccountingEngine.isHouseholdTransaction(txn) -> tr(language, "Nyumbani", "Household")

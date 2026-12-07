@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -104,6 +105,15 @@ fun BusinessHealthScoreCard(
         },
         label = "health_gauge"
     )
+    val animatedScore by animateIntAsState(
+        targetValue = report.score,
+        animationSpec = if (!perf.enableChartAnimations || perf.animationScale <= 0.01f) {
+            snap()
+        } else {
+            tween(durationMillis = perf.scaledDuration(620), easing = FastOutSlowInEasing)
+        },
+        label = "health_score_int"
+    )
     val (gradeColor, gradeSoft) = when (report.grade) {
         HealthGrade.EXCELLENT -> colors.income to colors.incomeSoft
         HealthGrade.GOOD -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.primaryContainer
@@ -136,11 +146,17 @@ fun BusinessHealthScoreCard(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Text(
-                    text = tr(language, "Afya ya Biashara", "Business Health"),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text(
+                        text = tr(language, "Afya ya Biashara", "Business Health"),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    AnimatedCherryPulseDot(size = 6.5.dp, isDark = colors.isDark)
+                }
             }
             StatusPill(
                 text = report.grade.label(language),
@@ -176,6 +192,15 @@ fun BusinessHealthScoreCard(
                         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                     )
                     drawArc(
+                        color = gradeColor.copy(alpha = 0.22f),
+                        startAngle = -90f,
+                        sweepAngle = 360f * animatedProgress,
+                        useCenter = false,
+                        topLeft = Offset(pad, pad),
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth + 5.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    drawArc(
                         color = gradeColor,
                         startAngle = -90f,
                         sweepAngle = 360f * animatedProgress,
@@ -187,7 +212,7 @@ fun BusinessHealthScoreCard(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "${report.score}",
+                        text = "$animatedScore",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface

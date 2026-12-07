@@ -1,8 +1,12 @@
 package tz.mengidata.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +36,8 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -75,6 +81,7 @@ import tz.mengidata.app.ui.components.PastMonthSelectorRow
 import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
+import tz.mengidata.app.ui.components.MengiMotion
 import tz.mengidata.app.ui.components.PulsingStatusDot
 import tz.mengidata.app.ui.components.SmartAutoEntrySheet
 import tz.mengidata.app.ui.components.SpendingTrendsChartCard
@@ -282,12 +289,32 @@ fun DashboardScreen(
                                     }
                                 }
 
-                                // Matte 4-Segment Cashflow Proportion Track (Zero Green)
+                                // Animated Matte 4-Segment Cashflow Proportion Track
                                 val flowBase = (metrics.periodIncome.coerceAtLeast(metrics.periodTotalOutflow)).coerceAtLeast(1.0)
-                                val personalShare = ((metrics.periodExpense / flowBase).toFloat()).coerceIn(0f, 1f)
-                                val householdShare = ((metrics.periodHouseholdBills / flowBase).toFloat()).coerceIn(0f, 1f - personalShare)
-                                val savingsShare = ((metrics.periodSavingsOutflow / flowBase).toFloat()).coerceIn(0f, 1f - personalShare - householdShare)
-                                val keptShare = (1f - personalShare - householdShare - savingsShare).coerceAtLeast(0f)
+                                val personalTarget = ((metrics.periodExpense / flowBase).toFloat()).coerceIn(0f, 1f)
+                                val householdTarget = ((metrics.periodHouseholdBills / flowBase).toFloat()).coerceIn(0f, 1f - personalTarget)
+                                val savingsTarget = ((metrics.periodSavingsOutflow / flowBase).toFloat()).coerceIn(0f, 1f - personalTarget - householdTarget)
+                                val keptTarget = (1f - personalTarget - householdTarget - savingsTarget).coerceAtLeast(0f)
+                                val keptShare by animateFloatAsState(
+                                    targetValue = keptTarget,
+                                    animationSpec = tween(520, easing = MengiMotion.EmphasizedDecelerate),
+                                    label = "dash_kept_share"
+                                )
+                                val personalShare by animateFloatAsState(
+                                    targetValue = personalTarget,
+                                    animationSpec = tween(520, easing = MengiMotion.EmphasizedDecelerate),
+                                    label = "dash_personal_share"
+                                )
+                                val householdShare by animateFloatAsState(
+                                    targetValue = householdTarget,
+                                    animationSpec = tween(520, easing = MengiMotion.EmphasizedDecelerate),
+                                    label = "dash_household_share"
+                                )
+                                val savingsShare by animateFloatAsState(
+                                    targetValue = savingsTarget,
+                                    animationSpec = tween(520, easing = MengiMotion.EmphasizedDecelerate),
+                                    label = "dash_savings_share"
+                                )
                                 Surface(
                                     shape = CircleShape,
                                     color = if (colors.isDark) Color(0xFF0A0B0E) else Color(0xFF0E1014),
@@ -483,76 +510,188 @@ fun DashboardScreen(
                             )
                             .testTag("dashboard_wallet_bar")
                     ) {
-                        Row(
+                        val activeAccounts = remember(walletSnapshot.channels) {
+                            walletSnapshot.channels
+                                .filter { it.transactionCount > 0 || kotlin.math.abs(it.balance) > 0.005 }
+                                .sortedByDescending { kotlin.math.abs(it.balance) }
+                                .take(4)
+                        }
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = colors.subtleSurface,
-                                modifier = Modifier.size(44.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AccountBalanceWallet,
-                                        contentDescription = tr(language, "Wallet", "Wallet"),
-                                        tint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFE11D48),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.subtleSurface,
+                                    modifier = Modifier.size(44.dp)
                                 ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AccountBalanceWallet,
+                                            contentDescription = tr(language, "Wallet", "Wallet"),
+                                            tint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFE11D48),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = tr(language, "Wallet", "Wallet"),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        StatusPill(
+                                            text = if (walletSnapshot.dependsBalance > 0.005 && !privacyMaskEnabled) {
+                                                "Depends: ${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}"
+                                            } else {
+                                                "${walletSnapshot.activeChannelsCount.coerceAtLeast(1)} ${tr(language, "njia", "accts")}"
+                                            },
+                                            containerColor = if (walletSnapshot.dependsBalance > 0.005) colors.warningSoft else colors.subtleSurface,
+                                            contentColor = if (walletSnapshot.dependsBalance > 0.005) colors.warning else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     Text(
-                                        text = tr(language, "Wallet", "Wallet"),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                    StatusPill(
-                                        text = if (walletSnapshot.dependsBalance > 0.005 && !privacyMaskEnabled) {
-                                            "Depends: ${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}"
+                                        text = if (privacyMaskEnabled) {
+                                            "••••••"
                                         } else {
-                                            "${walletSnapshot.activeChannelsCount.coerceAtLeast(1)} ${tr(language, "njia", "accts")}"
+                                            "+${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyIn, currency)}  ·  -${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyOut, currency)}"
                                         },
-                                        containerColor = if (walletSnapshot.dependsBalance > 0.005) colors.warningSoft else colors.subtleSurface,
-                                        contentColor = if (walletSnapshot.dependsBalance > 0.005) colors.warning else MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = if (privacyMaskEnabled) {
-                                        "••••••"
-                                    } else {
-                                        "+${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyIn, currency)}  ·  -${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyOut, currency)}"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(walletSnapshot.totalBalance, currency),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (walletSnapshot.totalBalance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = tr(language, "Fungua →", "Open →"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(walletSnapshot.totalBalance, currency),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (walletSnapshot.totalBalance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = tr(language, "Fungua →", "Open →"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                            if (activeAccounts.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    activeAccounts.forEach { acc ->
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = colors.subtleSurface,
+                                            border = BorderStroke(1.dp, colors.cardBorder)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Text(
+                                                    text = FormatUtils.localizedMethod(acc.channelKey, language),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = if (privacyMaskEnabled) "•••" else FormatUtils.formatCompactMoney(acc.balance, currency),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (acc.balance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Live System Quick Command Grid (1-Tap to Core Modules)
+            item(key = "dashboard_quick_hub_grid") {
+                PremiumReveal(delayMillis = 30) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dashboard_quick_hub_grid"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val quickItems = listOf(
+                            Triple(Icons.Rounded.SwapHoriz, tr(language, "Miamala", "Ledger"), onOpenTransactions),
+                            Triple(Icons.Rounded.Home, tr(language, "Bili", "Bills"), onOpenBills),
+                            Triple(Icons.Rounded.Savings, tr(language, "Akiba", "Savings"), onOpenHub),
+                            Triple(Icons.Rounded.TableChart, tr(language, "Excel", "Report"), onExportColorExcel)
+                        )
+                        quickItems.forEachIndexed { index, (icon, label, action) ->
+                            Surface(
+                                onClick = action,
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                tonalElevation = 1.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 68.dp)
+                                    .testTag("dashboard_quick_tile_$index")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colors.subtleSurface,
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = label,
+                                                tint = if (index == 1) {
+                                                    if (colors.isDark) Color(0xFFFB7185) else Color(0xFFE11D48)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

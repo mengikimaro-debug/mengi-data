@@ -158,15 +158,21 @@ fun SpendingTrendsChartCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            Text(
-                text = tr(language, "Mwenendo wa Matumizi na Akiba", "Monthly Spending & Savings"),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
-            )
+            ) {
+                AnimatedCherryPulseDot(size = 7.dp, isDark = colors.isDark)
+                Text(
+                    text = tr(language, "Mwenendo wa Matumizi na Akiba", "Monthly Spending & Savings"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             Spacer(Modifier.width(8.dp))
 

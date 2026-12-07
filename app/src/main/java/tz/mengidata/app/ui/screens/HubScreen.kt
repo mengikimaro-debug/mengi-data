@@ -78,6 +78,8 @@ import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
+import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
@@ -88,6 +90,7 @@ import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiFloatingFab
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSheetShape
+import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
@@ -155,11 +158,13 @@ fun HubScreen(
             }
 
             item(key = "savings_summary") {
-                OneUiSavingsVaultSummaryCard(
-                    goals = savingsGoals,
-                    currency = currency,
-                    language = language
-                )
+                PremiumReveal(delayMillis = 0) {
+                    OneUiSavingsVaultSummaryCard(
+                        goals = savingsGoals,
+                        currency = currency,
+                        language = language
+                    )
+                }
             }
 
             if (savingsGoals.isNotEmpty()) {
@@ -369,12 +374,18 @@ private fun OneUiSavingsVaultSummaryCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = tr(language, "JUMLA YA AKIBA", "TOTAL VAULT SAVINGS"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AnimatedCherryPulseDot(size = 7.5.dp, isDark = true)
+                        Text(
+                            text = tr(language, "JUMLA YA AKIBA", "TOTAL VAULT SAVINGS"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                        )
+                    }
                     StatusPill(
                         text = "$pct% · ${goals.size} ${tr(language, "malengo", "goals")}",
                         containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
@@ -389,21 +400,13 @@ private fun OneUiSavingsVaultSummaryCard(
                     color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                 )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(CircleShape)
-                        .background(if (colors.isDark) Color(0xFF0A0B0E) else Color(0xFF0E1014))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(ratio.coerceAtLeast(if (totalSaved > 0) 0.03f else 0f))
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(if (colors.isDark) Color(0xFF9EA6B8) else Color(0xFFD6DAE2))
-                    )
-                }
+                AnimatedMetricProgressBar(
+                    targetFraction = ratio,
+                    trackColor = if (colors.isDark) Color(0xFF0A0B0E) else Color(0xFF0E1014),
+                    fillColor = if (colors.isDark) Color(0xFF9EA6B8) else Color(0xFFD6DAE2),
+                    height = 10.dp,
+                    shimmerHighlight = ratio > 0.05f
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -521,21 +524,13 @@ private fun OneUiSavingsGoalCard(
 
         Spacer(Modifier.height(8.dp))
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(CircleShape)
-                .background(colors.subtleSurface)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progress.coerceAtLeast(if (goal.currentAmount > 0) 0.03f else 0f))
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(if (pct >= 100) colors.income else MaterialTheme.colorScheme.primary)
-            )
-        }
+        AnimatedMetricProgressBar(
+            targetFraction = progress,
+            trackColor = colors.subtleSurface,
+            fillColor = if (pct >= 100) colors.income else MaterialTheme.colorScheme.primary,
+            height = 8.dp,
+            shimmerHighlight = progress > 0.08f
+        )
 
         val remainingGoal = (goal.targetAmount - goal.currentAmount).coerceAtLeast(0.0)
         if (remainingGoal > 0.0 && goal.targetDate.isNotBlank()) {

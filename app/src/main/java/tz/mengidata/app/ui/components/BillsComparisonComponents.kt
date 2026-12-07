@@ -1,5 +1,7 @@
 package tz.mengidata.app.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -130,17 +133,23 @@ fun BillsComparisonOverviewCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = tr(language, "Ulinganisho", "Comparison"),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (summary.combinedTotal > 0.005) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                AnimatedCherryPulseDot(size = 7.dp, isDark = colors.isDark)
                 Text(
-                    text = FormatUtils.formatCompactMoney(summary.combinedTotal, currency),
-                    style = MaterialTheme.typography.labelLarge,
+                    text = tr(language, "Ulinganisho", "Comparison"),
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (summary.combinedTotal > 0.005) {
+                AnimatedMoneyText(
+                    amount = summary.combinedTotal,
+                    currency = currency,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -178,8 +187,18 @@ fun BillsComparisonOverviewCard(
             }
         }
 
-        // 2-segment matte proportional bar
+        // Animated 2-segment matte proportional bar
         if (summary.combinedTotal > 0.005) {
+            val animHouseholdShare by animateFloatAsState(
+                targetValue = summary.householdShare.coerceIn(0f, 1f),
+                animationSpec = tween(520, easing = MengiMotion.EmphasizedDecelerate),
+                label = "bills_household_share"
+            )
+            val animPersonalShare by animateFloatAsState(
+                targetValue = summary.personalShare.coerceIn(0f, 1f),
+                animationSpec = tween(520, easing = MengiMotion.EmphasizedDecelerate),
+                label = "bills_personal_share"
+            )
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier
@@ -189,19 +208,21 @@ fun BillsComparisonOverviewCard(
                     .background(colors.subtleSurface),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                if (summary.householdShare > 0.001f) {
+                if (animHouseholdShare > 0.005f) {
                     Box(
                         modifier = Modifier
-                            .weight(summary.householdShare.coerceAtLeast(0.02f))
+                            .weight(animHouseholdShare.coerceAtLeast(0.02f))
                             .fillMaxHeight()
+                            .clip(CircleShape)
                             .background(householdColors.dot)
                     )
                 }
-                if (summary.personalShare > 0.001f) {
+                if (animPersonalShare > 0.005f) {
                     Box(
                         modifier = Modifier
-                            .weight(summary.personalShare.coerceAtLeast(0.02f))
+                            .weight(animPersonalShare.coerceAtLeast(0.02f))
                             .fillMaxHeight()
+                            .clip(CircleShape)
                             .background(personalColors.dot)
                     )
                 }

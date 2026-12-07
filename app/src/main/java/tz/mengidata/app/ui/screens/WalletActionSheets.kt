@@ -1397,3 +1397,273 @@ fun WalletTransferSheet(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WalletReconcileBalanceSheet(
+    initialChannel: String,
+    channels: List<WalletChannelBalance>,
+    currency: String,
+    language: AppLanguage,
+    onDismiss: () -> Unit,
+    onConfirm: (channel: String, actualBalance: Double, note: String) -> Unit
+) {
+    val colors = LocalMengiColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedChannel by remember { mutableStateOf(FormatUtils.normalizePaymentMethod(initialChannel)) }
+    val selectedChannelInfo = remember(channels, selectedChannel) {
+        channels.firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, selectedChannel) }
+    }
+    val currentComputedBalance = selectedChannelInfo?.balance ?: 0.0
+    var actualBalanceText by remember(selectedChannel) {
+        mutableStateOf(
+            if (currentComputedBalance > 0.0) {
+                FormatUtils.formatEditableAmount(currentComputedBalance, currency)
+            } else {
+                ""
+            }
+        )
+    }
+    var note by remember { mutableStateOf("") }
+
+    val parsedActual = actualBalanceText.trim().toDoubleOrNull()
+    val hasValidInput = parsedActual != null && parsedActual >= 0.0
+    val delta = if (hasValidInput) parsedActual!! - currentComputedBalance else 0.0
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = OneUiSheetShape,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = tr(language, "Weka Salio Halisi la Akaunti", "Set Actual Account Balance"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                text = tr(
+                    language,
+                    "Kama ulishatoa pesa awali kwenye M-Pesa, Tigo Pesa au akaunti nyingine, weka kiasi halisi kilichopo sasa. Historia ya pesa zilizopita itabaki salama.",
+                    "If you already withdrew money earlier from M-Pesa, Tigo Pesa, or another account, enter the exact amount currently in it. All pass-through history stays preserved."
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Text(
+                text = tr(language, "Chagua Akaunti ya Wallet", "Select Wallet Account"),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FormatUtils.paymentMethods.forEach { ch ->
+                    FilterChip(
+                        selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
+                        onClick = { selectedChannel = ch },
+                        shape = CircleShape,
+                        label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) },
+                        modifier = Modifier.testTag("wallet_reconcile_ch_${ch.lowercase().replace(" ", "_")}")
+                    )
+                }
+            }
+
+            // Current system balance & historical pass-through overview
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.subtleSurface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = tr(language, "Salio la Mfumo Sasa", "Current Ledger Balance"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = FormatUtils.formatMoney(currentComputedBalance, currency),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    if (selectedChannelInfo != null && (selectedChannelInfo.totalIn > 0.005 || selectedChannelInfo.totalOut > 0.005)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = tr(language, "Zilizopita kwenye akaunti hii", "Passed through this account"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "+${FormatUtils.formatCompactMoney(selectedChannelInfo.totalIn, currency)} / -${FormatUtils.formatCompactMoney(selectedChannelInfo.totalOut, currency)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = actualBalanceText,
+                onValueChange = { input ->
+                    if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                        actualBalanceText = input
+                    }
+                },
+                label = {
+                    Text(
+                        tr(
+                            language,
+                            "Salio Halisi Lililopo Sasa ($currency)",
+                            "Actual Balance Right Now ($currency)"
+                        )
+                    )
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                shape = OneUiFieldShape,
+                colors = oneUiTextFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wallet_reconcile_amount_input")
+            )
+
+            // Quick "0 (Tupu)" preset chip for emptied accounts
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = actualBalanceText == "0",
+                    onClick = { actualBalanceText = "0" },
+                    shape = CircleShape,
+                    label = {
+                        Text(
+                            tr(language, "TSh 0 (Nimetoa Zote)", "0 (All Withdrawn)"),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    },
+                    modifier = Modifier.testTag("wallet_reconcile_zero_chip")
+                )
+            }
+
+            // Live reconciliation delta preview
+            if (hasValidInput && kotlin.math.abs(delta) > 0.005) {
+                val isDecrease = delta < 0.0
+                val deltaLabel = if (isDecrease) {
+                    tr(
+                        language,
+                        "Pesa zilizotolewa awali: -${FormatUtils.formatMoney(-delta, currency)}",
+                        "Previously withdrawn: -${FormatUtils.formatMoney(-delta, currency)}"
+                    )
+                } else {
+                    tr(
+                        language,
+                        "Ongezeko la salio lililopo: +${FormatUtils.formatMoney(delta, currency)}",
+                        "Opening/balance addition: +${FormatUtils.formatMoney(delta, currency)}"
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isDecrease) colors.expenseSoft else colors.incomeSoft,
+                    border = BorderStroke(
+                        1.dp,
+                        (if (isDecrease) colors.expense else colors.income).copy(alpha = 0.35f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = deltaLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDecrease) colors.expense else colors.income
+                        )
+                        Text(
+                            text = tr(
+                                language,
+                                "Baada ya kuhifadhi, salio la ${FormatUtils.localizedMethod(selectedChannel, language)} litakuwa ${FormatUtils.formatMoney(parsedActual!!, currency)} kamili.",
+                                "After saving, ${FormatUtils.localizedMethod(selectedChannel, language)} balance will be exactly ${FormatUtils.formatMoney(parsedActual!!, currency)}."
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = {
+                    Text(
+                        tr(
+                            language,
+                            "Sababu / Maelezo (Hiari · Mf. Nilishatoa awali)",
+                            "Note (Optional · e.g. Previously withdrawn)"
+                        )
+                    )
+                },
+                singleLine = true,
+                shape = OneUiFieldShape,
+                colors = oneUiTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Button(
+                onClick = {
+                    if (hasValidInput) {
+                        onConfirm(selectedChannel, parsedActual!!, note)
+                    }
+                },
+                enabled = hasValidInput,
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("wallet_reconcile_confirm_btn")
+            ) {
+                Text(
+                    text = tr(language, "Hifadhi Salio Halisi", "Save Actual Balance"),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}

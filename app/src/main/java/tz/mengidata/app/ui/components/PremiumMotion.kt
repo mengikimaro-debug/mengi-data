@@ -12,6 +12,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -339,7 +341,9 @@ fun AnimatedMetricProgressBar(
     }
 
     Canvas(
-        modifier = modifier.size(width = 1.dp, height = height)
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
     ) {
         val h = size.height
         val r = h / 2f
@@ -348,29 +352,31 @@ fun AnimatedMetricProgressBar(
             color = trackColor,
             cornerRadius = corner
         )
-        val fillW = (size.width * animProgress.value).coerceAtLeast(h)
-        drawRoundRect(
-            color = fillColor,
-            size = androidx.compose.ui.geometry.Size(fillW, h),
-            cornerRadius = corner
-        )
-        if (shimmerHighlight && sheenPos in -0.3f..1.3f && fillW > h * 1.5f) {
-            val glintCenterX = fillW * sheenPos
-            val glintWidth = (fillW * 0.28f).coerceIn(h * 1.4f, fillW * 0.55f)
-            val brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color.White.copy(alpha = 0.34f),
-                    Color.Transparent
-                ),
-                startX = (glintCenterX - glintWidth / 2f).coerceAtLeast(0f),
-                endX = (glintCenterX + glintWidth / 2f).coerceAtMost(fillW)
-            )
+        if (animProgress.value > 0.005f) {
+            val fillW = (size.width * animProgress.value).coerceAtLeast(h)
             drawRoundRect(
-                brush = brush,
+                color = fillColor,
                 size = androidx.compose.ui.geometry.Size(fillW, h),
                 cornerRadius = corner
             )
+            if (shimmerHighlight && sheenPos in -0.3f..1.3f && fillW > h * 1.5f) {
+                val glintCenterX = fillW * sheenPos
+                val glintWidth = (fillW * 0.28f).coerceIn(h * 1.4f, fillW * 0.55f)
+                val brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.34f),
+                        Color.Transparent
+                    ),
+                    startX = (glintCenterX - glintWidth / 2f).coerceAtLeast(0f),
+                    endX = (glintCenterX + glintWidth / 2f).coerceAtMost(fillW)
+                )
+                drawRoundRect(
+                    brush = brush,
+                    size = androidx.compose.ui.geometry.Size(fillW, h),
+                    cornerRadius = corner
+                )
+            }
         }
     }
 }

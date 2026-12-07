@@ -660,6 +660,20 @@ fun OneUiFloatingNavBar(
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                val dotWidth by animateDpAsState(
+                                    targetValue = if (tab.selected) 12.dp else 0.dp,
+                                    animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
+                                    label = "dock_cherry_dot_w"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(dotWidth)
+                                        .height(2.5.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (colors.isDark) Color(0xFFFB7185) else Color(0xFFF43F5E)
+                                        )
+                                )
                             }
                         }
                     }

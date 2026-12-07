@@ -3,6 +3,8 @@ package tz.mengidata.app.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +30,11 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -82,7 +87,10 @@ import tz.mengidata.app.security.AppBiometricStatus
 import tz.mengidata.app.ui.navigation.BillsRoute
 import tz.mengidata.app.ui.navigation.HubRoute
 import tz.mengidata.app.ui.navigation.InvoicesRoute
+import tz.mengidata.app.ui.navigation.NetworkFeesRoute
+import tz.mengidata.app.ui.navigation.SettingsRoute
 import tz.mengidata.app.ui.navigation.TransactionsRoute
+import tz.mengidata.app.ui.navigation.WalletRoute
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import java.util.Locale
 
@@ -121,11 +129,14 @@ fun GlobalSearchSheet(
         if (scope == "all" || scope == "txns") {
             transactions.filter { t ->
                 val localizedCat = FormatUtils.localizedCategory(t.category, language)
+                val localizedMethod = FormatUtils.localizedMethod(t.method, language)
                 q.isEmpty() ||
                     t.description.lowercase(Locale.ROOT).contains(q) ||
                     t.party.lowercase(Locale.ROOT).contains(q) ||
                     t.category.lowercase(Locale.ROOT).contains(q) ||
                     localizedCat.lowercase(Locale.ROOT).contains(q) ||
+                    t.method.lowercase(Locale.ROOT).contains(q) ||
+                    localizedMethod.lowercase(Locale.ROOT).contains(q) ||
                     t.reference.lowercase(Locale.ROOT).contains(q)
             }.take(if (q.isEmpty()) 4 else 25).forEach { t ->
                 val localizedCat = FormatUtils.localizedCategory(t.category, language)
@@ -218,15 +229,22 @@ fun GlobalSearchSheet(
                 .padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = tr(language, "Utafutaji wa Haraka", "Global Search"),
-                style = MaterialTheme.typography.headlineMedium
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AnimatedCherryPulseDot(size = 8.dp, isDark = colors.isDark)
+                Text(
+                    text = tr(language, "Utafutaji & Amri za Haraka", "Search & Quick Commands"),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
 
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text(tr(language, "Tafuta miamala, ankara, bili, akiba...", "Search ledger, invoices, bills, savings...")) },
+                placeholder = { Text(tr(language, "Tafuta miamala, M-Pesa, ankara, bili, akiba...", "Search ledger, M-Pesa, invoices, bills, savings...")) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = if (query.isNotEmpty()) {
                     {
@@ -243,7 +261,59 @@ fun GlobalSearchSheet(
                     .testTag("global_search_input")
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 1-Tap Quick Command Strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    Triple(WalletRoute, Icons.Rounded.AccountBalanceWallet, tr(language, "Wallet", "Wallet")),
+                    Triple(TransactionsRoute, Icons.Rounded.SwapHoriz, tr(language, "Miamala", "Ledger")),
+                    Triple(InvoicesRoute, Icons.Rounded.Description, tr(language, "Ankara", "Invoices")),
+                    Triple(BillsRoute, Icons.AutoMirrored.Rounded.ReceiptLong, tr(language, "Bili", "Bills")),
+                    Triple(HubRoute, Icons.Rounded.Savings, tr(language, "Akiba", "Savings")),
+                    Triple(NetworkFeesRoute, Icons.Rounded.Percent, tr(language, "Makato", "Fees")),
+                    Triple(SettingsRoute, Icons.Rounded.Settings, tr(language, "Mipangilio", "Settings"))
+                ).forEach { (route, icon, label) ->
+                    Surface(
+                        onClick = {
+                            onDismiss()
+                            onNavigate(route)
+                        },
+                        shape = CircleShape,
+                        color = if (colors.isDark) Color(0xFF1B1E26) else colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (route == WalletRoute) (if (colors.isDark) Color(0xFFFB7185) else Color(0xFFE11D48)) else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf(
                     "all" to tr(language, "Yote", "All"),
                     "txns" to tr(language, "Miamala", "Ledger"),
@@ -251,12 +321,29 @@ fun GlobalSearchSheet(
                     "bills" to tr(language, "Bili", "Bills"),
                     "savings" to tr(language, "Akiba", "Savings")
                 ).forEach { (key, label) ->
-                    FilterChip(
-                        selected = scope == key,
+                    val selected = scope == key
+                    Surface(
                         onClick = { scope = key },
                         shape = CircleShape,
-                        label = { Text(label) }
-                    )
+                        color = when {
+                            selected && colors.isDark -> Color(0xFF3A3F4B)
+                            selected -> Color(0xFF454A56)
+                            colors.isDark -> Color(0xFF16171C)
+                            else -> Color(0xFFFFFFFF)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) Color(0xFF5A6070) else colors.cardBorder
+                        )
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
                 }
             }
 
@@ -367,13 +454,15 @@ fun PinLockScreen(
                     colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
                 )
             )
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 32.dp)
             .testTag("pin_lock_screen"),
         contentAlignment = Alignment.Center
     ) {
+        HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
@@ -382,7 +471,14 @@ fun PinLockScreen(
                 color = Color(0xFF14151A),
                 border = BorderStroke(1.5.dp, Color(0xFF2E323D)),
                 shadowElevation = 4.dp,
-                modifier = Modifier.size(76.dp)
+                modifier = Modifier
+                    .size(78.dp)
+                    .cherryRedPartialNeonEdge(
+                        cornerRadius = 24.dp,
+                        isDark = true,
+                        startFraction = 0.08f,
+                        endFraction = 0.42f
+                    )
             ) {
                 Image(
                     painter = painterResource(R.drawable.mengidata_oneui_icon_1795525888393),

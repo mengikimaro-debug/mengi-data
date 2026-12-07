@@ -299,5 +299,67 @@ class WalletEngineTest {
         assertEquals(12_000.0, dependsOutflow.amount, 0.01)
         assertEquals(20_000.0, householdOutflow.amount, 0.01)
     }
+
+    @Test
+    fun walletReconciliationAndInvoiceLabourDirectCredit_keepExactBalancesAndPassThroughHistory() {
+        val today = "2026-12-07"
+        val labourCreditTxn = TransactionEntity(
+            id = "txn_inv_labour",
+            type = "income",
+            date = today,
+            description = "Labour Charge · Ankara MD-2026-019",
+            party = "Juma Hardware",
+            category = "Malipo ya ankara",
+            amount = 250_000.0,
+            method = "Tigo Pesa",
+            source = "invoice",
+            linkedId = "inv_19"
+        )
+        val balanceSyncTxn = TransactionEntity(
+            id = "txn_bal_sync",
+            type = "expense",
+            date = today,
+            description = "Salio Halisi (M-Pesa) · Pesa zilizotolewa awali",
+            party = "M-Pesa",
+            category = "Marekebisho ya Salio",
+            amount = 420_000.0,
+            method = "M-Pesa",
+            source = AutoAccountingEngine.WALLET_SOURCE
+        )
+        val txns = listOf(
+            // 500k passed through M-Pesa historically
+            TransactionEntity(
+                id = "t_mpesa_pass",
+                type = "income",
+                date = "2026-12-01",
+                description = "Malipo ya wateja",
+                category = "Mauzo ya bidhaa",
+                amount = 500_000.0,
+                method = "M-Pesa",
+                source = "manual"
+            ),
+            // User reconciled M-Pesa to exact 80,000 actual balance (420,000 previously withdrawn)
+            balanceSyncTxn,
+            // Paid Invoice Labour Charge routed directly into Tigo Pesa Wallet
+            labourCreditTxn
+        )
+
+        val snap = WalletEngine.computeSnapshot(txns, emptyList(), todayIso = today)
+        val mpesa = snap.channels.first { it.channelKey == "M-Pesa" }
+        val tigo = snap.channels.first { it.channelKey == "Tigo Pesa" }
+
+        // M-Pesa shows exact real balance (80,000) while preserving historical 500,000 pass-through
+        assertEquals(80_000.0, mpesa.balance, 0.01)
+        assertEquals(500_000.0, mpesa.totalIn, 0.01)
+        assertEquals(420_000.0, mpesa.totalOut, 0.01)
+
+        // Tigo Pesa immediately receives the 250,000 Invoice Labour Charge directly
+        assertEquals(250_000.0, tigo.balance, 0.01)
+        assertEquals(330_000.0, snap.totalBalance, 0.01)
+
+        // Source badges accurately identify both entries
+        assertEquals("Labour · Ankara", WalletEngine.sourceBadgeLabel(labourCreditTxn, tz.mengidata.app.i18n.AppLanguage.SW))
+        assertEquals("Salio Halisi", WalletEngine.sourceBadgeLabel(balanceSyncTxn, tz.mengidata.app.i18n.AppLanguage.SW))
+    }
 }
 

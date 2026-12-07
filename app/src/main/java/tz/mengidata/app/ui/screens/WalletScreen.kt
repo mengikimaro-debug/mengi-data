@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -79,6 +80,8 @@ import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
+import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
@@ -86,7 +89,6 @@ import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.PremiumReveal
-import tz.mengidata.app.ui.components.PulsingStatusDot
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.theme.LocalMengiColors
@@ -106,6 +108,7 @@ fun WalletScreen(
     onReturnDependsToWallet: (amount: Double, toChannel: String, note: String) -> Unit,
     onWithdrawForHouseholdBill: (amount: Double, channel: String, description: String, payee: String, existingBillId: String?, feeAmount: Double) -> Unit,
     onTransferBetweenWallets: (fromChannel: String, toChannel: String, amount: Double, note: String, feeAmount: Double) -> Unit,
+    onReconcileWalletBalance: (channel: String, actualBalance: Double, note: String) -> Unit = { _, _, _ -> },
     onOpenNetworkFees: () -> Unit = {},
     onOpenTransactions: () -> Unit,
     onOpenInvoices: () -> Unit,
@@ -122,6 +125,7 @@ fun WalletScreen(
     var showReturnDependsSheet by remember { mutableStateOf(false) }
     var expandDependsList by remember { mutableStateOf(false) }
     var showTransferSheet by remember { mutableStateOf(false) }
+    var reconcileChannelTarget by remember { mutableStateOf<String?>(null) }
 
     val filteredTransactions = remember(snapshot.transactions, selectedChannel, flowFilter) {
         snapshot.transactions.filter { txn ->
@@ -203,9 +207,9 @@ fun WalletScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        PulsingStatusDot(
-                                            color = if (colors.isDark) Color(0xFFA7ACB8) else Color(0xFFD0D4DE),
-                                            size = 8.dp
+                                        AnimatedCherryPulseDot(
+                                            size = 7.5.dp,
+                                            isDark = true
                                         )
                                         Text(
                                             text = tr(language, "SALIO LA WALLET", "WALLET BALANCE"),
@@ -518,6 +522,16 @@ fun WalletScreen(
                                         }
                                     }
                                 }
+                                if (snapshot.dependsTotalAdded > 0.005) {
+                                    val dependsRatio = (snapshot.dependsTotalSpent / snapshot.dependsTotalAdded).toFloat().coerceIn(0f, 1f)
+                                    AnimatedMetricProgressBar(
+                                        targetFraction = dependsRatio,
+                                        trackColor = colors.subtleSurface,
+                                        fillColor = if (dependsRatio >= 0.85f) colors.expense else colors.warning,
+                                        height = 6.dp,
+                                        shimmerHighlight = dependsRatio > 0.1f
+                                    )
+                                }
                             }
 
                             Row(
@@ -666,12 +680,35 @@ fun WalletScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        if (selectedChannel != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             TextButton(
-                                onClick = { selectedChannel = null },
-                                modifier = Modifier.testTag("wallet_clear_channel_btn")
+                                onClick = { reconcileChannelTarget = selectedChannel ?: "M-Pesa" },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("wallet_reconcile_header_btn")
                             ) {
-                                Text(tr(language, "Onyesha Zote", "Show All"))
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.size(4.dp))
+                                Text(
+                                    text = tr(language, "Salio Halisi", "Set Balance"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (selectedChannel != null) {
+                                TextButton(
+                                    onClick = { selectedChannel = null },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.testTag("wallet_clear_channel_btn")
+                                ) {
+                                    Text(tr(language, "Zote", "All"))
+                                }
                             }
                         }
                     }
@@ -692,6 +729,9 @@ fun WalletScreen(
                                 masked = privacyMaskEnabled,
                                 onClick = {
                                     selectedChannel = if (isSelected) null else ch.channelKey
+                                },
+                                onReconcileClick = {
+                                    reconcileChannelTarget = ch.channelKey
                                 }
                             )
                         }
@@ -937,6 +977,20 @@ fun WalletScreen(
             }
         )
     }
+
+    reconcileChannelTarget?.let { targetCh ->
+        WalletReconcileBalanceSheet(
+            initialChannel = targetCh,
+            channels = snapshot.channels,
+            currency = currency,
+            language = language,
+            onDismiss = { reconcileChannelTarget = null },
+            onConfirm = { ch, actualBal, note ->
+                onReconcileWalletBalance(ch, actualBal, note)
+                reconcileChannelTarget = null
+            }
+        )
+    }
 }
 
 @Composable
@@ -1012,7 +1066,8 @@ private fun WalletChannelCard(
     language: AppLanguage,
     selected: Boolean,
     masked: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onReconcileClick: () -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
     val bg = when {
@@ -1035,12 +1090,12 @@ private fun WalletChannelCard(
         border = border,
         tonalElevation = if (selected) 2.dp else 0.dp,
         modifier = Modifier
-            .width(156.dp)
+            .width(176.dp)
             .testTag("wallet_channel_${channel.channelKey.lowercase().replace(" ", "_")}")
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1088,6 +1143,19 @@ private fun WalletChannelCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (channel.totalIn > 0.005 || channel.totalOut > 0.005) {
+                Text(
+                    text = if (masked) {
+                        tr(language, "Zilizopita: •••", "Flow: •••")
+                    } else {
+                        "↑${FormatUtils.formatCompactMoney(channel.totalIn, currency)} · ↓${FormatUtils.formatCompactMoney(channel.totalOut, currency)}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (channel.networkFeesPaid > 0.005) {
                 Text(
                     text = if (masked) {
@@ -1101,6 +1169,36 @@ private fun WalletChannelCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            Surface(
+                onClick = onReconcileClick,
+                shape = CircleShape,
+                color = if (selected) Color(0xFF282C36) else colors.subtleSurface,
+                border = BorderStroke(1.dp, if (selected) Color(0xFF454A56) else colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wallet_reconcile_card_${channel.channelKey.lowercase().replace(" ", "_")}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = if (selected) Color(0xFFE2E6EF) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        text = tr(language, "Salio Halisi", "Set Balance"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) Color(0xFFE2E6EF) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -1168,23 +1266,13 @@ private fun WalletSourceFlowRow(
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(CircleShape)
-                .background(colors.subtleSurface)
-        ) {
-            if (ratio > 0.005f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(ratio.coerceAtLeast(0.03f))
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(accent)
-                )
-            }
-        }
+        AnimatedMetricProgressBar(
+            targetFraction = ratio,
+            trackColor = colors.subtleSurface,
+            fillColor = accent,
+            height = 6.dp,
+            shimmerHighlight = ratio > 0.15f
+        )
     }
 }
 
