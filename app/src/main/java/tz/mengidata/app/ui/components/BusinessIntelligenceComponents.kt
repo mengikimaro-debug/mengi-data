@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -91,9 +90,7 @@ import kotlin.math.roundToInt
 @Composable
 fun BusinessHealthScoreCard(
     report: BusinessHealthReport,
-    partyCount: Int,
     language: AppLanguage,
-    onOpenPartyDirectory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalMengiColors.current
@@ -254,28 +251,6 @@ fun BusinessHealthScoreCard(
                     InsightRowItem(insight = insight, language = language)
                 }
             }
-        }
-
-        Spacer(Modifier.height(14.dp))
-        FilledTonalButton(
-            onClick = onOpenPartyDirectory,
-            shape = CircleShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .testTag("dashboard_open_crm_btn")
-        ) {
-            Icon(Icons.Rounded.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.size(8.dp))
-            Text(
-                text = tr(
-                    language,
-                    "Daftari la Majina ($partyCount)",
-                    "Recognized Names Directory ($partyCount)"
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

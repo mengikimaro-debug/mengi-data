@@ -3,7 +3,6 @@ package tz.mengidata.app.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,28 +20,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Percent
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.TableChart
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -51,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,26 +55,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.BusinessHealthReport
-import tz.mengidata.app.data.accounting.CategoryAnalyticsReport
 import tz.mengidata.app.data.accounting.PartySummary
 import tz.mengidata.app.data.accounting.WalletSnapshot
 import tz.mengidata.app.data.accounting.ZeroLossLedgerSummary
 import tz.mengidata.app.data.db.BusinessSettingsEntity
-import tz.mengidata.app.data.db.PendingTransactionEntity
-import tz.mengidata.app.data.db.TransactionCategoryEntity
-import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.BusinessHealthScoreCard
-import tz.mengidata.app.ui.components.CategoryAnalyticsCard
-import tz.mengidata.app.ui.components.CategoryManagerSheet
-import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.HighBillTodayAlertBanner
 import tz.mengidata.app.ui.components.MengiCard
@@ -99,8 +79,6 @@ import tz.mengidata.app.ui.components.SmartAutoEntrySheet
 import tz.mengidata.app.ui.components.SpendingTrendsChartCard
 import tz.mengidata.app.ui.components.DashboardUpdateCapsule
 import tz.mengidata.app.ui.components.StatusPill
-import tz.mengidata.app.ui.components.bucketVisualColors
-import tz.mengidata.app.ui.components.categoryIconForName
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
@@ -111,11 +89,7 @@ fun DashboardScreen(
     metrics: DashboardMetrics,
     walletSnapshot: WalletSnapshot = WalletSnapshot(),
     zeroLossLedger: ZeroLossLedgerSummary,
-    categoryAnalytics: CategoryAnalyticsReport,
-    categories: List<TransactionCategoryEntity> = emptyList(),
     businessHealth: BusinessHealthReport,
-    partyCount: Int,
-    deletedCount: Int = 0,
     knownParties: List<PartySummary> = emptyList(),
     privacyMaskEnabled: Boolean,
     settings: BusinessSettingsEntity,
@@ -132,20 +106,10 @@ fun DashboardScreen(
     onOpenInvoices: () -> Unit,
     onOpenBills: () -> Unit,
     onOpenHub: () -> Unit,
-    onOpenNetworkFees: () -> Unit = {},
     onOpenSettings: () -> Unit,
-    onOpenPartyDirectory: () -> Unit,
-    onOpenRecoveryVault: () -> Unit = {},
-    onSyncPhoneStorage: () -> Unit = {},
-    onExportStatementPdf: () -> Unit = {},
     onQuickAddTransaction: () -> Unit,
     onSaveSmartAutoEntry: (String, Double, String, String, String, AutoBucket?, Boolean, Boolean, Double, String) -> Unit,
-    onSaveCategory: (TransactionCategoryEntity, String?) -> Unit = { _, _ -> },
-    onDeleteCategory: (String) -> Unit = {},
-    onRestoreDefaultCategories: () -> Unit = {},
-    onReconcileLedger: () -> Unit,
     onExportColorExcel: () -> Unit,
-    onExportCategoryCsv: () -> Unit,
     onDownloadUpdate: (UpdateInfo) -> Unit = {},
     onCancelDownloadUpdate: () -> Unit = {},
     onOpenInstallPermissionSettings: () -> Unit = {},
@@ -155,7 +119,6 @@ fun DashboardScreen(
     val colors = LocalMengiColors.current
     val currency = settings.currency.ifBlank { "TZS" }
     var showSmartEntry by remember { mutableStateOf(false) }
-    var showCategoryManager by remember { mutableStateOf(false) }
     var dismissedUpdateVersion by remember { mutableStateOf<String?>(null) }
 
     Box(
@@ -582,279 +545,27 @@ fun DashboardScreen(
                 }
             }
 
-            // All-Services Command Hub (Huduma Zote) — 1-Tap Access to Every Upgraded Service
-            item(key = "all_services_hub") {
-                PremiumReveal(delayMillis = 30) {
-                    MengiCard(contentPadding = 16.dp) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = tr(language, "Huduma", "Tools"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ServiceQuickTile(
-                                    modifier = Modifier.weight(1f).testTag("service_statement_pdf_tile"),
-                                    icon = Icons.Rounded.PictureAsPdf,
-                                    iconBg = colors.incomeSoft,
-                                    iconTint = colors.income,
-                                    label = tr(language, "Taarifa PDF", "Statement PDF"),
-                                    onClick = onExportStatementPdf
-                                )
-                                ServiceQuickTile(
-                                    modifier = Modifier.weight(1f).testTag("service_excel_tile"),
-                                    icon = Icons.Rounded.TableChart,
-                                    iconBg = colors.limeSoft,
-                                    iconTint = colors.limeInk,
-                                    label = tr(language, "Ripoti Excel", "Excel Report"),
-                                    onClick = onExportColorExcel
-                                )
-                                ServiceQuickTile(
-                                    modifier = Modifier.weight(1f).testTag("service_phone_sync_tile"),
-                                    icon = Icons.Rounded.PhoneAndroid,
-                                    iconBg = colors.savingsSoft,
-                                    iconTint = colors.savings,
-                                    label = tr(language, "Hifadhi Simu", "Phone Sync"),
-                                    onClick = onSyncPhoneStorage
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ServiceQuickTile(
-                                    modifier = Modifier.weight(1f).testTag("service_recovery_vault_tile"),
-                                    icon = Icons.Rounded.RestoreFromTrash,
-                                    iconBg = colors.warningSoft,
-                                    iconTint = colors.warning,
-                                    label = if (deletedCount > 0) {
-                                        tr(language, "Kikapu ($deletedCount)", "Vault ($deletedCount)")
-                                    } else {
-                                        tr(language, "Kikapu", "Recovery")
-                                    },
-                                    onClick = onOpenRecoveryVault
-                                )
-                                ServiceQuickTile(
-                                    modifier = Modifier.weight(1f).testTag("service_contacts_tile"),
-                                    icon = Icons.Rounded.Groups,
-                                    iconBg = colors.subtleSurface,
-                                    iconTint = MaterialTheme.colorScheme.primary,
-                                    label = tr(language, "Wahusika ($partyCount)", "Contacts ($partyCount)"),
-                                    onClick = onOpenPartyDirectory
-                                )
-                                ServiceQuickTile(
-                                    modifier = Modifier.weight(1f).testTag("service_reconcile_tile"),
-                                    icon = Icons.Rounded.VerifiedUser,
-                                    iconBg = colors.incomeSoft,
-                                    iconTint = colors.income,
-                                    label = tr(language, "Kagua Salio", "Verify Ledger"),
-                                    onClick = onReconcileLedger
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ServiceQuickTile(
-                                    modifier = Modifier.weight(1f).testTag("service_network_fees_tile"),
-                                    icon = Icons.Rounded.Percent,
-                                    iconBg = colors.expenseSoft,
-                                    iconTint = colors.expense,
-                                    label = tr(language, "Makato TZ", "TZ Fees"),
-                                    onClick = onOpenNetworkFees
-                                )
-                                ServiceQuickTile(
-                                    modifier = Modifier.weight(1f).testTag("service_bills_tile"),
-                                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
-                                    iconBg = colors.warningSoft,
-                                    iconTint = colors.warning,
-                                    label = tr(language, "Bili Zote", "Bills"),
-                                    onClick = onOpenBills
-                                )
-                                ServiceQuickTile(
-                                    modifier = Modifier.weight(1f).testTag("service_savings_tile"),
-                                    icon = Icons.Rounded.Savings,
-                                    iconBg = colors.savingsSoft,
-                                    iconTint = colors.savings,
-                                    label = tr(language, "Akiba", "Savings"),
-                                    onClick = onOpenHub
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             // Business Intelligence & Health Score Card
             item(key = "business_health_card") {
                 PremiumReveal(delayMillis = 50) {
                     BusinessHealthScoreCard(
                         report = businessHealth,
-                        partyCount = partyCount,
-                        language = language,
-                        onOpenPartyDirectory = onOpenPartyDirectory
+                        language = language
                     )
                 }
             }
 
-            // Secondary KPI Grid (2x2 One UI Squircles)
-            item(key = "kpi_grid") {
-                PremiumReveal(delayMillis = 120) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            DashboardKpiTile(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Rounded.Description,
-                                iconBg = colors.warningSoft,
-                                iconTint = colors.warning,
-                                label = tr(language, "Madai", "Receivables"),
-                                value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.receivablesBalance + metrics.pendingReceivables, currency),
-                                caption = if (metrics.pendingReceivables > 0.005) {
-                                    tr(
-                                        language,
-                                        "Inayosubiri: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency)}",
-                                        "Pending: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingReceivables, currency)}"
-                                    )
-                                } else "",
-                                onClick = onOpenInvoices
-                            )
-                            DashboardKpiTile(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
-                                iconBg = colors.expenseSoft,
-                                iconTint = colors.expense,
-                                label = tr(language, "Bili", "Unpaid Bills"),
-                                value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.unpaidBillsTotal + metrics.pendingPayables, currency),
-                                caption = when {
-                                    metrics.overdueBillsCount > 0 ->
-                                        tr(language, "${metrics.overdueBillsCount} zimechelewa", "${metrics.overdueBillsCount} overdue")
-                                    metrics.pendingPayables > 0.005 ->
-                                        tr(
-                                            language,
-                                            "Inayosubiri: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingPayables, currency)}",
-                                            "Pending: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.pendingPayables, currency)}"
-                                        )
-                                    else -> ""
-                                },
-                                onClick = onOpenBills
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            DashboardKpiTile(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Rounded.Savings,
-                                iconBg = colors.incomeSoft,
-                                iconTint = colors.income,
-                                label = tr(language, "Akiba", "Savings"),
-                                value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.totalSavings, currency),
-                                caption = if (metrics.totalSavingsTarget > 0) {
-                                    val pct = ((metrics.totalSavings / metrics.totalSavingsTarget) * 100).toInt().coerceIn(0, 100)
-                                    "$pct%"
-                                } else "",
-                                onClick = onOpenHub
-                            )
-                            DashboardKpiTile(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Rounded.AccountBalanceWallet,
-                                iconBg = colors.limeSoft,
-                                iconTint = colors.limeInk,
-                                label = tr(language, "Kuingia Leo", "Today In"),
-                                value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(zeroLossLedger.todayMoneyIn, currency),
-                                caption = "",
-                                onClick = onOpenTransactions
-                            )
-                        }
-                        // Dedicated Separated Household Bill Card
-                        val householdColors = bucketVisualColors(AutoBucket.HOUSEHOLD_BILL)
+            // Pending Outgoing Payments Card (Roomy, Readable Full-Width Layout)
+            if (metrics.pendingOutgoingCount > 0 || metrics.pendingOutgoingPaid > 0.005) {
+                item(key = "pending_outgoing_summary") {
+                    PremiumReveal(delayMillis = 120) {
                         MengiCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("dashboard_household_bill_card"),
-                            containerColor = householdColors.softBg,
-                            borderColor = householdColors.border,
-                            onClick = onOpenTransactions,
+                                .testTag("dashboard_pending_summary_card"),
+                            onClick = onOpenPendingTransactions,
                             contentPadding = 16.dp
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(householdColors.dot),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Home,
-                                            contentDescription = tr(language, "Bili ya Nyumbani", "Household Bill"),
-                                            tint = Color.White,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = tr(language, "Bili ya Nyumbani", "Household Bill"),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = householdColors.ink,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = tr(
-                                                language,
-                                                "Leo: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.todayHouseholdBills, currency)}",
-                                                "Today: ${if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.todayHouseholdBills, currency)}"
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = householdColors.ink,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(metrics.periodHouseholdBills, currency),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = householdColors.ink
-                                )
-                            }
-                        }
-
-                        // Pending Outgoing Payments Card (Roomy, Readable Full-Width Layout)
-                        if (metrics.pendingOutgoingCount > 0 || metrics.pendingOutgoingPaid > 0.005) {
-                            MengiCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("dashboard_pending_summary_card"),
-                                onClick = onOpenPendingTransactions,
-                                contentPadding = 16.dp
-                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -935,7 +646,6 @@ fun DashboardScreen(
                                         }
                                     }
                                 }
-                            }
                         }
                     }
                 }
@@ -955,82 +665,6 @@ fun DashboardScreen(
                     )
                 }
             }
-
-            // Category Analytical Breakdown Card
-            item(key = "category_analytics_card") {
-                PremiumReveal(delayMillis = 200) {
-                    CategoryAnalyticsCard(
-                        report = categoryAnalytics,
-                        currency = currency,
-                        language = language,
-                        maxVisibleItems = 5,
-                        onCategoryClick = { _, _ -> onOpenTransactions() },
-                        onManageCategories = { showCategoryManager = true },
-                        onExportCategoryCsv = onExportCategoryCsv,
-                        onQuickCustomizeCategory = { catName, catType, newIcon, newColor ->
-                            val existing = categories.firstOrNull {
-                                it.type == catType && it.name.equals(catName, ignoreCase = true)
-                            }
-                            val entity = (existing ?: tz.mengidata.app.data.db.TransactionCategoryEntity(
-                                id = "",
-                                name = catName,
-                                type = catType
-                            )).copy(
-                                iconKey = newIcon,
-                                colorHex = newColor
-                            )
-                            onSaveCategory(entity, existing?.name)
-                        }
-                    )
-                }
-            }
-
-            // Recent Activity Section Header
-            item(key = "recent_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = tr(language, "Miamala ya Hivi Karibuni", "Recent Transactions"),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    TextButton(onClick = onOpenTransactions, shape = CircleShape) {
-                        Text(tr(language, "Ona yote", "View all"))
-                    }
-                }
-            }
-
-            // One UI 8.5 Signature Grouped List Card for Recent Transactions
-            if (metrics.recentTransactions.isEmpty()) {
-                item(key = "empty_recent") {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.AccountBalanceWallet,
-                        title = tr(language, "Hakuna miamala bado", "No transactions yet"),
-                        actionLabel = tr(language, "Ongeza Muamala", "Add Transaction"),
-                        onAction = onQuickAddTransaction
-                    )
-                }
-            } else {
-                itemsIndexed(
-                    items = metrics.recentTransactions,
-                    key = { _, txn -> "recent_${txn.id}" },
-                    contentType = { _, _ -> "recent_txn" }
-                ) { _, txn ->
-                    MengiCard(contentPadding = 0.dp) {
-                        RecentTransactionRow(
-                            txn = txn,
-                            currency = currency,
-                            language = language,
-                            onClick = onOpenTransactions
-                        )
-                    }
-                }
-            }
         }
     }
 
@@ -1044,19 +678,6 @@ fun DashboardScreen(
                 onSaveSmartAutoEntry(desc, amt, party, method, date, overrideBucket, markBillPaid, isPending, partialPaid, expectedDate)
                 showSmartEntry = false
             }
-        )
-    }
-
-    if (showCategoryManager) {
-        CategoryManagerSheet(
-            categories = categories,
-            initialType = "expense",
-            currency = currency,
-            language = language,
-            onDismiss = { showCategoryManager = false },
-            onSaveCategory = onSaveCategory,
-            onDeleteCategory = onDeleteCategory,
-            onRestoreDefaults = onRestoreDefaultCategories
         )
     }
 }
@@ -1122,198 +743,6 @@ private fun HeroStatChip(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun DashboardKpiTile(
-    modifier: Modifier = Modifier,
-    icon: ImageVector,
-    iconBg: Color,
-    iconTint: Color,
-    label: String,
-    value: String,
-    caption: String,
-    onClick: () -> Unit
-) {
-    MengiCard(modifier = modifier, onClick = onClick, contentPadding = 16.dp) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(iconBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (caption.isNotBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = caption,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecentTransactionRow(
-    txn: TransactionEntity,
-    currency: String,
-    language: AppLanguage,
-    onClick: () -> Unit
-) {
-    val colors = LocalMengiColors.current
-    val isHousehold = remember(txn) { AutoAccountingEngine.isHouseholdTransaction(txn) }
-    val householdColors = bucketVisualColors(AutoBucket.HOUSEHOLD_BILL)
-    val iconBg = when {
-        isHousehold -> householdColors.softBg
-        txn.isIncome -> colors.incomeSoft
-        else -> colors.expenseSoft
-    }
-    val iconTint = when {
-        isHousehold -> householdColors.dot
-        txn.isIncome -> colors.income
-        else -> colors.expense
-    }
-    val amountColor = when {
-        isHousehold -> householdColors.ink
-        txn.isIncome -> colors.income
-        else -> colors.expense
-    }
-    val localizedCategory = remember(isHousehold, txn.category, language) {
-        FormatUtils.localizedCategory(
-            if (isHousehold) AutoAccountingEngine.HOUSEHOLD_CATEGORY else txn.category,
-            language
-        )
-    }
-    val subtitleLine = remember(txn.party, localizedCategory, txn.date) {
-        listOf(
-            txn.party.trim(),
-            localizedCategory,
-            txn.date
-        ).filter { it.isNotBlank() }.joinToString(" · ")
-    }
-    val formattedAmount = remember(txn.amount, txn.isIncome, currency) {
-        (if (txn.isIncome) "+" else "-") + FormatUtils.formatMoney(txn.amount, currency)
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(iconBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = when {
-                    isHousehold -> Icons.Rounded.Home
-                    txn.category.isNotBlank() -> categoryIconForName(txn.category)
-                    txn.isIncome -> Icons.Rounded.ArrowDownward
-                    else -> Icons.Rounded.ArrowUpward
-                },
-                contentDescription = if (isHousehold) tr(language, "Bili ya Nyumbani", "Household Bill") else localizedCategory,
-                tint = iconTint,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = txn.description.ifBlank { localizedCategory },
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitleLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isHousehold) householdColors.ink else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Text(
-            text = formattedAmount,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = amountColor
-        )
-    }
-}
-
-@Composable
-private fun ServiceQuickTile(
-    icon: ImageVector,
-    iconBg: Color,
-    iconTint: Color,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 13.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

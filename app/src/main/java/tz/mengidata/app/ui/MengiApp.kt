@@ -67,6 +67,7 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationRail
@@ -960,13 +961,14 @@ fun MengiApp(viewModel: MengiViewModel) {
                         },
                         topBar = {
                             CenterAlignedTopAppBar(
+                                expandedHeight = 48.dp,
                                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                                     containerColor = MaterialTheme.colorScheme.background,
                                     titleContentColor = MaterialTheme.colorScheme.onBackground
                                 ),
                                 navigationIcon = {
-                                    Box(modifier = Modifier.padding(start = 10.dp)) {
-                                        Surface(
+                                    Box(modifier = Modifier.padding(start = 4.dp)) {
+                                        IconButton(
                                             onClick = {
                                                 if (isSecondaryFullScreen) {
                                                     navController.popBackStack()
@@ -974,40 +976,42 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                     scope.launch { drawerState.open() }
                                                 }
                                             },
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            tonalElevation = 2.dp,
-                                            modifier = Modifier
-                                                .size(44.dp)
-                                                .testTag(if (isSecondaryFullScreen) "settings_back_btn" else "open_sidebar_btn")
+                                            modifier = Modifier.testTag(if (isSecondaryFullScreen) "settings_back_btn" else "open_sidebar_btn")
                                         ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                AnimatedContent(
-                                                    targetState = isSecondaryFullScreen,
-                                                    transitionSpec = {
-                                                        if (devicePerformance.animationScale > 0.01f) {
-                                                            (fadeIn(tween(200, easing = MengiMotion.EmphasizedDecelerate)) +
-                                                                scaleIn(initialScale = 0.82f, animationSpec = tween(200, easing = MengiMotion.EmphasizedDecelerate)))
-                                                                .togetherWith(
-                                                                    fadeOut(tween(140, easing = MengiMotion.EmphasizedAccelerate)) +
-                                                                        scaleOut(targetScale = 0.82f, animationSpec = tween(140, easing = MengiMotion.EmphasizedAccelerate))
-                                                                )
-                                                        } else {
-                                                            EnterTransition.None togetherWith ExitTransition.None
-                                                        }
-                                                    },
-                                                    label = "topbar_nav_icon"
-                                                ) { secondary ->
-                                                    Icon(
-                                                        imageVector = if (secondary) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.Menu,
-                                                        contentDescription = if (secondary) {
-                                                            tr(language, "Rudi", "Back")
-                                                        } else {
-                                                            tr(language, "Fungua menyu", "Open menu")
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                tonalElevation = 2.dp,
+                                                modifier = Modifier.size(34.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    AnimatedContent(
+                                                        targetState = isSecondaryFullScreen,
+                                                        transitionSpec = {
+                                                            if (devicePerformance.animationScale > 0.01f) {
+                                                                (fadeIn(tween(200, easing = MengiMotion.EmphasizedDecelerate)) +
+                                                                    scaleIn(initialScale = 0.82f, animationSpec = tween(200, easing = MengiMotion.EmphasizedDecelerate)))
+                                                                    .togetherWith(
+                                                                        fadeOut(tween(140, easing = MengiMotion.EmphasizedAccelerate)) +
+                                                                            scaleOut(targetScale = 0.82f, animationSpec = tween(140, easing = MengiMotion.EmphasizedAccelerate))
+                                                                    )
+                                                            } else {
+                                                                EnterTransition.None togetherWith ExitTransition.None
+                                                            }
                                                         },
-                                                        tint = MaterialTheme.colorScheme.onSurface,
-                                                        modifier = Modifier.size(21.dp)
-                                                    )
+                                                        label = "topbar_nav_icon"
+                                                    ) { secondary ->
+                                                        Icon(
+                                                            imageVector = if (secondary) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.Menu,
+                                                            contentDescription = if (secondary) {
+                                                                tr(language, "Rudi", "Back")
+                                                            } else {
+                                                                tr(language, "Fungua menyu", "Open menu")
+                                                            },
+                                                            tint = MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(17.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -1040,7 +1044,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             1 -> {
                                                 Text(
                                                     text = tr(language, "Mipangilio", "Settings"),
-                                                    style = MaterialTheme.typography.titleLarge,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onBackground,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -1048,7 +1053,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             2 -> {
                                                 Text(
                                                     text = tr(language, "Masasisho ya App", "Software Update"),
-                                                    style = MaterialTheme.typography.titleLarge,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onBackground,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -1056,7 +1062,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             3 -> {
                                                 Text(
                                                     text = tr(language, "Makato ya Mitandao & Benki", "Network & Bank Fees"),
-                                                    style = MaterialTheme.typography.titleLarge,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onBackground,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -1064,12 +1071,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             else -> {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
                                                     Surface(
-                                                        shape = RoundedCornerShape(12.dp),
+                                                        shape = RoundedCornerShape(7.dp),
                                                         color = MaterialTheme.colorScheme.primaryContainer,
-                                                        modifier = Modifier.size(32.dp)
+                                                        modifier = Modifier.size(22.dp)
                                                     ) {
                                                         Image(
                                                             painter = painterResource(id = R.drawable.mengidata_oneui_icon_1795525888393),
@@ -1080,7 +1087,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                     }
                                                     Text(
                                                         text = settings.businessName.ifBlank { "VaultLedger" },
-                                                        style = MaterialTheme.typography.titleLarge,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        color = MaterialTheme.colorScheme.onBackground,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -1106,61 +1114,65 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         }
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(end = 10.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.padding(end = 4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(0.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Surface(
+                                            IconButton(
                                                 onClick = { viewModel.togglePrivacyMask() },
-                                                shape = CircleShape,
-                                                color = if (privacyMaskEnabled) {
-                                                    MaterialTheme.colorScheme.primaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                                },
-                                                tonalElevation = 2.dp,
-                                                modifier = Modifier
-                                                    .size(44.dp)
-                                                    .testTag("topbar_privacy_toggle_btn")
+                                                modifier = Modifier.testTag("topbar_privacy_toggle_btn")
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    AnimatedContent(
-                                                        targetState = privacyMaskEnabled,
-                                                        transitionSpec = {
-                                                            if (devicePerformance.animationScale > 0.01f) {
-                                                                (fadeIn(tween(180)) + scaleIn(initialScale = 0.8f, animationSpec = tween(180)))
-                                                                    .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.8f, animationSpec = tween(120)))
-                                                            } else {
-                                                                EnterTransition.None togetherWith ExitTransition.None
-                                                            }
-                                                        },
-                                                        label = "privacy_eye_icon"
-                                                    ) { masked ->
-                                                        Icon(
-                                                            imageVector = if (masked) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                                            contentDescription = tr(language, "Ficha au onyesha salio", "Toggle balance visibility"),
-                                                            tint = if (masked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                                            modifier = Modifier.size(20.dp)
-                                                        )
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = if (privacyMaskEnabled) {
+                                                        MaterialTheme.colorScheme.primaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                                    },
+                                                    tonalElevation = 2.dp,
+                                                    modifier = Modifier.size(34.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        AnimatedContent(
+                                                            targetState = privacyMaskEnabled,
+                                                            transitionSpec = {
+                                                                if (devicePerformance.animationScale > 0.01f) {
+                                                                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.8f, animationSpec = tween(180)))
+                                                                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.8f, animationSpec = tween(120)))
+                                                                } else {
+                                                                    EnterTransition.None togetherWith ExitTransition.None
+                                                                }
+                                                            },
+                                                            label = "privacy_eye_icon"
+                                                        ) { masked ->
+                                                            Icon(
+                                                                imageVector = if (masked) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                                contentDescription = tr(language, "Ficha au onyesha salio", "Toggle balance visibility"),
+                                                                tint = if (masked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                                modifier = Modifier.size(17.dp)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
-                                            Surface(
+                                            IconButton(
                                                 onClick = { showGlobalSearch = true },
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                tonalElevation = 2.dp,
-                                                modifier = Modifier
-                                                    .size(44.dp)
-                                                    .testTag("topbar_global_search_btn")
+                                                modifier = Modifier.testTag("topbar_global_search_btn")
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Search,
-                                                        contentDescription = tr(language, "Utafutaji wa haraka", "Global search"),
-                                                        tint = MaterialTheme.colorScheme.onSurface,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    tonalElevation = 2.dp,
+                                                    modifier = Modifier.size(34.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Search,
+                                                            contentDescription = tr(language, "Utafutaji wa haraka", "Global search"),
+                                                            tint = MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(17.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -1321,11 +1333,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
                                         val walletSnapshot by viewModel.walletSnapshot.collectAsStateWithLifecycle()
                                         val zeroLossLedger by viewModel.zeroLossLedger.collectAsStateWithLifecycle()
-                                        val categoryAnalytics by viewModel.categoryAnalytics.collectAsStateWithLifecycle()
-                                        val categories by viewModel.categories.collectAsStateWithLifecycle()
                                         val businessHealth by viewModel.businessHealth.collectAsStateWithLifecycle()
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
-                                        val deletedRecords by viewModel.deletedRecords.collectAsStateWithLifecycle()
                                         val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
                                         val selectedPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
                                         val updateState by viewModel.updateState.collectAsStateWithLifecycle()
@@ -1333,11 +1342,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             metrics = metrics,
                                             walletSnapshot = walletSnapshot,
                                             zeroLossLedger = zeroLossLedger,
-                                            categoryAnalytics = categoryAnalytics,
-                                            categories = categories,
                                             businessHealth = businessHealth,
-                                            partyCount = partyDirectory.size,
-                                            deletedCount = deletedRecords.size,
                                             knownParties = partyDirectory,
                                             privacyMaskEnabled = privacyMaskEnabled,
                                             settings = settings,
@@ -1364,27 +1369,13 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onOpenInvoices = { navigateTopLevel(InvoicesRoute) },
                                             onOpenBills = { navigateTopLevel(BillsRoute) },
                                             onOpenHub = { navigateTopLevel(HubRoute) },
-                                            onOpenNetworkFees = {
-                                                navController.navigate(NetworkFeesRoute) {
-                                                    launchSingleTop = true
-                                                }
-                                            },
                                             onOpenSettings = { navController.navigate(SettingsRoute) },
-                                            onOpenPartyDirectory = { showPartyDirectory = true },
-                                            onOpenRecoveryVault = { showGlobalRecoveryVault = true },
-                                            onSyncPhoneStorage = viewModel::syncDatabaseToPhoneStorage,
-                                            onExportStatementPdf = { viewModel.openStatementPdfPreview(selectedPeriod) },
                                             onQuickAddTransaction = {
                                                 quickAddTxnTrigger++
                                                 navigateTopLevel(TransactionsRoute)
                                             },
                                             onSaveSmartAutoEntry = viewModel::saveSmartAutoEntry,
-                                            onSaveCategory = viewModel::saveCategory,
-                                            onDeleteCategory = { viewModel.deleteCategory(it) },
-                                            onRestoreDefaultCategories = viewModel::restoreDefaultCategories,
-                                            onReconcileLedger = viewModel::reconcileLedgerNow,
                                             onExportColorExcel = viewModel::exportColorExcelReport,
-                                            onExportCategoryCsv = { viewModel.exportCategoryAnalyticsCsv(selectedPeriod) },
                                             onDownloadUpdate = { info -> viewModel.startUpdateDownloadAndInstall(info, installImmediately = true) },
                                             onCancelDownloadUpdate = viewModel::cancelUpdateDownload,
                                             onOpenInstallPermissionSettings = {
