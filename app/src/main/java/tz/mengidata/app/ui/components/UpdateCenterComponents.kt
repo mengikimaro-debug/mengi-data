@@ -1306,27 +1306,36 @@ private fun TurboDownloadTelemetryPanel(
                     .height(10.dp)
                     .clip(CircleShape)
             ) {
+                if (!size.width.isFinite() || !size.height.isFinite() || size.width <= 1f || size.height <= 1f) return@Canvas
                 drawRect(color = VaultObsidian)
-                val fillW = (size.width * animatedProgress).coerceAtLeast(10f)
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(TurboMint, ChampagneGold),
-                        startX = 0f,
-                        endX = fillW
-                    ),
-                    size = Size(fillW, size.height)
-                )
-                // Specular moving light pulse across filled bar
-                val shimmerCenter = fillW * shimmerPhase
-                val shimmerW = (fillW * 0.28f).coerceAtLeast(24f)
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.45f), Color.Transparent),
-                        startX = shimmerCenter - shimmerW / 2f,
-                        endX = shimmerCenter + shimmerW / 2f
-                    ),
-                    size = Size(fillW, size.height)
-                )
+                val safeProgress = if (animatedProgress.isFinite()) animatedProgress.coerceIn(0f, 1f) else 0f
+                val fillW = (size.width * safeProgress).coerceIn(1f, size.width)
+                if (fillW > 1f) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(TurboMint, ChampagneGold),
+                            startX = 0f,
+                            endX = fillW
+                        ),
+                        size = Size(fillW, size.height)
+                    )
+                    // Specular moving light pulse across filled bar
+                    val safePhase = if (shimmerPhase.isFinite()) shimmerPhase else 0f
+                    val shimmerCenter = fillW * safePhase
+                    val shimmerW = (fillW * 0.28f).coerceAtLeast(12f)
+                    val sStart = (shimmerCenter - shimmerW / 2f).coerceIn(0f, fillW)
+                    val sEnd = (shimmerCenter + shimmerW / 2f).coerceIn(0f, fillW)
+                    if (sEnd - sStart > 1f) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.45f), Color.Transparent),
+                                startX = sStart,
+                                endX = sEnd
+                            ),
+                            size = Size(fillW, size.height)
+                        )
+                    }
+                }
             }
 
             // Live Speed / ETA / Bytes Telemetry Chips

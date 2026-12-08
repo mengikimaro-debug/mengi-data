@@ -127,19 +127,20 @@ fun AnimatedMoneyText(
     val perf = LocalDevicePerformance.current
     val animationsActive = perf.animationScale > 0.01f
 
-    var startAmount by remember { mutableDoubleStateOf(amount) }
-    var targetAmount by remember { mutableDoubleStateOf(amount) }
+    val safeAmount = if (amount.isFinite()) amount else 0.0
+    var startAmount by remember { mutableDoubleStateOf(safeAmount) }
+    var targetAmount by remember { mutableDoubleStateOf(safeAmount) }
     val animProgress = remember { Animatable(1f) }
 
-    LaunchedEffect(amount, animationsActive) {
-        if (!animationsActive || abs(amount - targetAmount) < 0.005) {
-            startAmount = amount
-            targetAmount = amount
+    LaunchedEffect(safeAmount, animationsActive) {
+        if (!animationsActive || abs(safeAmount - targetAmount) < 0.005) {
+            startAmount = safeAmount
+            targetAmount = safeAmount
             animProgress.snapTo(1f)
         } else {
             val currentShown = startAmount + (targetAmount - startAmount) * animProgress.value
             startAmount = currentShown
-            targetAmount = amount
+            targetAmount = safeAmount
             animProgress.snapTo(0f)
             val durationMs = perf.scaledDuration(320).coerceIn(160, 420)
             animProgress.animateTo(
@@ -149,7 +150,7 @@ fun AnimatedMoneyText(
                     easing = MengiMotion.EmphasizedDecelerate
                 )
             )
-            startAmount = amount
+            startAmount = safeAmount
         }
     }
 
@@ -192,7 +193,8 @@ fun PulsingStatusDot(
     val perf = LocalDevicePerformance.current
     if (perf.animationScale <= 0.01f) {
         Canvas(modifier = modifier.size(size * 2.1f)) {
-            val coreRadius = size.toPx() / 2f
+            if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
+            val coreRadius = (size.toPx() / 2f).coerceAtLeast(0.5f)
             drawCircle(color = color.copy(alpha = 0.24f), radius = coreRadius * 1.75f)
             drawCircle(color = color, radius = coreRadius)
         }
@@ -211,9 +213,11 @@ fun PulsingStatusDot(
     )
 
     Canvas(modifier = modifier.size(size * 2.1f)) {
-        val coreRadius = size.toPx() / 2f
-        val haloRadius = coreRadius * (1.15f + 0.85f * pulse)
-        val haloAlpha = (1f - pulse) * 0.34f
+        if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
+        val coreRadius = (size.toPx() / 2f).coerceAtLeast(0.5f)
+        val safePulse = if (pulse.isFinite()) pulse.coerceIn(0f, 1f) else 0f
+        val haloRadius = coreRadius * (1.15f + 0.85f * safePulse)
+        val haloAlpha = ((1f - safePulse) * 0.34f).coerceIn(0f, 1f)
         drawCircle(
             color = color.copy(alpha = haloAlpha),
             radius = haloRadius
@@ -244,7 +248,8 @@ fun AnimatedCherryPulseDot(
     val halo = Color(0xFFF43F5E)
     if (perf.animationScale <= 0.01f) {
         Canvas(modifier = modifier.size(size * 2.3f)) {
-            val r = size.toPx() / 2f
+            if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
+            val r = (size.toPx() / 2f).coerceAtLeast(0.5f)
             drawCircle(color = halo.copy(alpha = 0.22f), radius = r * 1.85f)
             drawCircle(color = core, radius = r)
         }
@@ -261,16 +266,18 @@ fun AnimatedCherryPulseDot(
         ),
         label = "cherry_wave_1"
     )
-    val wave2 = (wave1 + 0.5f) % 1f
+    val safeWave1 = if (wave1.isFinite()) wave1.coerceIn(0f, 1f) else 0f
+    val wave2 = (safeWave1 + 0.5f) % 1f
 
     Canvas(modifier = modifier.size(size * 2.3f)) {
-        val coreR = size.toPx() / 2f
+        if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
+        val coreR = (size.toPx() / 2f).coerceAtLeast(0.5f)
         drawCircle(
-            color = halo.copy(alpha = (1f - wave1) * 0.36f),
-            radius = coreR * (1.05f + 1.15f * wave1)
+            color = halo.copy(alpha = ((1f - safeWave1) * 0.36f).coerceIn(0f, 1f)),
+            radius = coreR * (1.05f + 1.15f * safeWave1)
         )
         drawCircle(
-            color = halo.copy(alpha = (1f - wave2) * 0.28f),
+            color = halo.copy(alpha = ((1f - wave2) * 0.28f).coerceIn(0f, 1f)),
             radius = coreR * (1.05f + 1.15f * wave2)
         )
         drawCircle(
@@ -292,6 +299,74 @@ fun AnimatedCherryPulseDot(
     }
 }
 
+internal data class MetricBarGeometry(
+    val shouldDraw: Boolean,
+    val fillWidth: Float,
+    val drawShimmer: Boolean,
+    val shimmerStartX: Float,
+    val shimmerEndX: Float
+)
+
+/**
+ * Pure, crash-proof geometry solver for [AnimatedMetricProgressBar].
+ * Guarantees valid ranges (min <= max) and strictly increasing gradient bounds (endX > startX)
+ * for every possible viewport size, animation frame, and non-finite input.
+ */
+internal fun computeAnimatedMetricBarGeometry(
+    width: Float,
+    height: Float,
+    animProgress: Float,
+    shimmerHighlight: Boolean,
+    sheenPos: Float
+): MetricBarGeometry {
+    if (!width.isFinite() || !height.isFinite() || width <= 1f || height <= 1f) {
+        return MetricBarGeometry(
+            shouldDraw = false,
+            fillWidth = 0f,
+            drawShimmer = false,
+            shimmerStartX = 0f,
+            shimmerEndX = 0f
+        )
+    }
+    val currentProgress = if (animProgress.isFinite()) animProgress.coerceIn(0f, 1f) else 0f
+    if (currentProgress <= 0.005f) {
+        return MetricBarGeometry(
+            shouldDraw = true,
+            fillWidth = 0f,
+            drawShimmer = false,
+            shimmerStartX = 0f,
+            shimmerEndX = 0f
+        )
+    }
+    val minFill = height.coerceAtMost(width)
+    val fillW = (width * currentProgress).coerceIn(minFill, width)
+    val safeSheen = if (sheenPos.isFinite()) sheenPos else -1f
+    if (shimmerHighlight && safeSheen in -0.25f..1.25f && fillW > height * 2.6f) {
+        val glintCenterX = fillW * safeSheen
+        val maxGlint = (fillW * 0.55f).coerceAtLeast(1f)
+        val minGlint = (height * 1.1f).coerceAtMost(maxGlint)
+        val glintWidth = (fillW * 0.28f).coerceIn(minGlint, maxGlint)
+        val gStart = (glintCenterX - glintWidth / 2f).coerceIn(0f, fillW)
+        val gEnd = (glintCenterX + glintWidth / 2f).coerceIn(0f, fillW)
+        if (gEnd - gStart > 2f) {
+            return MetricBarGeometry(
+                shouldDraw = true,
+                fillWidth = fillW,
+                drawShimmer = true,
+                shimmerStartX = gStart,
+                shimmerEndX = gEnd
+            )
+        }
+    }
+    return MetricBarGeometry(
+        shouldDraw = true,
+        fillWidth = fillW,
+        drawShimmer = false,
+        shimmerStartX = 0f,
+        shimmerEndX = 0f
+    )
+}
+
 /**
  * Animated horizontal progress track that smoothly grows from 0 to [targetFraction]
  * with emphasized deceleration physics and a subtle traveling optical sheen on Cherry Red fills.
@@ -307,7 +382,7 @@ fun AnimatedMetricProgressBar(
 ) {
     val perf = LocalDevicePerformance.current
     val animationsActive = perf.animationScale > 0.01f
-    val clamped = targetFraction.coerceIn(0.02f, 1f)
+    val clamped = if (targetFraction.isFinite()) targetFraction.coerceIn(0f, 1f) else 0f
     val animProgress = remember { Animatable(if (animationsActive) 0f else clamped) }
 
     LaunchedEffect(clamped, animationsActive) {
@@ -345,6 +420,14 @@ fun AnimatedMetricProgressBar(
             .fillMaxWidth()
             .height(height)
     ) {
+        val geom = computeAnimatedMetricBarGeometry(
+            width = size.width,
+            height = size.height,
+            animProgress = animProgress.value,
+            shimmerHighlight = shimmerHighlight,
+            sheenPos = sheenPos
+        )
+        if (!geom.shouldDraw) return@Canvas
         val h = size.height
         val r = h / 2f
         val corner = androidx.compose.ui.geometry.CornerRadius(r, r)
@@ -352,28 +435,25 @@ fun AnimatedMetricProgressBar(
             color = trackColor,
             cornerRadius = corner
         )
-        if (animProgress.value > 0.005f) {
-            val fillW = (size.width * animProgress.value).coerceAtLeast(h)
+        if (geom.fillWidth > 0f) {
             drawRoundRect(
                 color = fillColor,
-                size = androidx.compose.ui.geometry.Size(fillW, h),
+                size = androidx.compose.ui.geometry.Size(geom.fillWidth, h),
                 cornerRadius = corner
             )
-            if (shimmerHighlight && sheenPos in -0.3f..1.3f && fillW > h * 1.5f) {
-                val glintCenterX = fillW * sheenPos
-                val glintWidth = (fillW * 0.28f).coerceIn(h * 1.4f, fillW * 0.55f)
+            if (geom.drawShimmer) {
                 val brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
                         Color.White.copy(alpha = 0.34f),
                         Color.Transparent
                     ),
-                    startX = (glintCenterX - glintWidth / 2f).coerceAtLeast(0f),
-                    endX = (glintCenterX + glintWidth / 2f).coerceAtMost(fillW)
+                    startX = geom.shimmerStartX,
+                    endX = geom.shimmerEndX
                 )
                 drawRoundRect(
                     brush = brush,
-                    size = androidx.compose.ui.geometry.Size(fillW, h),
+                    size = androidx.compose.ui.geometry.Size(geom.fillWidth, h),
                     cornerRadius = corner
                 )
             }

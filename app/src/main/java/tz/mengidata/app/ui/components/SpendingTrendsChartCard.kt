@@ -304,6 +304,7 @@ fun SpendingTrendsChartCard(
             ) {
                 val w = size.width
                 val h = size.height
+                if (!w.isFinite() || !h.isFinite() || w <= 2f || h <= 2f) return@Canvas
                 val topPad = 12.dp.toPx()
                 val bottomPad = 10.dp.toPx()
                 val usableH = (h - topPad - bottomPad).coerceAtLeast(1f)
@@ -337,7 +338,9 @@ fun SpendingTrendsChartCard(
                 )
 
                 fun yFor(value: Double): Float {
-                    val ratio = ((value / maxChartValue).toFloat() * growth).coerceIn(0f, 1f)
+                    val safeMax = if (maxChartValue.isFinite() && maxChartValue > 0.0) maxChartValue else 1.0
+                    val raw = ((value / safeMax).toFloat() * growth)
+                    val ratio = if (raw.isFinite()) raw.coerceIn(0f, 1f) else 0f
                     return baseY - ratio * usableH
                 }
 

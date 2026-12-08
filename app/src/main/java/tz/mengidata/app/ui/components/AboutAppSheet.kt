@@ -260,8 +260,13 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo la v7.0 System Overhaul: Kadi kuu za Jet Black Obsidian & neon nyembamba ya Cherry Red kwenye Dashboard, Wallet, Ankara, Akiba, Bili, Makato, Mipangilio na Kifuli",
-                            "v7.0 Full-System Overhaul: Unified Jet Black Obsidian heroes & Cherry Red accents across Dashboard, Wallet, Invoices, Savings, Bills, Fees, Settings & Lock Screen"
+                            "Toleo la v7.1 Stability Shield: Marekebisho kamili ya ukurasa wa Akiba (Savings) na ulinzi wa animation/Canvas kwenye kurasa zote kuzuia app kujifunga",
+                            "v7.1 Stability Shield: Fixed Savings screen crash and hardened all animations, progress shimmers & Canvas backdrops across every screen"
+                        ),
+                        tr(
+                            language,
+                            "Muonekano wa Jet Black Obsidian & neon nyembamba ya Cherry Red kwenye Dashboard, Wallet, Ankara, Akiba, Bili, Makato, Mipangilio na Kifuli",
+                            "Unified Jet Black Obsidian heroes & Cherry Red accents across Dashboard, Wallet, Invoices, Savings, Bills, Fees, Settings & Lock Screen"
                         ),
                         tr(
                             language,

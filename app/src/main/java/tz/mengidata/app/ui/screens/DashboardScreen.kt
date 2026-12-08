@@ -291,9 +291,11 @@ fun DashboardScreen(
 
                                 // Animated Matte 4-Segment Cashflow Proportion Track
                                 val flowBase = (metrics.periodIncome.coerceAtLeast(metrics.periodTotalOutflow)).coerceAtLeast(1.0)
-                                val personalTarget = ((metrics.periodExpense / flowBase).toFloat()).coerceIn(0f, 1f)
-                                val householdTarget = ((metrics.periodHouseholdBills / flowBase).toFloat()).coerceIn(0f, 1f - personalTarget)
-                                val savingsTarget = ((metrics.periodSavingsOutflow / flowBase).toFloat()).coerceIn(0f, 1f - personalTarget - householdTarget)
+                                val personalTarget = ((metrics.periodExpense / flowBase).toFloat()).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f }
+                                val householdMax = (1f - personalTarget).coerceAtLeast(0f)
+                                val householdTarget = ((metrics.periodHouseholdBills / flowBase).toFloat()).let { if (it.isFinite()) it.coerceIn(0f, householdMax) else 0f }
+                                val savingsMax = (1f - personalTarget - householdTarget).coerceAtLeast(0f)
+                                val savingsTarget = ((metrics.periodSavingsOutflow / flowBase).toFloat()).let { if (it.isFinite()) it.coerceIn(0f, savingsMax) else 0f }
                                 val keptTarget = (1f - personalTarget - householdTarget - savingsTarget).coerceAtLeast(0f)
                                 val keptShare by animateFloatAsState(
                                     targetValue = keptTarget,

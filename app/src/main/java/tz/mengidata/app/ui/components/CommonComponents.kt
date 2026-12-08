@@ -152,12 +152,13 @@ fun Modifier.cherryRedPartialNeonEdge(
 
     this.drawWithContent {
         drawContent()
+        if (size.width <= 4f || size.height <= 4f) return@drawWithContent
         val halfStroke = 0.6.dp.toPx()
         val left = halfStroke
         val top = halfStroke
         val right = (size.width - halfStroke).coerceAtLeast(left + 1f)
         val bottom = (size.height - halfStroke).coerceAtLeast(top + 1f)
-        val maxRadius = minOf(right - left, bottom - top) / 2f
+        val maxRadius = (minOf(right - left, bottom - top) / 2f).coerceAtLeast(0f)
         val r = cornerRadius.toPx().coerceIn(0f, maxRadius)
 
         val outlinePath = Path().apply {
@@ -173,32 +174,38 @@ fun Modifier.cherryRedPartialNeonEdge(
         }
         val measure = PathMeasure().apply { setPath(outlinePath, false) }
         val total = measure.length
-        if (total <= 1f) return@drawWithContent
+        if (!total.isFinite() || total <= 2f) return@drawWithContent
 
-        val startDist = (total * startFraction).coerceIn(0f, total)
-        val stopDist = (total * endFraction).coerceIn(startDist, total)
+        val safeStartFrac = if (startFraction.isFinite()) startFraction.coerceIn(0f, 1f) else 0.08f
+        val safeEndFrac = if (endFraction.isFinite()) endFraction.coerceIn(safeStartFrac, 1f) else 0.40f
+        val startDist = (total * safeStartFrac).coerceIn(0f, total)
+        val stopDist = (total * safeEndFrac).coerceIn(startDist, total)
         val segLen = stopDist - startDist
-        if (segLen <= 1f) return@drawWithContent
+        if (segLen <= 2f) return@drawWithContent
 
         val partialPath = Path()
         if (!measure.getSegment(startDist, stopDist, partialPath, true)) return@drawWithContent
 
         val startPos = measure.getPosition(startDist)
         val endPos = measure.getPosition(stopDist)
+        if (startPos == Offset.Unspecified || endPos == Offset.Unspecified) return@drawWithContent
+        if (!startPos.x.isFinite() || !startPos.y.isFinite() || !endPos.x.isFinite() || !endPos.y.isFinite()) return@drawWithContent
+        if ((endPos - startPos).getDistance() < 1f) return@drawWithContent
+
         val coreColor = if (isDark) Color(0xFFFF6B86) else Color(0xFFE11D48)
         val brightTipColor = if (isDark) Color(0xFFFFB4C4) else Color(0xFFFF6B86)
         val glowColor = Color(0xFFF43F5E)
 
         val focusStop = sweepPhase.coerceIn(0.18f, 0.82f)
-        val leftStop = (focusStop - 0.24f).coerceIn(0.05f, focusStop - 0.05f)
-        val rightStop = (focusStop + 0.24f).coerceIn(focusStop + 0.05f, 0.95f)
+        val leftStop = (focusStop - 0.24f).coerceIn(0.05f, (focusStop - 0.05f).coerceAtLeast(0.05f))
+        val rightStop = (focusStop + 0.24f).coerceIn((focusStop + 0.05f).coerceAtMost(0.95f), 0.95f)
 
         val ambientHaloBrush = Brush.linearGradient(
             colorStops = arrayOf(
                 0.00f to Color.Transparent,
-                leftStop to glowColor.copy(alpha = ((if (isDark) 0.07f else 0.045f) * breathe).coerceAtMost(0.16f)),
-                focusStop to glowColor.copy(alpha = ((if (isDark) 0.13f else 0.085f) * breathe).coerceAtMost(0.22f)),
-                rightStop to glowColor.copy(alpha = ((if (isDark) 0.06f else 0.04f) * breathe).coerceAtMost(0.14f)),
+                leftStop to glowColor.copy(alpha = ((if (isDark) 0.07f else 0.045f) * breathe).coerceIn(0f, 0.16f)),
+                focusStop to glowColor.copy(alpha = ((if (isDark) 0.13f else 0.085f) * breathe).coerceIn(0f, 0.22f)),
+                rightStop to glowColor.copy(alpha = ((if (isDark) 0.06f else 0.04f) * breathe).coerceIn(0f, 0.14f)),
                 1.00f to Color.Transparent
             ),
             start = startPos,
@@ -207,9 +214,9 @@ fun Modifier.cherryRedPartialNeonEdge(
         val midHaloBrush = Brush.linearGradient(
             colorStops = arrayOf(
                 0.00f to Color.Transparent,
-                leftStop to glowColor.copy(alpha = ((if (isDark) 0.16f else 0.11f) * breathe).coerceAtMost(0.32f)),
-                focusStop to glowColor.copy(alpha = ((if (isDark) 0.28f else 0.19f) * breathe).coerceAtMost(0.42f)),
-                rightStop to glowColor.copy(alpha = ((if (isDark) 0.14f else 0.09f) * breathe).coerceAtMost(0.28f)),
+                leftStop to glowColor.copy(alpha = ((if (isDark) 0.16f else 0.11f) * breathe).coerceIn(0f, 0.32f)),
+                focusStop to glowColor.copy(alpha = ((if (isDark) 0.28f else 0.19f) * breathe).coerceIn(0f, 0.42f)),
+                rightStop to glowColor.copy(alpha = ((if (isDark) 0.14f else 0.09f) * breathe).coerceIn(0f, 0.28f)),
                 1.00f to Color.Transparent
             ),
             start = startPos,
@@ -218,9 +225,9 @@ fun Modifier.cherryRedPartialNeonEdge(
         val filamentBrush = Brush.linearGradient(
             colorStops = arrayOf(
                 0.00f to Color.Transparent,
-                leftStop to coreColor.copy(alpha = ((if (isDark) 0.42f else 0.30f) * breathe).coerceAtMost(0.75f)),
-                focusStop to coreColor.copy(alpha = ((if (isDark) 0.82f else 0.64f) * breathe).coerceAtMost(0.95f)),
-                rightStop to coreColor.copy(alpha = ((if (isDark) 0.34f else 0.24f) * breathe).coerceAtMost(0.68f)),
+                leftStop to coreColor.copy(alpha = ((if (isDark) 0.42f else 0.30f) * breathe).coerceIn(0f, 0.75f)),
+                focusStop to coreColor.copy(alpha = ((if (isDark) 0.82f else 0.64f) * breathe).coerceIn(0f, 0.95f)),
+                rightStop to coreColor.copy(alpha = ((if (isDark) 0.34f else 0.24f) * breathe).coerceIn(0f, 0.68f)),
                 1.00f to Color.Transparent
             ),
             start = startPos,
@@ -253,34 +260,42 @@ fun Modifier.cherryRedPartialNeonEdge(
             if (measure.getSegment(gStart, gEnd, glintPath, true)) {
                 val gPosA = measure.getPosition(gStart)
                 val gPosB = measure.getPosition(gEnd)
-                val glintBrush = Brush.linearGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Transparent,
-                        0.5f to brightTipColor.copy(alpha = if (isDark) 0.85f else 0.65f),
-                        1.0f to Color.Transparent
-                    ),
-                    start = gPosA,
-                    end = gPosB
-                )
-                drawPath(
-                    path = glintPath,
-                    brush = glintBrush,
-                    style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
-                )
-                val dotPos = measure.getPosition(glintCenter.coerceIn(startDist, stopDist))
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            brightTipColor.copy(alpha = if (isDark) 0.55f else 0.38f),
-                            glowColor.copy(alpha = if (isDark) 0.16f else 0.10f),
-                            Color.Transparent
+                if (gPosA != Offset.Unspecified && gPosB != Offset.Unspecified &&
+                    gPosA.x.isFinite() && gPosA.y.isFinite() && gPosB.x.isFinite() && gPosB.y.isFinite() &&
+                    (gPosB - gPosA).getDistance() > 1f
+                ) {
+                    val glintBrush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.5f to brightTipColor.copy(alpha = if (isDark) 0.85f else 0.65f),
+                            1.0f to Color.Transparent
                         ),
-                        center = dotPos,
-                        radius = 4.6.dp.toPx()
-                    ),
-                    radius = 4.6.dp.toPx(),
-                    center = dotPos
-                )
+                        start = gPosA,
+                        end = gPosB
+                    )
+                    drawPath(
+                        path = glintPath,
+                        brush = glintBrush,
+                        style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+                val dotPos = measure.getPosition(glintCenter.coerceIn(startDist, stopDist))
+                val dotRadius = 4.6.dp.toPx().coerceAtLeast(1f)
+                if (dotPos != Offset.Unspecified && dotPos.x.isFinite() && dotPos.y.isFinite()) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                brightTipColor.copy(alpha = if (isDark) 0.55f else 0.38f),
+                                glowColor.copy(alpha = if (isDark) 0.16f else 0.10f),
+                                Color.Transparent
+                            ),
+                            center = dotPos,
+                            radius = dotRadius
+                        ),
+                        radius = dotRadius,
+                        center = dotPos
+                    )
+                }
             }
         }
     }
@@ -1277,42 +1292,45 @@ fun HeroArchitecturalBackdrop(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
+        if (!w.isFinite() || !h.isFinite() || w <= 2f || h <= 2f) return@Canvas
+        val safeDrift = if (drift.isFinite()) drift.coerceIn(0f, 1f) else 0.5f
         val anchor = Offset(
-            x = w * (0.89f + 0.022f * (drift - 0.5f)),
-            y = h * (0.16f + 0.03f * (drift - 0.5f))
+            x = w * (0.89f + 0.022f * (safeDrift - 0.5f)),
+            y = h * (0.16f + 0.03f * (safeDrift - 0.5f))
         )
         val strokeThin = 0.9.dp.toPx()
-        val pulseScale = 0.97f + 0.06f * drift
+        val pulseScale = 0.97f + 0.06f * safeDrift
+        val glowRadius = (h * 0.84f * pulseScale).coerceAtLeast(1f)
 
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    accentTint.copy(alpha = 0.14f + 0.05f * drift),
+                    accentTint.copy(alpha = (0.14f + 0.05f * safeDrift).coerceIn(0f, 1f)),
                     accentTint.copy(alpha = 0.05f),
                     Color.Transparent
                 ),
                 center = anchor,
-                radius = h * 0.84f * pulseScale
+                radius = glowRadius
             ),
-            radius = h * 0.84f * pulseScale,
+            radius = glowRadius,
             center = anchor
         )
-        val innerR = h * 0.42f * pulseScale
+        val innerR = (h * 0.42f * pulseScale).coerceAtLeast(1f)
         drawCircle(
-            color = ringColor.copy(alpha = 0.085f + 0.02f * drift),
+            color = ringColor.copy(alpha = (0.085f + 0.02f * safeDrift).coerceIn(0f, 1f)),
             radius = innerR,
             center = anchor,
             style = Stroke(width = strokeThin)
         )
         drawCircle(
             color = ringColor.copy(alpha = 0.055f),
-            radius = h * 0.76f * (1.03f - 0.05f * drift),
+            radius = (h * 0.76f * (1.03f - 0.05f * safeDrift)).coerceAtLeast(1f),
             center = anchor,
             style = Stroke(width = strokeThin)
         )
         drawCircle(
             color = ringColor.copy(alpha = 0.035f),
-            radius = h * 1.12f,
+            radius = (h * 1.12f).coerceAtLeast(1f),
             center = anchor,
             style = Stroke(width = strokeThin)
         )
@@ -1320,7 +1338,7 @@ fun HeroArchitecturalBackdrop(
         val arcR = innerR
         drawArc(
             color = ringColor.copy(alpha = 0.22f),
-            startAngle = sweepAngle,
+            startAngle = if (sweepAngle.isFinite()) sweepAngle else 220f,
             sweepAngle = 42f,
             useCenter = false,
             topLeft = Offset(anchor.x - arcR, anchor.y - arcR),

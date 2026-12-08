@@ -1092,6 +1092,7 @@ private fun AnimatedCategoryDonutChart(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
+            if (!size.width.isFinite() || !size.height.isFinite() || size.width <= 4f || size.height <= 4f) return@Canvas
             val strokePx = 11.dp.toPx()
             val outerHaloInset = 2.dp.toPx()
             val inset = strokePx / 2f + outerHaloInset + 3.dp.toPx()
@@ -1110,7 +1111,7 @@ private fun AnimatedCategoryDonutChart(
             val outerAccentColor = if (showExpense) Color(0xFFF43F5E) else Color(0xFFB0B6C4)
             drawArc(
                 color = outerAccentColor.copy(alpha = if (showExpense) 0.42f else 0.25f),
-                startAngle = orbitAngle,
+                startAngle = if (orbitAngle.isFinite()) orbitAngle else 0f,
                 sweepAngle = 72f,
                 useCenter = false,
                 topLeft = Offset(outerRingInset, outerRingInset),
@@ -1130,20 +1131,23 @@ private fun AnimatedCategoryDonutChart(
             )
 
             if (items.isNotEmpty()) {
-                val totalPct = items.sumOf { it.sharePercent.toDouble() }.toFloat().coerceAtLeast(1f)
+                val totalPct = items.sumOf { if (it.sharePercent.isFinite()) it.sharePercent.toDouble().coerceAtLeast(0.0) else 0.0 }
+                    .toFloat().coerceAtLeast(1f)
                 val gapDeg = if (items.size > 1) 4.5f else 0f
                 val maxAvailableDeg = (360f - gapDeg * items.size).coerceAtLeast(180f)
-                val revealDeg = 360f * sweepAnim.value
+                val safeSweep = if (sweepAnim.value.isFinite()) sweepAnim.value.coerceIn(0f, 1f) else 1f
+                val revealDeg = 360f * safeSweep
                 var cursor = -90f
                 var drawnSoFar = 0f
 
                 items.forEachIndexed { idx, item ->
-                    val segSweep = ((item.sharePercent / totalPct) * maxAvailableDeg).coerceAtLeast(4f)
+                    val safeShare = if (item.sharePercent.isFinite()) item.sharePercent.coerceAtLeast(0f) else 0f
+                    val segSweep = ((safeShare / totalPct) * maxAvailableDeg).coerceAtLeast(4f)
                     val remaining = (revealDeg - drawnSoFar).coerceAtLeast(0f)
                     val visibleSweep = segSweep.coerceAtMost(remaining)
                     if (visibleSweep > 0.5f) {
                         drawArc(
-                            color = segmentColors[idx],
+                            color = segmentColors.getOrElse(idx) { outerAccentColor },
                             startAngle = cursor,
                             sweepAngle = visibleSweep,
                             useCenter = false,
