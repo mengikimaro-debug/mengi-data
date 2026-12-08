@@ -260,8 +260,8 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo la v7.5 Mwangaza Mwembamba wa Nusu-Neon, Akiba & Bili Kujitegemea: Neon nyembamba sana ya Cherry Red inayozunguka nusu ya kadi bila kukamilisha mzunguko, rekodi za nyuma za Akiba zinalindwa hadi lengo litakapokamilika, na Bili za kila mwezi zinajitegemea",
-                            "v7.5 Ultra-Thin Orbiting Half-Neon, Akiba History & Isolated Bills: Razor-thin Cherry Red outward backlight orbiting half the card edge without closing the loop, past savings records preserved until goal completion, and strict per-month Bills separation"
+                            "Toleo la v7.6 Neon Tulivu ya Robo Duara, Akiba & Bili Kujitegemea: Mwangaza mwembamba sana wa Cherry Red unaoteleza taratibu (sekunde 20) kutoka kushoto juu na kufifia kulia chini, rekodi za nyuma za Akiba zinalindwa hadi lengo litakapokamilika, na Bili za kila mwezi zinajitegemea",
+                            "v7.6 Slow Serene Quarter-Circle Neon, Akiba History & Isolated Bills: Ultra-thin Cherry Red ambient filament drifting serenely (20s) from top-left to vanish at bottom-right without closing the loop, past savings records preserved until goal completion, and strict per-month Bills separation"
                         ),
                         tr(
                             language,
@@ -270,8 +270,8 @@ fun AboutAppSheet(
                         ),
                         tr(
                             language,
-                            "Muonekano wa Jet Black Matte: Background halisi ya kawaida ya Jet Black safi bila 3D, ikipambwa na Smoke Grey tulivu na nusu-mwangaza mwembamba wa Cherry Red",
-                            "Jet Black Matte Design: Clean true Jet Black default background with flat matte Smoke Grey surfaces and razor-thin rotating Cherry Red edge backlight"
+                            "Muonekano wa Jet Black Matte: Background halisi ya kawaida ya Jet Black safi bila 3D, ikipambwa na Smoke Grey tulivu na mwangaza mwembamba sana wa Cherry Red",
+                            "Jet Black Matte Design: Clean true Jet Black default background with flat matte Smoke Grey surfaces and serene ultra-thin Cherry Red edge backlight"
                         ),
                         tr(
                             language,

@@ -69,7 +69,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import android.graphics.BlurMaskFilter
-import android.graphics.Matrix
 import android.graphics.SweepGradient
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -113,53 +112,58 @@ fun oneUiTextFieldColors(): TextFieldColors {
 }
 
 /**
- * Razor-thin outward-diffused Cherry Red neon filament rotating continuously around
- * card perimeters while strictly staying under half a loop ("nusu") and never closing.
+ * Razor-thin outward-diffused Cherry Red neon quarter-circle ("robo") filament
+ * that emerges cleanly at the top-left corner, glides smoothly across the upper-right
+ * half ("nusu") of the card perimeter, and disappears at the bottom-right corner
+ * without ever completing a full loop.
  */
 fun Modifier.cherryRedPartialNeonEdge(
     cornerRadius: Dp,
     isDark: Boolean,
     startFraction: Float = 0.06f,
-    endFraction: Float = 0.48f
+    endFraction: Float = 0.31f
 ): Modifier = composed {
     val perf = LocalDevicePerformance.current
     val animationsActive = perf.animationScale > 0.01f
 
-    val orbitAngleDeg: Float
+    val sweepHeadDeg: Float
     val breathe: Float
     if (animationsActive) {
         val transition = rememberInfiniteTransition(label = "cherry_neon_edge_motion")
-        val animOrbit by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
+        val animHead by transition.animateFloat(
+            initialValue = -190f,
+            targetValue = 95f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4800, easing = LinearEasing),
+                animation = tween(durationMillis = 20000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
-            label = "cherry_neon_orbit"
+            label = "cherry_neon_corner_sweep"
         )
         val animBreathe by transition.animateFloat(
-            initialValue = 0.88f,
-            targetValue = 1.06f,
+            initialValue = 0.94f,
+            targetValue = 1.03f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3000, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 9000, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "cherry_neon_breathe"
         )
-        orbitAngleDeg = if (animOrbit.isFinite()) (animOrbit % 360f) else 0f
-        breathe = if (animBreathe.isFinite()) animBreathe.coerceIn(0.82f, 1.10f) else 1f
+        sweepHeadDeg = if (animHead.isFinite()) animHead.coerceIn(-195f, 100f) else -45f
+        breathe = if (animBreathe.isFinite()) animBreathe.coerceIn(0.84f, 1.08f) else 1f
     } else {
-        orbitAngleDeg = -35f
+        sweepHeadDeg = -45f
         breathe = 1f
     }
 
     val outlinePath = remember { Path() }
     val rimOutlinePath = remember { Path() }
-    val shaderMatrix = remember { Matrix() }
     val outerGlowPaint = remember { Paint() }
     val midGlowPaint = remember { Paint() }
     val rimPaint = remember { Paint() }
+    val sweepStops = remember { FloatArray(25) { idx -> idx / 24f } }
+    val outerColors = remember { IntArray(25) }
+    val midColors = remember { IntArray(25) }
+    val rimColors = remember { IntArray(25) }
 
     this.drawWithContent {
         val w = size.width
@@ -176,25 +180,64 @@ fun Modifier.cherryRedPartialNeonEdge(
         val cx = w * 0.5f
         val cy = h * 0.5f
 
-        // Strictly cap arc to <= 46% of the 360deg loop ("Nusu") so it never completes a circle
         val rawStart = if (startFraction.isFinite()) startFraction.coerceIn(0f, 1f) else 0.06f
-        val rawEnd = if (endFraction.isFinite()) endFraction.coerceIn(rawStart, 1f) else 0.48f
-        val arcSpan = (rawEnd - rawStart).coerceIn(0.34f, 0.46f)
-        val startOffsetDeg = (rawStart * 360f)
-        val activeAngleDeg = (orbitAngleDeg + startOffsetDeg) % 360f
-
-        val pFadeIn = (arcSpan * 0.22f).coerceIn(0.05f, 0.14f)
-        val pPeak = (arcSpan * 0.50f).coerceIn(pFadeIn + 0.04f, arcSpan - 0.08f)
-        val pFadeOut = (arcSpan * 0.78f).coerceIn(pPeak + 0.04f, arcSpan - 0.02f)
-        val sweepStops = floatArrayOf(0f, pFadeIn, pPeak, pFadeOut, arcSpan, 1f)
+        val rawEnd = if (endFraction.isFinite()) endFraction.coerceIn(rawStart, 1f) else 0.31f
+        val requestedHalfWidthDeg = ((rawEnd - rawStart) * 180f).coerceIn(40f, 50f)
+        val activeCenterDeg = sweepHeadDeg + ((rawStart - 0.06f) * 40f).coerceIn(-8f, 8f)
 
         val cherryCore = Color(0xFFFF4D6D)
         val cherryDeep = Color(0xFFE11D48)
         val cherryHighlight = Color(0xFFFF8AA0)
-        val transparentArgb = Color.Transparent.toArgb()
 
-        shaderMatrix.reset()
-        shaderMatrix.setRotate(activeAngleDeg, cx, cy)
+        // Precompute 25-stop SweepGradient around the full 360° perimeter:
+        // - Half-card envelope strictly spans Top-Left (-140°) -> Top -> Bottom-Right (+45°).
+        // - Moving 90° ("robo") filament emerges smoothly at Top-Left, travels across upper-right,
+        //   and fades away cleanly at Bottom-Right.
+        for (i in 0..23) {
+            val degRaw = i * 15f // 0° = 3 o'clock (right), +90° = bottom, 180° = left, 270° (-90°) = top
+            val deg = if (degRaw > 180f) degRaw - 360f else degRaw
+
+            // Stationary half-card window: emerges at Top-Left (-140°..-110°), disappears at Bottom-Right (+15°..+48°)
+            val windowAlpha = when {
+                deg <= -140f || deg >= 48f -> 0f
+                deg < -110f -> {
+                    val u = ((deg + 140f) / 30f).coerceIn(0f, 1f)
+                    u * u * (3f - 2f * u)
+                }
+                deg > 15f -> {
+                    val u = ((48f - deg) / 33f).coerceIn(0f, 1f)
+                    u * u * (3f - 2f * u)
+                }
+                else -> 1f
+            }
+
+            // Moving quarter-circle (90° total span) intensity centered at activeCenterDeg
+            var delta = deg - activeCenterDeg
+            while (delta <= -180f) delta += 360f
+            while (delta > 180f) delta -= 360f
+            val absDelta = kotlin.math.abs(delta)
+            val filamentAlpha = if (absDelta >= requestedHalfWidthDeg) {
+                0f
+            } else {
+                val u = (1f - absDelta / requestedHalfWidthDeg).coerceIn(0f, 1f)
+                u * u * (3f - 2f * u)
+            }
+
+            val combined = (windowAlpha * filamentAlpha * breathe).coerceIn(0f, 1f)
+            val darkBoost = if (isDark) 1f else 0.54f
+            val coreBlend = (filamentAlpha * filamentAlpha).coerceIn(0f, 1f)
+
+            val outerBase = if (coreBlend > 0.55f) cherryCore else cherryDeep
+            outerColors[i] = outerBase.copy(alpha = (0.72f * combined * darkBoost).coerceIn(0f, 0.85f)).toArgb()
+
+            val midBase = if (coreBlend > 0.65f) cherryHighlight else cherryCore
+            midColors[i] = midBase.copy(alpha = (0.94f * combined * darkBoost).coerceIn(0f, 0.98f)).toArgb()
+
+            rimColors[i] = cherryHighlight.copy(alpha = (0.44f * combined * darkBoost).coerceIn(0f, 0.56f)).toArgb()
+        }
+        outerColors[24] = outerColors[0]
+        midColors[24] = midColors[0]
+        rimColors[24] = rimColors[0]
 
         outlinePath.reset()
         outlinePath.addRoundRect(
@@ -207,18 +250,8 @@ fun Modifier.cherryRedPartialNeonEdge(
             )
         )
 
-        // 1) Razor-thin diffused outward neon backlight rotating BEHIND the card edge
-        val outerColors = intArrayOf(
-            transparentArgb,
-            cherryDeep.copy(alpha = ((if (isDark) 0.44f else 0.22f) * breathe).coerceIn(0f, 0.60f)).toArgb(),
-            cherryCore.copy(alpha = ((if (isDark) 0.70f else 0.36f) * breathe).coerceIn(0f, 0.84f)).toArgb(),
-            cherryDeep.copy(alpha = ((if (isDark) 0.38f else 0.18f) * breathe).coerceIn(0f, 0.54f)).toArgb(),
-            transparentArgb,
-            transparentArgb
-        )
-        val outerShader = SweepGradient(cx, cy, outerColors, sweepStops).apply {
-            setLocalMatrix(shaderMatrix)
-        }
+        // 1) Razor-thin diffused outward neon backlight BEHIND the card edge
+        val outerShader = SweepGradient(cx, cy, outerColors, sweepStops)
         val outerBlurPx = 1.6.dp.toPx()
         outerGlowPaint.apply {
             isAntiAlias = true
@@ -235,17 +268,7 @@ fun Modifier.cherryRedPartialNeonEdge(
             }
         }
 
-        val midColors = intArrayOf(
-            transparentArgb,
-            cherryCore.copy(alpha = ((if (isDark) 0.70f else 0.38f) * breathe).coerceIn(0f, 0.86f)).toArgb(),
-            cherryHighlight.copy(alpha = ((if (isDark) 0.92f else 0.54f) * breathe).coerceIn(0f, 0.98f)).toArgb(),
-            cherryCore.copy(alpha = ((if (isDark) 0.60f else 0.30f) * breathe).coerceIn(0f, 0.76f)).toArgb(),
-            transparentArgb,
-            transparentArgb
-        )
-        val midShader = SweepGradient(cx, cy, midColors, sweepStops).apply {
-            setLocalMatrix(shaderMatrix)
-        }
+        val midShader = SweepGradient(cx, cy, midColors, sweepStops)
         val midBlurPx = 0.7.dp.toPx()
         midGlowPaint.apply {
             isAntiAlias = true
@@ -270,7 +293,7 @@ fun Modifier.cherryRedPartialNeonEdge(
         // 2) Draw the clean matte card surface & content cleanly on top
         drawContent()
 
-        // 3) Micro-hairline rotating catchlight right on the bevel edge
+        // 3) Micro-hairline catchlight right on the bevel edge
         val inset = 0.25.dp.toPx()
         val rimR = (outerR - inset).coerceIn(0f, maxRadius)
         rimOutlinePath.reset()
@@ -283,17 +306,7 @@ fun Modifier.cherryRedPartialNeonEdge(
                 cornerRadius = CornerRadius(rimR, rimR)
             )
         )
-        val rimColors = intArrayOf(
-            transparentArgb,
-            cherryCore.copy(alpha = ((if (isDark) 0.26f else 0.16f) * breathe).coerceIn(0f, 0.38f)).toArgb(),
-            cherryHighlight.copy(alpha = ((if (isDark) 0.44f else 0.28f) * breathe).coerceIn(0f, 0.56f)).toArgb(),
-            cherryCore.copy(alpha = ((if (isDark) 0.22f else 0.14f) * breathe).coerceIn(0f, 0.34f)).toArgb(),
-            transparentArgb,
-            transparentArgb
-        )
-        val rimShader = SweepGradient(cx, cy, rimColors, sweepStops).apply {
-            setLocalMatrix(shaderMatrix)
-        }
+        val rimShader = SweepGradient(cx, cy, rimColors, sweepStops)
         rimPaint.apply {
             isAntiAlias = true
             style = PaintingStyle.Stroke
