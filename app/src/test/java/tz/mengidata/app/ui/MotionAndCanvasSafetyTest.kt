@@ -4,6 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tz.mengidata.app.ui.components.computeAnimatedMetricBarGeometry
+import tz.mengidata.app.ui.components.computeSafeNeonRadius
 
 class MotionAndCanvasSafetyTest {
 
@@ -90,5 +91,22 @@ class MotionAndCanvasSafetyTest {
         assertTrue(geom.shouldDraw)
         assertTrue(geom.fillWidth in 30f..900f)
         assertFalse("Narrow early-animation bar should suppress shimmer cleanly", geom.drawShimmer)
+    }
+
+    @Test
+    fun ambientNeon3DRadius_alwaysPositiveAndFiniteAcrossAllViewportDimensions() {
+        val values = floatArrayOf(
+            -500f, -1f, 0f, 0.01f, 1f, 360f, 1080f, 2400f,
+            Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY
+        )
+        for (w in values) {
+            for (h in values) {
+                for (f in floatArrayOf(-1f, 0f, 0.5f, 1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+                    val radius = computeSafeNeonRadius(w, h, f)
+                    assertTrue("Radius must be finite for ($w, $h, $f)", radius.isFinite())
+                    assertTrue("Radius must be >= 1f for Brush.radialGradient", radius >= 1f)
+                }
+            }
+        }
     }
 }

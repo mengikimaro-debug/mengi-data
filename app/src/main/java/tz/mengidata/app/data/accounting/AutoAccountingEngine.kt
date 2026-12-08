@@ -194,6 +194,13 @@ object AutoAccountingEngine {
 
     fun isWalletTransfer(txn: TransactionEntity): Boolean = txn.source == WALLET_TRANSFER_SOURCE
 
+    fun isWalletBalanceSync(txn: TransactionEntity): Boolean =
+        txn.source == WALLET_SOURCE && (
+            txn.reference.equals("BAL-SYNC", ignoreCase = true) ||
+                txn.category.equals("Marekebisho ya Salio", ignoreCase = true) ||
+                txn.category.equals("Balance Sync", ignoreCase = true)
+            )
+
     fun isDependsMethod(method: String): Boolean =
         FormatUtils.normalizePaymentMethod(method).equals(DEPENDS_CHANNEL, ignoreCase = true)
 

@@ -162,7 +162,8 @@ class FinanceRepository(
                         prefs.setPendingReinstallRestore(true)
                         prefs.setRestorePromptDismissed(false)
                     }
-                    loadDemoData()
+                    // Start strictly clean with 0 TZS real ledger (never inject phantom demo numbers automatically)
+                    settingsDao.upsert(BusinessSettingsEntity(id = 1, demo = false))
                     prefs.markSeeded()
                 } else {
                     // Currently showing unmodified demo data; keep pending restore armed until storage granted or real data added
@@ -203,8 +204,12 @@ class FinanceRepository(
         val goals = savingsDao.getGoals()
         val pending = pendingTxnDao.getAll()
 
-        if (s == null && txns.isEmpty() && invs.isEmpty() && bills.isEmpty() && goals.isEmpty() && pending.isEmpty()) {
-            return@withContext true
+        if (txns.isEmpty() && invs.isEmpty() && bills.isEmpty() && goals.isEmpty() && pending.isEmpty()) {
+            val owner = s?.ownerName?.trim().orEmpty()
+            val biz = s?.businessName?.trim().orEmpty()
+            val hasCustomProfile = owner.isNotEmpty() ||
+                (biz.isNotEmpty() && !biz.equals("VaultLedger", ignoreCase = true) && !biz.equals("Mengidata", ignoreCase = true))
+            return@withContext !hasCustomProfile
         }
 
         val hasRealTxn = txns.any { !it.id.startsWith("demo_") }
@@ -454,6 +459,48 @@ class FinanceRepository(
         if (!skipCategorySeed) {
             ensureDefaultCategoriesSeeded()
         }
+        // 0. Automatically purge leftover phantom demo_* records whenever real user records exist
+        val initialTxns = txnDao.getAll()
+        val initialBills = billDao.getAll()
+        val initialInvs = invoiceDao.getAllWithItems()
+        val initialGoals = savingsDao.getGoals()
+        val initialLogs = savingsDao.getAllLogs()
+        val initialPending = pendingTxnDao.getAll()
+        val currentSettings = settingsDao.getSettings()
+        val hasAnyRealRecord = initialTxns.any { !it.id.startsWith("demo_") } ||
+            initialBills.any { !it.id.startsWith("demo_") } ||
+            initialInvs.any { !it.invoice.id.startsWith("demo_") } ||
+            initialGoals.any { !it.id.startsWith("demo_") } ||
+            initialPending.any { !it.id.startsWith("demo_") }
+        val hasAnyDemoRecord = initialTxns.any { it.id.startsWith("demo_") || it.linkedId?.startsWith("demo_") == true } ||
+            initialBills.any { it.id.startsWith("demo_") } ||
+            initialInvs.any { it.invoice.id.startsWith("demo_") } ||
+            initialGoals.any { it.id.startsWith("demo_") } ||
+            initialLogs.any { it.id.startsWith("demo_") || it.savingsId.startsWith("demo_") } ||
+            initialPending.any { it.id.startsWith("demo_") }
+
+        if (hasAnyRealRecord && hasAnyDemoRecord) {
+            initialTxns.filter { it.id.startsWith("demo_") || it.linkedId?.startsWith("demo_") == true }
+                .forEach { txnDao.deleteById(it.id); repaired++ }
+            initialBills.filter { it.id.startsWith("demo_") }
+                .forEach { billDao.deleteById(it.id); repaired++ }
+            initialInvs.filter { it.invoice.id.startsWith("demo_") }
+                .forEach {
+                    invoiceDao.deleteItemsForInvoice(it.invoice.id)
+                    invoiceDao.deleteInvoiceById(it.invoice.id)
+                    repaired++
+                }
+            initialLogs.filter { it.id.startsWith("demo_") || it.savingsId.startsWith("demo_") }
+                .forEach { savingsDao.deleteLogById(it.id); repaired++ }
+            initialGoals.filter { it.id.startsWith("demo_") }
+                .forEach { savingsDao.deleteGoalById(it.id); repaired++ }
+            initialPending.filter { it.id.startsWith("demo_") }
+                .forEach { pendingTxnDao.deleteById(it.id); repaired++ }
+            if (currentSettings?.demo == true) {
+                settingsDao.upsert(currentSettings.copy(demo = false))
+            }
+        }
+
         val allTxns = txnDao.getAll()
         allTxns.forEach { t ->
             val sanitizedAmt = FinancialMathEngine.safeMoney(t.amount)
@@ -465,11 +512,12 @@ class FinanceRepository(
         }
         val existingTxnsById = txnDao.getAll().associateBy { it.id }.toMutableMap()
 
+        val activeBillsById = HashMap<String, BillEntity>()
         billDao.getAll().forEach { bill ->
             val cleanAmount = FinancialMathEngine.safeMoney(bill.amount)
             val cleanDue = SystemStabilityEngine.sanitizeIsoDate(bill.dueDate)
             val cleanPaidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(bill.paidDate)
-            val cleanBill = if (!bill.amount.isFinite() || bill.amount < 0.0 || cleanDue != bill.dueDate || cleanPaidDate != bill.paidDate) {
+            var cleanBill = if (!bill.amount.isFinite() || bill.amount < 0.0 || cleanDue != bill.dueDate || cleanPaidDate != bill.paidDate) {
                 repaired++
                 bill.copy(amount = cleanAmount, dueDate = cleanDue, paidDate = cleanPaidDate).also { billDao.upsert(it) }
             } else {
@@ -482,7 +530,8 @@ class FinanceRepository(
                     linkedTxn.type != "expense"
                 if (needsSync) {
                     val newTxnId = syncBillTransactionLocked(cleanBill)
-                    billDao.upsert(cleanBill.copy(linkedTxnId = newTxnId))
+                    cleanBill = cleanBill.copy(linkedTxnId = newTxnId)
+                    billDao.upsert(cleanBill)
                     if (newTxnId != null) {
                         txnDao.getById(newTxnId)?.let { existingTxnsById[newTxnId] = it }
                     }
@@ -490,23 +539,27 @@ class FinanceRepository(
                 }
             } else if (!cleanBill.linkedTxnId.isNullOrBlank()) {
                 syncBillTransactionLocked(cleanBill)
-                billDao.upsert(cleanBill.copy(linkedTxnId = null))
                 existingTxnsById.remove(cleanBill.linkedTxnId)
+                cleanBill = cleanBill.copy(linkedTxnId = null)
+                billDao.upsert(cleanBill)
                 repaired++
             }
+            activeBillsById[cleanBill.id] = cleanBill
         }
 
+        val activeInvoicesById = HashMap<String, InvoiceWithItems>()
         invoiceDao.getAllWithItems().forEach { invWithItems ->
             val inv = invWithItems.invoice
+            val orderedItems = invWithItems.orderedItems
             val cleanDiscount = FinancialMathEngine.safeMoney(inv.discount)
             val cleanVat = FinancialMathEngine.safePercent(inv.vatRate)
             val cleanIssue = SystemStabilityEngine.sanitizeIsoDate(inv.issueDate)
             val cleanDue = SystemStabilityEngine.sanitizeOptionalIsoDate(inv.dueDate)
             val cleanPaidDate = SystemStabilityEngine.sanitizeOptionalIsoDate(inv.paidDate)
             val rawPaid = FinancialMathEngine.safeMoney(inv.amountPaid)
-            val clampedPaid = if (invWithItems.items.isNotEmpty()) {
+            val clampedPaid = if (orderedItems.isNotEmpty()) {
                 val breakdown = FinancialMathEngine.computeInvoiceBreakdown(
-                    lineItems = invWithItems.items.map { it.qty to it.price },
+                    lineItems = orderedItems.map { it.qty to it.price },
                     discount = cleanDiscount,
                     vatRate = cleanVat,
                     amountPaid = rawPaid
@@ -515,7 +568,7 @@ class FinanceRepository(
             } else {
                 rawPaid
             }
-            val cleanInv = if (!inv.amountPaid.isFinite() || inv.amountPaid < 0.0 ||
+            var cleanInv = if (!inv.amountPaid.isFinite() || inv.amountPaid < 0.0 ||
                 abs(clampedPaid - inv.amountPaid) > 0.005 ||
                 abs(cleanDiscount - inv.discount) > 0.005 ||
                 abs(cleanVat - inv.vatRate) > 0.005 ||
@@ -535,25 +588,30 @@ class FinanceRepository(
             } else {
                 inv
             }
+            val cleanWithItems = InvoiceWithItems(invoice = cleanInv, items = orderedItems)
+            val expectedIncomePaid = FinancialMathEngine.safeMoney(cleanWithItems.effectiveLedgerIncomePaid)
             val linkedTxn = cleanInv.linkedTxnId?.let { existingTxnsById[it] }
-            if (cleanInv.state == "issued" && cleanInv.amountPaid > 0.005) {
+            if (cleanInv.state == "issued" && expectedIncomePaid > 0.005) {
                 val needsSync = linkedTxn == null ||
-                    abs(FinancialMathEngine.safeMoney(linkedTxn.amount) - cleanInv.amountPaid) > 0.005 ||
+                    abs(FinancialMathEngine.safeMoney(linkedTxn.amount) - expectedIncomePaid) > 0.005 ||
                     linkedTxn.type != "income"
                 if (needsSync) {
-                    val newTxnId = syncInvoiceTransactionLocked(cleanInv)
-                    invoiceDao.upsertInvoice(cleanInv.copy(linkedTxnId = newTxnId))
+                    val newTxnId = syncInvoiceTransactionLocked(cleanInv, items = orderedItems)
+                    cleanInv = cleanInv.copy(linkedTxnId = newTxnId)
+                    invoiceDao.upsertInvoice(cleanInv)
                     if (newTxnId != null) {
                         txnDao.getById(newTxnId)?.let { existingTxnsById[newTxnId] = it }
                     }
                     repaired++
                 }
             } else if (!cleanInv.linkedTxnId.isNullOrBlank()) {
-                syncInvoiceTransactionLocked(cleanInv)
-                invoiceDao.upsertInvoice(cleanInv.copy(linkedTxnId = null))
+                syncInvoiceTransactionLocked(cleanInv, items = orderedItems)
                 existingTxnsById.remove(cleanInv.linkedTxnId)
+                cleanInv = cleanInv.copy(linkedTxnId = null)
+                invoiceDao.upsertInvoice(cleanInv)
                 repaired++
             }
+            activeInvoicesById[cleanInv.id] = InvoiceWithItems(invoice = cleanInv, items = orderedItems)
         }
 
         val goalsById = HashMap<String, SavingsGoalEntity>()
@@ -577,6 +635,8 @@ class FinanceRepository(
             goalsById[cleanGoal.id] = cleanGoal
         }
 
+        val activeLogsById = HashMap<String, SavingsLogEntity>()
+        val logsByGoalId = HashMap<String, MutableList<SavingsLogEntity>>()
         savingsDao.getAllLogs().forEach { log ->
             val cleanAmt = FinancialMathEngine.safeMoney(log.amount)
             val cleanDate = SystemStabilityEngine.sanitizeIsoDate(log.date)
@@ -586,6 +646,17 @@ class FinanceRepository(
             } else {
                 log
             }
+            // Remove orphan savings logs whose parent goal no longer exists
+            if (!goalsById.containsKey(cleanLog.savingsId)) {
+                savingsDao.deleteLogById(cleanLog.id)
+                txnDao.deleteById("txn_${cleanLog.id}")
+                existingTxnsById.remove("txn_${cleanLog.id}")
+                repaired++
+                return@forEach
+            }
+            activeLogsById[cleanLog.id] = cleanLog
+            logsByGoalId.getOrPut(cleanLog.savingsId) { mutableListOf() }.add(cleanLog)
+
             // Preserve demo seed logs as-is; for all real user logs, guarantee mirrored ledger transaction exists
             if (!cleanLog.id.startsWith("demo_") && cleanLog.amount > 0.005) {
                 val mirrorId = "txn_${cleanLog.id}"
@@ -618,11 +689,30 @@ class FinanceRepository(
             }
         }
 
+        // Auto-sync every real SavingsGoal's currentAmount strictly from its real SavingsLog entries
+        goalsById.values.forEach { goal ->
+            if (!goal.id.startsWith("demo_")) {
+                val goalLogs = logsByGoalId[goal.id].orEmpty()
+                if (goalLogs.isNotEmpty()) {
+                    val deposits = FinancialMathEngine.sumMoneyOf(goalLogs.filter { it.type != "withdraw" }) { it.amount }
+                    val withdrawals = FinancialMathEngine.sumMoneyOf(goalLogs.filter { it.type == "withdraw" }) { it.amount }
+                    val exactBalance = FinancialMathEngine.subtractNonNegative(deposits, withdrawals)
+                    if (abs(exactBalance - FinancialMathEngine.safeMoney(goal.currentAmount)) > 0.005) {
+                        val syncedGoal = goal.copy(currentAmount = exactBalance, updatedAt = FormatUtils.nowIsoTimestamp())
+                        savingsDao.upsertGoal(syncedGoal)
+                        goalsById[goal.id] = syncedGoal
+                        repaired++
+                    }
+                }
+            }
+        }
+
+        val activePendingById = HashMap<String, PendingTransactionEntity>()
         pendingTxnDao.getAll().forEach { pending ->
             val cleanTotal = FinancialMathEngine.safeMoney(pending.amount)
             val cleanPaid = FinancialMathEngine.safeMoney(pending.paidAmount).coerceIn(0.0, cleanTotal)
             val cleanExpected = SystemStabilityEngine.sanitizeIsoDate(pending.expectedDate)
-            val cleanPending = if (!pending.amount.isFinite() || pending.amount < 0.0 ||
+            var cleanPending = if (!pending.amount.isFinite() || pending.amount < 0.0 ||
                 !pending.paidAmount.isFinite() || pending.paidAmount < 0.0 ||
                 abs(cleanPaid - pending.paidAmount) > 0.005 ||
                 cleanExpected != pending.expectedDate
@@ -644,7 +734,8 @@ class FinanceRepository(
                     linkedTxn.type != cleanPending.type
                 ) {
                     val newTxnId = syncPendingTransactionLocked(cleanPending)
-                    pendingTxnDao.upsert(cleanPending.copy(linkedTxnId = newTxnId))
+                    cleanPending = cleanPending.copy(linkedTxnId = newTxnId)
+                    pendingTxnDao.upsert(cleanPending)
                     if (newTxnId != null) {
                         txnDao.getById(newTxnId)?.let { existingTxnsById[newTxnId] = it }
                     }
@@ -652,11 +743,66 @@ class FinanceRepository(
                 }
             } else if (!cleanPending.linkedTxnId.isNullOrBlank()) {
                 syncPendingTransactionLocked(cleanPending)
-                pendingTxnDao.upsert(cleanPending.copy(linkedTxnId = null))
                 existingTxnsById.remove(cleanPending.linkedTxnId)
+                cleanPending = cleanPending.copy(linkedTxnId = null)
+                pendingTxnDao.upsert(cleanPending)
+                repaired++
+            }
+            activePendingById[cleanPending.id] = cleanPending
+        }
+
+        // Auto-purge orphan or duplicate linked transactions so ghost entries can never inflate totals
+        val currentTxnsAfterSync = txnDao.getAll()
+        val currentTxnIds = currentTxnsAfterSync.map { it.id }.toMutableSet()
+        val orphanIds = mutableListOf<String>()
+        currentTxnsAfterSync.forEach { txn ->
+            val link = txn.linkedId?.takeIf { it.isNotBlank() } ?: return@forEach
+            val isOrphanOrDuplicate = when (txn.source) {
+                "invoice" -> {
+                    val parent = activeInvoicesById[link]
+                    parent == null ||
+                        parent.invoice.state != "issued" ||
+                        FinancialMathEngine.safeMoney(parent.effectiveLedgerIncomePaid) <= 0.005 ||
+                        (!parent.invoice.linkedTxnId.isNullOrBlank() && parent.invoice.linkedTxnId != txn.id)
+                }
+                "bill", AutoAccountingEngine.HOUSEHOLD_SOURCE -> {
+                    val parent = activeBillsById[link]
+                    parent == null ||
+                        !parent.paid ||
+                        (!parent.linkedTxnId.isNullOrBlank() && parent.linkedTxnId != txn.id)
+                }
+                "pending" -> {
+                    val parent = activePendingById[link]
+                    parent == null ||
+                        parent.effectivePaidAmount <= 0.005 ||
+                        (!parent.linkedTxnId.isNullOrBlank() && parent.linkedTxnId != txn.id)
+                }
+                "savings" -> {
+                    !txn.id.startsWith("demo_") && !activeLogsById.containsKey(link)
+                }
+                AutoAccountingEngine.WALLET_TRANSFER_SOURCE -> {
+                    link !in currentTxnIds
+                }
+                else -> false
+            }
+            if (isOrphanOrDuplicate) {
+                orphanIds += txn.id
+            }
+        }
+        orphanIds.forEach { orphanId ->
+            txnDao.deleteById(orphanId)
+            currentTxnIds.remove(orphanId)
+            repaired++
+        }
+        // Second pass: remove any automatic network fee whose linked parent transaction no longer exists
+        txnDao.getAll().forEach { txn ->
+            val link = txn.linkedId?.takeIf { it.isNotBlank() } ?: return@forEach
+            if (txn.source == AutoAccountingEngine.NETWORK_FEE_SOURCE && link !in currentTxnIds) {
+                txnDao.deleteById(txn.id)
                 repaired++
             }
         }
+
         repaired
     }
 
@@ -2304,25 +2450,38 @@ class FinanceRepository(
         val isNewGoal = goal.id.isBlank()
         val safeTarget = SystemStabilityEngine.safeMoney(goal.targetAmount)
         val safeCurrent = SystemStabilityEngine.safeMoney(goal.currentAmount)
-        val initialDeposit = if (isNewGoal && safeCurrent > 0.0) safeCurrent else 0.0
         db.withTransaction {
             val uniqueTitle = goal.title.trim().removePrefix("@").trim()
+            val existing = if (!isNewGoal) savingsDao.getGoalById(goal.id) else null
+            val previousCurrent = if (existing != null) FinancialMathEngine.safeMoney(existing.currentAmount) else 0.0
+            val baseCurrent = if (existing != null) previousCurrent else 0.0
             val clean = goal.copy(
                 id = goal.id.ifBlank { "svg_${UUID.randomUUID()}" },
                 title = uniqueTitle,
                 targetAmount = safeTarget,
-                currentAmount = if (initialDeposit > 0.0) 0.0 else safeCurrent,
+                currentAmount = baseCurrent,
                 targetDate = SystemStabilityEngine.sanitizeOptionalIsoDate(goal.targetDate),
                 createdAt = if (isNewGoal) nowTs else goal.createdAt.ifBlank { nowTs },
                 updatedAt = nowTs
             )
             savingsDao.upsertGoal(clean)
-            if (initialDeposit > 0.0) {
+            val delta = FinancialMathEngine.subtractMoney(safeCurrent, baseCurrent)
+            if (delta > 0.005) {
                 recordSavingsTransactionLocked(
                     goal = clean,
                     type = "deposit",
-                    amount = initialDeposit,
-                    note = "Akiba ya awali — imekatwa kwenye mfumo",
+                    amount = delta,
+                    note = if (isNewGoal) "Akiba ya awali — imekatwa kwenye mfumo" else "Marekebisho ya kuongeza akiba",
+                    date = today,
+                    method = "M-Pesa",
+                    partyName = clean.title
+                )
+            } else if (delta < -0.005) {
+                recordSavingsTransactionLocked(
+                    goal = clean,
+                    type = "withdraw",
+                    amount = abs(delta),
+                    note = "Marekebisho ya kutoa akiba",
                     date = today,
                     method = "M-Pesa",
                     partyName = clean.title

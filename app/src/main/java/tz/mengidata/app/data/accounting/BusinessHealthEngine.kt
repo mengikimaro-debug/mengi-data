@@ -132,8 +132,10 @@ object BusinessHealthEngine {
         val currentMonthKey = FormatUtils.monthKey(todayIso)
         val prevMonthKey = FormatUtils.monthKey(FormatUtils.addMonthsIso(todayIso, -1))
 
-        // Personal expenses, Household Bills, and Savings deposits are ALL deducted normally from system cashflow
-        val operationalTxns = transactions
+        // Exclude internal wallet transfers and balance calibrations so transfers/reconciliations never fabricate revenue or expense
+        val operationalTxns = transactions.filter {
+            !AutoAccountingEngine.isWalletTransfer(it) && !AutoAccountingEngine.isWalletBalanceSync(it)
+        }
         val totalIncome = FinancialMathEngine.sumMoneyOf(operationalTxns.filter { it.isIncome }) { it.amount }
         val totalExpense = FinancialMathEngine.sumMoneyOf(operationalTxns.filter { !it.isIncome }) { it.amount }
         val netCash = FinancialMathEngine.subtractMoney(totalIncome, totalExpense)

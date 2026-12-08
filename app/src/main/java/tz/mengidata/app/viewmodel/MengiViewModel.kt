@@ -490,7 +490,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val monthTxnCount = HashMap<String, Int>(12)
 
         for (t in txns) {
-            if (AutoAccountingEngine.isWalletTransfer(t)) continue
+            if (AutoAccountingEngine.isWalletTransfer(t) || AutoAccountingEngine.isWalletBalanceSync(t)) continue
             val amtDec = FinancialMathEngine.toSafeDecimal(t.amount)
             val isHouse = AutoAccountingEngine.isHouseholdTransaction(t)
             val isSav = !isHouse && AutoAccountingEngine.isSavingsTransaction(t)

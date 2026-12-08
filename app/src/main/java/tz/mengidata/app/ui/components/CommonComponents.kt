@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
@@ -107,10 +108,10 @@ fun oneUiTextFieldColors(): TextFieldColors {
 }
 
 /**
- * Draws an ultra-thin, distant, softly animated Cherry Red optical neon highlight along only a
- * partial arc of a card's perimeter (never completing a full loop). A refined specular photon
- * glides smoothly along the partial edge with gentle breathing luminescence while preserving
- * the restrained Jet Black & Smoke Grey architectural aesthetic.
+ * 3D Edge-Lit Background Neon Halo + Sculpted 3D Bevel Rim:
+ * Places ALL Cherry Red neon luminescence strictly BEHIND the card (`drawBehind`) so light
+ * spills smoothly from behind the edges and lifts the card in 3D space, while keeping a crisp,
+ * matte, directional 3D specular bevel on the foreground perimeter.
  */
 fun Modifier.cherryRedPartialNeonEdge(
     cornerRadius: Dp,
@@ -129,181 +130,186 @@ fun Modifier.cherryRedPartialNeonEdge(
             initialValue = 0.14f,
             targetValue = 0.86f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "cherry_neon_sweep"
         )
         val animBreathe by transition.animateFloat(
-            initialValue = 0.78f,
-            targetValue = 1.08f,
+            initialValue = 0.82f,
+            targetValue = 1.12f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2700, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 3100, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "cherry_neon_breathe"
         )
-        sweepPhase = animSweep
-        breathe = animBreathe
+        sweepPhase = if (animSweep.isFinite()) animSweep.coerceIn(0.10f, 0.90f) else 0.50f
+        breathe = if (animBreathe.isFinite()) animBreathe.coerceIn(0.70f, 1.20f) else 1f
     } else {
-        sweepPhase = 0.52f
+        sweepPhase = 0.50f
         breathe = 1f
     }
 
-    this.drawWithContent {
-        drawContent()
-        if (size.width <= 4f || size.height <= 4f) return@drawWithContent
-        val halfStroke = 0.6.dp.toPx()
-        val left = halfStroke
-        val top = halfStroke
-        val right = (size.width - halfStroke).coerceAtLeast(left + 1f)
-        val bottom = (size.height - halfStroke).coerceAtLeast(top + 1f)
-        val maxRadius = (minOf(right - left, bottom - top) / 2f).coerceAtLeast(0f)
-        val r = cornerRadius.toPx().coerceIn(0f, maxRadius)
+    this
+        .drawBehind {
+            val w = size.width
+            val h = size.height
+            if (!w.isFinite() || !h.isFinite() || w <= 4f || h <= 4f) return@drawBehind
+            val maxRadius = (minOf(w, h) / 2f).coerceAtLeast(1f)
+            val r = cornerRadius.toPx().coerceIn(0f, maxRadius)
 
-        val outlinePath = Path().apply {
-            addRoundRect(
-                RoundRect(
-                    left = left,
-                    top = top,
-                    right = right,
-                    bottom = bottom,
-                    cornerRadius = CornerRadius(r, r)
-                )
+            val glowColor = Color(0xFFF43F5E)
+            val deepCrimson = Color(0xFFE11D48)
+            val silverCounter = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+
+            // 1. Deep 3D floating cast shadow beneath the monolith card
+            val farY = 12.dp.toPx()
+            val nearY = 5.dp.toPx()
+            val inset = 4.dp.toPx().coerceAtMost(w * 0.12f)
+            drawRoundRect(
+                color = Color.Black.copy(alpha = if (isDark) 0.58f else 0.16f),
+                topLeft = Offset(inset, farY),
+                size = Size((w - inset * 2f).coerceAtLeast(1f), h),
+                cornerRadius = CornerRadius(r, r)
             )
-        }
-        val measure = PathMeasure().apply { setPath(outlinePath, false) }
-        val total = measure.length
-        if (!total.isFinite() || total <= 2f) return@drawWithContent
+            drawRoundRect(
+                color = Color.Black.copy(alpha = if (isDark) 0.70f else 0.12f),
+                topLeft = Offset(inset * 0.4f, nearY),
+                size = Size((w - inset * 0.8f).coerceAtLeast(1f), h),
+                cornerRadius = CornerRadius(r, r)
+            )
 
-        val safeStartFrac = if (startFraction.isFinite()) startFraction.coerceIn(0f, 1f) else 0.08f
-        val safeEndFrac = if (endFraction.isFinite()) endFraction.coerceIn(safeStartFrac, 1f) else 0.40f
-        val startDist = (total * safeStartFrac).coerceIn(0f, total)
-        val stopDist = (total * safeEndFrac).coerceIn(startDist, total)
-        val segLen = stopDist - startDist
-        if (segLen <= 2f) return@drawWithContent
+            // 2. Ambient Cherry Red Neon Backlight spilling softly OUTWARD from behind the side edges
+            val outerSpreadX = 9.dp.toPx()
+            val outerSpreadY = 6.dp.toPx()
+            val outerR = (r + outerSpreadX * 0.55f).coerceAtLeast(1f)
+            val leftAlpha = ((if (isDark) 0.34f else 0.14f) * breathe).coerceIn(0f, 0.48f)
+            val rightAlpha = ((if (isDark) 0.24f else 0.10f) * breathe).coerceIn(0f, 0.36f)
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0.00f to glowColor.copy(alpha = leftAlpha),
+                        0.22f to deepCrimson.copy(alpha = (leftAlpha * 0.35f).coerceIn(0f, 0.22f)),
+                        0.50f to Color.Transparent,
+                        0.78f to silverCounter.copy(alpha = if (isDark) 0.08f else 0.03f),
+                        1.00f to glowColor.copy(alpha = rightAlpha)
+                    ),
+                    startX = -outerSpreadX,
+                    endX = w + outerSpreadX
+                ),
+                topLeft = Offset(-outerSpreadX, -outerSpreadY * 0.45f),
+                size = Size((w + outerSpreadX * 2f).coerceAtLeast(1f), (h + outerSpreadY * 1.4f).coerceAtLeast(1f)),
+                cornerRadius = CornerRadius(outerR, outerR)
+            )
 
-        val partialPath = Path()
-        if (!measure.getSegment(startDist, stopDist, partialPath, true)) return@drawWithContent
-
-        val startPos = measure.getPosition(startDist)
-        val endPos = measure.getPosition(stopDist)
-        if (startPos == Offset.Unspecified || endPos == Offset.Unspecified) return@drawWithContent
-        if (!startPos.x.isFinite() || !startPos.y.isFinite() || !endPos.x.isFinite() || !endPos.y.isFinite()) return@drawWithContent
-        if ((endPos - startPos).getDistance() < 1f) return@drawWithContent
-
-        val coreColor = if (isDark) Color(0xFFFF6B86) else Color(0xFFE11D48)
-        val brightTipColor = if (isDark) Color(0xFFFFB4C4) else Color(0xFFFF6B86)
-        val glowColor = Color(0xFFF43F5E)
-
-        val focusStop = sweepPhase.coerceIn(0.18f, 0.82f)
-        val leftStop = (focusStop - 0.24f).coerceIn(0.05f, (focusStop - 0.05f).coerceAtLeast(0.05f))
-        val rightStop = (focusStop + 0.24f).coerceIn((focusStop + 0.05f).coerceAtMost(0.95f), 0.95f)
-
-        val ambientHaloBrush = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.00f to Color.Transparent,
-                leftStop to glowColor.copy(alpha = ((if (isDark) 0.07f else 0.045f) * breathe).coerceIn(0f, 0.16f)),
-                focusStop to glowColor.copy(alpha = ((if (isDark) 0.13f else 0.085f) * breathe).coerceIn(0f, 0.22f)),
-                rightStop to glowColor.copy(alpha = ((if (isDark) 0.06f else 0.04f) * breathe).coerceIn(0f, 0.14f)),
-                1.00f to Color.Transparent
-            ),
-            start = startPos,
-            end = endPos
-        )
-        val midHaloBrush = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.00f to Color.Transparent,
-                leftStop to glowColor.copy(alpha = ((if (isDark) 0.16f else 0.11f) * breathe).coerceIn(0f, 0.32f)),
-                focusStop to glowColor.copy(alpha = ((if (isDark) 0.28f else 0.19f) * breathe).coerceIn(0f, 0.42f)),
-                rightStop to glowColor.copy(alpha = ((if (isDark) 0.14f else 0.09f) * breathe).coerceIn(0f, 0.28f)),
-                1.00f to Color.Transparent
-            ),
-            start = startPos,
-            end = endPos
-        )
-        val filamentBrush = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.00f to Color.Transparent,
-                leftStop to coreColor.copy(alpha = ((if (isDark) 0.42f else 0.30f) * breathe).coerceIn(0f, 0.75f)),
-                focusStop to coreColor.copy(alpha = ((if (isDark) 0.82f else 0.64f) * breathe).coerceIn(0f, 0.95f)),
-                rightStop to coreColor.copy(alpha = ((if (isDark) 0.34f else 0.24f) * breathe).coerceIn(0f, 0.68f)),
-                1.00f to Color.Transparent
-            ),
-            start = startPos,
-            end = endPos
-        )
-
-        drawPath(
-            path = partialPath,
-            brush = ambientHaloBrush,
-            style = Stroke(width = 5.4.dp.toPx(), cap = StrokeCap.Round)
-        )
-        drawPath(
-            path = partialPath,
-            brush = midHaloBrush,
-            style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round)
-        )
-        drawPath(
-            path = partialPath,
-            brush = filamentBrush,
-            style = Stroke(width = 0.88.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        // Gliding optical photon glint along the partial Cherry Red filament
-        val glintSpan = (segLen * 0.20f).coerceAtLeast(8.dp.toPx())
-        val glintCenter = startDist + segLen * sweepPhase
-        val gStart = (glintCenter - glintSpan / 2f).coerceIn(startDist, stopDist)
-        val gEnd = (glintCenter + glintSpan / 2f).coerceIn(gStart, stopDist)
-        if (gEnd - gStart > 2f) {
-            val glintPath = Path()
-            if (measure.getSegment(gStart, gEnd, glintPath, true)) {
-                val gPosA = measure.getPosition(gStart)
-                val gPosB = measure.getPosition(gEnd)
-                if (gPosA != Offset.Unspecified && gPosB != Offset.Unspecified &&
-                    gPosA.x.isFinite() && gPosA.y.isFinite() && gPosB.x.isFinite() && gPosB.y.isFinite() &&
-                    (gPosB - gPosA).getDistance() > 1f
-                ) {
-                    val glintBrush = Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.5f to brightTipColor.copy(alpha = if (isDark) 0.85f else 0.65f),
-                            1.0f to Color.Transparent
-                        ),
-                        start = gPosA,
-                        end = gPosB
+            // 3. Soft gliding neon backlight orb moving behind the partial edge perimeter
+            val safeStartFrac = if (startFraction.isFinite()) startFraction.coerceIn(0f, 1f) else 0.08f
+            val safeEndFrac = if (endFraction.isFinite()) endFraction.coerceIn(safeStartFrac, 1f) else 0.40f
+            val outlinePath = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = 0f,
+                        top = 0f,
+                        right = w,
+                        bottom = h,
+                        cornerRadius = CornerRadius(r, r)
                     )
-                    drawPath(
-                        path = glintPath,
-                        brush = glintBrush,
-                        style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
-                val dotPos = measure.getPosition(glintCenter.coerceIn(startDist, stopDist))
-                val dotRadius = 4.6.dp.toPx().coerceAtLeast(1f)
-                if (dotPos != Offset.Unspecified && dotPos.x.isFinite() && dotPos.y.isFinite()) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                brightTipColor.copy(alpha = if (isDark) 0.55f else 0.38f),
-                                glowColor.copy(alpha = if (isDark) 0.16f else 0.10f),
-                                Color.Transparent
+                )
+            }
+            val measure = PathMeasure().apply { setPath(outlinePath, false) }
+            val total = measure.length
+            if (total.isFinite() && total > 2f) {
+                val startDist = (total * safeStartFrac).coerceIn(0f, total)
+                val stopDist = (total * safeEndFrac).coerceIn(startDist, total)
+                val segLen = stopDist - startDist
+                if (segLen > 2f) {
+                    val partialPath = Path()
+                    if (measure.getSegment(startDist, stopDist, partialPath, true)) {
+                        val startPos = measure.getPosition(startDist)
+                        val endPos = measure.getPosition(stopDist)
+                        if (startPos != Offset.Unspecified && endPos != Offset.Unspecified &&
+                            startPos.x.isFinite() && startPos.y.isFinite() &&
+                            endPos.x.isFinite() && endPos.y.isFinite() &&
+                            (endPos - startPos).getDistance() >= 1f
+                        ) {
+                            val focusStop = sweepPhase.coerceIn(0.18f, 0.82f)
+                            val leftStop = (focusStop - 0.24f).coerceIn(0.05f, (focusStop - 0.05f).coerceAtLeast(0.05f))
+                            val rightStop = (focusStop + 0.24f).coerceIn((focusStop + 0.05f).coerceAtMost(0.95f), 0.95f)
+                            val backRibbonBrush = Brush.linearGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.Transparent,
+                                    leftStop to glowColor.copy(alpha = ((if (isDark) 0.26f else 0.14f) * breathe).coerceIn(0f, 0.42f)),
+                                    focusStop to Color(0xFFFF6B86).copy(alpha = ((if (isDark) 0.46f else 0.24f) * breathe).coerceIn(0f, 0.60f)),
+                                    rightStop to glowColor.copy(alpha = ((if (isDark) 0.22f else 0.12f) * breathe).coerceIn(0f, 0.38f)),
+                                    1.00f to Color.Transparent
+                                ),
+                                start = startPos,
+                                end = endPos
+                            )
+                            drawPath(
+                                path = partialPath,
+                                brush = backRibbonBrush,
+                                style = Stroke(width = 11.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+                    val orbPos = measure.getPosition((startDist + segLen * sweepPhase).coerceIn(startDist, stopDist))
+                    val orbRadius = 22.dp.toPx().coerceAtLeast(1f)
+                    if (orbPos != Offset.Unspecified && orbPos.x.isFinite() && orbPos.y.isFinite()) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFFFF6B86).copy(alpha = ((if (isDark) 0.40f else 0.20f) * breathe).coerceIn(0f, 0.55f)),
+                                    glowColor.copy(alpha = if (isDark) 0.14f else 0.06f),
+                                    Color.Transparent
+                                ),
+                                center = orbPos,
+                                radius = orbRadius
                             ),
-                            center = dotPos,
-                            radius = dotRadius
-                        ),
-                        radius = dotRadius,
-                        center = dotPos
-                    )
+                            radius = orbRadius,
+                            center = orbPos
+                        )
+                    }
                 }
             }
         }
-    }
+        .drawWithContent {
+            drawContent()
+            val w = size.width
+            val h = size.height
+            if (!w.isFinite() || !h.isFinite() || w <= 4f || h <= 4f) return@drawWithContent
+            val maxRadius = (minOf(w, h) / 2f).coerceAtLeast(1f)
+            val r = cornerRadius.toPx().coerceIn(0f, maxRadius)
+
+            // Crisp directional 3D bevel rim catching the background edge light (never noisy over content)
+            val strokeW = 1.15.dp.toPx()
+            val half = strokeW / 2f
+            val innerR = (r - half).coerceAtLeast(0f)
+            val rimBrush = Brush.linearGradient(
+                colorStops = arrayOf(
+                    0.00f to Color(0xFFFF8CA2).copy(alpha = if (isDark) 0.42f else 0.30f),
+                    0.26f to Color.White.copy(alpha = if (isDark) 0.22f else 0.16f),
+                    0.66f to Color(0xFF343948).copy(alpha = if (isDark) 0.45f else 0.30f),
+                    1.00f to Color(0xFFFF5E7E).copy(alpha = if (isDark) 0.30f else 0.22f)
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            )
+            drawRoundRect(
+                brush = rimBrush,
+                topLeft = Offset(half, half),
+                size = Size((w - strokeW).coerceAtLeast(1f), (h - strokeW).coerceAtLeast(1f)),
+                cornerRadius = CornerRadius(innerR, innerR),
+                style = Stroke(width = strokeW)
+            )
+        }
 }
 
 /**
- * Android 17 Material 3 Expressive Tonal Container Card.
- * Uses surfaceContainerLowest / surface layering over tonal canvas instead of boxy dark borders.
+ * Sculpted 3D Expressive Floating Card.
+ * Floats above the side-lit ambient neon background with layered cast shadows,
+ * soft side backlight reflection behind the edges, and a directional 3D beveled rim.
  */
 @Composable
 fun MengiCard(
@@ -320,22 +326,32 @@ fun MengiCard(
         when {
             borderColor != null -> BorderStroke(1.dp, borderColor)
             highContrast -> BorderStroke(1.2.dp, colors.cardBorder)
-            colors.isDark -> BorderStroke(0.6.dp, colors.cardBorder)
-            else -> BorderStroke(1.dp, colors.cardBorder)
+            else -> null // Handled cleanly by sculpted3DCardModifier's directional 3D bevel rim
         }
     }
     val shape = MaterialTheme.shapes.large // 28.dp Android 17 expressive rounded container
     val shadow = if (colors.isDark || highContrast) 0.dp else 1.dp
     val tonal = if (colors.isDark) 1.dp else 0.dp
+    val card3DModifier = Modifier.sculpted3DCardModifier(
+        cornerRadius = 28.dp,
+        isDark = colors.isDark,
+        elevated = true,
+        accentBacklight = !highContrast
+    )
 
     if (onClick != null) {
         val perf = LocalDevicePerformance.current
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
         val cardScale by animateFloatAsState(
-            targetValue = if (isPressed && perf.animationScale > 0.01f) 0.976f else 1f,
+            targetValue = if (isPressed && perf.animationScale > 0.01f) 0.978f else 1f,
             animationSpec = if (perf.animationScale <= 0.01f) snap() else MengiMotion.snappySpring(),
             label = "mengi_card_press_scale"
+        )
+        val cardPressDepth by animateFloatAsState(
+            targetValue = if (isPressed && perf.animationScale > 0.01f) 3f else 0f,
+            animationSpec = if (perf.animationScale <= 0.01f) snap() else MengiMotion.snappySpring(),
+            label = "mengi_card_press_depth"
         )
         Surface(
             onClick = onClick,
@@ -345,7 +361,9 @@ fun MengiCard(
                 .graphicsLayer {
                     scaleX = cardScale
                     scaleY = cardScale
-                },
+                    translationY = cardPressDepth
+                }
+                .then(card3DModifier),
             shape = shape,
             color = containerColor,
             border = border,
@@ -356,7 +374,9 @@ fun MengiCard(
         }
     } else {
         Surface(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .then(card3DModifier),
             shape = shape,
             color = containerColor,
             border = border,
@@ -557,13 +577,19 @@ fun OneUiFloatingNavBar(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (colors.isDark) Color(0xFF111216) else Color(0xFFFFFFFF),
-            tonalElevation = 3.dp,
-            border = if (colors.isDark) BorderStroke(1.dp, Color(0xFF2A2D36)) else BorderStroke(1.dp, Color(0xFFD0D4DC)),
-            shadowElevation = if (colors.isDark) 6.dp else 8.dp,
+            color = if (colors.isDark) Color(0xFF101218) else Color(0xFFFDFEFF),
+            tonalElevation = 4.dp,
+            border = null,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
+                .sculpted3DCardModifier(
+                    cornerRadius = 34.dp,
+                    isDark = colors.isDark,
+                    elevated = true,
+                    accentBacklight = true
+                )
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -1302,10 +1328,30 @@ fun HeroArchitecturalBackdrop(
         val pulseScale = 0.97f + 0.06f * safeDrift
         val glowRadius = (h * 0.84f * pulseScale).coerceAtLeast(1f)
 
+        // Subtle side-emitted Cherry Red ambient rim lighting inside the Hero backdrop (left side)
+        val leftRimAnchor = Offset(
+            x = -w * 0.04f,
+            y = h * (0.34f + 0.14f * safeDrift)
+        )
+        val leftRimRadius = (maxOf(w, h) * 0.62f * pulseScale).coerceAtLeast(1f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    accentTint.copy(alpha = (0.14f + 0.05f * safeDrift).coerceIn(0f, 1f)),
+                    Color(0xFFE11D48).copy(alpha = (0.18f + 0.06f * safeDrift).coerceIn(0f, 1f)),
+                    Color(0xFFF43F5E).copy(alpha = 0.055f),
+                    Color.Transparent
+                ),
+                center = leftRimAnchor,
+                radius = leftRimRadius
+            ),
+            radius = leftRimRadius,
+            center = leftRimAnchor
+        )
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    accentTint.copy(alpha = (0.16f + 0.05f * safeDrift).coerceIn(0f, 1f)),
                     accentTint.copy(alpha = 0.05f),
                     Color.Transparent
                 ),
@@ -1314,6 +1360,21 @@ fun HeroArchitecturalBackdrop(
             ),
             radius = glowRadius,
             center = anchor
+        )
+        // Subtle 3D top specular catchlight shelf
+        drawLine(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color(0xFFFF7A94).copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.16f),
+                    Color.Transparent
+                ),
+                startX = 0f,
+                endX = w * 0.78f
+            ),
+            start = Offset(w * 0.06f, 1.dp.toPx()),
+            end = Offset(w * 0.78f, 1.dp.toPx()),
+            strokeWidth = 1.dp.toPx()
         )
         val innerR = (h * 0.42f * pulseScale).coerceAtLeast(1f)
         drawCircle(

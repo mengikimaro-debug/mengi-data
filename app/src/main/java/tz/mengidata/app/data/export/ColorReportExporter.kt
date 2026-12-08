@@ -90,13 +90,18 @@ object ColorReportExporter {
         val pureTransactions = transactions
             .filter {
                 !AutoAccountingEngine.isWalletTransfer(it) &&
+                    !AutoAccountingEngine.isWalletBalanceSync(it) &&
                     it.source != "bill" &&
                     it.source != "savings" &&
                     !AutoAccountingEngine.isHouseholdTransaction(it)
             }
             .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
         val householdTransactions = transactions
-            .filter { !AutoAccountingEngine.isWalletTransfer(it) && AutoAccountingEngine.isHouseholdTransaction(it) }
+            .filter {
+                !AutoAccountingEngine.isWalletTransfer(it) &&
+                    !AutoAccountingEngine.isWalletBalanceSync(it) &&
+                    AutoAccountingEngine.isHouseholdTransaction(it)
+            }
             .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
         val goalsMap = savingsGoals.associateBy { it.id }
 

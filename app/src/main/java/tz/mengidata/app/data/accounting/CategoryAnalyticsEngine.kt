@@ -378,7 +378,7 @@ object CategoryAnalyticsEngine {
         var analyzedCount = 0
 
         for (txn in transactions) {
-            if (AutoAccountingEngine.isWalletTransfer(txn)) continue
+            if (AutoAccountingEngine.isWalletTransfer(txn) || AutoAccountingEngine.isWalletBalanceSync(txn)) continue
             if (!FormatUtils.isDateInPeriod(txn.date, period, selectedPastMonthKey)) continue
             analyzedCount++
             val amtDec = FinancialMathEngine.toSafeDecimal(txn.amount)

@@ -171,6 +171,7 @@ object FinancialStatementPdfGenerator {
         val periodTxns = transactions
             .filter {
                 !AutoAccountingEngine.isWalletTransfer(it) &&
+                    !AutoAccountingEngine.isWalletBalanceSync(it) &&
                     FormatUtils.isDateInPeriod(it.date, period, selectedPastMonthKey)
             }
             .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })

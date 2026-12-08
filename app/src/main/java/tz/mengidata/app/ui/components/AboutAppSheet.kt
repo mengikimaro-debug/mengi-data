@@ -260,13 +260,18 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo la v7.1 Stability Shield: Marekebisho kamili ya ukurasa wa Akiba (Savings) na ulinzi wa animation/Canvas kwenye kurasa zote kuzuia app kujifunga",
-                            "v7.1 Stability Shield: Fixed Savings screen crash and hardened all animations, progress shimmers & Canvas backdrops across every screen"
+                            "Toleo la v7.2 3D Edge-Lit & Auto-Ledger: Mwanga wote wa Neon sasa upo nyuma (background) ukimulika kutokea pembeni, na kadi zote zina mwonekano wa 3D unaoelea",
+                            "v7.2 3D Edge-Lit & Auto-Ledger: All Neon lighting now radiates softly from the screen edges in the background with sculpted floating 3D cards & dock"
                         ),
                         tr(
                             language,
-                            "Muonekano wa Jet Black Obsidian & neon nyembamba ya Cherry Red kwenye Dashboard, Wallet, Ankara, Akiba, Bili, Makato, Mipangilio na Kifuli",
-                            "Unified Jet Black Obsidian heroes & Cherry Red accents across Dashboard, Wallet, Invoices, Savings, Bills, Fees, Settings & Lock Screen"
+                            "Hesabu za Kiotomatiki 100% Halisi: Hakuna namba hewa au data za demo zinazochanganyika, na Labour Charge za ankara pamoja na salio la Wallet vinasawazishwa kiotomatiki",
+                            "100% Real Auto-Accounting: Eliminated phantom/demo number mixing, auto-heals orphan records, and keeps Invoice Labour Charge & Wallet calibrations exact"
+                        ),
+                        tr(
+                            language,
+                            "Ulinzi wa Uthabiti (Stability Shield): Ukurasa wa Akiba (Savings) na animation/Canvas zote zimeimarishwa kuzuia app kujifunga kwenye simu yoyote",
+                            "Stability Shield: Hardened Savings screen, progress shimmers & Canvas backdrops across every screen for crash-free smoothness"
                         ),
                         tr(
                             language,
