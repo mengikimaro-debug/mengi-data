@@ -126,8 +126,8 @@ private val MatteSavingsSoftDark = Color(0xFF201D2A)
 
 @Stable
 data class MengiThemeState(
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val isDark: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val isDark: Boolean = true,
     val dynamicColorEnabled: Boolean = false,
     val dynamicColorSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
     val highContrastEnabled: Boolean = false,
@@ -214,7 +214,7 @@ private val DarkExtendedColors = MengiExtendedColors(
     dockBorder = Color(0xFF262A34)
 )
 
-val LocalMengiColors = staticCompositionLocalOf { LightExtendedColors }
+val LocalMengiColors = staticCompositionLocalOf { DarkExtendedColors }
 
 internal val MengiLightColorScheme = lightColorScheme(
     primary = PinePrimaryLight,
@@ -440,7 +440,7 @@ private fun deriveExtendedColors(
 
 @Composable
 fun MengidataTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themeMode: ThemeMode = ThemeMode.DARK,
     dynamicColorEnabled: Boolean = false,
     highContrastEnabled: Boolean = false,
     onSetThemeMode: (ThemeMode) -> Unit = {},

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Mengidata" parent="android:Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">@android:color/system_neutral1_900</item>
-        <item name="android:windowSplashScreenBackground">@android:color/system_neutral1_900</item>
+        <item name="android:windowBackground">@color/jet_black_canvas</item>
+        <item name="android:windowSplashScreenBackground">@color/jet_black_canvas</item>
         <item name="android:windowSplashScreenAnimationDuration">260</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

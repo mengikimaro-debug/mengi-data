@@ -938,17 +938,17 @@ object AutoAccountingEngine {
         val pendingRemainingPayable = FinancialMathEngine.sumMoneyOf(pendingOutgoingItems.filter { !it.isFullyPaid }) { it.remainingAmount }
 
         val operatingIncome = FinancialMathEngine.sumMoneyOf(
-            transactions.filter { it.isIncome && it.source != "savings" && !isWalletTransfer(it) }
+            transactions.filter { it.isIncome && it.source != "savings" && !isWalletTransfer(it) && !isWalletBalanceSync(it) }
         ) { it.amount }
 
         val savingsWithdrawalsTxn = FinancialMathEngine.sumMoneyOf(
-            transactions.filter { it.isIncome && it.source == "savings" && !isWalletTransfer(it) }
+            transactions.filter { it.isIncome && it.source == "savings" && !isWalletTransfer(it) && !isWalletBalanceSync(it) }
         ) { it.amount }
 
         val totalMoneyIn = FinancialMathEngine.addMoney(operatingIncome, savingsWithdrawalsTxn)
 
         // Household Bills — clearly tagged and tracked
-        val householdTxns = transactions.filter { isHouseholdTransaction(it) && !isWalletTransfer(it) }
+        val householdTxns = transactions.filter { isHouseholdTransaction(it) && !isWalletTransfer(it) && !isWalletBalanceSync(it) }
         val unsyncedPaidHouseholdBills = bills.filter {
             it.paid && isHouseholdBill(it) && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds)
         }
@@ -964,14 +964,28 @@ object AutoAccountingEngine {
         )
         val householdBillsCount = householdTxns.size + unsyncedPaidHouseholdBills.size
 
-        // Personal / System Direct Expenses (EXCLUDING household, bills, savings, internal wallet transfers)
+        // Personal / System Direct Expenses (EXCLUDING household, bills, savings, internal wallet transfers, balance syncs)
         val directExpenses = FinancialMathEngine.sumMoneyOf(
-            transactions.filter { !it.isIncome && it.source != "bill" && !isSavingsTransaction(it) && !isHouseholdTransaction(it) && !isWalletTransfer(it) }
+            transactions.filter {
+                !it.isIncome &&
+                    it.source != "bill" &&
+                    !isSavingsTransaction(it) &&
+                    !isHouseholdTransaction(it) &&
+                    !isWalletTransfer(it) &&
+                    !isWalletBalanceSync(it)
+            }
         ) { it.amount }
 
         // Personal / Business Bills Paid (EXCLUDING household bills)
         val billsPaidViaTxns = FinancialMathEngine.sumMoneyOf(
-            transactions.filter { !it.isIncome && it.source == "bill" && !isHouseholdTransaction(it) && !isSavingsTransaction(it) && !isWalletTransfer(it) }
+            transactions.filter {
+                !it.isIncome &&
+                    it.source == "bill" &&
+                    !isHouseholdTransaction(it) &&
+                    !isSavingsTransaction(it) &&
+                    !isWalletTransfer(it) &&
+                    !isWalletBalanceSync(it)
+            }
         ) { it.amount }
 
         val unsyncedPaidBills = FinancialMathEngine.sumMoneyOf(
@@ -981,12 +995,9 @@ object AutoAccountingEngine {
         val totalBillsUnpaid = FinancialMathEngine.sumMoneyOf(bills.filter { !it.paid }) { it.amount }
 
         val savingsDepositsViaTxns = FinancialMathEngine.sumMoneyOf(
-            transactions.filter { !it.isIncome && isSavingsTransaction(it) && !isWalletTransfer(it) }
+            transactions.filter { !it.isIncome && isSavingsTransaction(it) && !isWalletTransfer(it) && !isWalletBalanceSync(it) }
         ) { it.amount }
-        val savingsDepositsFromLogs = FinancialMathEngine.sumMoneyOf(
-            savingsLogs.filter { it.type == "deposit" }
-        ) { it.amount }
-        val totalSavingsDeposited = max(savingsDepositsViaTxns, savingsDepositsFromLogs)
+        val totalSavingsDeposited = savingsDepositsViaTxns
         val netSavingsBalance = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
 
         // Zero-loss total money out includes every bucket (Personal, Bills, Household, Savings) so cash balance never loses a shilling
@@ -1000,10 +1011,18 @@ object AutoAccountingEngine {
         val totalNetWorthWithSavings = FinancialMathEngine.addSigned(verifiedCashBalance, netSavingsBalance)
 
         val todayMoneyIn = FinancialMathEngine.sumMoneyOf(
-            transactions.filter { it.isIncome && !isWalletTransfer(it) && it.date == today }
+            transactions.filter { it.isIncome && !isWalletTransfer(it) && !isWalletBalanceSync(it) && it.date == today }
         ) { it.amount }
         val todayExpensesTotal = FinancialMathEngine.sumMoneyOf(
-            transactions.filter { !it.isIncome && it.source != "bill" && !isSavingsTransaction(it) && !isHouseholdTransaction(it) && !isWalletTransfer(it) && it.date == today }
+            transactions.filter {
+                !it.isIncome &&
+                    it.source != "bill" &&
+                    !isSavingsTransaction(it) &&
+                    !isHouseholdTransaction(it) &&
+                    !isWalletTransfer(it) &&
+                    !isWalletBalanceSync(it) &&
+                    it.date == today
+            }
         ) { it.amount }
 
         // High Bill Today detection (for personal/business bills — excluding household bills)

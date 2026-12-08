@@ -1230,42 +1230,24 @@ class FinanceRepository(
                 txnDao.upsert(clean)
             }
 
-            // Automatic shilling-accurate Tanzania network/bank fee deducted from the exact Wallet channel
-            val eligibleForAutoFee = isNew &&
+            // Record a network/bank fee ONLY when explicitly entered by the user (never silently invent extra deductions)
+            val explicitFee = feeAmount?.let { SystemStabilityEngine.safeMoney(it) } ?: 0.0
+            val eligibleForExplicitFee = isNew &&
                 !clean.isIncome &&
                 walletOutflowAmount > 0.005 &&
+                explicitFee > 0.005 &&
                 clean.source != AutoAccountingEngine.NETWORK_FEE_SOURCE &&
                 clean.source != AutoAccountingEngine.WALLET_TRANSFER_SOURCE &&
                 !AutoAccountingEngine.isDependsMethod(clean.method)
-            if (eligibleForAutoFee) {
-                val currency = currentCurrencyLocked()
-                val detectedOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
+            if (eligibleForExplicitFee) {
+                appliedFee = explicitFee
+                insertNetworkFeeLocked(
+                    feeAmount = explicitFee,
                     channel = clean.method,
-                    description = "${clean.description} ${clean.notes}",
-                    party = clean.party,
-                    fallback = FeeOperationType.CASH_OUT
+                    contextLabel = clean.description.ifBlank { clean.category },
+                    date = clean.date,
+                    linkedTxnId = walletFeeLinkedTxnId
                 )
-                val quote = NetworkFeeEngine.resolveAutomaticFee(
-                    channel = clean.method,
-                    amount = walletOutflowAmount,
-                    currency = currency,
-                    operationType = detectedOp,
-                    explicitFeeOverride = feeAmount,
-                    category = clean.category,
-                    description = "${clean.description} ${clean.notes}",
-                    party = clean.party
-                )
-                if (quote.totalFee > 0.005) {
-                    appliedFee = quote.totalFee
-                    insertNetworkFeeLocked(
-                        feeAmount = quote.totalFee,
-                        channel = clean.method,
-                        contextLabel = clean.description.ifBlank { clean.category },
-                        date = clean.date,
-                        linkedTxnId = walletFeeLinkedTxnId,
-                        noteOverride = quote.buildAutoFeeNote()
-                    )
-                }
             }
 
             if (clean.source == "pending" && !clean.linkedId.isNullOrBlank()) {
@@ -1545,22 +1527,15 @@ class FinanceRepository(
             txnDao.upsert(inTxn)
             resolvedOutTxn = outTxn
 
-            val quote = NetworkFeeEngine.resolveAutomaticFee(
-                channel = normalizedChannel,
-                amount = safeAmount,
-                currency = currentCurrencyLocked(),
-                operationType = FeeOperationType.CASH_OUT,
-                explicitFeeOverride = feeAmount
-            )
-            if (quote.totalFee > 0.005) {
-                appliedFee = quote.totalFee
+            val explicitFee = feeAmount?.let { SystemStabilityEngine.safeMoney(it) } ?: 0.0
+            if (explicitFee > 0.005) {
+                appliedFee = explicitFee
                 insertNetworkFeeLocked(
-                    feeAmount = quote.totalFee,
+                    feeAmount = explicitFee,
                     channel = normalizedChannel,
                     contextLabel = outTxn.description,
                     date = cleanDate,
-                    linkedTxnId = outTxn.id,
-                    noteOverride = quote.buildAutoFeeNote()
+                    linkedTxnId = outTxn.id
                 )
             }
         }
@@ -1626,23 +1601,15 @@ class FinanceRepository(
                     createdAt = nowTs
                 )
             )
-            val op = TanzaniaTariffSchedule.defaultOperationForTransfer(cleanFrom, cleanTo)
-            val quote = NetworkFeeEngine.resolveAutomaticFee(
-                channel = cleanFrom,
-                amount = safeAmount,
-                currency = currentCurrencyLocked(),
-                operationType = op,
-                explicitFeeOverride = feeAmount
-            )
-            if (quote.totalFee > 0.005) {
-                appliedFee = quote.totalFee
+            val explicitFee = feeAmount?.let { SystemStabilityEngine.safeMoney(it) } ?: 0.0
+            if (explicitFee > 0.005) {
+                appliedFee = explicitFee
                 insertNetworkFeeLocked(
-                    feeAmount = quote.totalFee,
+                    feeAmount = explicitFee,
                     channel = cleanFrom,
                     contextLabel = desc,
                     date = cleanDate,
-                    linkedTxnId = outId,
-                    noteOverride = quote.buildAutoFeeNote()
+                    linkedTxnId = outId
                 )
             }
         }
@@ -1711,27 +1678,15 @@ class FinanceRepository(
                     createdAt = nowTs
                 )
             )
-            val detectedOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
-                channel = cleanFrom,
-                description = cleanNote,
-                fallback = FeeOperationType.CASH_OUT
-            )
-            val quote = NetworkFeeEngine.resolveAutomaticFee(
-                channel = cleanFrom,
-                amount = safeAmount,
-                currency = currentCurrencyLocked(),
-                operationType = detectedOp,
-                explicitFeeOverride = feeAmount
-            )
-            if (quote.totalFee > 0.005) {
-                appliedFee = quote.totalFee
+            val explicitFee = feeAmount?.let { SystemStabilityEngine.safeMoney(it) } ?: 0.0
+            if (explicitFee > 0.005) {
+                appliedFee = explicitFee
                 insertNetworkFeeLocked(
-                    feeAmount = quote.totalFee,
+                    feeAmount = explicitFee,
                     channel = cleanFrom,
                     contextLabel = descOut,
                     date = cleanDate,
-                    linkedTxnId = outId,
-                    noteOverride = quote.buildAutoFeeNote()
+                    linkedTxnId = outId
                 )
             }
         }
@@ -2409,32 +2364,16 @@ class FinanceRepository(
                 createdAt = FormatUtils.nowIsoTimestamp()
             )
         )
-        // Automatic shilling-accurate Tanzania Wallet fee for paid bills (Send vs Cash-Out detected automatically)
-        val detectedBillOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
-            channel = normalizedMethod,
-            description = "${bill.name} ${bill.notes}",
-            party = bill.payee,
-            fallback = FeeOperationType.SEND_SAME_NETWORK
-        )
-        val quote = NetworkFeeEngine.resolveAutomaticFee(
-            channel = normalizedMethod,
-            amount = bill.amount,
-            currency = currentCurrencyLocked(),
-            operationType = detectedBillOp,
-            explicitFeeOverride = explicitFeeOverride,
-            category = bill.category,
-            description = "${bill.name} ${bill.notes}",
-            party = bill.payee
-        )
-        if (quote.totalFee > 0.005) {
+        // Record a bill network/bank fee ONLY when explicitly entered by the user
+        val explicitFee = explicitFeeOverride?.let { SystemStabilityEngine.safeMoney(it) } ?: 0.0
+        if (explicitFee > 0.005) {
             insertNetworkFeeLocked(
-                feeAmount = quote.totalFee,
+                feeAmount = explicitFee,
                 channel = normalizedMethod,
                 contextLabel = bill.name,
                 date = txnDate,
                 linkedTxnId = txnId,
-                deterministicId = feeTxnId,
-                noteOverride = quote.buildAutoFeeNote()
+                deterministicId = feeTxnId
             )
         } else {
             txnDao.deleteById(feeTxnId)
@@ -3791,37 +3730,8 @@ class FinanceRepository(
             existingCreatedAt = existingTxn?.createdAt ?: ""
         )
         txnDao.upsert(mirrored)
-        if (!pending.isIncome) {
-            val detectedPendingOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
-                channel = mirrored.method,
-                description = "${pending.description} ${pending.details}",
-                party = pending.party,
-                fallback = FeeOperationType.SEND_SAME_NETWORK
-            )
-            val quote = NetworkFeeEngine.resolveAutomaticFee(
-                channel = mirrored.method,
-                amount = paidAmt,
-                currency = currency,
-                operationType = detectedPendingOp,
-                explicitFeeOverride = null,
-                category = pending.category,
-                description = "${pending.description} ${pending.details}",
-                party = pending.party
-            )
-            if (quote.totalFee > 0.005) {
-                insertNetworkFeeLocked(
-                    feeAmount = quote.totalFee,
-                    channel = mirrored.method,
-                    contextLabel = pending.description.ifBlank { pending.category },
-                    date = txnDate,
-                    linkedTxnId = txnId,
-                    deterministicId = feeTxnId,
-                    noteOverride = quote.buildAutoFeeNote()
-                )
-            } else {
-                txnDao.deleteById(feeTxnId)
-            }
-        }
+        // Never silently inject unentered network fees on pending payments
+        txnDao.deleteById(feeTxnId)
         return txnId
     }
 
@@ -3843,37 +3753,7 @@ class FinanceRepository(
             )
             txnDao.upsert(ledgerTxn)
             val feeTxnId = "txn_fee_ptx_${pending.id.removePrefix("ptx_")}"
-            if (!pending.isIncome) {
-                val detectedCompleteOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
-                    channel = ledgerTxn.method,
-                    description = "${pending.description} ${pending.details}",
-                    party = pending.party,
-                    fallback = FeeOperationType.SEND_SAME_NETWORK
-                )
-                val quote = NetworkFeeEngine.resolveAutomaticFee(
-                    channel = ledgerTxn.method,
-                    amount = ledgerTxn.amount,
-                    currency = currency,
-                    operationType = detectedCompleteOp,
-                    explicitFeeOverride = null,
-                    category = pending.category,
-                    description = "${pending.description} ${pending.details}",
-                    party = pending.party
-                )
-                if (quote.totalFee > 0.005) {
-                    insertNetworkFeeLocked(
-                        feeAmount = quote.totalFee,
-                        channel = ledgerTxn.method,
-                        contextLabel = pending.description.ifBlank { pending.category },
-                        date = today,
-                        linkedTxnId = txnId,
-                        deterministicId = feeTxnId,
-                        noteOverride = quote.buildAutoFeeNote()
-                    )
-                } else {
-                    txnDao.deleteById(feeTxnId)
-                }
-            }
+            txnDao.deleteById(feeTxnId)
             pendingTxnDao.deleteById(id)
             ledgerTxn
         }

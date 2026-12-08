@@ -341,14 +341,18 @@ fun TransactionsScreen(
 
     val (totalIn, totalOut) = remember(activeTab, filtered) {
         if (activeTab != "list") return@remember (0.0 to 0.0)
-        var inc = 0.0
-        var out = 0.0
+        var incDec = java.math.BigDecimal.ZERO
+        var outDec = java.math.BigDecimal.ZERO
         for (t in filtered) {
-            if (t.isIncome) inc += t.amount else out += t.amount
+            if (AutoAccountingEngine.isWalletTransfer(t) || AutoAccountingEngine.isWalletBalanceSync(t)) continue
+            val amtDec = tz.mengidata.app.data.accounting.FinancialMathEngine.toSafeDecimal(t.amount)
+            if (amtDec.signum() <= 0) continue
+            if (t.isIncome) incDec = incDec.add(amtDec) else outDec = outDec.add(amtDec)
         }
-        inc to out
+        tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(incDec) to
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(outDec)
     }
-    val netFiltered = totalIn - totalOut
+    val netFiltered = tz.mengidata.app.data.accounting.FinancialMathEngine.subtractMoney(totalIn, totalOut)
     val openPendingIncoming = remember(activeTab, pendingTransactions) {
         if (activeTab != "list") return@remember emptyList()
         pendingTransactions.filter { it.isIncome && !it.isFullyPaid }.sortedBy { it.expectedDate }
@@ -777,7 +781,7 @@ fun TransactionsScreen(
                                             isDark = true
                                         )
                                         Text(
-                                            text = tr(language, "MTIRIRIKO WA FEDHA", "NET CASHFLOW"),
+                                            text = tr(language, "KIMEBAKI (SALIO)", "REMAINING BALANCE"),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
@@ -804,16 +808,16 @@ fun TransactionsScreen(
                                     LedgerHeroStatTile(
                                         icon = Icons.Rounded.ArrowDownward,
                                         iconTint = Color(0xFFD6DCE8),
-                                        label = tr(language, "Mapato", "Income"),
-                                        value = "+" + FormatUtils.formatCompactMoney(totalIn, currency),
+                                        label = tr(language, "Kiliingia", "Money In"),
+                                        value = "+" + FormatUtils.formatMoney(totalIn, currency),
                                         valueColor = Color(0xFFF3F4F6),
                                         modifier = Modifier.weight(1f)
                                     )
                                     LedgerHeroStatTile(
                                         icon = Icons.Rounded.ArrowUpward,
                                         iconTint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFFB7185),
-                                        label = tr(language, "Matumizi", "Outflow"),
-                                        value = "-" + FormatUtils.formatCompactMoney(totalOut, currency),
+                                        label = tr(language, "Kimetumika", "Money Spent"),
+                                        value = "-" + FormatUtils.formatMoney(totalOut, currency),
                                         valueColor = Color(0xFFF3F4F6),
                                         modifier = Modifier.weight(1f)
                                     )
@@ -1183,13 +1187,21 @@ fun TransactionsScreen(
                             contentType = "txn_day_group"
                         ) {
                             val dayNet = remember(dayTxns) {
-                                dayTxns.sumOf { if (it.isIncome) it.amount else -it.amount }
+                                var incDec = java.math.BigDecimal.ZERO
+                                var outDec = java.math.BigDecimal.ZERO
+                                for (t in dayTxns) {
+                                    if (AutoAccountingEngine.isWalletTransfer(t) || AutoAccountingEngine.isWalletBalanceSync(t)) continue
+                                    val amtDec = tz.mengidata.app.data.accounting.FinancialMathEngine.toSafeDecimal(t.amount)
+                                    if (amtDec.signum() <= 0) continue
+                                    if (t.isIncome) incDec = incDec.add(amtDec) else outDec = outDec.add(amtDec)
+                                }
+                                tz.mengidata.app.data.accounting.FinancialMathEngine.roundMoney(incDec.subtract(outDec))
                             }
                             val friendlyDate = remember(dateIso, language) {
                                 FormatUtils.friendlyDateLabel(dateIso, language).uppercase()
                             }
                             val formattedDayNet = remember(dayNet, currency) {
-                                (if (dayNet >= 0.0) "+" else "") + FormatUtils.formatCompactMoney(dayNet, currency)
+                                (if (dayNet >= 0.0) "+" else "") + FormatUtils.formatMoney(dayNet, currency)
                             }
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2588,11 +2600,10 @@ private fun TransactionEditorSheet(
                                     )
                                 )
                             } else {
-                                val resolvedFeeOverride: Double? = when {
+                                val resolvedFeeOverride: Double = when {
                                     initial != null || type != "expense" || !NetworkFeeEngine.hasFeeByDefault(method) -> 0.0
-                                    feeText.trim() == "0" -> 0.0
-                                    feeText.isBlank() -> null
-                                    else -> feeText.toDoubleOrNull()?.coerceAtLeast(0.0)
+                                    feeText.isBlank() || feeText.trim() == "0" -> 0.0
+                                    else -> feeText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
                                 }
                                 onSave(
                                     (initial ?: TransactionEntity(id = "", type = type, date = date, description = finalUniqueDesc)).copy(

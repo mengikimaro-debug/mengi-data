@@ -69,6 +69,8 @@ class AutoAccountingZeroPhantomTest {
             categoryAnalytics = categories,
             todayIso = today
         )
+        assertEquals(0, health.score)
+        assertEquals(0.0, health.collectionRatePct, 0.001)
         assertEquals(0.0, health.profitMarginPct, 0.001)
         assertEquals(0.0, health.cashRunwayMonths, 0.001)
 
@@ -151,11 +153,25 @@ class AutoAccountingZeroPhantomTest {
 
         val txns = listOf(realSale, realExpense, trfOut, trfIn, balSyncOut)
 
-        // 1. Wallet channels reflect EXACT real money in M-Pesa (100k) and Tigo Pesa (200k)
+        // 1. Wallet channels reflect EXACT real money in M-Pesa (100k) and Tigo Pesa (200k),
+        //    while operational Money In / Money Out strictly match real user transactions (500k in, 50k out)
         val wallet = WalletEngine.computeSnapshot(txns, emptyList(), todayIso = today)
         assertEquals(100_000.0, wallet.channels.first { it.channelKey == "M-Pesa" }.balance, 0.01)
         assertEquals(200_000.0, wallet.channels.first { it.channelKey == "Tigo Pesa" }.balance, 0.01)
         assertEquals(300_000.0, wallet.totalBalance, 0.01)
+        assertEquals(500_000.0, wallet.totalMoneyIn, 0.01)
+        assertEquals(50_000.0, wallet.totalMoneyOut, 0.01)
+
+        val zeroLoss = AutoAccountingEngine.computeZeroLossSummary(
+            transactions = txns,
+            bills = emptyList(),
+            invoices = emptyList(),
+            savingsGoals = emptyList(),
+            savingsLogs = emptyList()
+        )
+        assertEquals(500_000.0, zeroLoss.totalMoneyIn, 0.01)
+        assertEquals(50_000.0, zeroLoss.totalMoneyOut, 0.01)
+        assertEquals(450_000.0, zeroLoss.verifiedCashBalance, 0.01)
 
         // 2. Category Analytics shows strictly 500k income and 50k expense (NOT 700k or 400k!)
         val catReport = CategoryAnalyticsEngine.analyze(txns, CategoryAnalyticsEngine.defaultCategories(), PeriodFilter.ALL)
@@ -239,5 +255,88 @@ class AutoAccountingZeroPhantomTest {
         )
         assertEquals(0, summary.missingSyncCount)
         assertEquals(250_000.0, summary.totalMoneyIn, 0.01)
+    }
+
+    @Test
+    fun exactUserAddedTransactionsProduceIdenticalInOutRemainingAcrossAllEngines() {
+        val today = "2026-12-08"
+        val txns = listOf(
+            TransactionEntity(
+                id = "t_in_1",
+                type = "income",
+                date = today,
+                description = "Malipo ya mteja",
+                category = "Mauzo ya bidhaa",
+                amount = 175_500.0,
+                method = "M-Pesa",
+                source = "manual"
+            ),
+            TransactionEntity(
+                id = "t_out_personal",
+                type = "expense",
+                date = today,
+                description = "Nauli na chakula",
+                category = "Usafiri",
+                amount = 32_250.0,
+                method = "M-Pesa",
+                source = "manual"
+            ),
+            TransactionEntity(
+                id = "t_out_household",
+                type = "expense",
+                date = today,
+                description = "Umeme nyumbani",
+                category = AutoAccountingEngine.HOUSEHOLD_CATEGORY,
+                amount = 41_000.0,
+                method = "Tigo Pesa",
+                source = AutoAccountingEngine.HOUSEHOLD_SOURCE
+            ),
+            TransactionEntity(
+                id = "t_out_savings",
+                type = "expense",
+                date = today,
+                description = "Akiba ya mwezi",
+                category = "Akiba",
+                amount = 25_000.0,
+                method = "Benki",
+                source = "savings"
+            )
+        )
+
+        val expectedIn = 175_500.0
+        val expectedOut = 98_250.0 // 32,250 + 41,000 + 25,000
+        val expectedRemaining = 77_250.0 // 175,500 - 98,250
+
+        val wallet = WalletEngine.computeSnapshot(txns, emptyList(), todayIso = today)
+        assertEquals(expectedIn, wallet.totalMoneyIn, 0.001)
+        assertEquals(expectedOut, wallet.totalMoneyOut, 0.001)
+        assertEquals(expectedRemaining, wallet.totalBalance, 0.001)
+
+        val zeroLoss = AutoAccountingEngine.computeZeroLossSummary(
+            transactions = txns,
+            bills = emptyList(),
+            invoices = emptyList(),
+            savingsGoals = emptyList(),
+            savingsLogs = emptyList()
+        )
+        assertEquals(expectedIn, zeroLoss.totalMoneyIn, 0.001)
+        assertEquals(expectedOut, zeroLoss.totalMoneyOut, 0.001)
+        assertEquals(expectedRemaining, zeroLoss.verifiedCashBalance, 0.001)
+
+        val catReport = CategoryAnalyticsEngine.analyze(txns, CategoryAnalyticsEngine.defaultCategories(), PeriodFilter.ALL)
+        assertEquals(expectedIn, catReport.totalIncome, 0.001)
+        assertEquals(expectedOut, catReport.totalExpense, 0.001)
+        assertEquals(expectedRemaining, catReport.netResult, 0.001)
+
+        val pdfSnap = FinancialStatementPdfGenerator.computeSnapshot(
+            transactions = txns,
+            bills = emptyList(),
+            invoices = emptyList(),
+            savingsGoals = emptyList(),
+            period = PeriodFilter.ALL
+        )
+        assertEquals(expectedIn, pdfSnap.incomeTotal, 0.001)
+        assertEquals(expectedOut, pdfSnap.totalOutflow, 0.001)
+        assertEquals(expectedRemaining, pdfSnap.netBalance, 0.001)
     }
 }

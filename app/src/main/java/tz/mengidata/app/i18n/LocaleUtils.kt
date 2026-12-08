@@ -20,7 +20,7 @@ enum class ThemeMode(val key: String) {
     DARK("dark");
 
     companion object {
-        fun fromKey(key: String?): ThemeMode = entries.firstOrNull { it.key == key } ?: SYSTEM
+        fun fromKey(key: String?): ThemeMode = entries.firstOrNull { it.key == key } ?: DARK
     }
 }
 

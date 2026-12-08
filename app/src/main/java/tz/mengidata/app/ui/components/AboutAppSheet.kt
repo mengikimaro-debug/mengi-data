@@ -260,13 +260,13 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo la v7.2 3D Edge-Lit & Auto-Ledger: Mwanga wote wa Neon sasa upo nyuma (background) ukimulika kutokea pembeni, na kadi zote zina mwonekano wa 3D unaoelea",
-                            "v7.2 3D Edge-Lit & Auto-Ledger: All Neon lighting now radiates softly from the screen edges in the background with sculpted floating 3D cards & dock"
+                            "Toleo la v7.3 Hesabu Halisi Kiotomatiki: Kiliingia, Kimetumika na Kimebaki (Salio) vinafuata 100% miamala uliyoiweka kwa shilingi halisi bila makato ya kimyakimya au takwimu za uongo",
+                            "v7.3 Exact Auto-Accounting: Money In, Total Spent, and Remaining Balance strictly follow 100% of your recorded transactions down to the exact shilling with zero silent fees or fabricated stats"
                         ),
                         tr(
                             language,
-                            "Hesabu za Kiotomatiki 100% Halisi: Hakuna namba hewa au data za demo zinazochanganyika, na Labour Charge za ankara pamoja na salio la Wallet vinasawazishwa kiotomatiki",
-                            "100% Real Auto-Accounting: Eliminated phantom/demo number mixing, auto-heals orphan records, and keeps Invoice Labour Charge & Wallet calibrations exact"
+                            "Muonekano wa Jet Black Matte: Background halisi ya kawaida ya Jet Black safi bila 3D, ikipambwa na Smoke Grey tulivu na mistari myembamba ya Cherry Red",
+                            "Jet Black Matte Design: Clean true Jet Black default background with flat matte Smoke Grey surfaces and restrained Cherry Red accents"
                         ),
                         tr(
                             language,

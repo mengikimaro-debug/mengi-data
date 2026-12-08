@@ -120,7 +120,6 @@ import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AboutAppSheet
-import tz.mengidata.app.ui.components.AmbientNeon3DBackdrop
 import tz.mengidata.app.ui.components.AutoAccountingSheet
 import tz.mengidata.app.ui.components.ExcelReportPreviewDialog
 import tz.mengidata.app.ui.components.GlobalSearchSheet
@@ -941,11 +940,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                 val showFloatingDock = !useNavRail && !isSecondaryFullScreen
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Global 3D edge-lit ambient neon backdrop sitting strictly in the background
-                    AmbientNeon3DBackdrop(modifier = Modifier.fillMaxSize())
                     Scaffold(
                         contentWindowInsets = WindowInsets.safeDrawing,
-                        containerColor = Color.Transparent,
+                        containerColor = MaterialTheme.colorScheme.background,
                         snackbarHost = {
                             SnackbarHost(
                                 hostState = snackbarHostState,
@@ -966,8 +963,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                             CenterAlignedTopAppBar(
                                 expandedHeight = 48.dp,
                                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                                    containerColor = Color.Transparent,
-                                    scrolledContainerColor = if (colors.isDark) Color(0xCC090A0E) else Color(0xD9F2F4F8),
+                                    containerColor = MaterialTheme.colorScheme.background,
                                     titleContentColor = MaterialTheme.colorScheme.onBackground
                                 ),
                                 navigationIcon = {
@@ -985,12 +981,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             Surface(
                                                 shape = CircleShape,
                                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                border = BorderStroke(
-                                                    0.9.dp,
-                                                    if (colors.isDark) Color(0xFF393E4D) else Color(0xFFD0D5E0)
-                                                ),
                                                 tonalElevation = 2.dp,
-                                                shadowElevation = if (colors.isDark) 4.dp else 2.dp,
                                                 modifier = Modifier.size(34.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
@@ -1138,12 +1129,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                     } else {
                                                         MaterialTheme.colorScheme.surfaceContainerHigh
                                                     },
-                                                    border = BorderStroke(
-                                                        0.9.dp,
-                                                        if (colors.isDark) Color(0xFF393E4D) else Color(0xFFD0D5E0)
-                                                    ),
                                                     tonalElevation = 2.dp,
-                                                    shadowElevation = if (colors.isDark) 4.dp else 2.dp,
                                                     modifier = Modifier.size(34.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
@@ -1176,12 +1162,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 Surface(
                                                     shape = CircleShape,
                                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                    border = BorderStroke(
-                                                        0.9.dp,
-                                                        if (colors.isDark) Color(0xFF393E4D) else Color(0xFFD0D5E0)
-                                                    ),
                                                     tonalElevation = 2.dp,
-                                                    shadowElevation = if (colors.isDark) 4.dp else 2.dp,
                                                     modifier = Modifier.size(34.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {

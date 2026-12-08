@@ -256,7 +256,7 @@ fun DashboardScreen(
                                     ) {
                                         AnimatedCherryPulseDot(size = 7.5.dp, isDark = true)
                                         Text(
-                                            text = tr(language, "SALIO", "BALANCE"),
+                                            text = tr(language, "KIMEBAKI (SALIO)", "REMAINING BALANCE"),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
@@ -367,7 +367,7 @@ fun DashboardScreen(
                                     }
                                 }
 
-                                // Matte 2x2 Bento Stat Grid
+                                // Primary Exact Cashflow Pair: Kiliingia (In) vs Kimetumika (Total Spent) -> Kimebaki = In - Spent
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -379,10 +379,11 @@ fun DashboardScreen(
                                         iconBg = if (colors.isDark) Color(0xFF222630) else Color(0xFF262A35),
                                         containerColor = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
                                         borderColor = if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D),
-                                        label = tr(language, "Mapato Yote", "Total Income"),
+                                        label = tr(language, "Kiliingia", "Money In"),
                                         amount = metrics.periodIncome,
                                         currency = currency,
-                                        masked = privacyMaskEnabled
+                                        masked = privacyMaskEnabled,
+                                        compact = false
                                     )
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
@@ -391,41 +392,49 @@ fun DashboardScreen(
                                         iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
                                         containerColor = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
                                         borderColor = if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D),
-                                        label = tr(language, "Matumizi Yangu", "My Expenses"),
-                                        amount = metrics.periodExpense,
+                                        label = tr(language, "Kimetumika", "Total Spent"),
+                                        amount = metrics.periodTotalOutflow,
                                         currency = currency,
-                                        masked = privacyMaskEnabled
+                                        masked = privacyMaskEnabled,
+                                        compact = false
                                     )
                                 }
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                // Exact Breakdown of Total Spent: Personal + Household + Savings == Total Spent
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (colors.isDark) Color(0xFF101216) else Color(0xFF14161C),
+                                    border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF232730) else Color(0xFF282C36)),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    HeroStatChip(
-                                        modifier = Modifier.weight(1f),
-                                        icon = Icons.Rounded.Home,
-                                        iconTint = if (colors.isDark) Color(0xFFD2D8E4) else Color(0xFFE2E6EF),
-                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
-                                        containerColor = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
-                                        borderColor = if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D),
-                                        label = tr(language, "Bili ya Nyumbani", "Household Bill"),
-                                        amount = metrics.periodHouseholdBills,
-                                        currency = currency,
-                                        masked = privacyMaskEnabled
-                                    )
-                                    HeroStatChip(
-                                        modifier = Modifier.weight(1f),
-                                        icon = Icons.Rounded.Savings,
-                                        iconTint = if (colors.isDark) Color(0xFFD6CEC2) else Color(0xFFFFFFFF),
-                                        iconBg = if (colors.isDark) Color(0xFF26262C) else Color(0xFF2C2D35),
-                                        containerColor = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
-                                        borderColor = if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D),
-                                        label = tr(language, "Akiba", "Savings"),
-                                        amount = metrics.periodSavingsOutflow,
-                                        currency = currency,
-                                        masked = privacyMaskEnabled
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        HeroBreakdownCell(
+                                            modifier = Modifier.weight(1f),
+                                            label = tr(language, "Matumizi", "Personal"),
+                                            amount = metrics.periodExpense,
+                                            currency = currency,
+                                            masked = privacyMaskEnabled
+                                        )
+                                        HeroBreakdownCell(
+                                            modifier = Modifier.weight(1f),
+                                            label = tr(language, "Nyumbani", "Household"),
+                                            amount = metrics.periodHouseholdBills,
+                                            currency = currency,
+                                            masked = privacyMaskEnabled
+                                        )
+                                        HeroBreakdownCell(
+                                            modifier = Modifier.weight(1f),
+                                            label = tr(language, "Akiba", "Savings"),
+                                            amount = metrics.periodSavingsOutflow,
+                                            currency = currency,
+                                            masked = privacyMaskEnabled
+                                        )
+                                    }
                                 }
 
                                 // Matte Quick-Action Pill Dock inside Hero
@@ -893,11 +902,43 @@ private fun HeroStatChip(
                         amount = amount,
                         currency = currency,
                         compact = compact,
-                        style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         color = if (isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HeroBreakdownCell(
+    modifier: Modifier = Modifier,
+    label: String,
+    amount: Double,
+    currency: String,
+    masked: Boolean = false
+) {
+    val isDark = LocalMengiColors.current.isDark
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = if (isDark) Color(0xFF9EA5B4) else Color(0xFFB8BFCE),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = if (masked) "••••" else FormatUtils.formatMoney(amount, currency),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (isDark) Color(0xFFE8ECF4) else Color(0xFFFFFFFF),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

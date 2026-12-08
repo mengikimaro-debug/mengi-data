@@ -49,12 +49,12 @@ data class BusinessInsight(
 }
 
 data class BusinessHealthReport(
-    val score: Int = 75,
-    val grade: HealthGrade = HealthGrade.GOOD,
+    val score: Int = 0,
+    val grade: HealthGrade = HealthGrade.CRITICAL,
     val profitMarginPct: Double = 0.0,
     val incomeMoMDeltaPct: Double? = null,
     val expenseMoMDeltaPct: Double? = null,
-    val collectionRatePct: Double = 100.0,
+    val collectionRatePct: Double = 0.0,
     val cashRunwayMonths: Double = 0.0,
     val overdueBillsCount: Int = 0,
     val overdueInvoicesCount: Int = 0,
@@ -136,6 +136,31 @@ object BusinessHealthEngine {
         val operationalTxns = transactions.filter {
             !AutoAccountingEngine.isWalletTransfer(it) && !AutoAccountingEngine.isWalletBalanceSync(it)
         }
+        val issuedInvoicesCheck = invoices.filter { !it.isDraft }
+        if (operationalTxns.isEmpty() && issuedInvoicesCheck.isEmpty() && bills.isEmpty() && savingsGoals.isEmpty() && pendingTransactions.isEmpty()) {
+            return BusinessHealthReport(
+                score = 0,
+                grade = HealthGrade.CRITICAL,
+                profitMarginPct = 0.0,
+                incomeMoMDeltaPct = null,
+                expenseMoMDeltaPct = null,
+                collectionRatePct = 0.0,
+                cashRunwayMonths = 0.0,
+                overdueBillsCount = 0,
+                overdueInvoicesCount = 0,
+                budgetAlertsCount = 0,
+                insights = listOf(
+                    BusinessInsight(
+                        id = "empty_ledger",
+                        titleSw = "Hakuna miamala bado",
+                        titleEn = "No entries recorded yet",
+                        detailSw = "Ongeza muamala wa kwanza (pesa iliyoingia au iliyotumika) ili hesabu zifanyike kiotomatiki kulingana na taarifa zako.",
+                        detailEn = "Add your first transaction (money in or money spent) so calculations update automatically from your real records.",
+                        severity = InsightSeverity.INFO
+                    )
+                )
+            )
+        }
         val totalIncome = FinancialMathEngine.sumMoneyOf(operationalTxns.filter { it.isIncome }) { it.amount }
         val totalExpense = FinancialMathEngine.sumMoneyOf(operationalTxns.filter { !it.isIncome }) { it.amount }
         val netCash = FinancialMathEngine.subtractMoney(totalIncome, totalExpense)
@@ -210,8 +235,6 @@ object BusinessHealthEngine {
         val availableLiquidBuffer = FinancialMathEngine.addMoney(max(netCash, 0.0), totalSaved)
         val runwayMonths = if (monthlyBurn > 0.0) {
             FinancialMathEngine.divideMoney(availableLiquidBuffer, monthlyBurn).coerceIn(0.0, 36.0)
-        } else if (availableLiquidBuffer > 0.0) {
-            12.0
         } else {
             0.0
         }

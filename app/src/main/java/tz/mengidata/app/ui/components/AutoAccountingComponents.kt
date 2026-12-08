@@ -289,13 +289,13 @@ fun ZeroLossAutoBreakdownCard(
                     modifier = Modifier.weight(1f),
                     colors = green,
                     badge = tr(language, "Pesa Kuingia", "Money In"),
-                    value = FormatUtils.formatCompactMoney(ledger.totalMoneyIn, currency)
+                    value = FormatUtils.formatMoney(ledger.totalMoneyIn, currency)
                 )
                 AutoBucketTile(
                     modifier = Modifier.weight(1f),
                     colors = blue,
                     badge = tr(language, "Akiba", "Savings"),
-                    value = FormatUtils.formatCompactMoney(ledger.netSavingsBalance, currency)
+                    value = FormatUtils.formatMoney(ledger.netSavingsBalance, currency)
                 )
             }
             Row(
@@ -306,7 +306,7 @@ fun ZeroLossAutoBreakdownCard(
                     modifier = Modifier.weight(1f),
                     colors = orange,
                     badge = tr(language, "Matumizi Yangu", "My Expenses"),
-                    value = FormatUtils.formatCompactMoney(ledger.totalDirectExpenses, currency)
+                    value = FormatUtils.formatMoney(ledger.totalDirectExpenses, currency)
                 )
                 AutoBucketTile(
                     modifier = Modifier.weight(1f),
@@ -316,7 +316,7 @@ fun ZeroLossAutoBreakdownCard(
                     } else {
                         tr(language, "Bili Zangu", "My Bills")
                     },
-                    value = FormatUtils.formatCompactMoney(ledger.totalBillsPaid, currency)
+                    value = FormatUtils.formatMoney(ledger.totalBillsPaid, currency)
                 )
             }
             // Dedicated Household Bill Tile (Strictly Separated from Personal Expenses)
@@ -356,8 +356,8 @@ fun ZeroLossAutoBreakdownCard(
                             Text(
                                 text = tr(
                                     language,
-                                    "Leo: ${FormatUtils.formatCompactMoney(ledger.todayHouseholdBills, currency)}",
-                                    "Today: ${FormatUtils.formatCompactMoney(ledger.todayHouseholdBills, currency)}"
+                                    "Leo: ${FormatUtils.formatMoney(ledger.todayHouseholdBills, currency)}",
+                                    "Today: ${FormatUtils.formatMoney(ledger.todayHouseholdBills, currency)}"
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = householdTeal.ink,
@@ -367,7 +367,7 @@ fun ZeroLossAutoBreakdownCard(
                         }
                     }
                     Text(
-                        text = FormatUtils.formatCompactMoney(ledger.totalHouseholdBills, currency),
+                        text = FormatUtils.formatMoney(ledger.totalHouseholdBills, currency),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = householdTeal.ink

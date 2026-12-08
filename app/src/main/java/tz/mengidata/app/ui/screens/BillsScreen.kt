@@ -1539,16 +1539,15 @@ private fun BillEditorSheet(
                                 if (isHouseholdBill) FormatUtils.householdBillCategories.first()
                                 else FormatUtils.personalBillCategories.first()
                             }
-                            val feeOverride: Double? = when {
+                            val feeOverride: Double = when {
                                 !paid || !NetworkFeeEngine.hasFeeByDefault(method) -> 0.0
                                 NetworkFeeEngine.isFeeExemptPurchase(
                                     category = resolvedCategory,
                                     description = "$finalUniqueName $notes",
                                     party = cleanPayee
                                 ) -> 0.0
-                                feeText.trim() == "0" -> 0.0
-                                feeText.isBlank() -> null
-                                else -> feeText.toDoubleOrNull()?.coerceAtLeast(0.0)
+                                feeText.isBlank() || feeText.trim() == "0" -> 0.0
+                                else -> feeText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
                             }
                             val base = initial ?: BillEntity(id = "", name = finalUniqueName)
                             onSave(

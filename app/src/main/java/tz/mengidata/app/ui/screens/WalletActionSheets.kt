@@ -279,7 +279,7 @@ fun NetworkBankFeeInputSection(
     }
     var userPinnedOperation by remember(channel, effectiveDefaultOp) { mutableStateOf(false) }
     var operationType by remember(channel, effectiveDefaultOp) { mutableStateOf(effectiveDefaultOp) }
-    var autoEnabled by remember(channel, effectiveDefaultOp) { mutableStateOf(true) }
+    var autoEnabled by remember(channel, effectiveDefaultOp) { mutableStateOf(false) }
 
     val smartDetectedOp = remember(channel, contextText, effectiveDefaultOp) {
         TanzaniaTariffSchedule.detectOperationType(
@@ -450,8 +450,8 @@ fun NetworkBankFeeInputSection(
                         Text(
                             text = tr(
                                 language,
-                                "⚡ Mfumo utahesabu makato ya kila shilingi kiotomatiki kwenye $localizedChannel punde utakapoweka kiasi.",
-                                "⚡ Exact per-shilling $localizedChannel fee will be calculated and deducted automatically once you enter an amount."
+                                "Bila makato ya ziada (0). Kiasi utakachoweka ndicho pekee kitakachorekodiwa — au bonyeza hapa chini kuongeza makato ya $localizedChannel.",
+                                "No extra fee by default (0). Only the exact amount you enter will be recorded — or tap below to include $localizedChannel fee."
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -460,8 +460,8 @@ fun NetworkBankFeeInputSection(
                         Text(
                             text = tr(
                                 language,
-                                "Makato yamewekwa 0 kwa muamala huu pekee. Kiasi kinachokatwa $localizedChannel: ${FormatUtils.formatMoney(mainAmount, currency)}",
-                                "Fee waived (0) for this transaction. Total deducted from $localizedChannel: ${FormatUtils.formatMoney(mainAmount, currency)}"
+                                "Hakuna makato ya ziada (0). Kiasi kinachokatwa $localizedChannel: ${FormatUtils.formatMoney(mainAmount, currency)} pekee.",
+                                "No extra fee (0). Exact amount deducted from $localizedChannel: ${FormatUtils.formatMoney(mainAmount, currency)}."
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -540,24 +540,6 @@ fun NetworkBankFeeInputSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterChip(
-                    selected = autoEnabled,
-                    onClick = { autoEnabled = true },
-                    shape = CircleShape,
-                    label = {
-                        Text(
-                            text = if (mainAmount > 0.0) {
-                                "${tr(language, "⚡ Auto (Imewashwa)", "⚡ Auto (ON)")}: ${FormatUtils.formatCompactMoney(quote.totalFee, currency)}"
-                            } else {
-                                tr(language, "⚡ Auto TZ (Imewashwa)", "⚡ Auto TZ (ON)")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    },
-                    modifier = Modifier.testTag("network_fee_suggest_chip")
-                )
-                FilterChip(
                     selected = !autoEnabled,
                     onClick = { autoEnabled = false },
                     shape = CircleShape,
@@ -565,10 +547,29 @@ fun NetworkBankFeeInputSection(
                         Text(
                             text = tr(language, "Bila Makato (0)", "No Fee (0)"),
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (!autoEnabled) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1
                         )
                     },
                     modifier = Modifier.testTag("network_fee_zero_chip")
+                )
+                FilterChip(
+                    selected = autoEnabled,
+                    onClick = { autoEnabled = true },
+                    shape = CircleShape,
+                    label = {
+                        Text(
+                            text = if (mainAmount > 0.0) {
+                                "${tr(language, "⚡ Ongeza Makato TZ", "⚡ Add TZ Fee")}: ${FormatUtils.formatMoney(quote.totalFee, currency)}"
+                            } else {
+                                tr(language, "⚡ Ongeza Makato TZ", "⚡ Add TZ Fee")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (autoEnabled) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    },
+                    modifier = Modifier.testTag("network_fee_suggest_chip")
                 )
             }
 

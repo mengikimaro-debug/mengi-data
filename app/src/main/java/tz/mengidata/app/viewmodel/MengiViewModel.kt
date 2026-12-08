@@ -376,7 +376,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             emptyList()
         )
 
-    private val _selectedPeriod = MutableStateFlow(PeriodFilter.MONTH)
+    private val _selectedPeriod = MutableStateFlow(PeriodFilter.ALL)
     val selectedPeriod: StateFlow<PeriodFilter> = _selectedPeriod.asStateFlow()
 
     private val _selectedPastMonthKey = MutableStateFlow(FormatUtils.previousMonthKey())
@@ -1738,28 +1738,13 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     justPaid = saved.paid
                 )
             }
-            val autoFee = if (saved.paid) {
-                val billOp = tz.mengidata.app.data.accounting.TanzaniaTariffSchedule.detectOperationType(
-                    channel = saved.method,
-                    description = "${saved.name} ${saved.notes}",
-                    party = saved.payee,
-                    fallback = tz.mengidata.app.data.accounting.FeeOperationType.SEND_SAME_NETWORK
-                )
-                NetworkFeeEngine.resolveAutomaticFee(
-                    channel = saved.method,
-                    amount = saved.amount,
-                    currency = cur,
-                    operationType = billOp,
-                    explicitFeeOverride = explicitFeeOverride,
-                    category = saved.category,
-                    description = "${saved.name} ${saved.notes}",
-                    party = saved.payee
-                ).totalFee
+            val appliedExplicitFee = if (saved.paid) {
+                explicitFeeOverride?.let { SystemStabilityEngine.safeMoney(it) } ?: 0.0
             } else {
                 0.0
             }
-            val feePart = if (autoFee > 0.005) {
-                " · +${tr(language.value, "Makato Auto", "Auto Fee")}: ${FormatUtils.formatMoney(autoFee, cur)}"
+            val feePart = if (appliedExplicitFee > 0.005) {
+                " · +${tr(language.value, "Makato", "Fee")}: ${FormatUtils.formatMoney(appliedExplicitFee, cur)}"
             } else {
                 ""
             }

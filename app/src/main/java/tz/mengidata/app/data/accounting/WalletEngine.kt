@@ -192,8 +192,9 @@ object WalletEngine {
                 }
             }
 
-            if (isTransfer) {
-                if (!t.isIncome) {
+            val isBalanceSync = AutoAccountingEngine.isWalletBalanceSync(t)
+            if (isTransfer || isBalanceSync) {
+                if (isTransfer && !t.isIncome) {
                     transferOutDec = transferOutDec.add(amtDec)
                     transferOutCount++
                 }

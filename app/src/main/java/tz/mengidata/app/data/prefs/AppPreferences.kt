@@ -40,7 +40,7 @@ class AppPreferences(context: Context) {
         return if (legacy.isFinite() && legacy >= 1.0) legacy else DEFAULT_LARGE_BILL_THRESHOLD
     }
 
-    private val _themeMode = MutableStateFlow(ThemeMode.fromKey(safeGetString(KEY_THEME, ThemeMode.SYSTEM.key)))
+    private val _themeMode = MutableStateFlow(ThemeMode.fromKey(safeGetString(KEY_THEME, ThemeMode.DARK.key)))
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     private val _dynamicColorEnabled = MutableStateFlow(safeGetBoolean(KEY_DYNAMIC_COLOR, false))
