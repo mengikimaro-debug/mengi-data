@@ -287,4 +287,95 @@ class BillsComparisonEngineTest {
             listOf("Umeme & maji", "Maji", "Kodi ya pango", "Chakula", "Ulinzi & usafi")
         ))
     }
+
+    @Test
+    fun eachMonthStandsIndependently_neverMixesLastMonthBillsWithCurrentMonth() {
+        val today = "2026-12-08"
+
+        val bills = listOf(
+            // November (last month) Household & Personal bills
+            BillEntity(
+                id = "b_nov_hh",
+                name = "Kodi Novemba",
+                category = "Kodi ya pango",
+                amount = 300_000.0,
+                dueDate = "2026-11-05",
+                paid = true,
+                paidDate = "2026-11-05",
+                billScope = AutoAccountingEngine.BILL_SCOPE_HOUSEHOLD
+            ),
+            BillEntity(
+                id = "b_nov_ps",
+                name = "Mtandao Novemba",
+                category = "Mtandao & simu",
+                amount = 50_000.0,
+                dueDate = "2026-11-20",
+                paid = false,
+                billScope = AutoAccountingEngine.BILL_SCOPE_PERSONAL
+            ),
+            // December (this month) Household & Personal bills
+            BillEntity(
+                id = "b_dec_hh",
+                name = "LUKU Desemba",
+                category = "Umeme & maji",
+                amount = 75_000.0,
+                dueDate = "2026-12-08",
+                paid = false,
+                billScope = AutoAccountingEngine.BILL_SCOPE_HOUSEHOLD
+            )
+        )
+        val transactions = listOf(
+            // Unlinked November expense -> must stay in November ONLY
+            TransactionEntity(
+                id = "tx_nov_exp",
+                type = "expense",
+                date = "2026-11-18",
+                description = "Usafiri Novemba",
+                category = "Usafiri",
+                amount = 40_000.0
+            ),
+            // Unlinked December expense -> must stay in December ONLY
+            TransactionEntity(
+                id = "tx_dec_exp",
+                type = "expense",
+                date = "2026-12-06",
+                description = "Chakula Desemba",
+                category = "Chakula",
+                amount = 20_000.0
+            )
+        )
+
+        // 1. Current month (2026-12) MUST NOT include ANY November bills or expenses
+        val dec = BillsComparisonEngine.analyze(
+            bills = bills,
+            transactions = transactions,
+            todayIso = today,
+            monthKey = "2026-12"
+        )
+        assertEquals("2026-12", dec.activeMonthKey)
+        assertEquals(75_000.0, dec.householdTotal, 0.01)
+        assertEquals(1, dec.householdCount)
+        assertEquals(20_000.0, dec.personalTotal, 0.01)
+        assertEquals(1, dec.personalCount)
+        assertEquals(1, dec.dueNowCount) // Only December's unpaid due bill, NOT November's!
+
+        // 2. Previous month (2026-11) stands completely on its own
+        val nov = BillsComparisonEngine.analyze(
+            bills = bills,
+            transactions = transactions,
+            todayIso = today,
+            monthKey = "2026-11"
+        )
+        assertEquals("2026-11", nov.activeMonthKey)
+        assertEquals(300_000.0, nov.householdTotal, 0.01)
+        assertEquals(1, nov.householdCount)
+        assertEquals(90_000.0, nov.personalTotal, 0.01) // 50k bill + 40k Nov expense
+        assertEquals(2, nov.personalCount)
+        assertEquals(1, nov.dueNowCount)
+
+        // 3. Available months list exposes both months independently in newest-first order
+        assertEquals(listOf("2026-12", "2026-11"), dec.availableMonths.map { it.monthKey })
+        assertEquals(95_000.0, dec.availableMonths[0].combinedTotal, 0.01)
+        assertEquals(390_000.0, dec.availableMonths[1].combinedTotal, 0.01)
+    }
 }

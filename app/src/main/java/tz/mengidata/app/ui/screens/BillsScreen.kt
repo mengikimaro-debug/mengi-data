@@ -135,6 +135,8 @@ fun BillsScreen(
     categories: List<TransactionCategoryEntity> = emptyList(),
     zeroLossLedger: ZeroLossLedgerSummary,
     comparisonOverride: BillsComparisonSummary? = null,
+    selectedMonthKey: String = FormatUtils.currentMonthKey(),
+    onSelectMonth: (String) -> Unit = {},
     knownParties: List<PartySummary> = emptyList(),
     currency: String,
     language: AppLanguage,
@@ -173,11 +175,17 @@ fun BillsScreen(
         merged.associateBy { it.name.trim().lowercase(Locale.ROOT) }
     }
 
-    val comparison = comparisonOverride ?: remember(bills, transactions) {
+    val activeMonthKey = selectedMonthKey.ifBlank { FormatUtils.currentMonthKey() }
+    val comparison = comparisonOverride ?: remember(bills, transactions, activeMonthKey) {
         BillsComparisonEngine.analyze(
             bills = bills,
-            transactions = transactions
+            transactions = transactions,
+            monthKey = activeMonthKey
         )
+    }
+    val currentMonthKey = remember { FormatUtils.currentMonthKey() }
+    val activeMonthLabel = remember(activeMonthKey, language) {
+        FormatUtils.monthYearLabel(activeMonthKey, language)
     }
 
     val activeDailyGroups = remember(comparison, selectedCategoryTab, filter, search, billCategoryFilter, language) {
@@ -251,6 +259,80 @@ fun BillsScreen(
                         }
                     }
                 )
+            }
+
+            // Independent Monthly Switcher: Every month stands strictly on its own (no mixing with previous months)
+            if (comparison.availableMonths.isNotEmpty()) {
+                item(key = "bill_month_switcher", contentType = "bill_month_switcher") {
+                    val billColors = LocalMengiColors.current
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("bills_month_switcher_row"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        comparison.availableMonths.forEach { monthSummary ->
+                            val isSelected = monthSummary.monthKey == activeMonthKey
+                            val isCurrent = monthSummary.monthKey == currentMonthKey
+                            val monthName = FormatUtils.monthYearLabel(monthSummary.monthKey, language)
+                            val pillLabel = buildString {
+                                append(monthName)
+                                if (isCurrent) {
+                                    append(" · ")
+                                    append(tr(language, "Mwezi Huu", "This Month"))
+                                }
+                                if (monthSummary.totalCount > 0) {
+                                    append(" (${monthSummary.totalCount})")
+                                }
+                            }
+                            val bg = when {
+                                isSelected && billColors.isDark -> Color(0xFF333845)
+                                isSelected -> Color(0xFF282C36)
+                                billColors.isDark -> Color(0xFF121419)
+                                else -> Color(0xFFFFFFFF)
+                            }
+                            val border = if (isSelected) Color(0xFF5A6072) else billColors.cardBorder
+                            val fg = if (isSelected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
+                            Surface(
+                                onClick = {
+                                    if (!isSelected) {
+                                        onSelectMonth(monthSummary.monthKey)
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = bg,
+                                border = BorderStroke(1.dp, border),
+                                modifier = Modifier
+                                    .heightIn(min = 40.dp)
+                                    .testTag("bill_month_pill_${monthSummary.monthKey}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(if (billColors.isDark) Color(0xFFFB7185) else Color(0xFFF43F5E))
+                                        )
+                                    }
+                                    Text(
+                                        text = pillLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = fg,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // 2-option Category Switcher inside the Bills tab: Household Bill vs Personal Bill
@@ -458,9 +540,9 @@ fun BillsScreen(
                     EmptyStateCard(
                         icon = if (isHouseholdTab) Icons.Rounded.Home else Icons.AutoMirrored.Rounded.ReceiptLong,
                         title = if (isHouseholdTab) {
-                            tr(language, "Hakuna bili ya nyumbani", "No household bills")
+                            tr(language, "Hakuna bili ya nyumbani ($activeMonthLabel)", "No household bills ($activeMonthLabel)")
                         } else {
-                            tr(language, "Hakuna bili binafsi", "No personal bills")
+                            tr(language, "Hakuna bili binafsi ($activeMonthLabel)", "No personal bills ($activeMonthLabel)")
                         },
                         actionLabel = if (isHouseholdTab) {
                             tr(language, "Ongeza Bili ya Nyumbani", "Add Household Bill")
@@ -548,6 +630,7 @@ fun BillsScreen(
         BillEditorSheet(
             initial = editingBill,
             defaultHousehold = selectedCategoryTab == BillCategoryTab.HOUSEHOLD,
+            defaultMonthKey = activeMonthKey,
             existingBills = bills,
             categories = categories,
             knownParties = knownParties,
@@ -1017,6 +1100,7 @@ private fun BillCard(
 private fun BillEditorSheet(
     initial: BillEntity?,
     defaultHousehold: Boolean = false,
+    defaultMonthKey: String = FormatUtils.currentMonthKey(),
     existingBills: List<BillEntity> = emptyList(),
     categories: List<TransactionCategoryEntity> = emptyList(),
     knownParties: List<PartySummary>,
@@ -1030,7 +1114,7 @@ private fun BillEditorSheet(
     val learnedHouseholdNames = remember(knownParties) {
         PartyDirectoryEngine.householdNames(knownParties)
     }
-    val keyId = initial?.id ?: "new_bill"
+    val keyId = initial?.id ?: "new_bill_$defaultMonthKey"
     var isHouseholdBill by rememberSaveable(keyId, defaultHousehold) {
         mutableStateOf(initial?.let { AutoAccountingEngine.isHouseholdBill(it) } ?: defaultHousehold)
     }
@@ -1045,7 +1129,16 @@ private fun BillEditorSheet(
     var amountText by rememberSaveable(keyId, currency) {
         mutableStateOf(if (initial != null && initial.amount > 0) FormatUtils.formatEditableAmount(initial.amount, currency) else "")
     }
-    var dueDate by rememberSaveable(keyId) { mutableStateOf(initial?.dueDate ?: FormatUtils.todayIso()) }
+    val defaultDueDate = remember(defaultMonthKey) {
+        val today = FormatUtils.todayIso()
+        val curMonth = FormatUtils.currentMonthKey()
+        if (defaultMonthKey.length == 7 && defaultMonthKey != curMonth) {
+            "$defaultMonthKey-01"
+        } else {
+            today
+        }
+    }
+    var dueDate by rememberSaveable(keyId) { mutableStateOf(initial?.dueDate ?: defaultDueDate) }
     var category by rememberSaveable(keyId, defaultHousehold) {
         mutableStateOf(
             initial?.category ?: if (defaultHousehold) {

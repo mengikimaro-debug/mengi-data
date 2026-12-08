@@ -138,8 +138,13 @@ fun BillsComparisonOverviewCard(
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 AnimatedCherryPulseDot(size = 7.dp, isDark = colors.isDark)
+                val monthSuffix = if (summary.activeMonthKey.isNotBlank()) {
+                    " · ${FormatUtils.monthYearLabel(summary.activeMonthKey, language)}"
+                } else {
+                    ""
+                }
                 Text(
-                    text = tr(language, "Ulinganisho", "Comparison"),
+                    text = tr(language, "Ulinganisho$monthSuffix", "Comparison$monthSuffix"),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

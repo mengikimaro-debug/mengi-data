@@ -1561,6 +1561,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val categories by viewModel.categories.collectAsStateWithLifecycle()
                                         val zeroLossLedger by viewModel.zeroLossLedger.collectAsStateWithLifecycle()
                                         val billsComparison by viewModel.billsComparison.collectAsStateWithLifecycle()
+                                        val selectedBillMonthKey by viewModel.selectedBillMonthKey.collectAsStateWithLifecycle()
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
                                         BillsScreen(
                                             bills = bills,
@@ -1568,6 +1569,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             categories = categories,
                                             zeroLossLedger = zeroLossLedger,
                                             comparisonOverride = billsComparison,
+                                            selectedMonthKey = selectedBillMonthKey,
+                                            onSelectMonth = viewModel::selectBillMonth,
                                             knownParties = partyDirectory,
                                             currency = settings.currency.ifBlank { "TZS" },
                                             language = language,

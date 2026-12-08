@@ -26,6 +26,7 @@ import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.FeeOperationType
 import tz.mengidata.app.data.accounting.FinancialMathEngine
 import tz.mengidata.app.data.accounting.NetworkFeeEngine
+import tz.mengidata.app.data.accounting.SavingsRecordEngine
 import tz.mengidata.app.data.accounting.TanzaniaTariffSchedule
 import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.accounting.WalletEngine
@@ -686,6 +687,22 @@ class FinanceRepository(
                     existingTxnsById[mirrorId] = mirrored
                     repaired++
                 }
+            }
+        }
+
+        // Recover any missing historical savings logs from surviving mirrored "savings" transactions
+        // so past Akiba records remain intact until the goal completes.
+        val recoveredMissingLogs = SavingsRecordEngine.recoverMissingLogsFromMirrorTransactions(
+            goals = goalsById.values.toList(),
+            existingLogs = activeLogsById.values.toList(),
+            transactions = existingTxnsById.values.toList()
+        )
+        if (recoveredMissingLogs.isNotEmpty()) {
+            savingsDao.upsertLogs(recoveredMissingLogs)
+            recoveredMissingLogs.forEach { rec ->
+                activeLogsById[rec.id] = rec
+                logsByGoalId.getOrPut(rec.savingsId) { mutableListOf() }.add(rec)
+                repaired++
             }
         }
 
@@ -2400,7 +2417,7 @@ class FinanceRepository(
                 targetAmount = safeTarget,
                 currentAmount = baseCurrent,
                 targetDate = SystemStabilityEngine.sanitizeOptionalIsoDate(goal.targetDate),
-                createdAt = if (isNewGoal) nowTs else goal.createdAt.ifBlank { nowTs },
+                createdAt = existing?.createdAt?.ifBlank { nowTs } ?: if (isNewGoal) nowTs else goal.createdAt.ifBlank { nowTs },
                 updatedAt = nowTs
             )
             savingsDao.upsertGoal(clean)
@@ -2430,18 +2447,25 @@ class FinanceRepository(
         scheduleAutoBackup()
     }
 
-    suspend fun deleteSavingsGoal(id: String) {
-        db.withTransaction {
-            val goal = savingsDao.getGoalById(id) ?: return@withTransaction
+    suspend fun deleteSavingsGoal(id: String): Boolean {
+        val deleted = db.withTransaction {
+            val goal = savingsDao.getGoalById(id) ?: return@withTransaction false
             val logs = savingsDao.getLogsForGoal(id)
+            if (!SavingsRecordEngine.canDeleteGoal(goal, logs)) {
+                return@withTransaction false
+            }
             archiveSavingsGoalLocked(goal, logs)
             // Atomically remove mirrored ledger transactions so deleted savings goals never leave orphan cashflow entries
             logs.forEach { log ->
                 txnDao.deleteById("txn_${log.id}")
             }
             savingsDao.deleteGoalById(id)
+            true
         }
-        scheduleAutoBackup()
+        if (deleted) {
+            scheduleAutoBackup()
+        }
+        return deleted
     }
 
     suspend fun recordSavingsTransaction(

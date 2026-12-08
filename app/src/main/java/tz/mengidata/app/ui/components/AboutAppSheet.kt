@@ -260,8 +260,13 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo la v7.3 Hesabu Halisi Kiotomatiki: Kiliingia, Kimetumika na Kimebaki (Salio) vinafuata 100% miamala uliyoiweka kwa shilingi halisi bila makato ya kimyakimya au takwimu za uongo",
-                            "v7.3 Exact Auto-Accounting: Money In, Total Spent, and Remaining Balance strictly follow 100% of your recorded transactions down to the exact shilling with zero silent fees or fabricated stats"
+                            "Toleo la v7.4 Rekodi za Nyuma za Akiba & Bili Kujitegemea: Kila rekodi ya zamani ya Akiba inalindwa na kuonekana hadi lengo litakapokamilika, na Bili za kila mwezi zinajitegemea bila kuchanganywa na miezi iliyopita",
+                            "v7.4 Akiba History Retention & Isolated Monthly Bills: All past savings records stay preserved and visible until each goal is completed, and monthly bills stay strictly separated per month"
+                        ),
+                        tr(
+                            language,
+                            "Hesabu Halisi Kiotomatiki: Kiliingia, Kimetumika na Kimebaki (Salio) vinafuata 100% miamala uliyoiweka kwa shilingi halisi bila makato ya kimyakimya au takwimu za uongo",
+                            "Exact Auto-Accounting: Money In, Total Spent, and Remaining Balance strictly follow 100% of your recorded transactions down to the exact shilling with zero silent fees or fabricated stats"
                         ),
                         tr(
                             language,

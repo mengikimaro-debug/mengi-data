@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.TableChart
@@ -51,6 +52,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,6 +74,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.PartySummary
+import tz.mengidata.app.data.accounting.SavingsGoalHistorySummary
+import tz.mengidata.app.data.accounting.SavingsRecordEngine
 import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.db.SavingsGoalEntity
 import tz.mengidata.app.data.db.SavingsLogEntity
@@ -113,21 +117,27 @@ fun HubScreen(
     var editingGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
     var showGoalEditor by remember { mutableStateOf(false) }
     var txnTarget by remember { mutableStateOf<Pair<SavingsGoalEntity, String>?>(null) }
-    var logsGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
+    var logsGoalId by remember { mutableStateOf<String?>(null) }
     var deleteGoalId by remember { mutableStateOf<String?>(null) }
+    var blockedDeleteGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
     var goalFilter by remember { mutableStateOf("all") }
 
     val colors = LocalMengiColors.current
+    val summaryByGoalId = remember(savingsGoals, savingsLogs) {
+        savingsGoals.associate { goal ->
+            goal.id to SavingsRecordEngine.summarizeGoalHistory(goal, savingsLogs)
+        }
+    }
     val activeGoalsCount = remember(savingsGoals) {
-        savingsGoals.count { it.targetAmount <= 0.0 || it.currentAmount < it.targetAmount }
+        savingsGoals.count { !SavingsRecordEngine.isGoalCompleted(it) }
     }
     val completedGoalsCount = remember(savingsGoals) {
-        savingsGoals.count { it.targetAmount > 0.0 && it.currentAmount >= it.targetAmount }
+        savingsGoals.count { SavingsRecordEngine.isGoalCompleted(it) }
     }
     val filteredGoals = remember(savingsGoals, goalFilter) {
         when (goalFilter) {
-            "active" -> savingsGoals.filter { it.targetAmount <= 0.0 || it.currentAmount < it.targetAmount }
-            "done" -> savingsGoals.filter { it.targetAmount > 0.0 && it.currentAmount >= it.targetAmount }
+            "active" -> savingsGoals.filter { !SavingsRecordEngine.isGoalCompleted(it) }
+            "done" -> savingsGoals.filter { SavingsRecordEngine.isGoalCompleted(it) }
             else -> savingsGoals
         }
     }
@@ -232,18 +242,27 @@ fun HubScreen(
                     key = { it.id },
                     contentType = { "savings_goal_card" }
                 ) { goal ->
+                    val goalSummary = summaryByGoalId[goal.id]
+                        ?: SavingsRecordEngine.summarizeGoalHistory(goal, emptyList())
                     OneUiSavingsGoalCard(
                         goal = goal,
+                        historySummary = goalSummary,
                         currency = currency,
                         language = language,
                         onDeposit = { txnTarget = goal to "deposit" },
                         onWithdraw = { txnTarget = goal to "withdraw" },
-                        onHistory = { logsGoal = goal },
+                        onHistory = { logsGoalId = goal.id },
                         onEdit = {
                             editingGoal = goal
                             showGoalEditor = true
                         },
-                        onDelete = { deleteGoalId = goal.id }
+                        onDelete = {
+                            if (goalSummary.canDelete) {
+                                deleteGoalId = goal.id
+                            } else {
+                                blockedDeleteGoal = goal
+                            }
+                        }
                     )
                 }
             }
@@ -294,23 +313,67 @@ fun HubScreen(
         )
     }
 
-    logsGoal?.let { goal ->
-        val logs = remember(savingsLogs, goal.id) {
-            savingsLogs.filter { it.savingsId == goal.id }
+    logsGoalId?.let { goalId ->
+        val liveGoal = savingsGoals.firstOrNull { it.id == goalId }
+        if (liveGoal != null) {
+            val historySummary = summaryByGoalId[liveGoal.id]
+                ?: SavingsRecordEngine.summarizeGoalHistory(liveGoal, savingsLogs)
+            SavingsHistorySheet(
+                goal = liveGoal,
+                historySummary = historySummary,
+                currency = currency,
+                language = language,
+                onDismiss = { logsGoalId = null }
+            )
+        } else {
+            logsGoalId = null
         }
-        SavingsHistorySheet(
-            goal = goal,
-            logs = logs,
-            currency = currency,
-            language = language,
-            onDismiss = { logsGoal = null }
+    }
+
+    blockedDeleteGoal?.let { goal ->
+        val summary = summaryByGoalId[goal.id]
+            ?: SavingsRecordEngine.summarizeGoalHistory(goal, savingsLogs)
+        AlertDialog(
+            onDismissRequest = { blockedDeleteGoal = null },
+            shape = OneUiDialogShape,
+            title = {
+                Text(
+                    tr(language, "Rekodi za Akiba Zinalindwa", "Savings Records Protected"),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    tr(
+                        language,
+                        "Kwenye akiba, rekodi za nyuma (${summary.recordCount}) za \"${goal.title}\" lazima zibaki hadi lengo la ${FormatUtils.formatMoney(goal.targetAmount, currency)} litakapokamilika. Bado ${FormatUtils.formatMoney(summary.remainingAmount, currency)}.",
+                        "Past savings records (${summary.recordCount}) for \"${goal.title}\" must remain until the goal target of ${FormatUtils.formatMoney(goal.targetAmount, currency)} is completed. ${FormatUtils.formatMoney(summary.remainingAmount, currency)} remaining."
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        blockedDeleteGoal = null
+                        logsGoalId = goal.id
+                    },
+                    modifier = Modifier.testTag("blocked_delete_view_history_btn")
+                ) {
+                    Text(tr(language, "Angalia Rekodi", "View Records"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { blockedDeleteGoal = null }) {
+                    Text(tr(language, "Sawa", "OK"))
+                }
+            }
         )
     }
 
     deleteGoalId?.let { id ->
         ConfirmActionDialog(
             title = tr(language, "Futa lengo la akiba?", "Delete savings goal?"),
-            message = tr(language, "Lengo hili na historia yake ya miamala vitaondolewa.", "This savings goal and its transaction history will be deleted."),
+            message = tr(language, "Lengo hili limekamilika au halina rekodi; litahamishiwa kwenye Kikapu cha Urejeshaji.", "This completed or empty savings goal will be moved to the Recovery Vault."),
             confirmLabel = tr(language, "Futa", "Delete"),
             cancelLabel = tr(language, "Ghairi", "Cancel"),
             isDanger = true,
@@ -433,6 +496,7 @@ private fun OneUiSavingsVaultSummaryCard(
 @Composable
 private fun OneUiSavingsGoalCard(
     goal: SavingsGoalEntity,
+    historySummary: SavingsGoalHistorySummary,
     currency: String,
     language: AppLanguage,
     modifier: Modifier = Modifier,
@@ -452,6 +516,9 @@ private fun OneUiSavingsGoalCard(
     }
     val formattedTarget = remember(goal.targetAmount, currency) {
         "/ ${FormatUtils.formatCompactMoney(goal.targetAmount, currency)}"
+    }
+    val recentLogs = remember(historySummary.orderedLogs) {
+        historySummary.orderedLogs.take(3)
     }
 
     MengiCard(modifier = modifier) {
@@ -496,9 +563,13 @@ private fun OneUiSavingsGoalCard(
                 }
             }
             StatusPill(
-                text = "$pct%",
-                containerColor = if (pct >= 100) colors.incomeSoft else colors.savingsSoft,
-                contentColor = if (pct >= 100) colors.income else colors.savings
+                text = if (historySummary.isCompleted) {
+                    "$pct% · ${tr(language, "Imekamilika", "Completed")}"
+                } else {
+                    "$pct% · ${tr(language, "Inaendelea", "Active")}"
+                },
+                containerColor = if (historySummary.isCompleted) colors.incomeSoft else colors.savingsSoft,
+                contentColor = if (historySummary.isCompleted) colors.income else colors.savings
             )
         }
 
@@ -527,12 +598,12 @@ private fun OneUiSavingsGoalCard(
         AnimatedMetricProgressBar(
             targetFraction = progress,
             trackColor = colors.subtleSurface,
-            fillColor = if (pct >= 100) colors.income else MaterialTheme.colorScheme.primary,
+            fillColor = if (historySummary.isCompleted) colors.income else MaterialTheme.colorScheme.primary,
             height = 8.dp,
             shimmerHighlight = progress > 0.08f
         )
 
-        val remainingGoal = (goal.targetAmount - goal.currentAmount).coerceAtLeast(0.0)
+        val remainingGoal = historySummary.remainingAmount
         if (remainingGoal > 0.0 && goal.targetDate.isNotBlank()) {
             val daysLeft = remember(goal.targetDate) {
                 runCatching {
@@ -569,6 +640,106 @@ private fun OneUiSavingsGoalCard(
             )
         }
 
+        if (recentLogs.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                onClick = onHistory,
+                shape = RoundedCornerShape(14.dp),
+                color = colors.subtleSurface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("savings_past_records_box_${goal.id}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (historySummary.isCompleted) Icons.Rounded.History else Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = if (historySummary.isCompleted) colors.income else colors.savings,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Rekodi za Nyuma (${historySummary.recordCount})",
+                                    "Past Records (${historySummary.recordCount})"
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = if (historySummary.isCompleted) {
+                                tr(language, "Lengo limetimia", "Goal completed")
+                            } else {
+                                tr(language, "Zinahifadhiwa hadi ikamilike", "Kept until completed")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (historySummary.isCompleted) colors.income else colors.savings,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    recentLogs.forEach { log ->
+                        val logAmtText = remember(log.amount, log.isDeposit, currency) {
+                            (if (log.isDeposit) "+" else "-") + FormatUtils.formatMoney(log.amount, currency)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${log.date} · ${
+                                    log.note.ifBlank {
+                                        if (log.isDeposit) tr(language, "Weka akiba", "Deposit")
+                                        else tr(language, "Toa akiba", "Withdraw")
+                                    }
+                                }",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            Text(
+                                text = logAmtText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (log.isDeposit) colors.income else colors.expense
+                            )
+                        }
+                    }
+
+                    if (historySummary.recordCount > recentLogs.size) {
+                        Text(
+                            text = tr(
+                                language,
+                                "Angalia rekodi zote ${historySummary.recordCount} za akiba →",
+                                "View all ${historySummary.recordCount} savings records →"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
 
         Row(
@@ -580,7 +751,8 @@ private fun OneUiSavingsGoalCard(
                 FilledTonalButton(
                     onClick = onDeposit,
                     shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))
@@ -589,7 +761,8 @@ private fun OneUiSavingsGoalCard(
                 OutlinedButton(
                     onClick = onWithdraw,
                     shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))
@@ -597,14 +770,32 @@ private fun OneUiSavingsGoalCard(
                 }
             }
             Row {
-                IconButton(onClick = onHistory, modifier = Modifier.size(40.dp)) {
+                IconButton(
+                    onClick = onHistory,
+                    modifier = Modifier.size(48.dp).testTag("savings_history_btn_${goal.id}")
+                ) {
                     Icon(Icons.Rounded.History, contentDescription = tr(language, "Historia", "History"), modifier = Modifier.size(19.dp))
                 }
-                IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.size(48.dp).testTag("savings_edit_btn_${goal.id}")
+                ) {
                     Icon(Icons.Rounded.Edit, contentDescription = tr(language, "Hariri", "Edit"), modifier = Modifier.size(18.dp))
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.Delete, contentDescription = tr(language, "Futa", "Delete"), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(48.dp).testTag("savings_delete_btn_${goal.id}")
+                ) {
+                    Icon(
+                        imageVector = if (historySummary.canDelete) Icons.Rounded.Delete else Icons.Rounded.Lock,
+                        contentDescription = tr(language, "Futa", "Delete"),
+                        tint = if (historySummary.canDelete) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        },
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -1025,13 +1216,14 @@ private fun SavingsTransactionDialog(
 @Composable
 private fun SavingsHistorySheet(
     goal: SavingsGoalEntity,
-    logs: List<SavingsLogEntity>,
+    historySummary: SavingsGoalHistorySummary,
     currency: String,
     language: AppLanguage,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = LocalMengiColors.current
+    val logs = historySummary.orderedLogs
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -1039,18 +1231,108 @@ private fun SavingsHistorySheet(
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("savings_history_sheet"),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = "history_header") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(goal.title, style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        tr(language, "Historia ya Akiba", "Savings History"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(goal.title, style = MaterialTheme.typography.headlineMedium)
+                            Text(
+                                tr(
+                                    language,
+                                    "Historia ya Akiba (${historySummary.recordCount} rekodi)",
+                                    "Savings History (${historySummary.recordCount} records)"
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        StatusPill(
+                            text = if (historySummary.isCompleted) {
+                                tr(language, "Imekamilika", "Completed")
+                            } else {
+                                tr(language, "Inaendelea", "In Progress")
+                            },
+                            containerColor = if (historySummary.isCompleted) colors.incomeSoft else colors.savingsSoft,
+                            contentColor = if (historySummary.isCompleted) colors.income else colors.savings
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    tr(language, "Zilizowekwa", "Deposited"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    "+${FormatUtils.formatMoney(historySummary.totalDeposited, currency)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.income
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    tr(language, "Zilizotolewa", "Withdrawn"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    "-${FormatUtils.formatMoney(historySummary.totalWithdrawn, currency)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.expense
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    tr(language, "Baki kufikia lengo", "Left to target"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    FormatUtils.formatMoney(historySummary.remainingAmount, currency),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (historySummary.isCompleted) colors.income else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    if (!historySummary.isCompleted) {
+                        Text(
+                            text = tr(
+                                language,
+                                "Rekodi zote za nyuma zinahifadhiwa moja kwa moja hadi lengo litakapokamilika.",
+                                "All past records stay preserved automatically until this goal is completed."
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.savings
+                        )
+                    }
+
                     HorizontalDivider(color = colors.cardBorder)
                 }
             }

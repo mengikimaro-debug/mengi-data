@@ -82,8 +82,20 @@ data class DailyBillGroup(
     val dayDifference: Double get() = abs(FinancialMathEngine.subtractMoney(dayTotal, otherCategoryDayTotal))
 }
 
+data class BillMonthSummary(
+    val monthKey: String,
+    val householdTotal: Double = 0.0,
+    val personalTotal: Double = 0.0,
+    val totalCount: Int = 0,
+    val unpaidCount: Int = 0
+) {
+    val combinedTotal: Double get() = FinancialMathEngine.addMoney(householdTotal, personalTotal)
+}
+
 data class BillsComparisonSummary(
     val todayIso: String,
+    val activeMonthKey: String = "",
+    val availableMonths: List<BillMonthSummary> = emptyList(),
     val householdTotal: Double = 0.0,
     val personalTotal: Double = 0.0,
     val householdTodayTotal: Double = 0.0,
@@ -151,10 +163,20 @@ object BillsComparisonEngine {
         }
     }
 
+    fun resolveBillMonthKey(bill: BillEntity, fallbackTodayIso: String = FormatUtils.todayIso()): String {
+        val rawDate = when {
+            bill.paid && bill.paidDate.isNotBlank() -> bill.paidDate
+            bill.dueDate.isNotBlank() -> bill.dueDate
+            else -> bill.createdAt
+        }
+        return FormatUtils.monthKey(normalizeDayIso(rawDate, fallbackTodayIso))
+    }
+
     fun analyze(
         bills: List<BillEntity>,
         transactions: List<TransactionEntity>,
-        todayIso: String = FormatUtils.todayIso()
+        todayIso: String = FormatUtils.todayIso(),
+        monthKey: String? = null
     ): BillsComparisonSummary {
         val linkedTxnIds = bills
             .mapNotNull { it.linkedTxnId?.takeIf { id -> id.isNotBlank() } }
@@ -204,8 +226,47 @@ object BillsComparisonEngine {
             )
         }
 
-        val householdEntries = allEntries.filter { it.tab == BillCategoryTab.HOUSEHOLD }
-        val personalEntries = allEntries.filter { it.tab == BillCategoryTab.PERSONAL }
+        // Build independent per-month summaries so every month stands completely on its own
+        val currentMonthKey = FormatUtils.monthKey(todayIso)
+        val prevMonthKey = FormatUtils.monthKey(FormatUtils.addMonthsIso(todayIso, -1))
+        val targetMonth = monthKey?.trim()?.takeIf { it.length >= 7 }?.substring(0, 7)
+
+        val entriesByMonth = allEntries.groupBy { FormatUtils.monthKey(it.dayIso) }
+        val monthKeysSet = LinkedHashSet<String>().apply {
+            add(currentMonthKey)
+            add(prevMonthKey)
+            if (targetMonth != null) add(targetMonth)
+            addAll(entriesByMonth.keys)
+        }
+        val availableMonths = monthKeysSet
+            .sortedDescending()
+            .map { mk ->
+                val list = entriesByMonth[mk].orEmpty()
+                val hhTotal = FinancialMathEngine.sumMoneyOf(list.filter { it.tab == BillCategoryTab.HOUSEHOLD }) { it.amount }
+                val psTotal = FinancialMathEngine.sumMoneyOf(list.filter { it.tab == BillCategoryTab.PERSONAL }) { it.amount }
+                BillMonthSummary(
+                    monthKey = mk,
+                    householdTotal = hhTotal,
+                    personalTotal = psTotal,
+                    totalCount = list.size,
+                    unpaidCount = list.count { !it.isPaid }
+                )
+            }
+
+        // Strict single-month isolation when monthKey is provided — previous months never mix into this month
+        val scopedEntries = if (targetMonth != null) {
+            entriesByMonth[targetMonth].orEmpty()
+        } else {
+            allEntries
+        }
+        val scopedBills = if (targetMonth != null) {
+            bills.filter { resolveBillMonthKey(it, todayIso) == targetMonth }
+        } else {
+            bills
+        }
+
+        val householdEntries = scopedEntries.filter { it.tab == BillCategoryTab.HOUSEHOLD }
+        val personalEntries = scopedEntries.filter { it.tab == BillCategoryTab.PERSONAL }
 
         val householdByDay = householdEntries.groupBy { it.dayIso }
         val personalByDay = personalEntries.groupBy { it.dayIso }
@@ -243,10 +304,12 @@ object BillsComparisonEngine {
         val higherOverall = comparePair(householdTotal, personalTotal)
         val higherToday = comparePair(householdTodayTotal, personalTodayTotal)
 
-        val dueNowCount = bills.count { !it.paid && (it.isOverdue || it.dueDate <= todayIso) }
+        val dueNowCount = scopedBills.count { !it.paid && (it.isOverdue || it.dueDate <= todayIso) }
 
         return BillsComparisonSummary(
             todayIso = todayIso,
+            activeMonthKey = targetMonth ?: "",
+            availableMonths = availableMonths,
             householdTotal = householdTotal,
             personalTotal = personalTotal,
             householdTodayTotal = householdTodayTotal,

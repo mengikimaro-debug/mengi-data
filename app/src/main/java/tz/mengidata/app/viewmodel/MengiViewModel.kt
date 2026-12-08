@@ -396,23 +396,35 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .distinctUntilChanged()
         .stateIn(viewModelScope, warmSharing, CategoryAnalyticsReport())
 
+    private val _selectedBillMonthKey = MutableStateFlow(FormatUtils.currentMonthKey())
+    val selectedBillMonthKey: StateFlow<String> = _selectedBillMonthKey.asStateFlow()
+
+    fun selectBillMonth(monthKey: String) {
+        val clean = FormatUtils.monthKey(monthKey)
+        if (clean.isNotBlank()) {
+            _selectedBillMonthKey.value = clean
+        }
+    }
+
     val billsComparison: StateFlow<BillsComparisonSummary> = combine(
         bills,
-        transactions
-    ) { bls, txns ->
+        transactions,
+        selectedBillMonthKey
+    ) { bls, txns, billMonth ->
         BillsComparisonEngine.analyze(
             bills = bls,
-            transactions = txns
+            transactions = txns,
+            monthKey = billMonth
         )
     }
-        .catch { emit(BillsComparisonSummary(todayIso = FormatUtils.todayIso())) }
+        .catch { emit(BillsComparisonSummary(todayIso = FormatUtils.todayIso(), activeMonthKey = FormatUtils.currentMonthKey())) }
         .conflate()
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
         .stateIn(
             viewModelScope,
             warmSharing,
-            BillsComparisonSummary(todayIso = FormatUtils.todayIso())
+            BillsComparisonSummary(todayIso = FormatUtils.todayIso(), activeMonthKey = FormatUtils.currentMonthKey())
         )
 
     private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
@@ -1852,24 +1864,31 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun payAllDueBills() {
         launchSafe {
             val today = FormatUtils.todayIso()
-            val targets = bills.value.filter { !it.paid && (it.isOverdue || it.dueDate <= today) }
+            val activeMonth = _selectedBillMonthKey.value.ifBlank { FormatUtils.currentMonthKey() }
+            val targets = bills.value.filter { bill ->
+                !bill.paid &&
+                    (bill.isOverdue || bill.dueDate <= today) &&
+                    BillsComparisonEngine.resolveBillMonthKey(bill, today) == activeMonth
+            }
             if (targets.isEmpty()) {
+                val monthLabel = FormatUtils.monthYearLabel(activeMonth, language.value)
                 emitNotice(
                     tr(
                         language.value,
-                        "Hakuna bili zilizochelewa au zinazodaiwa leo.",
-                        "No overdue or due-today bills to pay."
+                        "Hakuna bili za $monthLabel zilizochelewa au zinazodaiwa.",
+                        "No unpaid due bills for $monthLabel."
                     )
                 )
                 return@launchSafe
             }
             val paidCount = repository.payBillsBatch(targets.map { it.id })
             refreshStorageStatus()
+            val monthLabel = FormatUtils.monthYearLabel(activeMonth, language.value)
             emitNotice(
                 tr(
                     language.value,
-                    "Bili $paidCount zimelipwa na kukatwa kwenye mfumo.",
-                    "$paidCount due bills marked paid and deducted."
+                    "Bili $paidCount za $monthLabel zimelipwa na kukatwa kwenye mfumo.",
+                    "$paidCount due bills for $monthLabel marked paid and deducted."
                 )
             )
         }
@@ -2748,15 +2767,25 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteSavingsGoal(goalId: String) {
         launchSafe {
-            repository.deleteSavingsGoal(goalId)
-            refreshStorageStatus()
-            emitNotice(
-                tr(
-                    language.value,
-                    "Lengo la akiba limehamishwa kwenye Kikapu cha Urejeshaji.",
-                    "Savings goal moved to Recovery Vault."
+            val deleted = repository.deleteSavingsGoal(goalId)
+            if (deleted) {
+                refreshStorageStatus()
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Lengo la akiba limehamishwa kwenye Kikapu cha Urejeshaji.",
+                        "Savings goal moved to Recovery Vault."
+                    )
                 )
-            )
+            } else {
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Rekodi za nyuma za akiba lazima zibaki hadi lengo litakapokamilika.",
+                        "Past savings records must stay until the goal is completed."
+                    )
+                )
+            }
         }
     }
 

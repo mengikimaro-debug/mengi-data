@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -66,7 +67,7 @@ interface InvoiceDao {
     @Query("SELECT number FROM invoices WHERE number LIKE :prefixPattern")
     suspend fun getNumbersWithPrefix(prefixPattern: String): List<String>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertInvoice(invoice: InvoiceEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -126,10 +127,10 @@ interface SavingsDao {
     @Query("SELECT * FROM savings_goals WHERE id = :id")
     suspend fun getGoalById(id: String): SavingsGoalEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertGoal(goal: SavingsGoalEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertGoals(goals: List<SavingsGoalEntity>)
 
     @Query("DELETE FROM savings_goals WHERE id = :id")
@@ -153,10 +154,10 @@ interface SavingsDao {
     @Query("DELETE FROM savings_logs WHERE id = :id")
     suspend fun deleteLogById(id: String)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertLog(log: SavingsLogEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertLogs(logs: List<SavingsLogEntity>)
 
     @Query("UPDATE savings_goals SET targetAmount = ROUND(targetAmount * :factor, 2), currentAmount = ROUND(currentAmount * :factor, 2)")
