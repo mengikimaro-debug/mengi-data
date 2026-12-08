@@ -68,13 +68,19 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import android.graphics.BlurMaskFilter
+import android.graphics.Matrix
+import android.graphics.SweepGradient
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -107,128 +113,200 @@ fun oneUiTextFieldColors(): TextFieldColors {
 }
 
 /**
- * Subtle, restrained partial Cherry Red neon filament accent traced strictly along
- * a small edge segment of hero cards and primary action surfaces.
+ * Razor-thin outward-diffused Cherry Red neon filament rotating continuously around
+ * card perimeters while strictly staying under half a loop ("nusu") and never closing.
  */
 fun Modifier.cherryRedPartialNeonEdge(
     cornerRadius: Dp,
     isDark: Boolean,
-    startFraction: Float = 0.08f,
-    endFraction: Float = 0.40f
+    startFraction: Float = 0.06f,
+    endFraction: Float = 0.48f
 ): Modifier = composed {
     val perf = LocalDevicePerformance.current
     val animationsActive = perf.animationScale > 0.01f
 
-    val sweepPhase: Float
+    val orbitAngleDeg: Float
     val breathe: Float
     if (animationsActive) {
         val transition = rememberInfiniteTransition(label = "cherry_neon_edge_motion")
-        val animSweep by transition.animateFloat(
-            initialValue = 0.16f,
-            targetValue = 0.84f,
+        val animOrbit by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
+                animation = tween(durationMillis = 4800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
             ),
-            label = "cherry_neon_sweep"
+            label = "cherry_neon_orbit"
         )
         val animBreathe by transition.animateFloat(
-            initialValue = 0.84f,
-            targetValue = 1.08f,
+            initialValue = 0.88f,
+            targetValue = 1.06f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 3000, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "cherry_neon_breathe"
         )
-        sweepPhase = if (animSweep.isFinite()) animSweep.coerceIn(0.12f, 0.88f) else 0.50f
-        breathe = if (animBreathe.isFinite()) animBreathe.coerceIn(0.75f, 1.15f) else 1f
+        orbitAngleDeg = if (animOrbit.isFinite()) (animOrbit % 360f) else 0f
+        breathe = if (animBreathe.isFinite()) animBreathe.coerceIn(0.82f, 1.10f) else 1f
     } else {
-        sweepPhase = 0.50f
+        orbitAngleDeg = -35f
         breathe = 1f
     }
 
+    val outlinePath = remember { Path() }
+    val rimOutlinePath = remember { Path() }
+    val shaderMatrix = remember { Matrix() }
+    val outerGlowPaint = remember { Paint() }
+    val midGlowPaint = remember { Paint() }
+    val rimPaint = remember { Paint() }
+
     this.drawWithContent {
-        drawContent()
         val w = size.width
         val h = size.height
-        if (!w.isFinite() || !h.isFinite() || w <= 4f || h <= 4f) return@drawWithContent
-        val maxRadius = (minOf(w, h) / 2f).coerceAtLeast(1f)
-        val inset = 0.8.dp.toPx()
-        val r = (cornerRadius.toPx() - inset).coerceIn(0f, maxRadius)
+        val validCanvas = w.isFinite() && h.isFinite() && w > 6f && h > 6f
 
-        val safeStartFrac = if (startFraction.isFinite()) startFraction.coerceIn(0f, 1f) else 0.08f
-        val safeEndFrac = if (endFraction.isFinite()) endFraction.coerceIn(safeStartFrac, 1f) else 0.40f
-        val outlinePath = Path().apply {
-            addRoundRect(
-                RoundRect(
-                    left = inset,
-                    top = inset,
-                    right = (w - inset).coerceAtLeast(inset + 1f),
-                    bottom = (h - inset).coerceAtLeast(inset + 1f),
-                    cornerRadius = CornerRadius(r, r)
-                )
-            )
+        if (!validCanvas) {
+            drawContent()
+            return@drawWithContent
         }
-        val measure = PathMeasure().apply { setPath(outlinePath, false) }
-        val total = measure.length
-        if (!total.isFinite() || total <= 2f) return@drawWithContent
 
-        val startDist = (total * safeStartFrac).coerceIn(0f, total)
-        val stopDist = (total * safeEndFrac).coerceIn(startDist, total)
-        val segLen = stopDist - startDist
-        if (segLen <= 2f) return@drawWithContent
+        val maxRadius = (minOf(w, h) / 2f).coerceAtLeast(1f)
+        val outerR = cornerRadius.toPx().coerceIn(0f, maxRadius)
+        val cx = w * 0.5f
+        val cy = h * 0.5f
 
-        val partialPath = Path()
-        if (!measure.getSegment(startDist, stopDist, partialPath, true)) return@drawWithContent
+        // Strictly cap arc to <= 46% of the 360deg loop ("Nusu") so it never completes a circle
+        val rawStart = if (startFraction.isFinite()) startFraction.coerceIn(0f, 1f) else 0.06f
+        val rawEnd = if (endFraction.isFinite()) endFraction.coerceIn(rawStart, 1f) else 0.48f
+        val arcSpan = (rawEnd - rawStart).coerceIn(0.34f, 0.46f)
+        val startOffsetDeg = (rawStart * 360f)
+        val activeAngleDeg = (orbitAngleDeg + startOffsetDeg) % 360f
 
-        val startPos = measure.getPosition(startDist)
-        val endPos = measure.getPosition(stopDist)
-        if (startPos == Offset.Unspecified || endPos == Offset.Unspecified ||
-            !startPos.x.isFinite() || !startPos.y.isFinite() ||
-            !endPos.x.isFinite() || !endPos.y.isFinite() ||
-            (endPos - startPos).getDistance() < 1f
-        ) return@drawWithContent
+        val pFadeIn = (arcSpan * 0.22f).coerceIn(0.05f, 0.14f)
+        val pPeak = (arcSpan * 0.50f).coerceIn(pFadeIn + 0.04f, arcSpan - 0.08f)
+        val pFadeOut = (arcSpan * 0.78f).coerceIn(pPeak + 0.04f, arcSpan - 0.02f)
+        val sweepStops = floatArrayOf(0f, pFadeIn, pPeak, pFadeOut, arcSpan, 1f)
 
         val cherryCore = Color(0xFFFF4D6D)
-        val cherrySoft = Color(0xFFE11D48)
-        val focusStop = sweepPhase.coerceIn(0.18f, 0.82f)
-        val leftStop = (focusStop - 0.24f).coerceIn(0.05f, (focusStop - 0.05f).coerceAtLeast(0.05f))
-        val rightStop = (focusStop + 0.24f).coerceIn((focusStop + 0.05f).coerceAtMost(0.95f), 0.95f)
+        val cherryDeep = Color(0xFFE11D48)
+        val cherryHighlight = Color(0xFFFF8AA0)
+        val transparentArgb = Color.Transparent.toArgb()
 
-        val haloBrush = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.00f to Color.Transparent,
-                leftStop to cherrySoft.copy(alpha = ((if (isDark) 0.16f else 0.10f) * breathe).coerceIn(0f, 0.26f)),
-                focusStop to cherryCore.copy(alpha = ((if (isDark) 0.30f else 0.20f) * breathe).coerceIn(0f, 0.40f)),
-                rightStop to cherrySoft.copy(alpha = ((if (isDark) 0.14f else 0.08f) * breathe).coerceIn(0f, 0.24f)),
-                1.00f to Color.Transparent
-            ),
-            start = startPos,
-            end = endPos
-        )
-        drawPath(
-            path = partialPath,
-            brush = haloBrush,
-            style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+        shaderMatrix.reset()
+        shaderMatrix.setRotate(activeAngleDeg, cx, cy)
+
+        outlinePath.reset()
+        outlinePath.addRoundRect(
+            RoundRect(
+                left = 0f,
+                top = 0f,
+                right = w,
+                bottom = h,
+                cornerRadius = CornerRadius(outerR, outerR)
+            )
         )
 
-        val filamentBrush = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.00f to Color.Transparent,
-                leftStop to cherryCore.copy(alpha = ((if (isDark) 0.55f else 0.42f) * breathe).coerceIn(0f, 0.72f)),
-                focusStop to Color(0xFFFF8AA0).copy(alpha = ((if (isDark) 0.92f else 0.78f) * breathe).coerceIn(0f, 1f)),
-                rightStop to cherryCore.copy(alpha = ((if (isDark) 0.50f else 0.38f) * breathe).coerceIn(0f, 0.68f)),
-                1.00f to Color.Transparent
-            ),
-            start = startPos,
-            end = endPos
+        // 1) Razor-thin diffused outward neon backlight rotating BEHIND the card edge
+        val outerColors = intArrayOf(
+            transparentArgb,
+            cherryDeep.copy(alpha = ((if (isDark) 0.44f else 0.22f) * breathe).coerceIn(0f, 0.60f)).toArgb(),
+            cherryCore.copy(alpha = ((if (isDark) 0.70f else 0.36f) * breathe).coerceIn(0f, 0.84f)).toArgb(),
+            cherryDeep.copy(alpha = ((if (isDark) 0.38f else 0.18f) * breathe).coerceIn(0f, 0.54f)).toArgb(),
+            transparentArgb,
+            transparentArgb
         )
-        drawPath(
-            path = partialPath,
-            brush = filamentBrush,
-            style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
+        val outerShader = SweepGradient(cx, cy, outerColors, sweepStops).apply {
+            setLocalMatrix(shaderMatrix)
+        }
+        val outerBlurPx = 1.6.dp.toPx()
+        outerGlowPaint.apply {
+            isAntiAlias = true
+            style = PaintingStyle.Stroke
+            strokeWidth = 2.4.dp.toPx()
+            strokeCap = StrokeCap.Round
+            asFrameworkPaint().apply {
+                shader = outerShader
+                maskFilter = if (outerBlurPx > 0.5f) {
+                    BlurMaskFilter(outerBlurPx, BlurMaskFilter.Blur.NORMAL)
+                } else {
+                    null
+                }
+            }
+        }
+
+        val midColors = intArrayOf(
+            transparentArgb,
+            cherryCore.copy(alpha = ((if (isDark) 0.70f else 0.38f) * breathe).coerceIn(0f, 0.86f)).toArgb(),
+            cherryHighlight.copy(alpha = ((if (isDark) 0.92f else 0.54f) * breathe).coerceIn(0f, 0.98f)).toArgb(),
+            cherryCore.copy(alpha = ((if (isDark) 0.60f else 0.30f) * breathe).coerceIn(0f, 0.76f)).toArgb(),
+            transparentArgb,
+            transparentArgb
         )
+        val midShader = SweepGradient(cx, cy, midColors, sweepStops).apply {
+            setLocalMatrix(shaderMatrix)
+        }
+        val midBlurPx = 0.7.dp.toPx()
+        midGlowPaint.apply {
+            isAntiAlias = true
+            style = PaintingStyle.Stroke
+            strokeWidth = 1.0.dp.toPx()
+            strokeCap = StrokeCap.Round
+            asFrameworkPaint().apply {
+                shader = midShader
+                maskFilter = if (midBlurPx > 0.5f) {
+                    BlurMaskFilter(midBlurPx, BlurMaskFilter.Blur.NORMAL)
+                } else {
+                    null
+                }
+            }
+        }
+
+        drawIntoCanvas { canvas ->
+            canvas.drawPath(outlinePath, outerGlowPaint)
+            canvas.drawPath(outlinePath, midGlowPaint)
+        }
+
+        // 2) Draw the clean matte card surface & content cleanly on top
+        drawContent()
+
+        // 3) Micro-hairline rotating catchlight right on the bevel edge
+        val inset = 0.25.dp.toPx()
+        val rimR = (outerR - inset).coerceIn(0f, maxRadius)
+        rimOutlinePath.reset()
+        rimOutlinePath.addRoundRect(
+            RoundRect(
+                left = inset,
+                top = inset,
+                right = (w - inset).coerceAtLeast(inset + 1f),
+                bottom = (h - inset).coerceAtLeast(inset + 1f),
+                cornerRadius = CornerRadius(rimR, rimR)
+            )
+        )
+        val rimColors = intArrayOf(
+            transparentArgb,
+            cherryCore.copy(alpha = ((if (isDark) 0.26f else 0.16f) * breathe).coerceIn(0f, 0.38f)).toArgb(),
+            cherryHighlight.copy(alpha = ((if (isDark) 0.44f else 0.28f) * breathe).coerceIn(0f, 0.56f)).toArgb(),
+            cherryCore.copy(alpha = ((if (isDark) 0.22f else 0.14f) * breathe).coerceIn(0f, 0.34f)).toArgb(),
+            transparentArgb,
+            transparentArgb
+        )
+        val rimShader = SweepGradient(cx, cy, rimColors, sweepStops).apply {
+            setLocalMatrix(shaderMatrix)
+        }
+        rimPaint.apply {
+            isAntiAlias = true
+            style = PaintingStyle.Stroke
+            strokeWidth = 0.35.dp.toPx()
+            strokeCap = StrokeCap.Round
+            asFrameworkPaint().apply {
+                shader = rimShader
+                maskFilter = null
+            }
+        }
+        drawIntoCanvas { canvas ->
+            canvas.drawPath(rimOutlinePath, rimPaint)
+        }
     }
 }
 
