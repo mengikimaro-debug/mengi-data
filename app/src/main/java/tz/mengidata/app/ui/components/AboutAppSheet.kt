@@ -260,8 +260,18 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo la v7.6 Neon Tulivu ya Robo Duara, Akiba & Bili Kujitegemea: Mwangaza mwembamba sana wa Cherry Red unaoteleza taratibu (sekunde 20) kutoka kushoto juu na kufifia kulia chini, rekodi za nyuma za Akiba zinalindwa hadi lengo litakapokamilika, na Bili za kila mwezi zinajitegemea",
-                            "v7.6 Slow Serene Quarter-Circle Neon, Akiba History & Isolated Bills: Ultra-thin Cherry Red ambient filament drifting serenely (20s) from top-left to vanish at bottom-right without closing the loop, past savings records preserved until goal completion, and strict per-month Bills separation"
+                            "Toleo la v8.0 Full System Upgrade: Kituo cha Mfumo chenye uboreshaji kamili wa hatua 5 (Cache, Urejeshaji Salio & Akiba, SQLite WAL, Backup ya Simu & RAM) pamoja na uthibitisho wa papo hapo, na Settings fupi safi bila marudio",
+                            "v8.0 Full System Upgrade: Deep 5-stage System Optimizer (Cache, Ledger & Savings Recovery, SQLite WAL, Phone Backup & RAM) with instant verification banner, interactive Auto/Eco/Balanced/High performance modes, and streamlined clutter-free Settings"
+                        ),
+                        tr(
+                            language,
+                            "Akiba Endelevu & Bili nadhifu: Rekodi zote za Akiba za miezi iliyopita zinahifadhiwa na kurejeshwa kiotomatiki hadi lengo litimie; kadi mpya za Bili ya Nyumbani na Bili Binafsi zenye urefu sawa na maandishi angavu",
+                            "Continuous Akiba & Upgraded Bills: Past months' savings records auto-recover and stay intact until goal completion, plus equal-height Household & Personal Bill switcher/cards with sharp, readable typography"
+                        ),
+                        tr(
+                            language,
+                            "Neon Tulivu ya Robo Duara: Mwangaza mwembamba sana wa Cherry Red unaoteleza taratibu (sekunde 20) kutoka kushoto juu na kufifia kulia chini",
+                            "Slow Serene Quarter-Circle Neon: Ultra-thin Cherry Red ambient filament drifting serenely (20s) from top-left to vanish at bottom-right"
                         ),
                         tr(
                             language,

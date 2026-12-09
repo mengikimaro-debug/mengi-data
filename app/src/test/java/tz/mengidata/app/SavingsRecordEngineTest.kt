@@ -218,4 +218,186 @@ class SavingsRecordEngineTest {
         assertEquals(1, summaryB.recordCount)
         assertEquals(300_000.0, summaryB.totalDeposited, 0.001)
     }
+
+    @Test
+    fun recoversLostLastMonthSavingsGoalsAndLogsFromHistoricalBackupJson() {
+        val lastMonthBackupJson = """
+            {
+              "exportedAtMillis": 1764000000000,
+              "savings": [
+                {
+                  "id": "svg_nyumba",
+                  "title": "Akiba ya Nyumba",
+                  "targetAmount": 2000000.0,
+                  "currentAmount": 350000.0,
+                  "targetDate": "2027-06-01",
+                  "notes": "Kujenga nyumba",
+                  "createdAt": "2026-10-01T08:00:00Z",
+                  "updatedAt": "2026-11-22T08:00:00Z"
+                },
+                {
+                  "id": "svg_deleted_goal",
+                  "title": "Lengo Lililofutwa",
+                  "targetAmount": 100000.0,
+                  "currentAmount": 100000.0
+                }
+              ],
+              "savingsLogs": [
+                {
+                  "id": "slog_nov_1",
+                  "savingsId": "svg_nyumba",
+                  "type": "deposit",
+                  "amount": 200000.0,
+                  "date": "2026-11-05",
+                  "note": "Mchango wa Novemba 1",
+                  "createdAt": "2026-11-05T09:00:00Z"
+                },
+                {
+                  "id": "slog_nov_2",
+                  "savingsId": "svg_nyumba",
+                  "type": "deposit",
+                  "amount": 150000.0,
+                  "date": "2026-11-20",
+                  "note": "Mchango wa Novemba 2",
+                  "createdAt": "2026-11-20T14:00:00Z"
+                },
+                {
+                  "id": "slog_deleted",
+                  "savingsId": "svg_nyumba",
+                  "type": "deposit",
+                  "amount": 50000.0,
+                  "date": "2026-11-21",
+                  "note": "Ilifutwa na mtumiaji"
+                }
+              ],
+              "transactions": []
+            }
+        """.trimIndent()
+
+        val result = SavingsRecordEngine.recoverFromHistoricalSnapshots(
+            currentGoals = emptyList(),
+            currentLogs = emptyList(),
+            deletedOriginalIds = setOf("svg_deleted_goal", "slog_deleted"),
+            rawBackupJsons = listOf(lastMonthBackupJson)
+        )
+
+        assertEquals(1, result.recoveredGoals.size)
+        assertEquals("svg_nyumba", result.recoveredGoals.first().id)
+        assertEquals(2, result.recoveredLogs.size)
+        assertEquals(setOf("slog_nov_1", "slog_nov_2"), result.recoveredLogs.map { it.id }.toSet())
+    }
+
+    @Test
+    fun reconcileGoalBalanceWithoutLossNeverShrinksCurrentAmountAndSynthesizesCarryOverLog() {
+        val goal = SavingsGoalEntity(
+            id = "svg_biashara",
+            title = "Mtaji wa Biashara",
+            targetAmount = 1_000_000.0,
+            currentAmount = 500_000.0,
+            createdAt = "2026-10-15T10:00:00Z"
+        )
+        // Simulate older logs missing while only a 50,000 log survives
+        val survivingLogs = listOf(
+            SavingsLogEntity(
+                id = "slog_dec_1",
+                savingsId = "svg_biashara",
+                type = "deposit",
+                amount = 50_000.0,
+                date = "2026-12-02",
+                note = "Mchango mpya"
+            )
+        )
+
+        val result = SavingsRecordEngine.reconcileGoalBalanceWithoutLoss(goal, survivingLogs)
+        assertEquals(null, result.updatedGoal)
+        assertTrue(result.carryOverLog != null)
+        assertEquals("${SavingsRecordEngine.CARRY_OVER_LOG_PREFIX}svg_biashara", result.carryOverLog!!.id)
+        assertEquals(450_000.0, result.carryOverLog!!.amount, 0.001)
+
+        // Now simulate recovered historical logs exceeding a stale lower currentAmount -> sync UPWARD
+        val staleGoal = goal.copy(currentAmount = 50_000.0)
+        val restoredLogs = survivingLogs + SavingsLogEntity(
+            id = "slog_nov_restored",
+            savingsId = "svg_biashara",
+            type = "deposit",
+            amount = 450_000.0,
+            date = "2026-11-10",
+            note = "Mwezi uliopita"
+        )
+        val upward = SavingsRecordEngine.reconcileGoalBalanceWithoutLoss(staleGoal, restoredLogs)
+        assertEquals(null, upward.carryOverLog)
+        assertTrue(upward.updatedGoal != null)
+        assertEquals(500_000.0, upward.updatedGoal!!.currentAmount, 0.001)
+    }
+
+    @Test
+    fun synthesizesSavingsGoalWhenManualAkibaTransactionsExistWithoutGoal() {
+        val manualSavingsTxns = listOf(
+            TransactionEntity(
+                id = "txn_manual_sav_1",
+                type = "expense",
+                date = "2026-11-12",
+                description = "Akiba: Ada ya Shule",
+                party = "Benki",
+                category = "Akiba",
+                amount = 120_000.0,
+                source = "savings"
+            ),
+            TransactionEntity(
+                id = "txn_manual_sav_2",
+                type = "expense",
+                date = "2026-11-28",
+                description = "Akiba",
+                party = "M-Pesa",
+                category = "Akiba",
+                amount = 80_000.0,
+                source = "manual"
+            )
+        )
+
+        val recovery = SavingsRecordEngine.recoverSavingsFromMirrorTransactions(
+            goals = emptyList(),
+            existingLogs = emptyList(),
+            transactions = manualSavingsTxns
+        )
+
+        assertEquals(1, recovery.synthesizedGoals.size)
+        assertEquals("Ada ya Shule", recovery.synthesizedGoals.first().title)
+        assertEquals(200_000.0, recovery.synthesizedGoals.first().currentAmount, 0.001)
+        assertEquals(2, recovery.recoveredLogs.size)
+        assertEquals(2, recovery.linkedTxnUpdates.size)
+    }
+
+    @Test
+    fun savingsRecordsRemainVisibleAcrossMonthRolloverUnlessExplicitPastMonthSelected() {
+        val lastMonthDate = "2026-11-18"
+        assertTrue(
+            SavingsRecordEngine.isSavingsVisibleForLedgerPeriod(
+                txnDate = lastMonthDate,
+                selectedPeriod = tz.mengidata.app.i18n.PeriodFilter.MONTH,
+                selectedPastMonthKey = ""
+            )
+        )
+        assertTrue(
+            SavingsRecordEngine.isSavingsVisibleForLedgerPeriod(
+                txnDate = lastMonthDate,
+                selectedPeriod = tz.mengidata.app.i18n.PeriodFilter.DAY,
+                selectedPastMonthKey = ""
+            )
+        )
+        assertTrue(
+            SavingsRecordEngine.isSavingsVisibleForLedgerPeriod(
+                txnDate = lastMonthDate,
+                selectedPeriod = tz.mengidata.app.i18n.PeriodFilter.LAST_MONTHS,
+                selectedPastMonthKey = "2026-11"
+            )
+        )
+        assertFalse(
+            SavingsRecordEngine.isSavingsVisibleForLedgerPeriod(
+                txnDate = lastMonthDate,
+                selectedPeriod = tz.mengidata.app.i18n.PeriodFilter.LAST_MONTHS,
+                selectedPastMonthKey = "2026-10"
+            )
+        )
+    }
 }

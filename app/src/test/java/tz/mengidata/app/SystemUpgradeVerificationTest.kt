@@ -6,6 +6,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tz.mengidata.app.data.currency.CurrencyExchangeService
+import tz.mengidata.app.system.DeviceHardwareSnapshot
+import tz.mengidata.app.system.DevicePerformanceEngine
+import tz.mengidata.app.system.DevicePerformanceTier
+import tz.mengidata.app.system.OptimizationReport
+import tz.mengidata.app.system.PerformanceModePreference
 import tz.mengidata.app.system.SystemStabilityEngine
 
 class SystemUpgradeVerificationTest {
@@ -80,5 +85,65 @@ class SystemUpgradeVerificationTest {
         assertNotNull(parsedCdn)
         assertEquals(2695.0, parsedCdn!!["TZS"] ?: 0.0, 0.001)
         assertEquals(7.24, parsedCdn["CNY"] ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun performanceModePreferences_roundTripAndOverrideDeviceTierReliably() {
+        assertEquals(PerformanceModePreference.AUTO, PerformanceModePreference.fromKey("auto"))
+        assertEquals(PerformanceModePreference.ECO, PerformanceModePreference.fromKey("eco"))
+        assertEquals(PerformanceModePreference.BALANCED, PerformanceModePreference.fromKey("balanced"))
+        assertEquals(PerformanceModePreference.HIGH, PerformanceModePreference.fromKey("high"))
+        assertEquals(PerformanceModePreference.AUTO, PerformanceModePreference.fromKey(null))
+        assertEquals(PerformanceModePreference.AUTO, PerformanceModePreference.fromKey("unknown_key"))
+
+        val hw = DeviceHardwareSnapshot(
+            totalRamMb = 8192L,
+            availableRamMb = 3200L,
+            cpuCores = 8,
+            refreshRateHz = 120,
+            maxRefreshRateHz = 120
+        )
+
+        val eco = DevicePerformanceEngine.resolveProfile(hw, PerformanceModePreference.ECO)
+        assertEquals(PerformanceModePreference.ECO, eco.selectedMode)
+        assertEquals(DevicePerformanceTier.ECO, eco.resolvedTier)
+        assertEquals(2048, eco.sqliteCacheKb)
+        assertEquals(60, eco.targetRefreshRateHz)
+
+        val balanced = DevicePerformanceEngine.resolveProfile(hw, PerformanceModePreference.BALANCED)
+        assertEquals(PerformanceModePreference.BALANCED, balanced.selectedMode)
+        assertEquals(DevicePerformanceTier.BALANCED, balanced.resolvedTier)
+        assertEquals(6144, balanced.sqliteCacheKb)
+        assertEquals(90, balanced.targetRefreshRateHz)
+
+        val high = DevicePerformanceEngine.resolveProfile(hw, PerformanceModePreference.HIGH)
+        assertEquals(PerformanceModePreference.HIGH, high.selectedMode)
+        assertEquals(DevicePerformanceTier.HIGH, high.resolvedTier)
+        assertEquals(16384, high.sqliteCacheKb)
+        assertEquals(120, high.targetRefreshRateHz)
+    }
+
+    @Test
+    fun optimizationReportAndMoneyGuards_preventCorruptionAndNaNLeakage() {
+        assertEquals(0.0, SystemStabilityEngine.safeMoney(Double.NaN), 0.0)
+        assertEquals(0.0, SystemStabilityEngine.safeMoney(Double.POSITIVE_INFINITY), 0.0)
+        assertEquals(0.0, SystemStabilityEngine.safeMoney(-5000.0), 0.0)
+        assertEquals(0.0, SystemStabilityEngine.safeMoney(-0.0), 0.0)
+        assertEquals(1.0, SystemStabilityEngine.safeQuantity(0.0), 0.0)
+        assertEquals(100.0, SystemStabilityEngine.safePercent(250.0), 0.0)
+
+        val report = OptimizationReport(
+            freedCacheBytes = 4096L,
+            dbLatencyMs = 1.2,
+            dbIntegrityOk = true,
+            walCheckpointed = true,
+            repairedRecordsCount = 2,
+            backupSynced = true,
+            resolvedTier = DevicePerformanceTier.HIGH
+        )
+        assertTrue(report.dbIntegrityOk)
+        assertTrue(report.backupSynced)
+        assertEquals(2, report.repairedRecordsCount)
+        assertEquals(DevicePerformanceTier.HIGH, report.resolvedTier)
     }
 }

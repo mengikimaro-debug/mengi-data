@@ -984,6 +984,103 @@ class PhoneStorageVault(private val context: Context) {
         return best?.json
     }
 
+    /**
+     * Collects ALL available real-user backup JSON snapshots across every storage tier
+     * (public Documents/Mengidata + History/, Download/VaultLedger, internal latest/prev/pre-clear,
+     * external history, MediaStore, and custom SAF folder), ordered newest-first and deduplicated.
+     * Used strictly read-only to auto-recover savings goals/logs lost in previous months.
+     */
+    fun readHistoricalBackupJsons(maxSnapshots: Int = 24): List<String> {
+        val candidates = mutableListOf<BackupCandidate>()
+        val seenFingerprints = HashSet<String>()
+
+        fun considerPayload(text: String?, fileModMillis: Long, sourceLabel: String) {
+            if (!isValidBackupPayload(text) || text == null) return
+            val fingerprint = "${text.length}:${text.hashCode()}"
+            if (!seenFingerprints.add(fingerprint)) return
+            val parsed = runCatching { JSONObject(text) }.getOrNull() ?: return
+            if (isDemoOnlyJsonObject(parsed)) return
+            val jsonTs = parsed.optLong("exportedAtMillis", 0L)
+            val effectiveTs = maxOf(jsonTs, fileModMillis)
+            val recordCount = countRecordsInBackup(parsed)
+            candidates += BackupCandidate(
+                json = text,
+                isRealUserData = true,
+                timestampMillis = effectiveTs,
+                recordCount = recordCount,
+                sourceLabel = sourceLabel
+            )
+        }
+
+        if (hasAllFilesAccess()) {
+            val publicDirs = listOf(
+                publicMengidataRootDir(),
+                publicHistoryDirDirect(),
+                publicVaultLedgerDownloadsDir(),
+                publicVaultLedgerDocsDir()
+            )
+            publicDirs.forEach { dir ->
+                runCatching {
+                    if (dir.exists() && dir.isDirectory) {
+                        dir.listFiles { f ->
+                            f.isFile && (f.name.endsWith(".json", ignoreCase = true) || f.name.endsWith(".txt", ignoreCase = true)) && f.length() > 10L
+                        }?.sortedByDescending { it.lastModified() }
+                            ?.take(20)
+                            ?.forEach { file ->
+                                val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+                                considerPayload(text, file.lastModified(), file.absolutePath)
+                            }
+                    }
+                }
+            }
+        }
+
+        val appFiles = buildList {
+            add(internalLatestFile())
+            externalBackupFile()?.let { add(it) }
+            add(preClearFile())
+            add(internalPrevFile())
+            externalHistoryDir()?.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                ?.sortedByDescending { it.lastModified() }
+                ?.take(14)
+                ?.let { addAll(it) }
+        }.filter { it.exists() && it.length() > 10L }
+
+        appFiles.forEach { file ->
+            val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+            considerPayload(text, file.lastModified(), file.name)
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            listOfNotNull(
+                getCachedMediaUri(KEY_DOCS_LATEST_URI),
+                getCachedMediaUri(KEY_DOWNLOADS_LATEST_URI)
+            ).forEach { uri ->
+                val text = runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }.getOrNull()
+                considerPayload(text, System.currentTimeMillis() - 500L, "CachedMediaStore:$uri")
+            }
+            readAllPublicMediaStoreBackups().forEach { (text, modMillis, name) ->
+                considerPayload(text, modMillis, "MediaStore:$name")
+            }
+        }
+
+        val customUri = customFolderTreeUri
+        if (customUri != null && hasPersistedTreePermission(customUri)) {
+            val customText = runCatching { readFromCustomSafFolder(customUri, PUBLIC_BACKUP_FILE) }.getOrNull()
+            considerPayload(customText, System.currentTimeMillis() - 1_000L, "SAF:$PUBLIC_BACKUP_FILE")
+        }
+
+        return candidates
+            .sortedWith(
+                compareByDescending<BackupCandidate> { it.timestampMillis }
+                    .thenByDescending { it.recordCount }
+            )
+            .take(maxSnapshots)
+            .map { it.json }
+    }
+
     private fun countRecordsInBackup(root: JSONObject): Int {
         return (root.optJSONArray("transactions")?.length() ?: 0) +
             (root.optJSONArray("invoices")?.length() ?: 0) +

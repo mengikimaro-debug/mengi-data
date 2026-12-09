@@ -98,6 +98,7 @@ import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartyRole
 import tz.mengidata.app.data.accounting.PartySummary
+import tz.mengidata.app.data.accounting.SavingsRecordEngine
 import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.db.PendingTransactionEntity
 import tz.mengidata.app.data.db.TransactionCategoryEntity
@@ -293,10 +294,26 @@ fun TransactionsScreen(
         }
     }
 
+    val savingsTotalCount = remember(transactions) {
+        transactions.count {
+            AutoAccountingEngine.isSavingsTransaction(it) ||
+                AutoAccountingEngine.classifyTransaction(it) == AutoBucket.SAVINGS
+        }
+    }
+
     val filtered = remember(transactions, search, typeFilter, categoryFilter, selectedPeriod, selectedPastMonthKey, language) {
         val q = search.trim().lowercase()
         transactions.filter { txn ->
-            if (!FormatUtils.isDateInPeriod(txn.date, selectedPeriod, selectedPastMonthKey)) return@filter false
+            val inPeriod = if (typeFilter == "savings") {
+                SavingsRecordEngine.isSavingsVisibleForLedgerPeriod(
+                    txnDate = txn.date,
+                    selectedPeriod = selectedPeriod,
+                    selectedPastMonthKey = selectedPastMonthKey
+                )
+            } else {
+                FormatUtils.isDateInPeriod(txn.date, selectedPeriod, selectedPastMonthKey)
+            }
+            if (!inPeriod) return@filter false
             val matchesType = when (typeFilter) {
                 "all" -> true
                 "income" -> txn.isIncome
@@ -1020,7 +1037,7 @@ fun TransactionsScreen(
                                 "expense" to tr(language, "Matumizi Yangu", "My Expenses"),
                                 "household" to tr(language, "Bili ya Nyumbani", "Household Bill"),
                                 "personal" to tr(language, "Bili Binafsi", "Personal Bill"),
-                                "savings" to tr(language, "Akiba", "Savings"),
+                                "savings" to tr(language, "Akiba ($savingsTotalCount)", "Savings ($savingsTotalCount)"),
                                 "bill" to tr(language, "Bili Zangu", "My Bills"),
                                 "direct" to tr(language, "Miamala Pekee", "Direct Only")
                             ).forEach { (key, label) ->
@@ -1109,6 +1126,39 @@ fun TransactionsScreen(
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
+                                }
+                            }
+                        }
+
+                        if (typeFilter == "savings" && selectedPeriod != PeriodFilter.LAST_MONTHS) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.savingsSoft,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("savings_continuous_period_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Savings,
+                                        contentDescription = null,
+                                        tint = colors.savings,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = tr(
+                                            language,
+                                            "Rekodi zote za Akiba za miezi yote zinaonekana — hazibadiliki mwezi unapoisha hadi lengo litimie.",
+                                            "All Savings records across all months remain visible — they stay intact across month rollovers until goal completion."
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.savings
+                                    )
                                 }
                             }
                         }
@@ -2295,11 +2345,6 @@ private fun TransactionEditorSheet(
                                     type = "expense"
                                     category = "Bili"
                                 }
-                                AutoAccountingEngine.isHouseholdParty(newVal, learnedHouseholdNames) -> {
-                                    isHouseholdSelected = true
-                                    type = "expense"
-                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                                }
                             }
                         },
                         label = { Text(tr(language, "Jina la Mhusika (hiari)", "Contact / Name (optional)"), style = MaterialTheme.typography.labelSmall) },
@@ -2317,15 +2362,8 @@ private fun TransactionEditorSheet(
                         knownParties = knownParties,
                         language = language,
                         onSelectParty = { selected ->
+                            // Respect the user's selected tab (Income / Expense / Household) — never hijack into Household
                             party = selected.name
-                            if (selected.role == PartyRole.HOUSEHOLD) {
-                                isHouseholdSelected = true
-                                type = "expense"
-                                category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                                if (description.isBlank()) {
-                                    description = tr(language, "Bili ya Nyumbani", "Household Bill")
-                                }
-                            }
                         }
                     )
 
@@ -2563,24 +2601,28 @@ private fun TransactionEditorSheet(
                                     ?: detected.bucket.label(language)
                             }
                             val finalUniqueDesc = cleanDesc
-                            val isHousehold = isHouseholdSelected || (type == "expense" && (
-                                AutoAccountingEngine.isHouseholdParty(party, learnedHouseholdNames) ||
-                                    AutoAccountingEngine.isHouseholdText("$description $category")
-                                ))
+                            val isHousehold = isHouseholdSelected && type == "expense"
                             val isSavings = !isHousehold && type == "expense" && (
                                 category.equals("Akiba", ignoreCase = true) ||
                                     category.equals("Savings", ignoreCase = true) ||
                                     detected.bucket == AutoBucket.SAVINGS
                                 )
+                            val wouldTriggerHouseholdHeuristic = !isHousehold && !isSavings && type == "expense" && (
+                                initial?.source == AutoAccountingEngine.HOUSEHOLD_SOURCE ||
+                                    AutoAccountingEngine.isHouseholdText("$finalUniqueDesc $category $cleanParty")
+                                )
                             val resolvedSource = when {
                                 isHousehold -> AutoAccountingEngine.HOUSEHOLD_SOURCE
                                 isSavings -> "savings"
-                                initial?.source == AutoAccountingEngine.HOUSEHOLD_SOURCE -> "manual"
+                                wouldTriggerHouseholdHeuristic -> AutoAccountingEngine.PERSONAL_EXPENSE_SOURCE
+                                initial?.source == AutoAccountingEngine.HOUSEHOLD_SOURCE -> AutoAccountingEngine.PERSONAL_EXPENSE_SOURCE
                                 else -> initial?.source ?: "manual"
                             }
                             val resolvedCategory = when {
                                 isHousehold -> category.ifBlank { AutoAccountingEngine.HOUSEHOLD_CATEGORY }
                                 isSavings -> "Akiba"
+                                category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+                                    category.equals("Bili ya Nyumbani", ignoreCase = true) -> "Matumizi mengine"
                                 else -> category
                             }
                             if (isPendingEntry && initial == null) {

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TableChart
@@ -82,6 +84,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
@@ -146,6 +150,8 @@ fun BillsScreen(
     onPayAllDueBills: () -> Unit = {},
     onScheduleNextMonth: (String) -> Unit,
     onDeleteBill: (String) -> Unit,
+    onSaveAutoExpense: (TransactionEntity) -> Unit = {},
+    onDeleteAutoExpense: (String) -> Unit = {},
     onSaveCategory: (TransactionCategoryEntity, String?) -> Unit = { _, _ -> },
     onDeleteCategory: (String) -> Unit = {},
     onRestoreDefaultCategories: () -> Unit = {},
@@ -158,6 +164,8 @@ fun BillsScreen(
     var showBillCategoryPop by remember { mutableStateOf(false) }
     var editingBill by remember { mutableStateOf<BillEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var editingAutoExpense by remember { mutableStateOf<BillLedgerEntry.AutoExpense?>(null) }
+    var pendingDeleteAutoTxnId by remember { mutableStateOf<String?>(null) }
     var showCategoryManager by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
@@ -337,28 +345,26 @@ fun BillsScreen(
 
             // 2-option Category Switcher inside the Bills tab: Household Bill vs Personal Bill
             item(key = "category_tabs", contentType = "category_tabs") {
-                OneUiSegmentedTabs(
-                    options = listOf(
-                        tr(
-                            language,
-                            "Bili ya Nyumbani (${comparison.householdCount})",
-                            "Household Bill (${comparison.householdCount})"
-                        ),
-                        tr(
-                            language,
-                            "Bili Binafsi (${comparison.personalCount})",
-                            "Personal Bill (${comparison.personalCount})"
-                        )
-                    ),
-                    selectedIndex = if (selectedCategoryTab == BillCategoryTab.HOUSEHOLD) 0 else 1,
-                    onSelect = { idx ->
-                        val nextTab = if (idx == 0) BillCategoryTab.HOUSEHOLD else BillCategoryTab.PERSONAL
-                        if (nextTab != selectedCategoryTab) {
-                            selectedCategoryTab = nextTab
+                BillScopeSegmentedSwitcher(
+                    isHouseholdSelected = selectedCategoryTab == BillCategoryTab.HOUSEHOLD,
+                    householdCount = comparison.householdCount,
+                    personalCount = comparison.personalCount,
+                    householdFirst = true,
+                    language = language,
+                    onSelectHousehold = {
+                        if (selectedCategoryTab != BillCategoryTab.HOUSEHOLD) {
+                            selectedCategoryTab = BillCategoryTab.HOUSEHOLD
                             billCategoryFilter = null
                         }
                     },
-                    testTags = listOf("bills_cat_household", "bills_cat_personal")
+                    onSelectPersonal = {
+                        if (selectedCategoryTab != BillCategoryTab.PERSONAL) {
+                            selectedCategoryTab = BillCategoryTab.PERSONAL
+                            billCategoryFilter = null
+                        }
+                    },
+                    householdTestTag = "bills_cat_household",
+                    personalTestTag = "bills_cat_personal"
                 )
             }
 
@@ -603,7 +609,45 @@ fun BillsScreen(
                                 AutoBillExpenseRowCard(
                                     entry = entry,
                                     currency = currency,
-                                    language = language
+                                    language = language,
+                                    onEdit = { editingAutoExpense = entry },
+                                    onQuickSwitchScope = {
+                                        val txn = entry.txn
+                                        val movingToPersonal = entry.tab == BillCategoryTab.HOUSEHOLD
+                                        val updatedTxn = if (movingToPersonal) {
+                                            val personalCats = buildAllBillCategories(
+                                                categories = categories,
+                                                prioritizeHousehold = false
+                                            )
+                                            val matchedPersonalCat = CategoryAnalyticsEngine.autoMatchCategoryForText(
+                                                inputText = "${txn.description} ${txn.party}".trim(),
+                                                categories = personalCats,
+                                                preferredType = "expense"
+                                            )?.category?.name
+                                            val safeCategory = when {
+                                                !matchedPersonalCat.isNullOrBlank() -> matchedPersonalCat
+                                                txn.category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+                                                    txn.category.equals("Bili ya Nyumbani", ignoreCase = true) ||
+                                                    txn.category.isBlank() -> FormatUtils.personalBillCategories.first()
+                                                else -> txn.category
+                                            }
+                                            txn.copy(
+                                                source = AutoAccountingEngine.PERSONAL_EXPENSE_SOURCE,
+                                                category = safeCategory
+                                            )
+                                        } else {
+                                            txn.copy(
+                                                source = AutoAccountingEngine.HOUSEHOLD_SOURCE,
+                                                category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                            )
+                                        }
+                                        onSaveAutoExpense(updatedTxn)
+                                        selectedCategoryTab = if (movingToPersonal) {
+                                            BillCategoryTab.PERSONAL
+                                        } else {
+                                            BillCategoryTab.HOUSEHOLD
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -643,8 +687,34 @@ fun BillsScreen(
             },
             onSave = { bill, feeOverride ->
                 onSaveBill(bill, feeOverride)
+                selectedCategoryTab = if (AutoAccountingEngine.isHouseholdBill(bill)) {
+                    BillCategoryTab.HOUSEHOLD
+                } else {
+                    BillCategoryTab.PERSONAL
+                }
                 showEditor = false
                 editingBill = null
+            }
+        )
+    }
+
+    editingAutoExpense?.let { autoEntry ->
+        AutoBillExpenseEditorDialog(
+            entry = autoEntry,
+            categories = categories,
+            knownParties = knownParties,
+            currency = currency,
+            language = language,
+            onOpenCategoryManager = { showCategoryManager = true },
+            onDismiss = { editingAutoExpense = null },
+            onRequestDelete = { txnId ->
+                editingAutoExpense = null
+                pendingDeleteAutoTxnId = txnId
+            },
+            onSave = { updatedTxn, targetTab ->
+                onSaveAutoExpense(updatedTxn)
+                selectedCategoryTab = targetTab
+                editingAutoExpense = null
             }
         )
     }
@@ -681,6 +751,224 @@ fun BillsScreen(
             onDismiss = { pendingDeleteId = null }
         )
     }
+
+    pendingDeleteAutoTxnId?.let { txnId ->
+        ConfirmActionDialog(
+            title = tr(language, "Futa muamala huu?", "Delete this auto bill?"),
+            message = tr(
+                language,
+                "Muamala huu wa matumizi utaondolewa kwenye Bili na Miamala.",
+                "This expense record will be removed from Bills and Transactions."
+            ),
+            confirmLabel = tr(language, "Futa", "Delete"),
+            cancelLabel = tr(language, "Ghairi", "Cancel"),
+            isDanger = true,
+            onConfirm = {
+                onDeleteAutoExpense(txnId)
+                pendingDeleteAutoTxnId = null
+            },
+            onDismiss = { pendingDeleteAutoTxnId = null }
+        )
+    }
+}
+
+@Composable
+internal fun BillScopeSegmentedSwitcher(
+    isHouseholdSelected: Boolean,
+    householdCount: Int?,
+    personalCount: Int?,
+    householdFirst: Boolean,
+    language: AppLanguage,
+    onSelectHousehold: () -> Unit,
+    onSelectPersonal: () -> Unit,
+    householdTestTag: String,
+    personalTestTag: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalMengiColors.current
+    val householdColors = bucketVisualColors(AutoBucket.HOUSEHOLD_BILL)
+    val personalColors = bucketVisualColors(AutoBucket.BILL)
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = if (colors.isDark) Color(0xFF121419) else Color(0xFFE8EBF1),
+        border = BorderStroke(1.dp, colors.cardBorder),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max)
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (householdFirst) {
+                BillScopeOptionPill(
+                    title = tr(language, "Bili ya Nyumbani", "Household Bill"),
+                    subtitle = householdCount?.let { tr(language, "$it bili", "$it bills") },
+                    icon = Icons.Rounded.Home,
+                    selected = isHouseholdSelected,
+                    accentDot = householdColors.dot,
+                    accentInk = householdColors.ink,
+                    accentSoftBg = householdColors.softBg,
+                    onClick = onSelectHousehold,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag(householdTestTag)
+                )
+                BillScopeOptionPill(
+                    title = tr(language, "Bili Binafsi", "Personal Bill"),
+                    subtitle = personalCount?.let { tr(language, "$it bili", "$it bills") },
+                    icon = Icons.Rounded.Person,
+                    selected = !isHouseholdSelected,
+                    accentDot = personalColors.dot,
+                    accentInk = personalColors.ink,
+                    accentSoftBg = personalColors.softBg,
+                    onClick = onSelectPersonal,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag(personalTestTag)
+                )
+            } else {
+                BillScopeOptionPill(
+                    title = tr(language, "Bili Binafsi", "Personal Bill"),
+                    subtitle = personalCount?.let { tr(language, "$it bili", "$it bills") },
+                    icon = Icons.Rounded.Person,
+                    selected = !isHouseholdSelected,
+                    accentDot = personalColors.dot,
+                    accentInk = personalColors.ink,
+                    accentSoftBg = personalColors.softBg,
+                    onClick = onSelectPersonal,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag(personalTestTag)
+                )
+                BillScopeOptionPill(
+                    title = tr(language, "Bili ya Nyumbani", "Household Bill"),
+                    subtitle = householdCount?.let { tr(language, "$it bili", "$it bills") },
+                    icon = Icons.Rounded.Home,
+                    selected = isHouseholdSelected,
+                    accentDot = householdColors.dot,
+                    accentInk = householdColors.ink,
+                    accentSoftBg = householdColors.softBg,
+                    onClick = onSelectHousehold,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag(householdTestTag)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BillScopeOptionPill(
+    title: String,
+    subtitle: String?,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    accentDot: Color,
+    accentInk: Color,
+    accentSoftBg: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalMengiColors.current
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected && colors.isDark -> Color(0xFF252934)
+            selected -> Color(0xFFFFFFFF)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(200),
+        label = "bill_scope_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            selected -> accentDot.copy(alpha = if (colors.isDark) 0.78f else 0.85f)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(200),
+        label = "bill_scope_border"
+    )
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(17.dp),
+        color = bgColor,
+        border = if (selected) BorderStroke(1.2.dp, borderColor) else null,
+        shadowElevation = if (selected && !colors.isDark) 1.5.dp else 0.dp,
+        modifier = modifier.heightIn(min = 52.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (selected) accentSoftBg else accentDot.copy(alpha = if (colors.isDark) 0.14f else 0.12f)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) {
+                        if (colors.isDark) accentDot else accentInk
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.5.sp,
+                        lineHeight = 17.sp,
+                        letterSpacing = 0.sp
+                    ),
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.5.sp,
+                            lineHeight = 14.sp
+                        ),
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) accentInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -688,7 +976,7 @@ fun BillsScreen(
  * Keeps the active bill scope's most common categories first for fast picking, then appends every
  * remaining bill, expense, default, and user-created category so no category is ever hidden.
  */
-private fun buildAllBillCategories(
+internal fun buildAllBillCategories(
     categories: List<TransactionCategoryEntity>,
     prioritizeHousehold: Boolean
 ): List<TransactionCategoryEntity> {
@@ -698,9 +986,16 @@ private fun buildAllBillCategories(
     val result = mutableListOf<TransactionCategoryEntity>()
     val byName = (defaultAll + dbAll).associateBy { it.name.trim().lowercase(Locale.ROOT) }
 
+    fun isHouseholdOnlyCategory(rawName: String): Boolean {
+        val clean = rawName.trim()
+        return clean.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+            clean.equals("Bili ya Nyumbani", ignoreCase = true)
+    }
+
     fun addByName(name: String, fallbackColor: String) {
         val clean = name.trim()
         if (clean.isBlank()) return
+        if (!prioritizeHousehold && isHouseholdOnlyCategory(clean)) return
         val key = clean.lowercase(Locale.ROOT)
         if (key !in seen) {
             seen += key
@@ -722,17 +1017,17 @@ private fun buildAllBillCategories(
     FormatUtils.billCategories.forEach { addByName(it, "#475569") }
     FormatUtils.expenseCategories.forEach { addByName(it, "#64748B") }
 
-    // Include ALL user-created and default categories (expense + any custom/other categories)
+    // Include ALL user-created and default categories (excluding Household-only category when editing Personal Bill)
     dbAll.forEach { cat ->
         val key = cat.name.trim().lowercase(Locale.ROOT)
-        if (key.isNotBlank() && key !in seen) {
+        if (key.isNotBlank() && key !in seen && (prioritizeHousehold || !isHouseholdOnlyCategory(cat.name))) {
             seen += key
             result += cat
         }
     }
     defaultAll.forEach { cat ->
         val key = cat.name.trim().lowercase(Locale.ROOT)
-        if (key.isNotBlank() && key !in seen) {
+        if (key.isNotBlank() && key !in seen && (prioritizeHousehold || !isHouseholdOnlyCategory(cat.name))) {
             seen += key
             result += cat
         }
@@ -1272,24 +1567,29 @@ private fun BillEditorSheet(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OneUiSegmentedTabs(
-                        options = listOf(
-                            tr(language, "Bili Binafsi", "Personal Bill"),
-                            tr(language, "Bili ya Nyumbani", "Household Bill")
-                        ),
-                        selectedIndex = if (isHouseholdBill) 1 else 0,
-                        onSelect = { idx ->
-                            val homeSelected = idx == 1
-                            isHouseholdBill = homeSelected
+                    BillScopeSegmentedSwitcher(
+                        isHouseholdSelected = isHouseholdBill,
+                        householdCount = null,
+                        personalCount = null,
+                        householdFirst = false,
+                        language = language,
+                        onSelectHousehold = {
+                            isHouseholdBill = true
                             if (category.isBlank()) {
-                                category = if (homeSelected) {
-                                    FormatUtils.householdBillCategories.first()
-                                } else {
-                                    FormatUtils.personalBillCategories.first()
-                                }
+                                category = FormatUtils.householdBillCategories.first()
                             }
                         },
-                        testTags = listOf("bill_type_personal", "bill_type_household")
+                        onSelectPersonal = {
+                            isHouseholdBill = false
+                            if (category.isBlank() ||
+                                category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+                                category.equals("Bili ya Nyumbani", ignoreCase = true)
+                            ) {
+                                category = FormatUtils.personalBillCategories.first()
+                            }
+                        },
+                        householdTestTag = "bill_type_household",
+                        personalTestTag = "bill_type_personal"
                     )
 
                     // Scoped Quick Bill Templates Strip (stays strictly inside selected Household vs Personal tab)
@@ -1451,9 +1751,6 @@ private fun BillEditorSheet(
                                         category = FormatUtils.personalBillCategories.first()
                                     }
                                 }
-                                AutoAccountingEngine.isHouseholdParty(newVal, learnedHouseholdNames) -> {
-                                    isHouseholdBill = true
-                                }
                             }
                         },
                         label = { Text(tr(language, "Mpokeaji (hiari)", "Payee / Recipient (optional)"), style = MaterialTheme.typography.labelSmall) },
@@ -1469,11 +1766,8 @@ private fun BillEditorSheet(
                         knownParties = knownParties,
                         language = language,
                         onSelectParty = { selected ->
+                            // Always keep the user's explicit Personal/Household Bill choice — never force Household
                             payee = selected.name
-                            if (selected.role == PartyRole.HOUSEHOLD) {
-                                isHouseholdBill = true
-                                if (name.isBlank()) name = tr(language, "Bili ya Nyumbani", "Household Bill")
-                            }
                         }
                     )
 
@@ -1675,3 +1969,4 @@ private fun BillEditorSheet(
         }
     }
 }
+

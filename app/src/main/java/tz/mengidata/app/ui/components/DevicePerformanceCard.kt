@@ -19,13 +19,10 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -102,7 +99,11 @@ fun DevicePerformanceSettingsCard(
         }
     }
 
-    val activeBadgeText = "Auto · ${profile.resolvedTier.shortLabel(language)}"
+    val activeBadgeText = if (profile.selectedMode == PerformanceModePreference.AUTO) {
+        "Auto · ${profile.resolvedTier.shortLabel(language)}"
+    } else {
+        profile.selectedMode.label(language)
+    }
 
     val ramText = String.format(
         Locale.US,
@@ -311,62 +312,61 @@ fun DevicePerformanceSettingsCard(
 
         Spacer(Modifier.height(12.dp))
 
-        // Automatic Android Device & System Sync Status Panel (replaces manual mode selector)
+        // Interactive Performance Mode Switcher (Auto / Eco / Balanced / High)
+        val perfModes = listOf(
+            PerformanceModePreference.AUTO,
+            PerformanceModePreference.ECO,
+            PerformanceModePreference.BALANCED,
+            PerformanceModePreference.HIGH
+        )
+        OneUiSegmentedTabs(
+            options = perfModes.map { it.label(language) },
+            selectedIndex = perfModes.indexOf(profile.selectedMode).coerceAtLeast(0),
+            onSelect = { idx -> onSelectMode(perfModes[idx]) },
+            testTags = perfModes.map { "perf_mode_${it.key}" }
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        // System Status & Health Strip
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("perf_mode_auto_android_status")
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(tierBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = tr(language, "Kiotomatiki na Android", "Auto Android Sync"),
-                            tint = tierFg,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr(
-                                language,
-                                "Kiotomatiki · Mfumo wa Android",
-                                "Automatic · Android System Sync"
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = profile.resolvedTier.label(language),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = tierFg
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = tierFg,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = profile.resolvedTier.label(language),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Surface(
                         shape = CircleShape,
                         color = colors.incomeSoft
                     ) {
                         Text(
-                            text = "v${BuildConfig.VERSION_NAME} · AUTO",
+                            text = "v${BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = colors.income,
@@ -375,11 +375,7 @@ fun DevicePerformanceSettingsCard(
                     }
                 }
 
-                val dbStatusLabel = if (systemHealth.dbIntegrityOk) {
-                    tr(language, "SQLite OK", "SQLite OK")
-                } else {
-                    tr(language, "SQLite Kagua", "SQLite Check")
-                }
+                val dbStatusLabel = if (systemHealth.dbIntegrityOk) "SQLite OK" else tr(language, "SQLite Kagua", "SQLite Check")
                 val dbSizeLabel = if (systemHealth.dbSizeKb >= 1024L) {
                     String.format(Locale.US, "%.1fMB", systemHealth.dbSizeKb / 1024.0)
                 } else if (systemHealth.dbSizeKb > 0L) {
@@ -389,8 +385,8 @@ fun DevicePerformanceSettingsCard(
                 }
                 val healthSummaryLine = tr(
                     language,
-                    "Afya ya Mfumo: ${systemHealth.overallScore}% · $dbStatusLabel ($dbSizeLabel) · Backup ${systemHealth.activeBackupLayers}×",
-                    "System Health: ${systemHealth.overallScore}% · $dbStatusLabel ($dbSizeLabel) · ${systemHealth.activeBackupLayers}× Backup"
+                    "Afya: ${systemHealth.overallScore}% · $dbStatusLabel ($dbSizeLabel) · Backup ${systemHealth.activeBackupLayers}×",
+                    "Health: ${systemHealth.overallScore}% · $dbStatusLabel ($dbSizeLabel) · ${systemHealth.activeBackupLayers}× Backup"
                 )
                 Row(
                     modifier = Modifier
@@ -415,85 +411,6 @@ fun DevicePerformanceSettingsCard(
                     )
                 }
             }
-        }
-
-        // Last real optimization report banner (shown immediately after running Optimize Now)
-        if (lastOptimizationReport != null) {
-            Spacer(Modifier.height(8.dp))
-            val freedKb = (lastOptimizationReport.freedCacheBytes / 1024L).coerceAtLeast(0L)
-            val freedLabel = if (freedKb >= 1024L) {
-                String.format(Locale.US, "%.1f MB", freedKb / 1024.0)
-            } else {
-                "$freedKb KB"
-            }
-            val latencyStr = String.format(Locale.US, "%.1f ms", lastOptimizationReport.dbLatencyMs)
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = colors.incomeSoft,
-                border = BorderStroke(1.dp, colors.income.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = colors.income,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = tr(
-                            language,
-                            "Imeboreshwa: DB $latencyStr · WAL & Index OK · ${lastOptimizationReport.appliedRefreshHz}Hz · Cache $freedLabel" +
-                                if (lastOptimizationReport.reclaimedHeapMb > 0) " · RAM +${lastOptimizationReport.reclaimedHeapMb}MB" else "",
-                            "Tuned: DB $latencyStr · WAL & Index OK · ${lastOptimizationReport.appliedRefreshHz}Hz · Cache $freedLabel" +
-                                if (lastOptimizationReport.reclaimedHeapMb > 0) " · RAM +${lastOptimizationReport.reclaimedHeapMb}MB" else ""
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.income
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        FilledTonalButton(
-            onClick = onOptimizeNow,
-            enabled = !isOptimizing,
-            shape = CircleShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .testTag("settings_optimize_system_btn")
-        ) {
-            if (isOptimizing) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.CleaningServices,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (isOptimizing) {
-                    tr(language, "Inaboresha...", "Optimizing...")
-                } else {
-                    tr(language, "Boresha Sasa", "Optimize Now")
-                },
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

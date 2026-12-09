@@ -115,10 +115,13 @@ data class OptimizationReport(
     val freedCacheBytes: Long = 0L,
     val reclaimedHeapMb: Int = 0,
     val dbLatencyMs: Double = 0.0,
+    val dbIntegrityOk: Boolean = true,
     val walCheckpointed: Boolean = false,
     val appliedRefreshHz: Int = 60,
     val appliedDbCacheMb: Int = 6,
     val appliedDbMmapMb: Int = 16,
+    val repairedRecordsCount: Int = 0,
+    val backupSynced: Boolean = false,
     val resolvedTier: DevicePerformanceTier = DevicePerformanceTier.BALANCED,
     val completedAtMillis: Long = System.currentTimeMillis()
 )
@@ -520,14 +523,25 @@ object DevicePerformanceEngine {
      * Safely trims stale temporary cache files (partial downloads, old temp PDFs, image cache)
      * without touching user databases, backups, or preferences. Returns freed bytes.
      */
-    fun clearSafeTempCaches(context: Context): Long {
+    fun clearSafeTempCaches(
+        context: Context,
+        preserveUpdateApks: Boolean = false
+    ): Long {
         var freedBytes = 0L
-        val cacheDir = context.applicationContext.cacheDir ?: return 0L
-        val safeSubDirs = listOf("temp_pdf", "shared_pdfs", "mengidata_updates", "image_cache", "http_cache")
+        val cacheDir = runCatching { context.applicationContext.cacheDir }.getOrNull() ?: return 0L
+        val safeSubDirs = buildList {
+            add("temp_pdf")
+            add("shared_pdfs")
+            if (!preserveUpdateApks) add("mengidata_updates")
+            add("image_cache")
+            add("http_cache")
+        }
+        val recentCutoffMs = System.currentTimeMillis() - 10L * 60L * 1000L
         for (dirName in safeSubDirs) {
             val dir = File(cacheDir, dirName)
             if (dir.exists() && dir.isDirectory) {
-                freedBytes += deleteDirectoryContents(dir)
+                val skipRecentApk = dirName == "mengidata_updates"
+                freedBytes += deleteDirectoryContents(dir, skipRecentApkCutoffMs = if (skipRecentApk) recentCutoffMs else 0L)
             }
         }
         cacheDir.listFiles()?.forEach { file ->
@@ -541,16 +555,23 @@ object DevicePerformanceEngine {
         return freedBytes
     }
 
-    private fun deleteDirectoryContents(dir: File): Long {
+    private fun deleteDirectoryContents(dir: File, skipRecentApkCutoffMs: Long = 0L): Long {
         var freed = 0L
         dir.listFiles()?.forEach { child ->
             if (child.isDirectory) {
-                freed += deleteDirectoryContents(child)
-                runCatching { child.delete() }
+                freed += deleteDirectoryContents(child, skipRecentApkCutoffMs)
+                runCatching {
+                    if (child.listFiles()?.isEmpty() == true) child.delete()
+                }
             } else if (child.isFile) {
-                val size = child.length()
-                if (runCatching { child.delete() }.getOrDefault(false)) {
-                    freed += size
+                val isProtectedApk = skipRecentApkCutoffMs > 0L &&
+                    child.name.endsWith(".apk", ignoreCase = true) &&
+                    child.lastModified() >= skipRecentApkCutoffMs
+                if (!isProtectedApk) {
+                    val size = child.length()
+                    if (runCatching { child.delete() }.getOrDefault(false)) {
+                        freed += size
+                    }
                 }
             }
         }

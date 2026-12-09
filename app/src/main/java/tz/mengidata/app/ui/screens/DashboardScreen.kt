@@ -432,7 +432,15 @@ fun DashboardScreen(
                                             label = tr(language, "Akiba", "Savings"),
                                             amount = metrics.periodSavingsOutflow,
                                             currency = currency,
-                                            masked = privacyMaskEnabled
+                                            masked = privacyMaskEnabled,
+                                            subtitle = if (!privacyMaskEnabled &&
+                                                metrics.totalSavings > 0.005 &&
+                                                kotlin.math.abs(metrics.totalSavings - metrics.periodSavingsOutflow) > 0.005
+                                            ) {
+                                                "${tr(language, "Jumla", "Vault")}: ${FormatUtils.formatCompactMoney(metrics.totalSavings, currency)}"
+                                            } else {
+                                                null
+                                            }
                                         )
                                     }
                                 }
@@ -917,7 +925,8 @@ private fun HeroBreakdownCell(
     label: String,
     amount: Double,
     currency: String,
-    masked: Boolean = false
+    masked: Boolean = false,
+    subtitle: String? = null
 ) {
     val isDark = LocalMengiColors.current.isDark
     Column(
@@ -940,5 +949,15 @@ private fun HeroBreakdownCell(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = if (isDark) Color(0xFF8C94A6) else Color(0xFFADB6C7),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

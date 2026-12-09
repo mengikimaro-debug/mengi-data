@@ -13,6 +13,12 @@ import tz.mengidata.app.system.PerformanceModePreference
 class AppPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    private inline fun safeEdit(block: android.content.SharedPreferences.Editor.() -> Unit) {
+        runCatching {
+            prefs.edit().apply(block).apply()
+        }
+    }
+
     private fun safeGetString(key: String, default: String): String =
         runCatching { prefs.getString(key, default) ?: default }.getOrDefault(default)
 
@@ -49,7 +55,9 @@ class AppPreferences(context: Context) {
     private val _highContrastEnabled = MutableStateFlow(safeGetBoolean(KEY_HIGH_CONTRAST, false))
     val highContrastEnabled: StateFlow<Boolean> = _highContrastEnabled.asStateFlow()
 
-    private val _performanceMode = MutableStateFlow(PerformanceModePreference.AUTO)
+    private val _performanceMode = MutableStateFlow(
+        PerformanceModePreference.fromKey(safeGetString(KEY_PERFORMANCE_MODE, PerformanceModePreference.AUTO.key))
+    )
     val performanceMode: StateFlow<PerformanceModePreference> = _performanceMode.asStateFlow()
 
     private val _language = MutableStateFlow(
@@ -137,9 +145,8 @@ class AppPreferences(context: Context) {
     }
 
     fun setPerformanceMode(mode: PerformanceModePreference) {
-        // Always synced automatically with the Android device & OS
-        prefs.edit().putString(KEY_PERFORMANCE_MODE, PerformanceModePreference.AUTO.key).apply()
-        _performanceMode.value = PerformanceModePreference.AUTO
+        safeEdit { putString(KEY_PERFORMANCE_MODE, mode.key) }
+        _performanceMode.value = mode
     }
 
     fun setLanguage(lang: AppLanguage) {

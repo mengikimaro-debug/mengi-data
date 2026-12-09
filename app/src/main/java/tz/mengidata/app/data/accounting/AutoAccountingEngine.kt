@@ -171,6 +171,7 @@ object AutoAccountingEngine {
 
     const val HOUSEHOLD_CATEGORY = "Household Bill"
     const val HOUSEHOLD_SOURCE = "household"
+    const val PERSONAL_EXPENSE_SOURCE = "personal_expense"
     const val BILL_SCOPE_AUTO = ""
     const val BILL_SCOPE_HOUSEHOLD = "household"
     const val BILL_SCOPE_PERSONAL = "personal"
@@ -574,12 +575,12 @@ object AutoAccountingEngine {
      */
     fun isHouseholdTransaction(txn: TransactionEntity): Boolean {
         if (txn.isIncome) return false
+        // Explicit user-chosen Personal expense or Personal bill ALWAYS overrides household text/category heuristics
+        if (txn.source == PERSONAL_EXPENSE_SOURCE || txn.source == "bill") return false
         if (txn.source == HOUSEHOLD_SOURCE) return true
         if (txn.category.equals(HOUSEHOLD_CATEGORY, ignoreCase = true) ||
             txn.category.equals("Bili ya Nyumbani", ignoreCase = true)
         ) return true
-        // Explicit Personal bills sync with source == "bill" — never misclassify them as Household
-        if (txn.source == "bill") return false
         return isHouseholdText("${txn.description} ${txn.category} ${txn.party}")
     }
 

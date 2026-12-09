@@ -171,6 +171,9 @@ fun HubScreen(
                 PremiumReveal(delayMillis = 0) {
                     OneUiSavingsVaultSummaryCard(
                         goals = savingsGoals,
+                        totalRecordsCount = savingsLogs.size,
+                        activeGoalsCount = activeGoalsCount,
+                        completedGoalsCount = completedGoalsCount,
                         currency = currency,
                         language = language
                     )
@@ -386,6 +389,9 @@ fun HubScreen(
 @Composable
 private fun OneUiSavingsVaultSummaryCard(
     goals: List<SavingsGoalEntity>,
+    totalRecordsCount: Int,
+    activeGoalsCount: Int,
+    completedGoalsCount: Int,
     currency: String,
     language: AppLanguage
 ) {
@@ -487,6 +493,45 @@ private fun OneUiSavingsVaultSummaryCard(
                         fontWeight = FontWeight.SemiBold,
                         color = if (colors.isDark) Color(0xFFB6C3D2) else Color(0xFFCFD9E6)
                     )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = if (colors.isDark) Color(0xFF9EA6B8) else Color(0xFFD0D4DE),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = tr(
+                                language,
+                                "Rekodi $totalRecordsCount za miezi yote · Hubadilika lengo likitimia",
+                                "$totalRecordsCount records across all months · Changes only at completion"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (colors.isDark) Color(0xFF9EA6B8) else Color(0xFFD0D4DE),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (goals.isNotEmpty()) {
+                        Text(
+                            text = "$activeGoalsCount/$completedGoalsCount",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (colors.isDark) Color(0xFFB6C3D2) else Color(0xFFCFD9E6),
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
                 }
             }
         }
@@ -622,6 +667,17 @@ private fun OneUiSavingsGoalCard(
                         language,
                         "Kasi ya kufikia lengo: ${FormatUtils.formatCompactMoney(monthlyPace, currency)}/mwezi · siku $daysLeft zimebaki",
                         "Target pace: ${FormatUtils.formatCompactMoney(monthlyPace, currency)}/mo · $daysLeft days left"
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.savings
+                )
+            } else {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = tr(
+                        language,
+                        "Lengo linaendelea · rekodi zote za miezi iliyopita zipo hadi litimie",
+                        "Goal stays active · all past months' records remain until completed"
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.savings
@@ -928,15 +984,45 @@ private fun SavingsGoalEditorSheet(
                             colors = oneUiTextFieldColors(),
                             modifier = Modifier.weight(1f)
                         )
+                        val lockExistingBalance = initial != null && !SavingsRecordEngine.isGoalCompleted(initial)
                         OutlinedTextField(
                             value = currentText,
-                            onValueChange = { currentText = it.filter { c -> c.isDigit() || c == '.' } },
-                            label = { Text(tr(language, "Kiasi cha sasa", "Current")) },
+                            onValueChange = { if (!lockExistingBalance) currentText = it.filter { c -> c.isDigit() || c == '.' } },
+                            readOnly = lockExistingBalance,
+                            label = {
+                                Text(
+                                    if (lockExistingBalance) {
+                                        tr(language, "Imelindwa", "Locked")
+                                    } else {
+                                        tr(language, "Kiasi cha sasa", "Current")
+                                    }
+                                )
+                            },
+                            trailingIcon = if (lockExistingBalance) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = tr(language, "Salio limelindwa", "Balance protected"),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             shape = OneUiFieldShape,
                             colors = oneUiTextFieldColors(),
                             modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (initial != null && !SavingsRecordEngine.isGoalCompleted(initial)) {
+                        Text(
+                            text = tr(
+                                language,
+                                "Tumia Weka/Toa kubadili salio; rekodi za akiba hubaki hadi lengo litimie.",
+                                "Use Deposit/Withdraw to update balance; savings records stay locked until completion."
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.savings
                         )
                     }
                     OutlinedTextField(

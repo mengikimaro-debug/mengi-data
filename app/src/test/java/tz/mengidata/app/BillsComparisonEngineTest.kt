@@ -378,4 +378,94 @@ class BillsComparisonEngineTest {
         assertEquals(95_000.0, dec.availableMonths[0].combinedTotal, 0.01)
         assertEquals(390_000.0, dec.availableMonths[1].combinedTotal, 0.01)
     }
+
+    @Test
+    fun explicitPersonalBillAndEditedAutoExpenseAreNeverForcedIntoHousehold() {
+        val today = "2026-12-09"
+
+        // 1. Personal Bill with household-sounding name & payee MUST stay strictly Personal
+        val personalBillWithHomeWords = BillEntity(
+            id = "b_pers_override",
+            name = "LUKU Nyumbani Ofisi",
+            category = "Umeme & maji",
+            payee = "Mama Nyumbani",
+            amount = 65_000.0,
+            dueDate = today,
+            paid = true,
+            paidDate = today,
+            linkedTxnId = "txn_b_pers_override",
+            billScope = AutoAccountingEngine.BILL_SCOPE_PERSONAL
+        )
+        val linkedPersonalBillTxn = TransactionEntity(
+            id = "txn_b_pers_override",
+            type = "expense",
+            date = today,
+            description = "Malipo: LUKU Nyumbani Ofisi",
+            party = "Mama Nyumbani",
+            category = "Umeme & maji",
+            amount = 65_000.0,
+            source = "bill",
+            linkedId = "b_pers_override"
+        )
+        assertFalse(AutoAccountingEngine.isHouseholdBill(personalBillWithHomeWords))
+        assertFalse(AutoAccountingEngine.isHouseholdTransaction(linkedPersonalBillTxn))
+
+        // 2. AutoExpense moved from Household -> Personal via PERSONAL_EXPENSE_SOURCE MUST stay Personal
+        //    even if description/party still contain "Nyumbani" / "Home" / "Mama"
+        val autoMovedToPersonal = TransactionEntity(
+            id = "txn_auto_personal",
+            type = "expense",
+            date = today,
+            description = "Pesa ya home & maji",
+            party = "Mama",
+            category = "Umeme & maji",
+            amount = 35_000.0,
+            source = AutoAccountingEngine.PERSONAL_EXPENSE_SOURCE
+        )
+        assertFalse(AutoAccountingEngine.isHouseholdTransaction(autoMovedToPersonal))
+
+        // 3. AutoExpense moved to Household via HOUSEHOLD_SOURCE MUST stay Household
+        val autoMovedToHousehold = TransactionEntity(
+            id = "txn_auto_household",
+            type = "expense",
+            date = today,
+            description = "Usafiri wa soko",
+            party = "Dereva",
+            category = AutoAccountingEngine.HOUSEHOLD_CATEGORY,
+            amount = 20_000.0,
+            source = AutoAccountingEngine.HOUSEHOLD_SOURCE
+        )
+        assertTrue(AutoAccountingEngine.isHouseholdTransaction(autoMovedToHousehold))
+
+        val summary = BillsComparisonEngine.analyze(
+            bills = listOf(personalBillWithHomeWords),
+            transactions = listOf(linkedPersonalBillTxn, autoMovedToPersonal, autoMovedToHousehold),
+            todayIso = today,
+            monthKey = "2026-12"
+        )
+
+        // Personal has 65k bill + 35k edited auto expense = 100k (linkedPersonalBillTxn NOT double-counted)
+        assertEquals(100_000.0, summary.personalTotal, 0.01)
+        assertEquals(2, summary.personalCount)
+        assertEquals(1, summary.personalAutoCount)
+
+        // Household has ONLY the 20k household auto expense
+        assertEquals(20_000.0, summary.householdTotal, 0.01)
+        assertEquals(1, summary.householdCount)
+        assertEquals(1, summary.householdAutoCount)
+
+        // Verify zero-loss accounting stays 100% consistent (totalMoneyOut = 120k, household = 20k, bills = 65k, direct = 35k)
+        val zeroLoss = AutoAccountingEngine.computeZeroLossSummary(
+            transactions = listOf(linkedPersonalBillTxn, autoMovedToPersonal, autoMovedToHousehold),
+            bills = listOf(personalBillWithHomeWords),
+            invoices = emptyList(),
+            savingsGoals = emptyList(),
+            savingsLogs = emptyList()
+        )
+        assertEquals(20_000.0, zeroLoss.totalHouseholdBills, 0.01)
+        assertEquals(65_000.0, zeroLoss.totalBillsPaid, 0.01)
+        assertEquals(35_000.0, zeroLoss.totalDirectExpenses, 0.01)
+        assertEquals(120_000.0, zeroLoss.totalMoneyOut, 0.01)
+    }
 }
+

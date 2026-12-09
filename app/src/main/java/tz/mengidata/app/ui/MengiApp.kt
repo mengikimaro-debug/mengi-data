@@ -1580,6 +1580,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onPayAllDueBills = viewModel::payAllDueBills,
                                             onScheduleNextMonth = viewModel::scheduleNextRecurringBill,
                                             onDeleteBill = viewModel::deleteBill,
+                                            onSaveAutoExpense = { txn -> viewModel.saveTransaction(txn) },
+                                            onDeleteAutoExpense = viewModel::deleteTransaction,
                                             onSaveCategory = viewModel::saveCategory,
                                             onDeleteCategory = { viewModel.deleteCategory(it) },
                                             onRestoreDefaultCategories = viewModel::restoreDefaultCategories,

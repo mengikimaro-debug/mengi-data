@@ -422,6 +422,7 @@ fun SettingsScreen(
                                     }
                                     FilledTonalButton(
                                         onClick = onReconcileLedger,
+                                        enabled = !isOptimizingPerformance,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = Color(0xFF1D2028),
@@ -440,6 +441,79 @@ fun SettingsScreen(
                                             maxLines = 1,
                                             fontWeight = FontWeight.Bold
                                         )
+                                    }
+                                }
+
+                                if (lastOptimizationReport != null) {
+                                    val optTime = remember(lastOptimizationReport.completedAtMillis) {
+                                        SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+                                            .format(Date(lastOptimizationReport.completedAtMillis))
+                                    }
+                                    val freedKb = (lastOptimizationReport.freedCacheBytes / 1024L).coerceAtLeast(0L)
+                                    val freedLabel = if (freedKb >= 1024L) {
+                                        String.format(Locale.US, "%.1f MB", freedKb / 1024.0)
+                                    } else {
+                                        "$freedKb KB"
+                                    }
+                                    val latencyStr = String.format(Locale.US, "%.1f ms", lastOptimizationReport.dbLatencyMs)
+                                    val dbOk = lastOptimizationReport.dbIntegrityOk
+                                    val statusBits = buildList {
+                                        add(if (dbOk) "DB $latencyStr" else tr(language, "DB Kagua ($latencyStr)", "DB Check ($latencyStr)"))
+                                        add("Cache $freedLabel")
+                                        if (lastOptimizationReport.repairedRecordsCount > 0) {
+                                            add(tr(language, "${lastOptimizationReport.repairedRecordsCount} zimesawazishwa", "${lastOptimizationReport.repairedRecordsCount} repaired"))
+                                        } else {
+                                            add(tr(language, "Salio & Akiba OK", "Ledger & Savings OK"))
+                                        }
+                                        if (lastOptimizationReport.backupSynced) {
+                                            add("Backup OK")
+                                        }
+                                    }.joinToString(" · ")
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (dbOk) Color(0xFF15201D) else Color(0xFF261E14),
+                                        border = BorderStroke(1.dp, if (dbOk) Color(0xFF2B4A41) else Color(0xFF5C4320)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("settings_hero_optimization_proof")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (dbOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                                contentDescription = null,
+                                                tint = if (dbOk) Color(0xFF6EE7B7) else Color(0xFFFBBF24),
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = if (dbOk) {
+                                                        tr(
+                                                            language,
+                                                            "Maboresho yamekamilika ($optTime)",
+                                                            "System optimized ($optTime)"
+                                                        )
+                                                    } else {
+                                                        tr(
+                                                            language,
+                                                            "Maboresho yamekamilika — Kagua DB ($optTime)",
+                                                            "Optimization finished — Check DB ($optTime)"
+                                                        )
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (dbOk) Color(0xFFD1FAE5) else Color(0xFFFEF3C7)
+                                                )
+                                                Text(
+                                                    text = statusBits,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (dbOk) Color(0xFFA7F3D0) else Color(0xFFFDE68A)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -489,7 +563,7 @@ fun SettingsScreen(
                             )
                             if (!themeState.dynamicColorSupported) {
                                 Text(
-                                    text = "Android 13+",
+                                    text = "Android 12+",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -755,82 +829,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 1C. Official Copyright & Anti-Clone Protection Card
-            item(key = "copyright_ip_card") {
-                MengiCard(modifier = Modifier.testTag("settings_copyright_card")) {
-                    OneUiSettingsSectionHeader(
-                        icon = Icons.Rounded.Copyright,
-                        iconBg = colors.incomeSoft,
-                        iconTint = colors.income,
-                        title = tr(language, "Hatimiliki", "Copyright"),
-                        badge = {
-                            StatusPill(
-                                text = if (copyrightIntegrity.isAuthentic) {
-                                    tr(language, "Halisi", "Authentic")
-                                } else {
-                                    tr(language, "Onyo", "Alert")
-                                },
-                                containerColor = if (copyrightIntegrity.isAuthentic) colors.incomeSoft else colors.expenseSoft,
-                                contentColor = if (copyrightIntegrity.isAuthentic) colors.income else colors.expense
-                            )
-                        }
-                    )
-
-                    Spacer(Modifier.height(12.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.subtleSurface,
-                        border = BorderStroke(1.dp, colors.cardBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "• ${tr(language, "Mmiliki", "Owner")}: ${CopyrightVault.COPYRIGHT_HOLDER} (${CopyrightVault.REGISTRATION_CODE})",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "• ${tr(language, "Package ID Halisi", "Package ID")}: ${copyrightIntegrity.installedPackageId}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "• ${tr(language, "Muhuri wa Umiliki", "Ownership Seal")}: ${copyrightIntegrity.ownershipSeal}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "• ${tr(language, "Cheti cha Saini", "Cert SHA-256")}: ${copyrightIntegrity.signingCertShort}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    OutlinedButton(
-                        onClick = onCopyCopyrightCertificate,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("settings_copy_copyright_btn")
-                    ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(8.dp))
-                        Text(
-                            text = tr(language, "Nakili Hati ya Hatimiliki", "Copy Copyright Certificate"),
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
+            // Copyright & Anti-Clone certificate lives cleanly inside About App to keep Settings uncluttered.
 
             // 2. Automatic Phone Storage Backup & Zero-Loss Vault Card
             item(key = "database_phone_storage_card") {
@@ -856,17 +855,36 @@ fun SettingsScreen(
                         title = tr(language, "Hifadhi ya Data", "Data Backup"),
                         badge = {
                             StatusPill(
-                                text = if (phoneStorageStatus.isSyncingNow) {
-                                    tr(language, "Inahifadhi...", "Syncing...")
-                                } else {
-                                    tr(language, "Auto", "Auto")
+                                text = when {
+                                    phoneStorageStatus.isSyncingNow -> tr(language, "Inahifadhi...", "Syncing...")
+                                    autoPhoneBackupEnabled -> tr(language, "Auto ON", "Auto ON")
+                                    else -> tr(language, "Mkono", "Manual")
                                 },
-                                containerColor = colors.incomeSoft,
-                                contentColor = colors.income
+                                containerColor = if (autoPhoneBackupEnabled || phoneStorageStatus.isSyncingNow) colors.incomeSoft else colors.subtleSurface,
+                                contentColor = if (autoPhoneBackupEnabled || phoneStorageStatus.isSyncingNow) colors.income else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     )
                     Spacer(Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = tr(language, "Hifadhi Kiotomatiki", "Auto Phone Backup"),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp)
+                        )
+                        Switch(
+                            checked = autoPhoneBackupEnabled,
+                            onCheckedChange = onSetAutoPhoneBackup,
+                            modifier = Modifier.testTag("auto_phone_backup_switch")
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
 
                     // Compact Read-Only Vault Summary
                     Surface(
@@ -1090,18 +1108,6 @@ fun SettingsScreen(
                         }
 
                         HorizontalDivider(color = colors.cardBorder, modifier = Modifier.padding(vertical = 4.dp))
-
-                        FilledTonalButton(
-                            onClick = onReconcileLedger,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("reconcile_ledger_btn")
-                        ) {
-                            Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.size(8.dp))
-                            Text(tr(language, "Kagua Salio", "Verify Ledger"))
-                        }
 
                         if (hasSafetySnapshot) {
                             OutlinedButton(

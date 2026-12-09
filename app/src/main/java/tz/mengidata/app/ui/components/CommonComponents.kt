@@ -55,6 +55,7 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,6 +64,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -468,6 +471,11 @@ fun OneUiSegmentedTabs(
         color = if (colors.isDark) Color(0xFF16171C) else Color(0xFFE6E8ED),
         border = if (colors.isDark) BorderStroke(1.dp, Color(0xFF2A2D36)) else BorderStroke(1.dp, Color(0xFFCFD3DC))
     ) {
+        var rowHeightPx by remember { mutableIntStateOf(0) }
+        val density = LocalDensity.current
+        val indicatorHeight = with(density) {
+            if (rowHeightPx > 0) rowHeightPx.toDp() else 46.dp
+        }
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -483,7 +491,7 @@ fun OneUiSegmentedTabs(
                 label = "seg_pill_slide"
             )
 
-            // Smoothly sliding Matte Smoke Grey spring capsule indicator
+            // Smoothly sliding Matte Smoke Grey spring capsule indicator matching exact row height
             Surface(
                 shape = CircleShape,
                 color = if (colors.isDark) Color(0xFF3A3F4B) else Color(0xFF454A56),
@@ -491,11 +499,13 @@ fun OneUiSegmentedTabs(
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(itemWidth)
-                    .height(42.dp)
+                    .height(indicatorHeight)
             ) {}
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { rowHeightPx = it.height },
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -504,32 +514,35 @@ fun OneUiSegmentedTabs(
                     val textColor by animateColorAsState(
                         targetValue = when {
                             selected -> Color(0xFFFFFFFF)
-                            colors.isDark -> Color(0xFFA9AFBC)
-                            else -> Color(0xFF23262E)
+                            colors.isDark -> Color(0xFFB8BECC)
+                            else -> Color(0xFF1F232B)
                         },
                         animationSpec = if (textFgMs == 0) snap() else tween(textFgMs, easing = MengiMotion.StandardEasing),
                         label = "seg_pill_fg"
                     )
                     val tag = testTags.getOrNull(idx)
+                    val compactGrid = count >= 4
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 42.dp)
+                            .heightIn(min = 46.dp)
                             .clip(CircleShape)
                             .clickable(onClick = { onSelect(idx) })
-                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .padding(horizontal = if (compactGrid) 4.dp else 10.dp, vertical = 10.dp)
                             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
                     ) {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                lineHeight = 16.sp
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = if (compactGrid) 12.sp else 13.sp,
+                                lineHeight = if (compactGrid) 15.sp else 17.sp,
+                                letterSpacing = 0.sp
                             ),
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             color = textColor,
                             textAlign = TextAlign.Center,
-                            maxLines = 2,
+                            maxLines = if (compactGrid) 1 else 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

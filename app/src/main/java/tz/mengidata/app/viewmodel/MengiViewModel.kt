@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import tz.mengidata.app.MengiApplication
 import tz.mengidata.app.backup.AndroidSystemBackupScheduler
@@ -233,14 +235,15 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var lastAndroidPerfSignalMs: Long = 0L
 
+    private val maintenanceMutex = Mutex()
+
     val devicePerformance: StateFlow<DevicePerformanceProfile> = combine(
         _deviceTelemetry,
         performanceMode
-    ) { hw, _ ->
-        // Always automatically resolved from live Android device & OS signals
-        DevicePerformanceEngine.resolveProfile(hw, PerformanceModePreference.AUTO)
+    ) { hw, mode ->
+        DevicePerformanceEngine.resolveProfile(hw, mode)
     }
-        .catch { emit(DevicePerformanceEngine.resolveProfile(DeviceHardwareSnapshot(), PerformanceModePreference.AUTO)) }
+        .catch { emit(DevicePerformanceEngine.resolveProfile(DeviceHardwareSnapshot(), prefs.performanceMode.value)) }
         .distinctUntilChanged { old, new ->
             old.selectedMode == new.selectedMode &&
                 old.resolvedTier == new.resolvedTier &&
@@ -255,7 +258,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            DevicePerformanceEngine.resolveProfile(_deviceTelemetry.value, PerformanceModePreference.AUTO)
+            DevicePerformanceEngine.resolveProfile(_deviceTelemetry.value, prefs.performanceMode.value)
         )
 
     private val _isAppUnlocked = MutableStateFlow(
@@ -873,7 +876,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching {
                         val hw = DevicePerformanceEngine.captureHardwareSnapshot(app)
                         activeWindowRefreshHz = hw.refreshRateHz
-                        val initialProfile = DevicePerformanceEngine.resolveProfile(hw, PerformanceModePreference.AUTO)
+                        val initialProfile = DevicePerformanceEngine.resolveProfile(hw, prefs.performanceMode.value)
                         val dbTuning = runCatching {
                             database.applyPerformancePragmas(
                                 cacheKb = initialProfile.sqliteCacheKb,
@@ -990,7 +993,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        viewModelScope.launch {
+        launchSafe {
             UpdateInstallEventBus.events.collect { event ->
                 when (event) {
                     is InstallResultEvent.PendingUserAction -> {
@@ -1314,11 +1317,15 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun reconcileLedgerNow() {
         launchSafe {
-            val repaired = repository.reconcileLedgerIntegrity()
-            withContext(Dispatchers.IO) {
-                repository.persistSafetySnapshot()
+            val repaired = maintenanceMutex.withLock {
+                val count = repository.reconcileLedgerIntegrity()
+                withContext(Dispatchers.IO) {
+                    repository.persistSafetySnapshot()
+                }
+                count
             }
             refreshStorageStatus()
+            refreshSystemHealth()
             val msg = if (repaired > 0) {
                 tr(
                     language.value,
@@ -1658,7 +1665,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportInvoicePdf(invoiceWithItems: InvoiceWithItems) {
-        viewModelScope.launch {
+        launchSafe {
             val lang = language.value
             val currentSettings = settings.value
             val safeNumber = invoiceWithItems.invoice.number.ifBlank { "INV" }.replace(Regex("[^A-Za-z0-9_-]"), "_")
@@ -1702,7 +1709,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun printInvoicePdf(context: android.content.Context, invoiceWithItems: InvoiceWithItems) {
-        viewModelScope.launch {
+        launchSafe {
             val lang = language.value
             val currentSettings = settings.value
             val bytes = withContext(Dispatchers.IO) {
@@ -1712,7 +1719,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (bytes == null || bytes.isEmpty()) {
                 emitNotice(tr(lang, "Imeshindwa kuandaa Ankara ya kuchapisha.", "Failed to prepare Invoice PDF for printing."))
-                return@launch
+                return@launchSafe
             }
             val titlePrefix = if (lang == AppLanguage.EN) "Invoice" else "Ankara"
             val ok = runCatching {
@@ -2199,7 +2206,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         requestedFormat: PdfPageFormat = PdfPageFormat.AUTO_DEVICE,
         screenWidthDp: Int = 411
     ) {
-        viewModelScope.launch {
+        launchSafe {
             val app = getApplication<Application>()
             val lang = language.value
             val pastMonthKey = selectedPastMonthKey.value
@@ -2302,7 +2309,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         requestedFormat: PdfPageFormat = PdfPageFormat.AUTO_DEVICE,
         screenWidthDp: Int = 411
     ) {
-        viewModelScope.launch {
+        launchSafe {
             val app = getApplication<Application>()
             val lang = language.value
             val currentSettings = settings.value
@@ -2373,7 +2380,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openSavedPublicPdfPreview(savedPdf: SavedPublicPdf) {
-        viewModelScope.launch {
+        launchSafe {
             val app = getApplication<Application>()
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -2450,7 +2457,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun savePreviewStatementPdfToDevice(preview: StatementPdfPreviewState) {
-        viewModelScope.launch {
+        launchSafe {
             val lang = language.value
             val savedUri = withContext(Dispatchers.IO) {
                 runCatching {
@@ -2518,7 +2525,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportFinancialStatementPdf(period: PeriodFilter = selectedPeriod.value) {
-        viewModelScope.launch {
+        launchSafe {
             val lang = language.value
             val pastMonthKey = selectedPastMonthKey.value
             val currentSettings = settings.value
@@ -2862,7 +2869,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportColorExcelReport() {
-        viewModelScope.launch {
+        launchSafe {
             val app = getApplication<Application>()
             val lang = language.value
             val result = withContext(Dispatchers.IO) {
@@ -2909,7 +2916,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun savePreviewExcelReportToDevice(preview: ExcelReportPreviewState) {
-        viewModelScope.launch {
+        launchSafe {
             val lang = language.value
             val savedUri = withContext(Dispatchers.IO) {
                 runCatching {
@@ -3371,7 +3378,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         ) {
             return
         }
-        viewModelScope.launch {
+        launchSafe {
             _updateState.value = UpdateUiState.Checking
             updateManager.checkForUpdate()
                 .onSuccess { info ->
@@ -3416,7 +3423,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         lastUpdateInfo = info
         directFallbackAttempted = false
         updateDownloadJob?.cancel()
-        updateDownloadJob = viewModelScope.launch {
+        updateDownloadJob = launchSafe {
             try {
                 // Proactively sync the database to phone storage (Documents/Mengidata) before updating
                 runCatching { repository.syncToPhoneStorageNow() }
@@ -3463,7 +3470,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                             message = err.message ?: tr(language.value, "Imeshindwa kupakua au kuthibitisha APK.", "Download or signature verification failed."),
                             retryInfo = info
                         )
-                        return@launch
+                        return@launchSafe
                     }
                 }
 
@@ -3481,19 +3488,19 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         apkPath = verifiedApk.absolutePath,
                         info = info
                     )
-                    return@launch
+                    return@launchSafe
                 }
 
                 if (!installImmediately) {
                     // Ready for one-tap installation whenever the user chooses
                     _updateState.value = UpdateUiState.ReadyToInstall(info, verifiedApk.absolutePath)
-                    return@launch
+                    return@launchSafe
                 }
 
                 // APK is already downloaded & verified! Check install permission right before installation.
                 if (!updateManager.canRequestPackageInstalls()) {
                     _updateState.value = UpdateUiState.PermissionRequired(info, isApkDownloaded = true)
-                    return@launch
+                    return@launchSafe
                 }
 
                 _updateState.value = UpdateUiState.Installing(info, verifiedApk.absolutePath)
@@ -4012,9 +4019,17 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setPerformanceMode(mode: PerformanceModePreference) {
-        // Always synced automatically with Android device & OS signals
-        prefs.setPerformanceMode(PerformanceModePreference.AUTO)
+        if (prefs.performanceMode.value == mode) return
+        prefs.setPerformanceMode(mode)
         refreshDevicePerformance(includeDbProbe = true)
+        val lang = language.value
+        emitNotice(
+            tr(
+                lang,
+                "Hali ya utendaji imewekwa: ${mode.label(lang)}",
+                "Performance mode set to: ${mode.label(lang)}"
+            )
+        )
     }
 
     fun onAndroidSystemPerformanceSignal() {
@@ -4124,86 +4139,135 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun optimizeSystemNow() {
         if (_isOptimizingPerformance.value) return
         launchSafe {
-            _isOptimizingPerformance.value = true
-            try {
-                val prev = _deviceTelemetry.value
-                val heapBeforeMb = prev.appUsedHeapMb
+            maintenanceMutex.withLock {
+                _isOptimizingPerformance.value = true
+                try {
+                    val prev = _deviceTelemetry.value
+                    val heapBeforeMb = prev.appUsedHeapMb
 
-                val freedBytes = withContext(Dispatchers.IO) {
-                    DevicePerformanceEngine.clearSafeTempCaches(getApplication())
-                }
+                    val updateInProgress = when (_updateState.value) {
+                        is UpdateUiState.Downloading,
+                        is UpdateUiState.Verifying,
+                        is UpdateUiState.ReadyToInstall,
+                        is UpdateUiState.Installing -> true
+                        else -> false
+                    }
 
-                val preSnapshot = withContext(Dispatchers.Default) {
-                    DevicePerformanceEngine.captureHardwareSnapshot(
-                        context = getApplication(),
-                        memoryPressureActive = false,
-                        liveFps = prev.liveFps,
-                        droppedFramePercent = prev.droppedFramePercent
+                    // Stage 1: Clear temporary app caches safely (protect active OTA updates & database)
+                    val freedBytes = withContext(Dispatchers.IO) {
+                        DevicePerformanceEngine.clearSafeTempCaches(
+                            context = getApplication(),
+                            preserveUpdateApks = updateInProgress
+                        )
+                    }
+
+                    // Stage 2: Full ledger & savings integrity check + cross-month recovery
+                    val repairedRecords = withContext(Dispatchers.IO) {
+                        runCatching { repository.reconcileLedgerIntegrity(skipCategorySeed = true) }.getOrDefault(0)
+                    }
+
+                    val preSnapshot = withContext(Dispatchers.Default) {
+                        DevicePerformanceEngine.captureHardwareSnapshot(
+                            context = getApplication(),
+                            memoryPressureActive = false,
+                            liveFps = prev.liveFps,
+                            droppedFramePercent = prev.droppedFramePercent
+                        )
+                    }
+                    val resolved = DevicePerformanceEngine.resolveProfile(preSnapshot, performanceMode.value)
+
+                    // Stage 3: SQLite quick integrity verification, WAL checkpoint & cache tuning
+                    val (dbIntegrityOk, dbResult) = withContext(Dispatchers.IO) {
+                        val integrityOk = database.verifyQuickIntegrity()
+                        if (integrityOk) {
+                            SystemStabilityEngine.clearLastCrashReport(getApplication())
+                        }
+                        val tuned = database.optimizeAndShrinkMemory(
+                            cacheKb = resolved.sqliteCacheKb,
+                            mmapBytes = resolved.sqliteMmapBytes,
+                            tempInMemory = resolved.sqliteTempInMemory
+                        )
+                        integrityOk to tuned
+                    }
+                    lastAppliedSqlTierKey = "${resolved.resolvedTier.name}_${resolved.sqliteCacheKb}_${resolved.sqliteMmapBytes}_${resolved.sqliteTempInMemory}"
+
+                    // Stage 4: Safe Phone Storage auto-backup verification (never overwrite real data with demo)
+                    val backupSynced = withContext(Dispatchers.IO) {
+                        val canSafeSync = autoPhoneBackupEnabled.value &&
+                            !(repository.isDatabaseOnlyDemoOrEmpty() && repository.hasExistingRealPublicBackup())
+                        if (canSafeSync) {
+                            runCatching { repository.syncToPhoneStorageNow() }.getOrDefault(false)
+                        } else {
+                            false
+                        }
+                    }
+                    if (backupSynced) {
+                        refreshStorageStatus()
+                    }
+
+                    // Stage 5: Reclaim unreachable heap & refresh live telemetry + system health
+                    withContext(Dispatchers.Default) {
+                        System.gc()
+                    }
+
+                    val freshHw = withContext(Dispatchers.Default) {
+                        DevicePerformanceEngine.captureHardwareSnapshot(
+                            context = getApplication(),
+                            memoryPressureActive = false,
+                            liveFps = prev.liveFps,
+                            droppedFramePercent = prev.droppedFramePercent,
+                            dbQueryLatencyMs = dbResult.queryLatencyMs,
+                            totalDbRows = dbResult.totalRows
+                        )
+                    }
+                    _deviceTelemetry.value = freshHw.copy(
+                        refreshRateHz = activeWindowRefreshHz.coerceAtLeast(freshHw.refreshRateHz)
                     )
-                }
-                val resolved = DevicePerformanceEngine.resolveProfile(preSnapshot, PerformanceModePreference.AUTO)
+                    refreshSystemHealth()
 
-                val dbResult = withContext(Dispatchers.IO) {
-                    database.verifyQuickIntegrity()
-                    SystemStabilityEngine.clearLastCrashReport(getApplication())
-                    database.optimizeAndShrinkMemory(
-                        cacheKb = resolved.sqliteCacheKb,
-                        mmapBytes = resolved.sqliteMmapBytes,
-                        tempInMemory = resolved.sqliteTempInMemory
+                    val reclaimedHeapMb = (heapBeforeMb - freshHw.appUsedHeapMb).coerceAtLeast(0)
+                    val report = OptimizationReport(
+                        freedCacheBytes = freedBytes,
+                        reclaimedHeapMb = reclaimedHeapMb,
+                        dbLatencyMs = dbResult.queryLatencyMs,
+                        dbIntegrityOk = dbIntegrityOk,
+                        walCheckpointed = dbResult.walCheckpointed,
+                        appliedRefreshHz = activeWindowRefreshHz.coerceAtLeast(resolved.targetRefreshRateHz),
+                        appliedDbCacheMb = dbResult.cacheMb,
+                        appliedDbMmapMb = dbResult.mmapMb,
+                        repairedRecordsCount = repairedRecords,
+                        backupSynced = backupSynced,
+                        resolvedTier = resolved.resolvedTier,
+                        completedAtMillis = System.currentTimeMillis()
                     )
-                }
-                lastAppliedSqlTierKey = "${resolved.resolvedTier.name}_${resolved.sqliteCacheKb}_${resolved.sqliteMmapBytes}_${resolved.sqliteTempInMemory}"
+                    _lastOptimizationReport.value = report
 
-                // Reclaim unreachable temporary objects on user-triggered optimize
-                withContext(Dispatchers.Default) {
-                    System.gc()
-                }
-
-                val freshHw = withContext(Dispatchers.Default) {
-                    DevicePerformanceEngine.captureHardwareSnapshot(
-                        context = getApplication(),
-                        memoryPressureActive = false,
-                        liveFps = prev.liveFps,
-                        droppedFramePercent = prev.droppedFramePercent,
-                        dbQueryLatencyMs = dbResult.queryLatencyMs,
-                        totalDbRows = dbResult.totalRows
+                    val freedKb = (freedBytes / 1024L).coerceAtLeast(0L)
+                    val freedLabel = if (freedKb >= 1024L) {
+                        String.format(java.util.Locale.US, "%.1f MB", freedKb / 1024.0)
+                    } else {
+                        "$freedKb KB"
+                    }
+                    val latencyLabel = String.format(java.util.Locale.US, "%.1f ms", dbResult.queryLatencyMs)
+                    val repairPart = if (repairedRecords > 0) {
+                        tr(language.value, " · Rekodi $repairedRecords zimesawazishwa", " · $repairedRecords records repaired")
+                    } else {
+                        tr(language.value, " · Salio & Akiba OK", " · Ledger & Savings OK")
+                    }
+                    val backupPart = if (backupSynced) {
+                        tr(language.value, " · Backup OK", " · Backup OK")
+                    } else ""
+                    val dbStatusLabel = if (dbIntegrityOk) "DB $latencyLabel" else tr(language.value, "DB Kagua ($latencyLabel)", "DB Check ($latencyLabel)")
+                    emitNotice(
+                        tr(
+                            language.value,
+                            "Mfumo umeboreshwa · $dbStatusLabel · Cache $freedLabel$repairPart$backupPart",
+                            "System upgraded & tuned · $dbStatusLabel · Cache $freedLabel$repairPart$backupPart"
+                        )
                     )
+                } finally {
+                    _isOptimizingPerformance.value = false
                 }
-                _deviceTelemetry.value = freshHw.copy(
-                    refreshRateHz = activeWindowRefreshHz.coerceAtLeast(freshHw.refreshRateHz)
-                )
-                refreshSystemHealth()
-
-                val reclaimedHeapMb = (heapBeforeMb - freshHw.appUsedHeapMb).coerceAtLeast(0)
-                val report = OptimizationReport(
-                    freedCacheBytes = freedBytes,
-                    reclaimedHeapMb = reclaimedHeapMb,
-                    dbLatencyMs = dbResult.queryLatencyMs,
-                    walCheckpointed = dbResult.walCheckpointed,
-                    appliedRefreshHz = activeWindowRefreshHz.coerceAtLeast(resolved.targetRefreshRateHz),
-                    appliedDbCacheMb = dbResult.cacheMb,
-                    appliedDbMmapMb = dbResult.mmapMb,
-                    resolvedTier = resolved.resolvedTier,
-                    completedAtMillis = System.currentTimeMillis()
-                )
-                _lastOptimizationReport.value = report
-
-                val freedKb = (freedBytes / 1024L).coerceAtLeast(0L)
-                val freedLabel = if (freedKb >= 1024L) {
-                    String.format(java.util.Locale.US, "%.1f MB", freedKb / 1024.0)
-                } else {
-                    "$freedKb KB"
-                }
-                val latencyLabel = String.format(java.util.Locale.US, "%.1f ms", dbResult.queryLatencyMs)
-                emitNotice(
-                    tr(
-                        language.value,
-                        "Imeboreka (${resolved.resolvedTier.shortLabel(language.value)}) · DB $latencyLabel · SQLite ${dbResult.cacheMb}MB · Cache $freedLabel.",
-                        "Optimized (${resolved.resolvedTier.shortLabel(language.value)}) · DB $latencyLabel · SQLite ${dbResult.cacheMb}MB · Cache $freedLabel."
-                    )
-                )
-            } finally {
-                _isOptimizingPerformance.value = false
             }
         }
     }

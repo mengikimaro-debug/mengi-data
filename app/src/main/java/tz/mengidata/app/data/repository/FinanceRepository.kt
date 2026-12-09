@@ -454,7 +454,11 @@ class FinanceRepository(
      * Zero-loss ledger guard: verifies every paid bill and every paid invoice has its
      * matching transaction entry so no shilling entering or leaving is ever lost.
      */
-    suspend fun reconcileLedgerIntegrity(skipCategorySeed: Boolean = false): Int = db.withTransaction {
+    suspend fun reconcileLedgerIntegrity(skipCategorySeed: Boolean = false): Int {
+        val historicalBackupJsons = withContext(Dispatchers.IO) {
+            runCatching { storageVault.readHistoricalBackupJsons(maxSnapshots = 24) }.getOrDefault(emptyList())
+        }
+        return db.withTransaction {
         var repaired = 0
         // Auto-heal any numbered categories or cloned record names during reconciliation (skip if just ran on launch)
         if (!skipCategorySeed) {
@@ -636,6 +640,30 @@ class FinanceRepository(
             goalsById[cleanGoal.id] = cleanGoal
         }
 
+        val deletedOriginalIds = deletedRecordDao.getAll().mapTo(HashSet()) { it.originalId }
+
+        // 1. Recover any lost savings goals or past savings logs from historical phone backups
+        //    (e.g., previous month records wiped by legacy updates), strictly skipping user-deleted IDs.
+        if (historicalBackupJsons.isNotEmpty()) {
+            val historicalRecovery = SavingsRecordEngine.recoverFromHistoricalSnapshots(
+                currentGoals = goalsById.values.toList(),
+                currentLogs = savingsDao.getAllLogs(),
+                deletedOriginalIds = deletedOriginalIds,
+                rawBackupJsons = historicalBackupJsons
+            )
+            if (historicalRecovery.recoveredGoals.isNotEmpty()) {
+                savingsDao.upsertGoals(historicalRecovery.recoveredGoals)
+                historicalRecovery.recoveredGoals.forEach { goal ->
+                    goalsById[goal.id] = goal
+                    repaired++
+                }
+            }
+            if (historicalRecovery.recoveredLogs.isNotEmpty()) {
+                savingsDao.upsertLogs(historicalRecovery.recoveredLogs)
+                repaired += historicalRecovery.recoveredLogs.size
+            }
+        }
+
         val activeLogsById = HashMap<String, SavingsLogEntity>()
         val logsByGoalId = HashMap<String, MutableList<SavingsLogEntity>>()
         savingsDao.getAllLogs().forEach { log ->
@@ -647,7 +675,7 @@ class FinanceRepository(
             } else {
                 log
             }
-            // Remove orphan savings logs whose parent goal no longer exists
+            // Remove orphan savings logs only if their parent goal no longer exists
             if (!goalsById.containsKey(cleanLog.savingsId)) {
                 savingsDao.deleteLogById(cleanLog.id)
                 txnDao.deleteById("txn_${cleanLog.id}")
@@ -657,16 +685,62 @@ class FinanceRepository(
             }
             activeLogsById[cleanLog.id] = cleanLog
             logsByGoalId.getOrPut(cleanLog.savingsId) { mutableListOf() }.add(cleanLog)
+        }
 
-            // Preserve demo seed logs as-is; for all real user logs, guarantee mirrored ledger transaction exists
-            if (!cleanLog.id.startsWith("demo_") && cleanLog.amount > 0.005) {
+        // 2. Recover any missing historical savings logs from surviving ledger savings transactions
+        //    (including manual "Akiba" transactions), synthesizing a goal if none exists yet.
+        val mirrorRecovery = SavingsRecordEngine.recoverSavingsFromMirrorTransactions(
+            goals = goalsById.values.toList(),
+            existingLogs = activeLogsById.values.toList(),
+            transactions = existingTxnsById.values.toList(),
+            deletedOriginalIds = deletedOriginalIds
+        )
+        if (mirrorRecovery.synthesizedGoals.isNotEmpty()) {
+            savingsDao.upsertGoals(mirrorRecovery.synthesizedGoals)
+            mirrorRecovery.synthesizedGoals.forEach { goal ->
+                goalsById[goal.id] = goal
+                repaired++
+            }
+        }
+        if (mirrorRecovery.recoveredLogs.isNotEmpty()) {
+            savingsDao.upsertLogs(mirrorRecovery.recoveredLogs)
+            mirrorRecovery.recoveredLogs.forEach { rec ->
+                activeLogsById[rec.id] = rec
+                logsByGoalId.getOrPut(rec.savingsId) { mutableListOf() }.add(rec)
+                repaired++
+            }
+        }
+        if (mirrorRecovery.linkedTxnUpdates.isNotEmpty()) {
+            mirrorRecovery.linkedTxnUpdates.forEach { (txnId, logId) ->
+                existingTxnsById[txnId]?.let { orig ->
+                    val linked = orig.copy(
+                        source = "savings",
+                        category = "Akiba",
+                        linkedId = logId
+                    )
+                    txnDao.upsert(linked)
+                    existingTxnsById[txnId] = linked
+                    repaired++
+                }
+            }
+        }
+
+        // 3. Guarantee every real non-carry-over SavingsLog has its mirrored ledger transaction
+        val existingTxnByLinkedLogId = HashMap<String, TransactionEntity>()
+        existingTxnsById.values.forEach { t ->
+            if (t.source == "savings" && !t.linkedId.isNullOrBlank()) {
+                existingTxnByLinkedLogId[t.linkedId] = t
+            }
+        }
+        activeLogsById.values.forEach { cleanLog ->
+            if (!cleanLog.id.startsWith("demo_") &&
+                !SavingsRecordEngine.isCarryOverLogId(cleanLog.id) &&
+                cleanLog.amount > 0.005
+            ) {
                 val mirrorId = "txn_${cleanLog.id}"
                 val expectedType = if (cleanLog.type == "withdraw") "income" else "expense"
-                val existingMirror = existingTxnsById[mirrorId]
-                if (existingMirror == null ||
-                    abs(FinancialMathEngine.safeMoney(existingMirror.amount) - cleanLog.amount) > 0.005 ||
-                    existingMirror.type != expectedType
-                ) {
+                val existingMirror = existingTxnsById[mirrorId] ?: existingTxnByLinkedLogId[cleanLog.id]
+                if (existingMirror == null) {
                     val goalTitle = goalsById[cleanLog.savingsId]?.title ?: "Akiba"
                     val mirrored = TransactionEntity(
                         id = mirrorId,
@@ -676,7 +750,7 @@ class FinanceRepository(
                         party = goalTitle,
                         category = "Akiba",
                         amount = cleanLog.amount,
-                        method = existingMirror?.method?.ifBlank { "M-Pesa" } ?: "M-Pesa",
+                        method = "M-Pesa",
                         reference = cleanLog.id.takeLast(6).uppercase(Locale.US),
                         notes = cleanLog.note.ifBlank { "Muamala wa Akiba." },
                         source = "savings",
@@ -685,41 +759,46 @@ class FinanceRepository(
                     )
                     txnDao.upsert(mirrored)
                     existingTxnsById[mirrorId] = mirrored
+                    existingTxnByLinkedLogId[cleanLog.id] = mirrored
+                    repaired++
+                } else if (abs(FinancialMathEngine.safeMoney(existingMirror.amount) - cleanLog.amount) > 0.005 ||
+                    existingMirror.type != expectedType
+                ) {
+                    val updatedMirror = existingMirror.copy(
+                        type = expectedType,
+                        amount = cleanLog.amount,
+                        date = cleanLog.date,
+                        source = "savings",
+                        linkedId = cleanLog.id
+                    )
+                    txnDao.upsert(updatedMirror)
+                    existingTxnsById[updatedMirror.id] = updatedMirror
+                    existingTxnByLinkedLogId[cleanLog.id] = updatedMirror
                     repaired++
                 }
             }
         }
 
-        // Recover any missing historical savings logs from surviving mirrored "savings" transactions
-        // so past Akiba records remain intact until the goal completes.
-        val recoveredMissingLogs = SavingsRecordEngine.recoverMissingLogsFromMirrorTransactions(
-            goals = goalsById.values.toList(),
-            existingLogs = activeLogsById.values.toList(),
-            transactions = existingTxnsById.values.toList()
-        )
-        if (recoveredMissingLogs.isNotEmpty()) {
-            savingsDao.upsertLogs(recoveredMissingLogs)
-            recoveredMissingLogs.forEach { rec ->
-                activeLogsById[rec.id] = rec
-                logsByGoalId.getOrPut(rec.savingsId) { mutableListOf() }.add(rec)
-                repaired++
-            }
-        }
-
-        // Auto-sync every real SavingsGoal's currentAmount strictly from its real SavingsLog entries
-        goalsById.values.forEach { goal ->
+        // 4. Reconcile every real SavingsGoal WITHOUT ever shrinking currentAmount when older logs were lost
+        goalsById.values.toList().forEach { goal ->
             if (!goal.id.startsWith("demo_")) {
                 val goalLogs = logsByGoalId[goal.id].orEmpty()
-                if (goalLogs.isNotEmpty()) {
-                    val deposits = FinancialMathEngine.sumMoneyOf(goalLogs.filter { it.type != "withdraw" }) { it.amount }
-                    val withdrawals = FinancialMathEngine.sumMoneyOf(goalLogs.filter { it.type == "withdraw" }) { it.amount }
-                    val exactBalance = FinancialMathEngine.subtractNonNegative(deposits, withdrawals)
-                    if (abs(exactBalance - FinancialMathEngine.safeMoney(goal.currentAmount)) > 0.005) {
-                        val syncedGoal = goal.copy(currentAmount = exactBalance, updatedAt = FormatUtils.nowIsoTimestamp())
-                        savingsDao.upsertGoal(syncedGoal)
-                        goalsById[goal.id] = syncedGoal
-                        repaired++
-                    }
+                val reconciliation = SavingsRecordEngine.reconcileGoalBalanceWithoutLoss(
+                    goal = goal,
+                    goalLogs = goalLogs
+                )
+                reconciliation.carryOverLog?.let { carryLog ->
+                    savingsDao.upsertLog(carryLog)
+                    activeLogsById[carryLog.id] = carryLog
+                    val bucket = logsByGoalId.getOrPut(goal.id) { mutableListOf() }
+                    bucket.removeAll { it.id == carryLog.id }
+                    bucket.add(carryLog)
+                    repaired++
+                }
+                reconciliation.updatedGoal?.let { syncedGoal ->
+                    savingsDao.upsertGoal(syncedGoal)
+                    goalsById[goal.id] = syncedGoal
+                    repaired++
                 }
             }
         }
@@ -795,7 +874,10 @@ class FinanceRepository(
                         (!parent.linkedTxnId.isNullOrBlank() && parent.linkedTxnId != txn.id)
                 }
                 "savings" -> {
-                    !txn.id.startsWith("demo_") && !activeLogsById.containsKey(link)
+                    // Never auto-purge a surviving real savings transaction unless it was explicitly deleted
+                    !txn.id.startsWith("demo_") &&
+                        !activeLogsById.containsKey(link) &&
+                        (link in deletedOriginalIds || txn.id in deletedOriginalIds)
                 }
                 AutoAccountingEngine.WALLET_TRANSFER_SOURCE -> {
                     link !in currentTxnIds
@@ -821,6 +903,7 @@ class FinanceRepository(
         }
 
         repaired
+        }
     }
 
     suspend fun saveSettings(settings: BusinessSettingsEntity) {
@@ -1145,6 +1228,21 @@ class FinanceRepository(
                 category = canonicalCat
             )
             val clean = when {
+                !prepared.isIncome && prepared.source == AutoAccountingEngine.PERSONAL_EXPENSE_SOURCE -> {
+                    val safePersonalCat = if (
+                        prepared.category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+                        prepared.category.equals("Bili ya Nyumbani", ignoreCase = true)
+                    ) {
+                        "Matumizi mengine"
+                    } else {
+                        prepared.category.ifBlank { "Matumizi mengine" }
+                    }
+                    prepared.copy(
+                        source = AutoAccountingEngine.PERSONAL_EXPENSE_SOURCE,
+                        category = safePersonalCat,
+                        party = prepared.party.trim()
+                    )
+                }
                 !prepared.isIncome && AutoAccountingEngine.isHouseholdTransaction(prepared) -> {
                     prepared.copy(
                         source = AutoAccountingEngine.HOUSEHOLD_SOURCE,
@@ -1243,6 +1341,56 @@ class FinanceRepository(
                         txnDao.upsert(clean)
                     }
                 }
+            } else if (isNew &&
+                !clean.isIncome &&
+                clean.source == "savings" &&
+                clean.linkedId.isNullOrBlank() &&
+                sanitizedAmount > 0.005
+            ) {
+                // Keep manual "Akiba" ledger entries 100% synced with Savings Goals & Savings Logs
+                val nowTs = FormatUtils.nowIsoTimestamp()
+                val existingRealGoals = savingsDao.getGoals().filter { !it.id.startsWith("demo_") }
+                val targetGoal = SavingsRecordEngine.matchGoalForNewManualSavingsTransaction(clean, existingRealGoals)
+                    ?: SavingsGoalEntity(
+                        id = SavingsRecordEngine.FALLBACK_MAIN_GOAL_ID,
+                        title = SavingsRecordEngine.FALLBACK_MAIN_GOAL_TITLE,
+                        targetAmount = maxOf(sanitizedAmount * 2.0, 100_000.0),
+                        currentAmount = 0.0,
+                        targetDate = "",
+                        notes = "Lengo la Akiba lililoundwa kiotomatiki.",
+                        createdAt = nowTs,
+                        updatedAt = nowTs
+                    ).also { savingsDao.upsertGoal(it) }
+                val logId = "slog_${UUID.randomUUID()}"
+                val updatedGoalAmount = FinancialMathEngine.addMoney(targetGoal.currentAmount, sanitizedAmount)
+                savingsDao.upsertGoal(targetGoal.copy(currentAmount = updatedGoalAmount, updatedAt = nowTs))
+                val combinedNote = listOf(
+                    clean.party.trim().takeIf { it.isNotBlank() && !it.equals(targetGoal.title.trim(), ignoreCase = true) },
+                    clean.notes.trim().takeIf { it.isNotBlank() && !it.equals("Muamala wa Akiba.", ignoreCase = true) },
+                    clean.description.trim()
+                        .removePrefix("Akiba:")
+                        .trim()
+                        .takeIf { it.isNotBlank() && !it.equals(targetGoal.title.trim(), ignoreCase = true) && !it.equals("Akiba", ignoreCase = true) }
+                ).filterNotNull().distinct().joinToString(" · ")
+                savingsDao.upsertLog(
+                    SavingsLogEntity(
+                        id = logId,
+                        savingsId = targetGoal.id,
+                        type = "deposit",
+                        amount = sanitizedAmount,
+                        date = clean.date,
+                        note = combinedNote,
+                        createdAt = nowTs
+                    )
+                )
+                txnDao.upsert(
+                    clean.copy(
+                        source = "savings",
+                        category = "Akiba",
+                        linkedId = logId,
+                        party = clean.party.ifBlank { targetGoal.title }
+                    )
+                )
             } else {
                 txnDao.upsert(clean)
             }
@@ -2227,23 +2375,42 @@ class FinanceRepository(
         val allCategories = UniqueIdentityGuard.deduplicateCategories(categoryDao.getAll())
         // Keep the user's exact clean bill name (never auto-append 2, 3, 4, 5)
         val uniqueBillName = cleanRawName
+        val normalizedScope = AutoAccountingEngine.normalizeBillScope(bill.billScope)
+        val isExplicitPersonal = normalizedScope == AutoAccountingEngine.BILL_SCOPE_PERSONAL
+        val matchableCategories = if (isExplicitPersonal) {
+            allCategories.filterNot {
+                it.name.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+                    it.name.equals("Bili ya Nyumbani", ignoreCase = true)
+            }
+        } else {
+            allCategories
+        }
         val rawAutoCat = if (bill.category.isBlank() || bill.category.equals("Mengineyo", ignoreCase = true) || bill.category.equals("Matumizi mengine", ignoreCase = true)) {
             CategoryAnalyticsEngine.autoMatchCategoryForText(
                 inputText = "$uniqueBillName ${bill.payee}".trim(),
-                categories = allCategories,
+                categories = matchableCategories,
                 preferredType = "expense"
             )?.category?.name ?: bill.category.ifBlank { "Matumizi mengine" }
         } else {
             bill.category
         }
-        val autoCategory = UniqueIdentityGuard.findCanonicalCategoryFor(
+        val resolvedCanonicalCat = UniqueIdentityGuard.findCanonicalCategoryFor(
             rawCategoryName = rawAutoCat,
-            canonicalCategories = allCategories,
+            canonicalCategories = matchableCategories,
             preferredType = "expense"
         )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(rawAutoCat).ifBlank { rawAutoCat }
+        val autoCategory = if (
+            isExplicitPersonal && (
+                resolvedCanonicalCat.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+                    resolvedCanonicalCat.equals("Bili ya Nyumbani", ignoreCase = true)
+                )
+        ) {
+            FormatUtils.personalBillCategories.first()
+        } else {
+            resolvedCanonicalCat
+        }
         val isNew = bill.id.isBlank()
         val id = if (isNew) "bill_${UUID.randomUUID()}" else bill.id
-        val normalizedScope = AutoAccountingEngine.normalizeBillScope(bill.billScope)
         val base = bill.copy(
             id = id,
             name = uniqueBillName,
@@ -2357,8 +2524,13 @@ class FinanceRepository(
         val txnDate = bill.paidDate.ifBlank { bill.dueDate.ifBlank { FormatUtils.todayIso() } }
         val isHousehold = AutoAccountingEngine.isHouseholdBill(bill)
         val normalizedMethod = FormatUtils.normalizePaymentMethod(bill.method.ifBlank { "Benki" })
-        val resolvedTxnCategory = bill.category.ifBlank {
-            if (isHousehold) AutoAccountingEngine.HOUSEHOLD_CATEGORY else "Bili Zangu"
+        val resolvedTxnCategory = when {
+            bill.category.isBlank() -> if (isHousehold) AutoAccountingEngine.HOUSEHOLD_CATEGORY else "Bili Zangu"
+            !isHousehold && (
+                bill.category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+                    bill.category.equals("Bili ya Nyumbani", ignoreCase = true)
+                ) -> "Bili Zangu"
+            else -> bill.category
         }
         txnDao.upsert(
             TransactionEntity(
@@ -2422,6 +2594,7 @@ class FinanceRepository(
             )
             savingsDao.upsertGoal(clean)
             val delta = FinancialMathEngine.subtractMoney(safeCurrent, baseCurrent)
+            val existingLockedForDownwardEdit = existing != null && !SavingsRecordEngine.isGoalCompleted(existing)
             if (delta > 0.005) {
                 recordSavingsTransactionLocked(
                     goal = clean,
@@ -2432,7 +2605,7 @@ class FinanceRepository(
                     method = "M-Pesa",
                     partyName = clean.title
                 )
-            } else if (delta < -0.005) {
+            } else if (delta < -0.005 && !existingLockedForDownwardEdit) {
                 recordSavingsTransactionLocked(
                     goal = clean,
                     type = "withdraw",

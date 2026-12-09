@@ -7,11 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,10 +24,12 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.BillCategoryTab
 import tz.mengidata.app.data.accounting.BillLedgerEntry
@@ -135,7 +140,8 @@ fun BillsComparisonOverviewCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 AnimatedCherryPulseDot(size = 7.dp, isDark = colors.isDark)
                 val monthSuffix = if (summary.activeMonthKey.isNotBlank()) {
@@ -145,16 +151,21 @@ fun BillsComparisonOverviewCard(
                 }
                 Text(
                     text = tr(language, "Ulinganisho$monthSuffix", "Comparison$monthSuffix"),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (summary.combinedTotal > 0.005) {
                 AnimatedMoneyText(
                     amount = summary.combinedTotal,
                     currency = currency,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -166,14 +177,15 @@ fun BillsComparisonOverviewCard(
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = verdictBg,
+            border = BorderStroke(1.dp, colors.cardBorder.copy(alpha = 0.65f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("bills_higher_verdict")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Icon(
                     imageVector = verdictIcon,
@@ -183,7 +195,10 @@ fun BillsComparisonOverviewCard(
                 )
                 Text(
                     text = verdictText,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = verdictInk,
                     maxLines = 2,
@@ -233,7 +248,7 @@ fun BillsComparisonOverviewCard(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -250,8 +265,8 @@ fun BillsComparisonOverviewCard(
                     )
                     Text(
                         text = tr(language, "Nyumbani $householdPct%", "Household $householdPct%"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                        fontWeight = FontWeight.Bold,
                         color = householdColors.ink
                     )
                 }
@@ -261,8 +276,8 @@ fun BillsComparisonOverviewCard(
                 ) {
                     Text(
                         text = tr(language, "Binafsi $personalPct%", "Personal $personalPct%"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                        fontWeight = FontWeight.Bold,
                         color = personalColors.ink
                     )
                     Box(
@@ -275,30 +290,26 @@ fun BillsComparisonOverviewCard(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // Side-by-side clickable comparison tiles for Household vs Personal
+        // Side-by-side equal-height clickable comparison cards for Household vs Personal
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             ComparisonCategoryTile(
                 title = tr(language, "Bili ya Nyumbani", "Household Bill"),
                 totalText = FormatUtils.formatCompactMoney(summary.householdTotal, currency),
-                todayText = tr(
-                    language,
-                    "Leo: ${FormatUtils.formatCompactMoney(summary.householdTodayTotal, currency)}",
-                    "Today: ${FormatUtils.formatCompactMoney(summary.householdTodayTotal, currency)}"
-                ),
-                avgText = tr(
-                    language,
-                    "Wastani/siku: ${FormatUtils.formatCompactMoney(summary.householdDailyAvg, currency)}",
-                    "Avg/day: ${FormatUtils.formatCompactMoney(summary.householdDailyAvg, currency)}"
-                ),
+                todayLabel = tr(language, "Leo", "Today"),
+                todayValue = FormatUtils.formatCompactMoney(summary.householdTodayTotal, currency),
+                avgLabel = tr(language, "Wastani", "Avg/day"),
+                avgValue = FormatUtils.formatCompactMoney(summary.householdDailyAvg, currency),
                 metaText = tr(
                     language,
-                    "${summary.householdCount} · ${summary.householdDaysCount} siku",
-                    "${summary.householdCount} · ${summary.householdDaysCount}d"
+                    "${summary.householdCount} bili · siku ${summary.householdDaysCount}",
+                    "${summary.householdCount} bills · ${summary.householdDaysCount}d"
                 ),
                 icon = Icons.Rounded.Home,
                 visualColors = householdColors,
@@ -308,26 +319,21 @@ fun BillsComparisonOverviewCard(
                 onClick = { onSelectTab(BillCategoryTab.HOUSEHOLD) },
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("bills_compare_tile_household")
             )
 
             ComparisonCategoryTile(
                 title = tr(language, "Bili Binafsi", "Personal Bill"),
                 totalText = FormatUtils.formatCompactMoney(summary.personalTotal, currency),
-                todayText = tr(
-                    language,
-                    "Leo: ${FormatUtils.formatCompactMoney(summary.personalTodayTotal, currency)}",
-                    "Today: ${FormatUtils.formatCompactMoney(summary.personalTodayTotal, currency)}"
-                ),
-                avgText = tr(
-                    language,
-                    "Wastani/siku: ${FormatUtils.formatCompactMoney(summary.personalDailyAvg, currency)}",
-                    "Avg/day: ${FormatUtils.formatCompactMoney(summary.personalDailyAvg, currency)}"
-                ),
+                todayLabel = tr(language, "Leo", "Today"),
+                todayValue = FormatUtils.formatCompactMoney(summary.personalTodayTotal, currency),
+                avgLabel = tr(language, "Wastani", "Avg/day"),
+                avgValue = FormatUtils.formatCompactMoney(summary.personalDailyAvg, currency),
                 metaText = tr(
                     language,
-                    "${summary.personalCount} · ${summary.personalDaysCount} siku",
-                    "${summary.personalCount} · ${summary.personalDaysCount}d"
+                    "${summary.personalCount} bili · siku ${summary.personalDaysCount}",
+                    "${summary.personalCount} bills · ${summary.personalDaysCount}d"
                 ),
                 icon = Icons.Rounded.Person,
                 visualColors = personalColors,
@@ -337,6 +343,7 @@ fun BillsComparisonOverviewCard(
                 onClick = { onSelectTab(BillCategoryTab.PERSONAL) },
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("bills_compare_tile_personal")
             )
         }
@@ -423,8 +430,10 @@ fun BillsComparisonOverviewCard(
 private fun ComparisonCategoryTile(
     title: String,
     totalText: String,
-    todayText: String,
-    avgText: String,
+    todayLabel: String,
+    todayValue: String,
+    avgLabel: String,
+    avgValue: String,
     metaText: String,
     icon: ImageVector,
     visualColors: BucketVisualColors,
@@ -434,94 +443,164 @@ private fun ComparisonCategoryTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalMengiColors.current
+    val surfaceColor = when {
+        selected -> visualColors.softBg
+        colors.isDark -> Color(0xFF14161C)
+        else -> Color(0xFFF6F7FA)
+    }
+    val borderColor = when {
+        selected -> visualColors.dot.copy(alpha = if (colors.isDark) 0.85f else 0.9f)
+        else -> colors.cardBorder
+    }
+
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) visualColors.softBg else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(22.dp),
+        color = surfaceColor,
         border = BorderStroke(
             width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) visualColors.dot else MaterialTheme.colorScheme.outlineVariant
+            color = borderColor
         ),
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(visualColors.dot),
-                    contentAlignment = Alignment.Center
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                if (isHigher) {
-                    Surface(
-                        shape = CircleShape,
-                        color = visualColors.dot
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(visualColors.dot.copy(alpha = if (colors.isDark) 0.22f else 0.16f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = tr(language, "JUU", "HIGH"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = if (colors.isDark) visualColors.dot else visualColors.ink,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
+
+                    if (isHigher) {
+                        Surface(
+                            shape = CircleShape,
+                            color = visualColors.dot
+                        ) {
+                            Text(
+                                text = tr(language, "JUU", "HIGH"),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    letterSpacing = 0.5.sp
+                                ),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (colors.isDark) Color(0xFF0A0B0E) else Color(0xFFFFFFFF),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 13.5.sp,
+                            lineHeight = 17.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) visualColors.ink else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = totalText,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 18.sp,
+                            lineHeight = 22.sp,
+                            letterSpacing = (-0.3).sp
+                        ),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) visualColors.ink else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = totalText,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (selected) visualColors.ink else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = todayText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = avgText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = metaText,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = visualColors.ink,
-                maxLines = 1
-            )
+            Column(
+                modifier = Modifier.padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                HorizontalDivider(color = colors.cardBorder.copy(alpha = 0.65f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = todayLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = todayValue,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = avgLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = avgValue,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = visualColors.dot.copy(alpha = if (colors.isDark) 0.14f else 0.11f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = metaText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = visualColors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -655,16 +734,22 @@ fun AutoBillExpenseRowCard(
     entry: BillLedgerEntry.AutoExpense,
     currency: String,
     language: AppLanguage,
+    onEdit: () -> Unit = {},
+    onQuickSwitchScope: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val txn = entry.txn
     val colors = LocalMengiColors.current
-    val bucket = if (entry.tab == BillCategoryTab.HOUSEHOLD) {
+    val isHousehold = entry.tab == BillCategoryTab.HOUSEHOLD
+    val bucket = if (isHousehold) {
         AutoBucket.HOUSEHOLD_BILL
     } else {
         AutoBucket.BILL
     }
     val visualColors = bucketVisualColors(bucket)
+    val targetColors = bucketVisualColors(
+        if (isHousehold) AutoBucket.BILL else AutoBucket.HOUSEHOLD_BILL
+    )
 
     val subtitleParts = buildList {
         if (txn.party.isNotBlank()) add(txn.party)
@@ -674,6 +759,7 @@ fun AutoBillExpenseRowCard(
 
     MengiCard(
         modifier = modifier.testTag("auto_bill_txn_${txn.id}"),
+        onClick = onEdit,
         contentPadding = 14.dp
     ) {
         Row(
@@ -698,7 +784,7 @@ fun AutoBillExpenseRowCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = entry.title,
@@ -715,21 +801,6 @@ fun AutoBillExpenseRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StatusPill(
-                        text = tr(language, "Auto · Miamala", "Auto · Ledger"),
-                        containerColor = visualColors.softBg,
-                        contentColor = visualColors.ink
-                    )
-                    StatusPill(
-                        text = tr(language, "Imelipwa", "Paid"),
-                        containerColor = colors.incomeSoft,
-                        contentColor = colors.income
-                    )
-                }
             }
 
             Column(horizontalAlignment = Alignment.End) {
@@ -746,6 +817,110 @@ fun AutoBillExpenseRowCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(color = colors.cardBorder, thickness = 0.8.dp)
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StatusPill(
+                    text = tr(language, "Auto", "Auto"),
+                    containerColor = visualColors.softBg,
+                    contentColor = visualColors.ink
+                )
+                StatusPill(
+                    text = tr(language, "Imelipwa", "Paid"),
+                    containerColor = colors.incomeSoft,
+                    contentColor = colors.income
+                )
+            }
+
+            Spacer(Modifier.width(6.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // One-tap switch between Household Bill <-> Personal Bill
+                Surface(
+                    onClick = onQuickSwitchScope,
+                    shape = CircleShape,
+                    color = targetColors.softBg,
+                    border = BorderStroke(0.8.dp, targetColors.border),
+                    modifier = Modifier
+                        .heightIn(min = 34.dp)
+                        .testTag("auto_bill_switch_scope_${txn.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SwapHoriz,
+                            contentDescription = if (isHousehold) {
+                                tr(language, "Hamisha kwenda Bili Binafsi", "Move to Personal Bill")
+                            } else {
+                                tr(language, "Hamisha kwenda Bili ya Nyumbani", "Move to Household Bill")
+                            },
+                            tint = targetColors.ink,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (isHousehold) {
+                                tr(language, "Binafsi", "Personal")
+                            } else {
+                                tr(language, "Nyumbani", "Household")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = targetColors.ink,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // Direct Edit button
+                Surface(
+                    onClick = onEdit,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(0.8.dp, colors.cardBorder),
+                    modifier = Modifier
+                        .heightIn(min = 34.dp)
+                        .testTag("auto_bill_edit_btn_${txn.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = tr(language, "Hariri", "Edit"),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = tr(language, "Hariri", "Edit"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }
