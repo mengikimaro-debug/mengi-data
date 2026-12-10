@@ -260,6 +260,11 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
+                            "Toleo la v8.2 Hifadhi ya Ndani ya App & Chaguo la Uninstall: Wakati wa kuondoa app, mfumo unakuuliza wazi kama unafuta app pekee huku data zikibaki salama au unafuta app na data zote kabisa, pamoja na chaguo rasmi la Android 'Keep app data'",
+                            "v8.2 Dedicated App Storage & Uninstall Choice: Uninstalling now explicitly asks whether to keep all data safely or wipe both app and backups permanently, backed by Android's native 'Keep app data' prompt"
+                        ),
+                        tr(
+                            language,
                             "Toleo la v8.1 Zero-Loss Vault & Motion Upgrade: Ulinzi kamili wa data kuzuia backup tupu/ndogo kufuta rekodi zako, urejeshaji wa kiotomatiki wa miamala, bili, ankara, akiba na pending zote kutoka historia ya simu bila kufuta rekodi mpya, animation laini za mfumo mzima, na Light Mode ya White Milk 60% yenye Neon Cherry Red",
                             "v8.1 Zero-Loss Vault & Motion Upgrade: Full anti-shrink backup shield preventing empty or smaller snapshots from overwriting your data, automatic multi-table recovery (transactions, bills, invoices, savings & pending) from phone backup history without clobbering live entries, upgraded app-wide animations, and 60% White Milk Light Mode with Neon Cherry Red edge glow"
                         ),

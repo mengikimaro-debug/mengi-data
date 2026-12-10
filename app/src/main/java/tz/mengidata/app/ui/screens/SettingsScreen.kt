@@ -920,6 +920,16 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Text(
+                                text = tr(
+                                    language,
+                                    "• Hifadhi ya ndani ya app imelindwa: wakati wa uninstall utaulizwa kama data zibaki au zifutwe",
+                                    "• In-app storage vault active: uninstalling always asks whether to keep or delete data"
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.income,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
 
@@ -997,6 +1007,30 @@ fun SettingsScreen(
                             Spacer(Modifier.size(8.dp))
                             Text(
                                 text = tr(language, "Rejesha Hifadhi", "Restore Backup"),
+                                maxLines = 1
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onRequestFingerprintUninstall,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("safe_uninstall_choice_btn")
+                        ) {
+                            Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(8.dp))
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Ondoa App (Chagua Data Zibaki / Zifutwe)",
+                                    "Uninstall App (Keep or Delete Data)"
+                                ),
                                 maxLines = 1
                             )
                         }

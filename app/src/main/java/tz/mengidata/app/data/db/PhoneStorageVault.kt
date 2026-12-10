@@ -1593,6 +1593,105 @@ class PhoneStorageVault(private val context: Context) {
         return docId.replace("primary:", "Internal Storage/").replace(":", "/")
     }
 
+    /**
+     * Measures bytes occupied by the app's own internal storage vault (Room database + WAL +
+     * internal snapshots & protected archives) and external phone backup vault.
+     */
+    fun computeAppStorageBytes(): Pair<Long, Long> {
+        fun fileOrDirBytes(file: File?): Long {
+            if (file == null || !file.exists()) return 0L
+            if (file.isFile) return file.length()
+            return file.listFiles()?.sumOf { child -> fileOrDirBytes(child) } ?: 0L
+        }
+
+        val dbFile = context.getDatabasePath("mengidata_ledger.db")
+        val dbWal = File("${dbFile.path}-wal")
+        val dbShm = File("${dbFile.path}-shm")
+        val internalBytes = fileOrDirBytes(dbFile) +
+            fileOrDirBytes(dbWal) +
+            fileOrDirBytes(dbShm) +
+            fileOrDirBytes(internalLatestFile()) +
+            fileOrDirBytes(internalPrevFile()) +
+            fileOrDirBytes(preClearFile()) +
+            fileOrDirBytes(internalArchiveDir())
+
+        var externalBytes = fileOrDirBytes(externalFolder())
+        if (hasAllFilesAccess()) {
+            externalBytes += fileOrDirBytes(publicBackupFileDirect()) +
+                fileOrDirBytes(publicSecondaryBackupFileDirect()) +
+                fileOrDirBytes(publicHistoryDirDirect())
+        } else {
+            externalBytes += _statusFlow.value.backupSizeBytes
+        }
+        return internalBytes to externalBytes
+    }
+
+    /**
+     * Explicitly wipes vault backup files when the user chooses "Delete App AND All Data"
+     * during uninstall so deleted data never unexpectedly resurrects on a future fresh install.
+     */
+    fun wipeAllVaultFiles(deletePublicBackups: Boolean): Boolean {
+        return runCatching {
+            runCatching { internalLatestFile().delete() }
+            runCatching { internalPrevFile().delete() }
+            runCatching { preClearFile().delete() }
+            runCatching { internalArchiveDir().deleteRecursively() }
+            runCatching { externalFolder()?.deleteRecursively() }
+
+            if (deletePublicBackups) {
+                if (hasAllFilesAccess()) {
+                    val directDirsAndFiles = listOf(
+                        publicBackupFileDirect(),
+                        File(publicMengidataRootDir(), PUBLIC_BACKUP_FILE_FALLBACK),
+                        publicSecondaryBackupFileDirect(),
+                        File(publicVaultLedgerDownloadsDir(), PUBLIC_SECONDARY_BACKUP_FALLBACK),
+                        File(publicVaultLedgerDocsDir(), PUBLIC_SECONDARY_BACKUP_FILE),
+                        File(publicVaultLedgerDocsDir(), PUBLIC_BACKUP_FILE),
+                        File(publicDownloadsMengidataDirDirect(), PUBLIC_BACKUP_FILE)
+                    )
+                    directDirsAndFiles.forEach { f ->
+                        runCatching { if (f.exists()) f.delete() }
+                    }
+                    runCatching {
+                        publicHistoryDirDirect().listFiles()?.forEach { f ->
+                            if (f.isFile && (f.name.endsWith(".json") || f.name.endsWith(".txt"))) {
+                                f.delete()
+                            }
+                        }
+                    }
+                    runCatching {
+                        publicMengidataRootDir().listFiles()?.forEach { f ->
+                            if (f.isFile && f.name.endsWith(".json")) f.delete()
+                        }
+                    }
+                }
+
+                // Remove MediaStore-owned backup mirrors
+                listOf(KEY_DOCS_LATEST_URI, KEY_DOWNLOADS_LATEST_URI).forEach { key ->
+                    val cached = getCachedMediaUri(key)
+                    if (cached != null) {
+                        runCatching { context.contentResolver.delete(cached, null, null) }
+                    }
+                }
+                runCatching { uriCachePrefs().edit().clear().apply() }
+
+                // Remove custom SAF folder backup mirror if authorized
+                val customUri = customFolderTreeUri
+                if (customUri != null && hasPersistedTreePermission(customUri)) {
+                    runCatching {
+                        val treeDocId = DocumentsContract.getTreeDocumentId(customUri)
+                        findChildDocumentUri(customUri, treeDocId, PUBLIC_BACKUP_FILE)?.let { childUri ->
+                            DocumentsContract.deleteDocument(context.contentResolver, childUri)
+                        }
+                    }
+                }
+            }
+
+            refreshStatus()
+            true
+        }.getOrDefault(false)
+    }
+
     companion object {
         private const val URI_CACHE_PREFS = "vault_mediastore_uri_cache"
         private const val KEY_DOCS_LATEST_URI = "mediastore_docs_latest_uri"

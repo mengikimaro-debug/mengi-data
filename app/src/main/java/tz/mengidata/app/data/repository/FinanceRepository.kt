@@ -4001,6 +4001,69 @@ class FinanceRepository(
         }.getOrDefault(false)
     }
 
+    data class UninstallVaultSummary(
+        val realRecordCount: Int = 0,
+        val internalBytes: Long = 0L,
+        val externalBytes: Long = 0L,
+        val hasPublicBackup: Boolean = false
+    ) {
+        val totalBytes: Long get() = internalBytes + externalBytes
+    }
+
+    suspend fun getUninstallVaultSummary(): UninstallVaultSummary = withContext(Dispatchers.IO) {
+        val realCount = runCatching { countRealRecordsInRoom() }.getOrDefault(0)
+        val (internalBytes, externalBytes) = runCatching { storageVault.computeAppStorageBytes() }.getOrDefault(0L to 0L)
+        val status = runCatching { storageVault.getStatus() }.getOrDefault(PhoneStorageStatus())
+        UninstallVaultSummary(
+            realRecordCount = realCount,
+            internalBytes = internalBytes,
+            externalBytes = externalBytes,
+            hasPublicBackup = status.hasPublicDocumentsBackup || status.hasDownloadMirrorBackup || status.hasCustomFolderBackup
+        )
+    }
+
+    /**
+     * Invoked when the user chooses "Uninstall App Only (Keep All Data)".
+     * Flushes SQLite WAL into the main DB file (for Android's native `hasFragileUserData`
+     * preservation) and writes a guaranteed fresh snapshot to the app vault & phone storage.
+     */
+    suspend fun prepareKeepDataBeforeUninstall(): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            db.checkpointWal()
+            persistSafetySnapshot(force = true)
+            storageVault.refreshStatus()
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Invoked ONLY after explicit confirmation when the user chooses "Delete App & All Data".
+     * Wipes internal SQLite tables, internal vault snapshots, and external phone backups cleanly.
+     */
+    suspend fun wipeAllDataBeforeUninstall(): Boolean = withContext(Dispatchers.IO) {
+        scheduledBackupJob?.cancel()
+        backupMutex.withLock {
+            runCatching {
+                db.withTransaction {
+                    txnDao.deleteAll()
+                    pendingTxnDao.deleteAll()
+                    invoiceDao.deleteAll()
+                    billDao.deleteAll()
+                    savingsDao.deleteAllLogs()
+                    savingsDao.deleteAllGoals()
+                    deletedRecordDao.deleteAll()
+                    categoryDao.deleteAll()
+                    settingsDao.upsert(BusinessSettingsEntity(id = 1, demo = false))
+                }
+                db.checkpointWal()
+                storageVault.wipeAllVaultFiles(deletePublicBackups = true)
+                prefs.setPendingReinstallRestore(false)
+                prefs.setRestorePromptDismissed(true)
+                true
+            }.getOrDefault(false)
+        }
+    }
+
     // --- Color-Coded & Separated Reports (Genuine Excel .xlsx + Separated CSVs) ---
 
     suspend fun exportColorExcelBundle(language: AppLanguage): ColorExcelReportBundle = withContext(Dispatchers.IO) {

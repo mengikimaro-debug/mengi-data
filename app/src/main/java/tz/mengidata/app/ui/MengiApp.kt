@@ -119,6 +119,7 @@ import tz.mengidata.app.backup.AndroidSystemBackupScheduler
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.security.UninstallAuthActivity
 import tz.mengidata.app.ui.components.AboutAppSheet
 import tz.mengidata.app.ui.components.AutoAccountingSheet
 import tz.mengidata.app.ui.components.ExcelReportPreviewDialog
@@ -546,51 +547,13 @@ fun MengiApp(viewModel: MengiViewModel) {
 
     val handleFingerprintGuidedUninstall: () -> Unit = {
         val isActive = UninstallProtectionManager.isUninstallProtectionActive(context)
-        if (!isActive) {
-            runCatching { context.startActivity(viewModel.openUninstallOldApp()) }
-        } else {
-            UninstallProtectionManager.authenticateFingerprint(
-                context = context,
-                title = tr(language, "Ondoa VaultLedger (Uninstall)", "Uninstall VaultLedger"),
-                subtitle = tr(language, "Thibitisha Alama ya Kidole", "Fingerprint Verification Required"),
-                description = tr(
-                    language,
-                    "Weka kidole chako ili mfumo wa Android ukuruhusu kuondoa app hii.",
-                    "Scan your Fingerprint so Android System unlocks and allows uninstalling VaultLedger."
-                ),
-                cancelLabel = tr(language, "Ghairi", "Cancel"),
-                allowCredentialFallbackIfNoBiometric = true,
-                onSuccess = {
-                    viewModel.deactivateUninstallProtectionAfterFingerprint(
-                        notifyUser = false,
-                        clearDeviceOwnerForUninstall = true
-                    )
-                    scope.launch {
-                        repeat(10) {
-                            if (!UninstallProtectionManager.isDeviceAdminActive(context) &&
-                                !UninstallProtectionManager.isDeviceOwnerUninstallBlocked(context)
-                            ) return@repeat
-                            delay(150L)
-                        }
-                        viewModel.refreshUninstallProtectionStatus()
-                        runCatching {
-                            context.startActivity(UninstallProtectionManager.buildUninstallSelfIntent(context))
-                        }
-                    }
-                },
-                onFailure = { reason ->
-                    if (reason != "CANCELLED") {
-                        viewModel.emitSecurityNotice(
-                            tr(
-                                language,
-                                "Kuondoa app kumezuiwa — Alama ya Kidole haijathibitishwa.",
-                                "Uninstall blocked — Fingerprint was not verified."
-                            )
-                        )
-                    }
-                }
-            )
+        viewModel.suppressAutoLockTemporarily(60_000L)
+        val uninstallIntent = Intent(context, UninstallAuthActivity::class.java).apply {
+            putExtra(UninstallAuthActivity.EXTRA_TRIGGER_MODE, UninstallAuthActivity.TRIGGER_UNINSTALL)
+            putExtra(UninstallAuthActivity.EXTRA_SKIP_FINGERPRINT, !isActive)
+            putExtra(UninstallAuthActivity.EXTRA_FROM_IN_APP, true)
         }
+        runCatching { context.startActivity(uninstallIntent) }
     }
 
     val adbDeviceOwnerCommand = remember(context) {

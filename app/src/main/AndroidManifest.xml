@@ -28,6 +28,7 @@
     <application
         android:name=".MengiApplication"
         android:allowBackup="true"
+        android:hasFragileUserData="true"
         android:backupAgent=".backup.VaultAndroidBackupAgent"
         android:fullBackupOnly="true"
         android:restoreAnyVersion="true"
