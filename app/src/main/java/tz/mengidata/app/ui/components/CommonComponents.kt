@@ -188,9 +188,9 @@ fun Modifier.cherryRedPartialNeonEdge(
         val requestedHalfWidthDeg = ((rawEnd - rawStart) * 180f).coerceIn(40f, 50f)
         val activeCenterDeg = sweepHeadDeg + ((rawStart - 0.06f) * 40f).coerceIn(-8f, 8f)
 
-        val cherryCore = Color(0xFFFF4D6D)
-        val cherryDeep = Color(0xFFE11D48)
-        val cherryHighlight = Color(0xFFFF8AA0)
+        val cherryCore = if (isDark) Color(0xFFFF4D6D) else Color(0xFFFF1744)
+        val cherryDeep = if (isDark) Color(0xFFE11D48) else Color(0xFFC80E38)
+        val cherryHighlight = if (isDark) Color(0xFFFF8AA0) else Color(0xFFFF3864)
 
         // Precompute 25-stop SweepGradient around the full 360° perimeter:
         // - Half-card envelope strictly spans Top-Left (-140°) -> Top -> Bottom-Right (+45°).
@@ -227,16 +227,37 @@ fun Modifier.cherryRedPartialNeonEdge(
             }
 
             val combined = (windowAlpha * filamentAlpha * breathe).coerceIn(0f, 1f)
-            val darkBoost = if (isDark) 1f else 0.54f
             val coreBlend = (filamentAlpha * filamentAlpha).coerceIn(0f, 1f)
 
             val outerBase = if (coreBlend > 0.55f) cherryCore else cherryDeep
-            outerColors[i] = outerBase.copy(alpha = (0.72f * combined * darkBoost).coerceIn(0f, 0.85f)).toArgb()
+            val outerAlpha = if (isDark) {
+                (0.72f * combined).coerceIn(0f, 0.85f)
+            } else {
+                (0.88f * combined).coerceIn(0f, 0.94f)
+            }
+            outerColors[i] = outerBase.copy(alpha = outerAlpha).toArgb()
 
             val midBase = if (coreBlend > 0.65f) cherryHighlight else cherryCore
-            midColors[i] = midBase.copy(alpha = (0.94f * combined * darkBoost).coerceIn(0f, 0.98f)).toArgb()
+            val midAlpha = if (isDark) {
+                (0.94f * combined).coerceIn(0f, 0.98f)
+            } else {
+                (0.98f * combined).coerceIn(0f, 1f)
+            }
+            midColors[i] = midBase.copy(alpha = midAlpha).toArgb()
 
-            rimColors[i] = cherryHighlight.copy(alpha = (0.44f * combined * darkBoost).coerceIn(0f, 0.56f)).toArgb()
+            val rimBase = if (isDark) {
+                cherryHighlight
+            } else if (coreBlend > 0.50f) {
+                cherryCore
+            } else {
+                cherryDeep
+            }
+            val rimAlpha = if (isDark) {
+                (0.44f * combined).coerceIn(0f, 0.56f)
+            } else {
+                (0.96f * combined).coerceIn(0f, 0.98f)
+            }
+            rimColors[i] = rimBase.copy(alpha = rimAlpha).toArgb()
         }
         outerColors[24] = outerColors[0]
         midColors[24] = midColors[0]
@@ -253,13 +274,13 @@ fun Modifier.cherryRedPartialNeonEdge(
             )
         )
 
-        // 1) Razor-thin diffused outward neon backlight BEHIND the card edge
+        // 1) Diffused outward Neon Cherry Red backlight BEHIND the card edge
         val outerShader = SweepGradient(cx, cy, outerColors, sweepStops)
-        val outerBlurPx = 1.6.dp.toPx()
+        val outerBlurPx = (if (isDark) 1.6.dp else 2.8.dp).toPx()
         outerGlowPaint.apply {
             isAntiAlias = true
             style = PaintingStyle.Stroke
-            strokeWidth = 2.4.dp.toPx()
+            strokeWidth = (if (isDark) 2.4.dp else 4.2.dp).toPx()
             strokeCap = StrokeCap.Round
             asFrameworkPaint().apply {
                 shader = outerShader
@@ -272,11 +293,11 @@ fun Modifier.cherryRedPartialNeonEdge(
         }
 
         val midShader = SweepGradient(cx, cy, midColors, sweepStops)
-        val midBlurPx = 0.7.dp.toPx()
+        val midBlurPx = (if (isDark) 0.7.dp else 1.1.dp).toPx()
         midGlowPaint.apply {
             isAntiAlias = true
             style = PaintingStyle.Stroke
-            strokeWidth = 1.0.dp.toPx()
+            strokeWidth = (if (isDark) 1.0.dp else 2.0.dp).toPx()
             strokeCap = StrokeCap.Round
             asFrameworkPaint().apply {
                 shader = midShader
@@ -296,8 +317,9 @@ fun Modifier.cherryRedPartialNeonEdge(
         // 2) Draw the clean matte card surface & content cleanly on top
         drawContent()
 
-        // 3) Micro-hairline catchlight right on the bevel edge
-        val inset = 0.25.dp.toPx()
+        // 3) Crisp Neon Cherry Red bevel filament ON TOP of the card edge
+        //    (wider & luminous on Light Mode so it pops just like Dark Mode against light surfaces)
+        val inset = (if (isDark) 0.25.dp else 0.65.dp).toPx()
         val rimR = (outerR - inset).coerceIn(0f, maxRadius)
         rimOutlinePath.reset()
         rimOutlinePath.addRoundRect(
@@ -310,14 +332,19 @@ fun Modifier.cherryRedPartialNeonEdge(
             )
         )
         val rimShader = SweepGradient(cx, cy, rimColors, sweepStops)
+        val rimBlurPx = if (isDark) 0f else 0.45.dp.toPx()
         rimPaint.apply {
             isAntiAlias = true
             style = PaintingStyle.Stroke
-            strokeWidth = 0.35.dp.toPx()
+            strokeWidth = (if (isDark) 0.35.dp else 1.45.dp).toPx()
             strokeCap = StrokeCap.Round
             asFrameworkPaint().apply {
                 shader = rimShader
-                maskFilter = null
+                maskFilter = if (rimBlurPx > 0.5f) {
+                    BlurMaskFilter(rimBlurPx, BlurMaskFilter.Blur.NORMAL)
+                } else {
+                    null
+                }
             }
         }
         drawIntoCanvas { canvas ->
@@ -357,7 +384,7 @@ fun MengiCard(
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
         val cardScale by animateFloatAsState(
-            targetValue = if (isPressed && perf.animationScale > 0.01f) 0.982f else 1f,
+            targetValue = if (isPressed && perf.animationScale > 0.01f) 0.976f else 1f,
             animationSpec = if (perf.animationScale <= 0.01f) snap() else MengiMotion.snappySpring(),
             label = "mengi_card_press_scale"
         )
@@ -468,8 +495,8 @@ fun OneUiSegmentedTabs(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = CircleShape,
-        color = if (colors.isDark) Color(0xFF16171C) else Color(0xFFE6E8ED),
-        border = if (colors.isDark) BorderStroke(1.dp, Color(0xFF2A2D36)) else BorderStroke(1.dp, Color(0xFFCFD3DC))
+        color = if (colors.isDark) Color(0xFF16171C) else Color(0xFFE4DDD1),
+        border = if (colors.isDark) BorderStroke(1.dp, Color(0xFF2A2D36)) else BorderStroke(1.dp, Color(0xFFD0C9BC))
     ) {
         var rowHeightPx by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
@@ -494,7 +521,7 @@ fun OneUiSegmentedTabs(
             // Smoothly sliding Matte Smoke Grey spring capsule indicator matching exact row height
             Surface(
                 shape = CircleShape,
-                color = if (colors.isDark) Color(0xFF3A3F4B) else Color(0xFF454A56),
+                color = if (colors.isDark) Color(0xFF3A3F4B) else Color(0xFF3B404C),
                 shadowElevation = if (colors.isDark) 0.dp else 1.5.dp,
                 modifier = Modifier
                     .offset(x = indicatorOffset)
@@ -511,6 +538,17 @@ fun OneUiSegmentedTabs(
             ) {
                 options.forEachIndexed { idx, label ->
                     val selected = idx == clampedIndex
+                    val itemInteraction = remember { MutableInteractionSource() }
+                    val itemPressed by itemInteraction.collectIsPressedAsState()
+                    val itemScale by animateFloatAsState(
+                        targetValue = when {
+                            itemPressed && animationsActive -> 0.94f
+                            selected && animationsActive -> 1.02f
+                            else -> 1f
+                        },
+                        animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+                        label = "seg_item_scale"
+                    )
                     val textColor by animateColorAsState(
                         targetValue = when {
                             selected -> Color(0xFFFFFFFF)
@@ -528,7 +566,15 @@ fun OneUiSegmentedTabs(
                             .weight(1f)
                             .heightIn(min = 46.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = { onSelect(idx) })
+                            .clickable(
+                                interactionSource = itemInteraction,
+                                indication = null,
+                                onClick = { onSelect(idx) }
+                            )
+                            .graphicsLayer {
+                                scaleX = itemScale
+                                scaleY = itemScale
+                            }
                             .padding(horizontal = if (compactGrid) 4.dp else 10.dp, vertical = 10.dp)
                             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
                     ) {
@@ -591,9 +637,9 @@ fun OneUiFloatingNavBar(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (colors.isDark) Color(0xFF111216) else Color(0xFFFFFFFF),
+            color = colors.dockSurface,
             tonalElevation = 3.dp,
-            border = if (colors.isDark) BorderStroke(1.dp, Color(0xFF2A2D36)) else BorderStroke(1.dp, Color(0xFFD0D4DC)),
+            border = BorderStroke(1.dp, colors.dockBorder),
             shadowElevation = if (colors.isDark) 6.dp else 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -747,13 +793,23 @@ fun OneUiFloatingFab(
     val animationsActive = perf.animationScale > 0.01f
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && animationsActive) 0.88f else 1f,
+    var fabMounted by remember { mutableStateOf(!animationsActive) }
+    LaunchedEffect(animationsActive) {
+        fabMounted = true
+    }
+    val mountScale by animateFloatAsState(
+        targetValue = if (fabMounted) 1f else 0.72f,
+        animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
+        label = "m3_expressive_fab_mount"
+    )
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && animationsActive) 0.86f else 1f,
         animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
         label = "m3_expressive_fab_scale"
     )
+    val scale = mountScale * pressScale
     val iconRotate by animateFloatAsState(
-        targetValue = if (isPressed && animationsActive) 14f else 0f,
+        targetValue = if (isPressed && animationsActive) 22f else 0f,
         animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
         label = "m3_expressive_fab_rot"
     )
@@ -802,8 +858,8 @@ fun SectionEyebrow(
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = if (isDark) Color(0xFF1B1D24) else Color(0xFFE8EAEE),
-        border = if (isDark) BorderStroke(0.8.dp, Color(0xFF323642)) else BorderStroke(0.8.dp, Color(0xFFC4C9D4))
+        color = if (isDark) Color(0xFF1B1D24) else Color(0xFFE6E0D5),
+        border = if (isDark) BorderStroke(0.8.dp, Color(0xFF323642)) else BorderStroke(0.8.dp, Color(0xFFC9C2B5))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -885,9 +941,9 @@ fun PeriodSelectorRow(
             val bg by animateColorAsState(
                 targetValue = when {
                     isSelected && colors.isDark -> Color(0xFF3A3F4B)
-                    isSelected -> Color(0xFF454A56)
+                    isSelected -> Color(0xFF3E434E)
                     colors.isDark -> Color(0xFF14161B)
-                    else -> Color(0xFFFFFFFF)
+                    else -> Color(0xFFF7F4EE)
                 },
                 animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
                 label = "period_bg"
@@ -904,8 +960,8 @@ fun PeriodSelectorRow(
             val chipBorder = when {
                 isSelected && colors.isDark -> BorderStroke(1.dp, Color(0xFF626878))
                 colors.isDark -> BorderStroke(1.dp, Color(0xFF2A2E38))
-                isSelected -> BorderStroke(1.dp, Color(0xFF454A56))
-                else -> BorderStroke(1.dp, Color(0xFFD0D4DC))
+                isSelected -> BorderStroke(1.dp, Color(0xFF3E434E))
+                else -> BorderStroke(1.dp, Color(0xFFD3CCC0))
             }
             Surface(
                 onClick = { onSelect(period) },
@@ -952,6 +1008,8 @@ fun PastMonthSelectorRow(
 ) {
     if (months.isEmpty()) return
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -962,14 +1020,25 @@ fun PastMonthSelectorRow(
     ) {
         months.forEach { month ->
             val isSelected = month.monthKey == selectedMonthKey
+            val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val chipScale by animateFloatAsState(
+                targetValue = when {
+                    isPressed && animationsActive -> 0.94f
+                    isSelected && animationsActive -> 1.02f
+                    else -> 1f
+                },
+                animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+                label = "past_month_scale"
+            )
             val bg by animateColorAsState(
                 targetValue = when {
                     isSelected && colors.isDark -> Color(0xFF3A3F4B)
-                    isSelected -> Color(0xFF454A56)
+                    isSelected -> Color(0xFF3E434E)
                     colors.isDark -> Color(0xFF14161B)
-                    else -> Color(0xFFECEEF2)
+                    else -> Color(0xFFF5F1E9)
                 },
-                animationSpec = tween(160),
+                animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
                 label = "past_month_bg"
             )
             val fg by animateColorAsState(
@@ -978,17 +1047,18 @@ fun PastMonthSelectorRow(
                     colors.isDark -> Color(0xFFAAB0BC)
                     else -> Color(0xFF252830)
                 },
-                animationSpec = tween(160),
+                animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
                 label = "past_month_fg"
             )
             val border = when {
                 isSelected && colors.isDark -> BorderStroke(1.dp, Color(0xFF626878))
-                isSelected -> BorderStroke(1.dp, Color(0xFF454A56))
+                isSelected -> BorderStroke(1.dp, Color(0xFF3E434E))
                 colors.isDark -> BorderStroke(1.dp, Color(0xFF2A2E38))
-                else -> BorderStroke(1.dp, Color(0xFFCDD2DB))
+                else -> BorderStroke(1.dp, Color(0xFFD3CCC0))
             }
             Surface(
                 onClick = { onSelectMonth(month.monthKey) },
+                interactionSource = interactionSource,
                 shape = CircleShape,
                 color = bg,
                 border = border,
@@ -996,6 +1066,10 @@ fun PastMonthSelectorRow(
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .heightIn(min = 38.dp)
+                    .graphicsLayer {
+                        scaleX = chipScale
+                        scaleY = chipScale
+                    }
                     .testTag("past_month_chip_${month.monthKey}")
             ) {
                 Row(

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import tz.mengidata.app.backup.AndroidSystemBackupScheduler
+import tz.mengidata.app.data.accounting.FullVaultRecoveryEngine
 import tz.mengidata.app.i18n.FormatUtils
 import java.io.File
 import java.io.FileOutputStream
@@ -99,6 +100,7 @@ class PhoneStorageVault(private val context: Context) {
     private fun internalLatestFile(): File = File(context.filesDir, INTERNAL_LATEST_FILE)
     private fun internalPrevFile(): File = File(context.filesDir, INTERNAL_PREV_FILE)
     private fun preClearFile(): File = File(context.filesDir, PRE_CLEAR_FILE)
+    private fun internalArchiveDir(): File = File(context.filesDir, INTERNAL_ARCHIVE_DIR).apply { if (!exists()) mkdirs() }
 
     private fun externalFolder(): File? {
         val docsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: return null
@@ -109,6 +111,10 @@ class PhoneStorageVault(private val context: Context) {
 
     private fun externalHistoryDir(): File? = externalFolder()?.let {
         File(it, "history").apply { if (!exists()) mkdirs() }
+    }
+
+    private fun externalArchiveDir(): File? = externalFolder()?.let {
+        File(it, "archive").apply { if (!exists()) mkdirs() }
     }
 
     fun hasAllFilesAccess(): Boolean {
@@ -310,6 +316,61 @@ class PhoneStorageVault(private val context: Context) {
         return readBestAvailableSnapshot(requireRealUserData = true, includeInternalAppFiles = false) != null
     }
 
+    /**
+     * Anti-shrink vault guard: inspects an existing backup file before overwriting it.
+     * If the existing file contains strictly more real records than the incoming payload:
+     * 1. Archives the richer existing file permanently into protected archive folders so it can
+     *    never be lost or overwritten.
+     * 2. Returns `true` when the drop is severe enough that overwriting the primary target file
+     *    must be BLOCKED to protect user data.
+     */
+    private fun guardAndArchiveBeforeOverwrite(
+        existingTarget: File?,
+        newRealCount: Int,
+        sourceTag: String
+    ): Boolean {
+        if (existingTarget == null || !existingTarget.exists() || existingTarget.length() <= 10L) {
+            return false
+        }
+        val existingText = runCatching { existingTarget.readText(Charsets.UTF_8) }.getOrNull() ?: return false
+        val existingObj = runCatching { JSONObject(existingText) }.getOrNull() ?: return false
+        if (isDemoOnlyJsonObject(existingObj)) return false
+        val existingRealCount = countRealRecordsInBackup(existingObj)
+
+        if (FullVaultRecoveryEngine.shouldArchiveBeforeShrink(existingRealCount, newRealCount)) {
+            val archiveBytes = existingText.toByteArray(Charsets.UTF_8)
+            val stamp = "${FormatUtils.todayIso()}_${System.currentTimeMillis() % 1_000_000L}"
+            val archiveName = "Mengidata_Protected_${existingRealCount}recs_${sourceTag}_$stamp.json"
+            runCatching {
+                val intDir = internalArchiveDir()
+                writeFileAtomicallySafe(File(intDir, archiveName), archiveBytes)
+                trimArchiveDir(intDir, MAX_PROTECTED_ARCHIVES)
+            }
+            runCatching {
+                externalArchiveDir()?.let { extDir ->
+                    writeFileAtomicallySafe(File(extDir, archiveName), archiveBytes)
+                    trimArchiveDir(extDir, MAX_PROTECTED_ARCHIVES)
+                }
+            }
+            if (hasAllFilesAccess()) {
+                runCatching {
+                    val pubHist = publicHistoryDirDirect().apply { if (!exists()) mkdirs() }
+                    writeFileAtomicallySafe(File(pubHist, archiveName), archiveBytes)
+                }
+            }
+        }
+        return FullVaultRecoveryEngine.shouldBlockDestructiveOverwrite(existingRealCount, newRealCount)
+    }
+
+    private fun trimArchiveDir(dir: File, maxKeep: Int) {
+        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+            ?.sortedByDescending { it.lastModified() }
+            .orEmpty()
+        if (files.size > maxKeep) {
+            files.drop(maxKeep).forEach { runCatching { it.delete() } }
+        }
+    }
+
     fun saveAutoSnapshot(
         json: String,
         allowPublicOverwrite: Boolean = true,
@@ -320,7 +381,9 @@ class PhoneStorageVault(private val context: Context) {
         var anyPublicSaved = false
         val today = FormatUtils.todayIso()
         val payloadBytes = json.toByteArray(Charsets.UTF_8)
-        val demoOnlyPayload = isDemoOnlyBackupJson(json)
+        val parsedPayload = runCatching { JSONObject(json) }.getOrNull()
+        val newRealCount = if (parsedPayload != null) countRealRecordsInBackup(parsedPayload) else 0
+        val demoOnlyPayload = parsedPayload == null || isDemoOnlyJsonObject(parsedPayload)
         val shouldWritePublic = if (demoOnlyPayload) {
             forcePublicWriteIfNoRealBackup && !hasReadableRealPublicBackup()
         } else {
@@ -332,25 +395,39 @@ class PhoneStorageVault(private val context: Context) {
             runCatching {
                 val latest = internalLatestFile()
                 val prev = internalPrevFile()
-                if (latest.exists() && latest.length() > 10L) {
-                    val prevBytes = latest.readBytes()
-                    writeFileAtomicallySafe(prev, prevBytes)
-                }
-                if (writeFileAtomicallySafe(latest, payloadBytes)) {
-                    anySaved = true
+                val blockInternalOverwrite = guardAndArchiveBeforeOverwrite(latest, newRealCount, "int")
+                if (!blockInternalOverwrite) {
+                    if (latest.exists() && latest.length() > 10L) {
+                        val prevBytes = latest.readBytes()
+                        val prevObj = runCatching { JSONObject(String(prevBytes, Charsets.UTF_8)) }.getOrNull()
+                        if (prevObj != null && !isDemoOnlyJsonObject(prevObj)) {
+                            writeFileAtomicallySafe(prev, prevBytes)
+                        }
+                    }
+                    if (!demoOnlyPayload || !latest.exists()) {
+                        if (writeFileAtomicallySafe(latest, payloadBytes)) {
+                            anySaved = true
+                        }
+                    }
                 }
             }
 
             // 2. App external phone storage mirror + 7-day rolling daily history
             runCatching {
                 val extFile = externalBackupFile()
-                if (extFile != null && writeFileAtomicallySafe(extFile, payloadBytes)) {
-                    anySaved = true
+                val blockExtOverwrite = guardAndArchiveBeforeOverwrite(extFile, newRealCount, "ext")
+                if (extFile != null && !blockExtOverwrite && (!demoOnlyPayload || !extFile.exists())) {
+                    if (writeFileAtomicallySafe(extFile, payloadBytes)) {
+                        anySaved = true
+                    }
                 }
                 val histDir = externalHistoryDir()
-                if (histDir != null) {
+                if (histDir != null && !demoOnlyPayload) {
                     val dailyFile = File(histDir, "Mengidata_Backup_$today.json")
-                    writeFileAtomicallySafe(dailyFile, payloadBytes)
+                    val blockDaily = guardAndArchiveBeforeOverwrite(dailyFile, newRealCount, "edaily")
+                    if (!blockDaily) {
+                        writeFileAtomicallySafe(dailyFile, payloadBytes)
+                    }
 
                     val allDaily = histDir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
                         ?.sortedByDescending { it.name }
@@ -368,24 +445,36 @@ class PhoneStorageVault(private val context: Context) {
                     val primarySaved = runCatching {
                         val rootDir = publicMengidataRootDir().apply { if (!exists()) mkdirs() }
                         val target = File(rootDir, PUBLIC_BACKUP_FILE)
-                        val ok = writeFileAtomicallySafe(target, payloadBytes)
-                        if (ok) {
-                            MediaScannerConnection.scanFile(
-                                context,
-                                arrayOf(target.absolutePath),
-                                arrayOf("application/json"),
-                                null
-                            )
+                        val blockPrimary = guardAndArchiveBeforeOverwrite(target, newRealCount, "docs")
+                        val ok = if (blockPrimary) {
+                            // Never clobber a much richer public backup; preserve it intact
+                            false
+                        } else {
+                            writeFileAtomicallySafe(target, payloadBytes).also { written ->
+                                if (written) {
+                                    MediaScannerConnection.scanFile(
+                                        context,
+                                        arrayOf(target.absolutePath),
+                                        arrayOf("application/json"),
+                                        null
+                                    )
+                                }
+                            }
                         }
 
-                        val histDir = publicHistoryDirDirect().apply { if (!exists()) mkdirs() }
-                        val dailyTarget = File(histDir, "Mengidata_Backup_$today.json")
-                        writeFileAtomicallySafe(dailyTarget, payloadBytes)
-                        val allPublicDaily = histDir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
-                            ?.sortedByDescending { it.name }
-                            .orEmpty()
-                        if (allPublicDaily.size > MAX_PUBLIC_DAILY_HISTORY) {
-                            allPublicDaily.drop(MAX_PUBLIC_DAILY_HISTORY).forEach { it.delete() }
+                        if (!demoOnlyPayload) {
+                            val histDir = publicHistoryDirDirect().apply { if (!exists()) mkdirs() }
+                            val dailyTarget = File(histDir, "Mengidata_Backup_$today.json")
+                            val blockDaily = guardAndArchiveBeforeOverwrite(dailyTarget, newRealCount, "pdaily")
+                            if (!blockDaily) {
+                                writeFileAtomicallySafe(dailyTarget, payloadBytes)
+                            }
+                            val allPublicDaily = histDir.listFiles { f ->
+                                f.isFile && f.name.startsWith("Mengidata_Backup_") && f.name.endsWith(".json")
+                            }?.sortedByDescending { it.name }.orEmpty()
+                            if (allPublicDaily.size > MAX_PUBLIC_DAILY_HISTORY) {
+                                allPublicDaily.drop(MAX_PUBLIC_DAILY_HISTORY).forEach { it.delete() }
+                            }
                         }
                         ok
                     }.getOrDefault(false)
@@ -398,59 +487,79 @@ class PhoneStorageVault(private val context: Context) {
                     val secondarySaved = runCatching {
                         val dlDir = publicVaultLedgerDownloadsDir().apply { if (!exists()) mkdirs() }
                         val target = File(dlDir, PUBLIC_SECONDARY_BACKUP_FILE)
-                        val ok = writeFileAtomicallySafe(target, payloadBytes)
-                        if (ok) {
-                            MediaScannerConnection.scanFile(
-                                context,
-                                arrayOf(target.absolutePath),
-                                arrayOf("application/json"),
-                                null
-                            )
+                        val blockSecondary = guardAndArchiveBeforeOverwrite(target, newRealCount, "dl")
+                        if (blockSecondary) {
+                            false
+                        } else {
+                            writeFileAtomicallySafe(target, payloadBytes).also { written ->
+                                if (written) {
+                                    MediaScannerConnection.scanFile(
+                                        context,
+                                        arrayOf(target.absolutePath),
+                                        arrayOf("application/json"),
+                                        null
+                                    )
+                                }
+                            }
                         }
-                        ok
                     }.getOrDefault(false)
                     if (secondarySaved) {
                         anySaved = true
                         anyPublicSaved = true
                     }
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    // Scoped-storage MediaStore writes with cached URI reuse + OEM MIME fallback
-                    val docsUri = runCatching {
-                        writePublicDocumentsFileCached(
-                            cacheKey = KEY_DOCS_LATEST_URI,
-                            relativePath = "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER",
-                            fileName = PUBLIC_BACKUP_FILE,
-                            fallbackName = PUBLIC_BACKUP_FILE_FALLBACK,
-                            bytes = payloadBytes
-                        )
-                    }.getOrNull()
-                    if (docsUri != null) {
-                        anySaved = true
-                        anyPublicSaved = true
-                    }
+                    // Check existing MediaStore real record count before overwriting to prevent shrink loss
+                    val existingMediaRealMax = runCatching {
+                        readAllPublicMediaStoreBackups().maxOfOrNull { (txt, _, _) ->
+                            val o = runCatching { JSONObject(txt) }.getOrNull()
+                            if (o != null && !isDemoOnlyJsonObject(o)) countRealRecordsInBackup(o) else 0
+                        } ?: 0
+                    }.getOrDefault(0)
+                    val blockMediaOverwrite = FullVaultRecoveryEngine.shouldBlockDestructiveOverwrite(
+                        existingRealCount = existingMediaRealMax,
+                        newRealCount = newRealCount
+                    )
+                    if (!blockMediaOverwrite) {
+                        // Scoped-storage MediaStore writes with cached URI reuse + OEM MIME fallback
+                        val docsUri = runCatching {
+                            writePublicDocumentsFileCached(
+                                cacheKey = KEY_DOCS_LATEST_URI,
+                                relativePath = "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER",
+                                fileName = PUBLIC_BACKUP_FILE,
+                                fallbackName = PUBLIC_BACKUP_FILE_FALLBACK,
+                                bytes = payloadBytes
+                            )
+                        }.getOrNull()
+                        if (docsUri != null) {
+                            anySaved = true
+                            anyPublicSaved = true
+                        }
 
-                    runCatching {
-                        writePublicDocumentsFile(
-                            relativePath = "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER/$PUBLIC_HISTORY_SUBFOLDER",
-                            fileName = "Mengidata_Backup_$today.json",
-                            fallbackName = "Mengidata_Backup_${today}_auto.json",
-                            mimeType = "application/json",
-                            bytes = payloadBytes
-                        )
-                    }
+                        if (!demoOnlyPayload) {
+                            runCatching {
+                                writePublicDocumentsFile(
+                                    relativePath = "${Environment.DIRECTORY_DOCUMENTS}/$PUBLIC_FOLDER/$PUBLIC_HISTORY_SUBFOLDER",
+                                    fileName = "Mengidata_Backup_$today.json",
+                                    fallbackName = "Mengidata_Backup_${today}_auto.json",
+                                    mimeType = "application/json",
+                                    bytes = payloadBytes
+                                )
+                            }
+                        }
 
-                    val downloadsUri = runCatching {
-                        writePublicDownloadsFileCached(
-                            cacheKey = KEY_DOWNLOADS_LATEST_URI,
-                            relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_SECONDARY_FOLDER",
-                            fileName = PUBLIC_SECONDARY_BACKUP_FILE,
-                            fallbackName = PUBLIC_SECONDARY_BACKUP_FALLBACK,
-                            bytes = payloadBytes
-                        )
-                    }.getOrNull()
-                    if (downloadsUri != null) {
-                        anySaved = true
-                        anyPublicSaved = true
+                        val downloadsUri = runCatching {
+                            writePublicDownloadsFileCached(
+                                cacheKey = KEY_DOWNLOADS_LATEST_URI,
+                                relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_SECONDARY_FOLDER",
+                                fileName = PUBLIC_SECONDARY_BACKUP_FILE,
+                                fallbackName = PUBLIC_SECONDARY_BACKUP_FALLBACK,
+                                bytes = payloadBytes
+                            )
+                        }.getOrNull()
+                        if (downloadsUri != null) {
+                            anySaved = true
+                            anyPublicSaved = true
+                        }
                     }
                 }
             }
@@ -459,9 +568,16 @@ class PhoneStorageVault(private val context: Context) {
             val customUri = customFolderTreeUri
             if (shouldWritePublic && customUri != null && hasPersistedTreePermission(customUri)) {
                 runCatching {
-                    if (writeToCustomSafFolder(customUri, PUBLIC_BACKUP_FILE, "application/json", payloadBytes)) {
-                        anySaved = true
-                        anyPublicSaved = true
+                    val existingSafCount = runCatching {
+                        val txt = readFromCustomSafFolder(customUri, PUBLIC_BACKUP_FILE)
+                        val obj = txt?.let { JSONObject(it) }
+                        if (obj != null && !isDemoOnlyJsonObject(obj)) countRealRecordsInBackup(obj) else 0
+                    }.getOrDefault(0)
+                    if (!FullVaultRecoveryEngine.shouldBlockDestructiveOverwrite(existingSafCount, newRealCount)) {
+                        if (writeToCustomSafFolder(customUri, PUBLIC_BACKUP_FILE, "application/json", payloadBytes)) {
+                            anySaved = true
+                            anyPublicSaved = true
+                        }
                     }
                 }
             }
@@ -891,7 +1007,7 @@ class PhoneStorageVault(private val context: Context) {
             val isReal = !isDemoOnlyJsonObject(parsed)
             val jsonTs = parsed.optLong("exportedAtMillis", 0L)
             val effectiveTs = maxOf(jsonTs, fileModMillis)
-            val recordCount = countRecordsInBackup(parsed)
+            val recordCount = countRealRecordsInBackup(parsed)
             candidates += BackupCandidate(
                 json = text,
                 isRealUserData = isReal,
@@ -915,7 +1031,7 @@ class PhoneStorageVault(private val context: Context) {
                         dir.listFiles { f ->
                             f.isFile && (f.name.endsWith(".json", ignoreCase = true) || f.name.endsWith(".txt", ignoreCase = true)) && f.length() > 10L
                         }?.sortedByDescending { it.lastModified() }
-                            ?.take(16)
+                            ?.take(24)
                             ?.forEach { file ->
                                 val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
                                 considerPayload(text, file.lastModified(), file.absolutePath)
@@ -925,16 +1041,24 @@ class PhoneStorageVault(private val context: Context) {
             }
         }
 
-        // 2. Local & app-external snapshots (includes snapshots restored by Android System BackupAgent!)
+        // 2. Local & app-external snapshots (includes snapshots restored by Android System BackupAgent & protected archives!)
         if (includeInternalAppFiles) {
             val appFiles = buildList {
                 add(internalLatestFile())
                 externalBackupFile()?.let { add(it) }
                 add(preClearFile())
                 add(internalPrevFile())
+                internalArchiveDir().listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                    ?.sortedByDescending { it.lastModified() }
+                    ?.take(12)
+                    ?.let { addAll(it) }
+                externalArchiveDir()?.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                    ?.sortedByDescending { it.lastModified() }
+                    ?.take(12)
+                    ?.let { addAll(it) }
                 externalHistoryDir()?.listFiles { f -> f.isFile && f.name.endsWith(".json") }
                     ?.sortedByDescending { it.lastModified() }
-                    ?.take(5)
+                    ?.take(10)
                     ?.let { addAll(it) }
             }.filter { it.exists() && it.length() > 10L }
 
@@ -968,15 +1092,21 @@ class PhoneStorageVault(private val context: Context) {
         }
 
         val filtered = if (requireRealUserData) {
-            candidates.filter { it.isRealUserData }
+            val realOnly = candidates.filter { it.isRealUserData }
+            val withRecords = realOnly.filter { it.recordCount > 0 }
+            if (withRecords.isNotEmpty()) withRecords else realOnly
         } else {
             candidates
         }
         if (filtered.isEmpty()) return null
 
-        // Strictly prioritize real user data first, then newest timestamp, then richest record count
+        // Prevent a tiny/wiped newer snapshot from beating a vastly richer complete backup
+        val maxRealRecords = filtered.filter { it.isRealUserData }.maxOfOrNull { it.recordCount } ?: 0
+        val richFloor = if (maxRealRecords >= 5) (maxRealRecords * 0.65).toInt().coerceAtLeast(1) else 0
+
         val best = filtered.sortedWith(
             compareByDescending<BackupCandidate> { it.isRealUserData }
+                .thenByDescending { it.recordCount >= richFloor }
                 .thenByDescending { it.timestampMillis }
                 .thenByDescending { it.recordCount }
         ).firstOrNull()
@@ -986,11 +1116,12 @@ class PhoneStorageVault(private val context: Context) {
 
     /**
      * Collects ALL available real-user backup JSON snapshots across every storage tier
-     * (public Documents/Mengidata + History/, Download/VaultLedger, internal latest/prev/pre-clear,
-     * external history, MediaStore, and custom SAF folder), ordered newest-first and deduplicated.
-     * Used strictly read-only to auto-recover savings goals/logs lost in previous months.
+     * (public Documents/Mengidata + History/, Download/VaultLedger, internal latest/prev/pre-clear/archive,
+     * external history/archive, MediaStore, and custom SAF folder), ordered newest-first and deduplicated.
+     * Used strictly read-only to auto-recover ALL missing records (transactions, bills, invoices,
+     * savings, pending transactions, categories, and profile) across every backup layer.
      */
-    fun readHistoricalBackupJsons(maxSnapshots: Int = 24): List<String> {
+    fun readHistoricalBackupJsons(maxSnapshots: Int = 32): List<String> {
         val candidates = mutableListOf<BackupCandidate>()
         val seenFingerprints = HashSet<String>()
 
@@ -1002,7 +1133,7 @@ class PhoneStorageVault(private val context: Context) {
             if (isDemoOnlyJsonObject(parsed)) return
             val jsonTs = parsed.optLong("exportedAtMillis", 0L)
             val effectiveTs = maxOf(jsonTs, fileModMillis)
-            val recordCount = countRecordsInBackup(parsed)
+            val recordCount = countRealRecordsInBackup(parsed)
             candidates += BackupCandidate(
                 json = text,
                 isRealUserData = true,
@@ -1025,7 +1156,7 @@ class PhoneStorageVault(private val context: Context) {
                         dir.listFiles { f ->
                             f.isFile && (f.name.endsWith(".json", ignoreCase = true) || f.name.endsWith(".txt", ignoreCase = true)) && f.length() > 10L
                         }?.sortedByDescending { it.lastModified() }
-                            ?.take(20)
+                            ?.take(28)
                             ?.forEach { file ->
                                 val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
                                 considerPayload(text, file.lastModified(), file.absolutePath)
@@ -1040,6 +1171,14 @@ class PhoneStorageVault(private val context: Context) {
             externalBackupFile()?.let { add(it) }
             add(preClearFile())
             add(internalPrevFile())
+            internalArchiveDir().listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                ?.sortedByDescending { it.lastModified() }
+                ?.take(16)
+                ?.let { addAll(it) }
+            externalArchiveDir()?.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                ?.sortedByDescending { it.lastModified() }
+                ?.take(16)
+                ?.let { addAll(it) }
             externalHistoryDir()?.listFiles { f -> f.isFile && f.name.endsWith(".json") }
                 ?.sortedByDescending { it.lastModified() }
                 ?.take(14)
@@ -1081,12 +1220,26 @@ class PhoneStorageVault(private val context: Context) {
             .map { it.json }
     }
 
-    private fun countRecordsInBackup(root: JSONObject): Int {
-        return (root.optJSONArray("transactions")?.length() ?: 0) +
-            (root.optJSONArray("invoices")?.length() ?: 0) +
-            (root.optJSONArray("bills")?.length() ?: 0) +
-            (root.optJSONArray("savings")?.length() ?: 0) +
-            (root.optJSONArray("pendingTransactions")?.length() ?: 0)
+    private fun countNonDemoItems(array: JSONArray?): Int {
+        if (array == null) return 0
+        var count = 0
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = obj.optString("id", "")
+            if (id.isNotBlank() && !id.startsWith("demo_")) {
+                count++
+            }
+        }
+        return count
+    }
+
+    private fun countRealRecordsInBackup(root: JSONObject): Int {
+        return countNonDemoItems(root.optJSONArray("transactions")) +
+            countNonDemoItems(root.optJSONArray("invoices")) +
+            countNonDemoItems(root.optJSONArray("bills")) +
+            countNonDemoItems(root.optJSONArray("savings")) +
+            countNonDemoItems(root.optJSONArray("savingsLogs")) +
+            countNonDemoItems(root.optJSONArray("pendingTransactions"))
     }
 
     private fun isValidBackupPayload(text: String?): Boolean {
@@ -1095,31 +1248,22 @@ class PhoneStorageVault(private val context: Context) {
             text.contains("\"transactions\"")
     }
 
-    private fun hasAnyNonDemoItem(array: JSONArray?): Boolean {
-        if (array == null) return false
-        for (i in 0 until array.length()) {
-            val obj = array.optJSONObject(i) ?: continue
-            val id = obj.optString("id", "")
-            if (id.isNotBlank() && !id.startsWith("demo_")) return true
-        }
-        return false
-    }
-
     private fun isDemoOnlyJsonObject(root: JSONObject): Boolean {
+        // CRITICAL: Any backup with real non-demo records is ALWAYS real user data
+        if (countRealRecordsInBackup(root) > 0) return false
+
+        // CRITICAL FIX: A 0-record empty snapshot (even with settings.demo == false!)
+        // is NOT real user data unless the user customized their business profile.
         val settings = root.optJSONObject("settings")
-        val demoFlag = settings?.optBoolean("demo", false) ?: false
-        if (!demoFlag) return false
-
-        // Even if settings.demo wasn't cleared in an older version, if ANY real record exists, treat as real data!
-        if (hasAnyNonDemoItem(root.optJSONArray("transactions"))) return false
-        if (hasAnyNonDemoItem(root.optJSONArray("invoices"))) return false
-        if (hasAnyNonDemoItem(root.optJSONArray("bills"))) return false
-        if (hasAnyNonDemoItem(root.optJSONArray("savings"))) return false
-        if (hasAnyNonDemoItem(root.optJSONArray("pendingTransactions"))) return false
-
         val owner = settings?.optString("ownerName", "")?.trim().orEmpty()
         val biz = settings?.optString("businessName", "")?.trim().orEmpty()
+        val phone = settings?.optString("phone", "")?.trim().orEmpty()
+        val email = settings?.optString("email", "")?.trim().orEmpty()
+        val tin = settings?.optString("tin", "")?.trim().orEmpty()
         if (owner.isNotEmpty()) return false
+        if (phone.isNotEmpty() && phone != "+255 754 000 000") return false
+        if (email.isNotEmpty() && !email.equals("hello@mengidata.co.tz", ignoreCase = true)) return false
+        if (tin.isNotEmpty() && tin != "123-456-789") return false
         if (biz.isNotEmpty() && !biz.equals("VaultLedger", ignoreCase = true) && !biz.equals("Mengidata", ignoreCase = true)) {
             return false
         }
@@ -1456,6 +1600,7 @@ class PhoneStorageVault(private val context: Context) {
         private const val INTERNAL_LATEST_FILE = "mengidata_auto_snapshot.json"
         private const val INTERNAL_PREV_FILE = "mengidata_auto_snapshot_prev.json"
         private const val PRE_CLEAR_FILE = "mengidata_pre_clear_snapshot.json"
+        private const val INTERNAL_ARCHIVE_DIR = "vault_protected_archive"
         private const val EXTERNAL_SUBDIR = "MengidataDatabase"
         private const val EXTERNAL_BACKUP_FILE = "mengidata_phone_backup.json"
         private const val PUBLIC_FOLDER = "Mengidata"
@@ -1469,5 +1614,6 @@ class PhoneStorageVault(private val context: Context) {
         private const val PUBLIC_SECONDARY_BACKUP_FALLBACK = "VaultLedger_AutoBackup_Mirror.json"
         private const val MAX_DAILY_HISTORY = 7
         private const val MAX_PUBLIC_DAILY_HISTORY = 14
+        private const val MAX_PROTECTED_ARCHIVES = 16
     }
 }

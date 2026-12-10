@@ -25,6 +25,7 @@ import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.FeeOperationType
 import tz.mengidata.app.data.accounting.FinancialMathEngine
+import tz.mengidata.app.data.accounting.FullVaultRecoveryEngine
 import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.SavingsRecordEngine
 import tz.mengidata.app.data.accounting.TanzaniaTariffSchedule
@@ -184,7 +185,15 @@ class FinanceRepository(
                 }
             }
 
+            val beforeReconcileRealCount = countRealRecordsInRoom()
             reconcileLedgerIntegrity(skipCategorySeed = true)
+            val afterReconcileRealCount = countRealRecordsInRoom()
+            if (afterReconcileRealCount > beforeReconcileRealCount) {
+                autoRestored = true
+                prefs.markSeeded()
+                prefs.setPendingReinstallRestore(false)
+                prefs.setRestorePromptDismissed(true)
+            }
             storageVault.refreshStatus()
             // Only schedule public auto-backup if database actually contains real user data (not untouched demo!)
             if (!isDatabaseOnlyDemoOrEmpty()) {
@@ -192,6 +201,16 @@ class FinanceRepository(
             }
             autoRestored
         }
+    }
+
+    private suspend fun countRealRecordsInRoom(): Int {
+        val txns = txnDao.getAll().count { !it.id.startsWith("demo_") }
+        val invs = invoiceDao.getAllWithItems().count { !it.invoice.id.startsWith("demo_") }
+        val bills = billDao.getAll().count { !it.id.startsWith("demo_") }
+        val goals = savingsDao.getGoals().count { !it.id.startsWith("demo_") }
+        val logs = savingsDao.getAllLogs().count { !it.id.startsWith("demo_") }
+        val pending = pendingTxnDao.getAll().count { !it.id.startsWith("demo_") }
+        return txns + invs + bills + goals + logs + pending
     }
 
     /**
@@ -206,11 +225,7 @@ class FinanceRepository(
         val pending = pendingTxnDao.getAll()
 
         if (txns.isEmpty() && invs.isEmpty() && bills.isEmpty() && goals.isEmpty() && pending.isEmpty()) {
-            val owner = s?.ownerName?.trim().orEmpty()
-            val biz = s?.businessName?.trim().orEmpty()
-            val hasCustomProfile = owner.isNotEmpty() ||
-                (biz.isNotEmpty() && !biz.equals("VaultLedger", ignoreCase = true) && !biz.equals("Mengidata", ignoreCase = true))
-            return@withContext !hasCustomProfile
+            return@withContext !FullVaultRecoveryEngine.hasCustomBusinessProfile(s)
         }
 
         val hasRealTxn = txns.any { !it.id.startsWith("demo_") }
@@ -222,46 +237,52 @@ class FinanceRepository(
             return@withContext false
         }
 
-        val owner = s?.ownerName?.trim().orEmpty()
-        val biz = s?.businessName?.trim().orEmpty()
-        if (owner.isNotEmpty()) return@withContext false
-        if (biz.isNotEmpty() && !biz.equals("VaultLedger", ignoreCase = true) && !biz.equals("Mengidata", ignoreCase = true)) {
-            return@withContext false
-        }
+        if (FullVaultRecoveryEngine.hasCustomBusinessProfile(s)) return@withContext false
         s?.demo != false
     }
 
     /**
      * Called automatically the instant the user grants "All Files Access" (Storage Manager)
-     * after reinstalling the app. Scans Documents/Mengidata & Download/VaultLedger and
-     * restores all real user data automatically without touching demo data over real backups.
+     * after reinstalling or upgrading the app. Scans Documents/Mengidata, History/,
+     * Download/VaultLedger, and protected archives to restore ALL missing real user data
+     * WITHOUT ever clobbering new records the user already entered.
      */
     suspend fun tryAutoRestoreAfterStorageAccessGranted(): Boolean = withContext(Dispatchers.IO) {
         if (!storageVault.hasAllFilesAccess()) return@withContext false
-        if (!prefs.pendingReinstallRestore.value && !isDatabaseOnlyDemoOrEmpty()) {
-            return@withContext false
-        }
-        if (!isDatabaseOnlyDemoOrEmpty()) {
-            // User already created new real records; don't clobber them automatically
-            prefs.setPendingReinstallRestore(false)
-            return@withContext false
-        }
-        val savedJson = storageVault.readBestAvailableSnapshot(requireRealUserData = true)
-        if (!savedJson.isNullOrBlank()) {
-            val imported = runCatching {
-                importBackupJson(savedJson)
-                reconcileLedgerIntegrity()
-                true
-            }.getOrDefault(false)
-            if (imported) {
-                prefs.setPendingReinstallRestore(false)
-                prefs.setRestorePromptDismissed(true)
-                storageVault.saveAutoSnapshot(savedJson, allowPublicOverwrite = false)
-                storageVault.refreshStatus()
-                return@withContext true
+        val dbIsDemoOrEmpty = isDatabaseOnlyDemoOrEmpty()
+        if (dbIsDemoOrEmpty) {
+            val savedJson = storageVault.readBestAvailableSnapshot(requireRealUserData = true)
+            if (!savedJson.isNullOrBlank()) {
+                val imported = runCatching {
+                    importBackupJson(savedJson, mergeWithExisting = false)
+                    true
+                }.getOrDefault(false)
+                if (imported) {
+                    prefs.setPendingReinstallRestore(false)
+                    prefs.setRestorePromptDismissed(true)
+                    persistSafetySnapshot(force = false)
+                    storageVault.refreshStatus()
+                    return@withContext true
+                }
             }
         }
+        // Even if the user already entered some new records before granting Storage Access,
+        // perform a strictly non-destructive union merge from ALL historical phone backups!
+        val beforeCount = countRealRecordsInRoom()
+        val bestPublic = storageVault.readBestAvailableSnapshot(requireRealUserData = true)
+        if (!bestPublic.isNullOrBlank() && !dbIsDemoOrEmpty) {
+            runCatching { importBackupJson(bestPublic, mergeWithExisting = true) }
+        } else {
+            runCatching { reconcileLedgerIntegrity() }
+        }
+        val afterCount = countRealRecordsInRoom()
         prefs.setPendingReinstallRestore(false)
+        if (afterCount > beforeCount) {
+            prefs.setRestorePromptDismissed(true)
+            persistSafetySnapshot(force = false)
+            storageVault.refreshStatus()
+            return@withContext true
+        }
         storageVault.refreshStatus()
         false
     }
@@ -456,7 +477,7 @@ class FinanceRepository(
      */
     suspend fun reconcileLedgerIntegrity(skipCategorySeed: Boolean = false): Int {
         val historicalBackupJsons = withContext(Dispatchers.IO) {
-            runCatching { storageVault.readHistoricalBackupJsons(maxSnapshots = 24) }.getOrDefault(emptyList())
+            runCatching { storageVault.readHistoricalBackupJsons(maxSnapshots = 32) }.getOrDefault(emptyList())
         }
         return db.withTransaction {
         var repaired = 0
@@ -503,6 +524,68 @@ class FinanceRepository(
                 .forEach { pendingTxnDao.deleteById(it.id); repaired++ }
             if (currentSettings?.demo == true) {
                 settingsDao.upsert(currentSettings.copy(demo = false))
+            }
+        }
+
+        val deletedOriginalIds = deletedRecordDao.getAll().mapTo(HashSet()) { it.originalId }
+
+        // 0b. Full-vault zero-loss historical recovery across ALL tables (transactions, bills,
+        //     invoices + line items, savings goals & logs, pending transactions, custom categories,
+        //     and business profile), strictly honoring Trash (deleted_records) and never clobbering
+        //     live records. Skipped only while intentionally browsing pure Demo Mode.
+        val inPureDemoMode = currentSettings?.demo == true && !hasAnyRealRecord && hasAnyDemoRecord
+        if (!inPureDemoMode && historicalBackupJsons.isNotEmpty()) {
+            val fullRecovery = FullVaultRecoveryEngine.recoverMissingRecordsFromSnapshots(
+                currentSettings = settingsDao.getSettings(),
+                currentTransactions = txnDao.getAll(),
+                currentBills = billDao.getAll(),
+                currentInvoices = invoiceDao.getAllWithItems(),
+                currentSavingsGoals = savingsDao.getGoals(),
+                currentSavingsLogs = savingsDao.getAllLogs(),
+                currentPendingTransactions = pendingTxnDao.getAll(),
+                currentCategories = categoryDao.getAll(),
+                deletedOriginalIds = deletedOriginalIds,
+                rawBackupJsons = historicalBackupJsons
+            )
+            if (fullRecovery.totalRecoveredCount > 0) {
+                fullRecovery.recoveredSettings?.let { recoveredProfile ->
+                    settingsDao.upsert(recoveredProfile.copy(id = 1, demo = false))
+                }
+                if (fullRecovery.recoveredCategories.isNotEmpty()) {
+                    fullRecovery.recoveredCategories.forEach { cat ->
+                        runCatching { categoryDao.upsert(cat) }
+                    }
+                }
+                if (fullRecovery.recoveredBills.isNotEmpty()) {
+                    billDao.upsertAll(fullRecovery.recoveredBills)
+                }
+                fullRecovery.recoveredInvoices.forEach { (inv, items) ->
+                    invoiceDao.upsertInvoice(inv)
+                    if (items.isNotEmpty()) invoiceDao.insertItems(items)
+                }
+                fullRecovery.repairedInvoiceItems.forEach { (invId, items) ->
+                    if (items.isNotEmpty()) {
+                        invoiceDao.deleteItemsForInvoice(invId)
+                        invoiceDao.insertItems(items)
+                    }
+                }
+                if (fullRecovery.recoveredSavingsGoals.isNotEmpty()) {
+                    savingsDao.upsertGoals(fullRecovery.recoveredSavingsGoals)
+                }
+                if (fullRecovery.recoveredSavingsLogs.isNotEmpty()) {
+                    savingsDao.upsertLogs(fullRecovery.recoveredSavingsLogs)
+                }
+                if (fullRecovery.recoveredPendingTransactions.isNotEmpty()) {
+                    pendingTxnDao.upsertAll(fullRecovery.recoveredPendingTransactions)
+                }
+                if (fullRecovery.recoveredTransactions.isNotEmpty()) {
+                    txnDao.upsertAll(fullRecovery.recoveredTransactions)
+                }
+                val postRecoverySettings = settingsDao.getSettings()
+                if (postRecoverySettings?.demo == true) {
+                    settingsDao.upsert(postRecoverySettings.copy(demo = false))
+                }
+                repaired += fullRecovery.totalRecoveredCount
             }
         }
 
@@ -639,8 +722,6 @@ class FinanceRepository(
             }
             goalsById[cleanGoal.id] = cleanGoal
         }
-
-        val deletedOriginalIds = deletedRecordDao.getAll().mapTo(HashSet()) { it.originalId }
 
         // 1. Recover any lost savings goals or past savings logs from historical phone backups
         //    (e.g., previous month records wiped by legacy updates), strictly skipping user-deleted IDs.
@@ -847,57 +928,103 @@ class FinanceRepository(
             activePendingById[cleanPending.id] = cleanPending
         }
 
-        // Auto-purge orphan or duplicate linked transactions so ghost entries can never inflate totals
+        // Safe orphan & duplicate reconciliation:
+        // NEVER silently delete a real user transaction whose parent record disappeared in a legacy
+        // version unless the parent/transaction was explicitly deleted into Trash. Only delete proven
+        // duplicates or explicitly deleted mirrors; detach & preserve surviving real transactions!
         val currentTxnsAfterSync = txnDao.getAll()
         val currentTxnIds = currentTxnsAfterSync.map { it.id }.toMutableSet()
         val orphanIds = mutableListOf<String>()
+        val detachedTxns = mutableListOf<TransactionEntity>()
         currentTxnsAfterSync.forEach { txn ->
             val link = txn.linkedId?.takeIf { it.isNotBlank() } ?: return@forEach
-            val isOrphanOrDuplicate = when (txn.source) {
+            val explicitlyDeleted = link in deletedOriginalIds || txn.id in deletedOriginalIds
+            val isDemoTxn = txn.id.startsWith("demo_") || link.startsWith("demo_")
+            when (txn.source) {
                 "invoice" -> {
                     val parent = activeInvoicesById[link]
-                    parent == null ||
-                        parent.invoice.state != "issued" ||
-                        FinancialMathEngine.safeMoney(parent.effectiveLedgerIncomePaid) <= 0.005 ||
-                        (!parent.invoice.linkedTxnId.isNullOrBlank() && parent.invoice.linkedTxnId != txn.id)
+                    if (parent != null) {
+                        val isDuplicateOrUnpaid = parent.invoice.state != "issued" ||
+                            FinancialMathEngine.safeMoney(parent.effectiveLedgerIncomePaid) <= 0.005 ||
+                            (!parent.invoice.linkedTxnId.isNullOrBlank() &&
+                                parent.invoice.linkedTxnId != txn.id &&
+                                parent.invoice.linkedTxnId in currentTxnIds)
+                        if (isDuplicateOrUnpaid) orphanIds += txn.id
+                    } else if (explicitlyDeleted || isDemoTxn) {
+                        orphanIds += txn.id
+                    } else {
+                        detachedTxns += txn.copy(source = "manual", linkedId = null)
+                    }
                 }
                 "bill", AutoAccountingEngine.HOUSEHOLD_SOURCE -> {
                     val parent = activeBillsById[link]
-                    parent == null ||
-                        !parent.paid ||
-                        (!parent.linkedTxnId.isNullOrBlank() && parent.linkedTxnId != txn.id)
+                    if (parent != null) {
+                        val isDuplicateOrUnpaid = !parent.paid ||
+                            (!parent.linkedTxnId.isNullOrBlank() &&
+                                parent.linkedTxnId != txn.id &&
+                                parent.linkedTxnId in currentTxnIds)
+                        if (isDuplicateOrUnpaid) orphanIds += txn.id
+                    } else if (explicitlyDeleted || isDemoTxn) {
+                        orphanIds += txn.id
+                    } else {
+                        val preservedSource = if (txn.source == AutoAccountingEngine.HOUSEHOLD_SOURCE) {
+                            AutoAccountingEngine.HOUSEHOLD_SOURCE
+                        } else {
+                            "manual"
+                        }
+                        detachedTxns += txn.copy(source = preservedSource, linkedId = null)
+                    }
                 }
                 "pending" -> {
                     val parent = activePendingById[link]
-                    parent == null ||
-                        parent.effectivePaidAmount <= 0.005 ||
-                        (!parent.linkedTxnId.isNullOrBlank() && parent.linkedTxnId != txn.id)
+                    if (parent != null) {
+                        val isDuplicateOrUnpaid = parent.effectivePaidAmount <= 0.005 ||
+                            (!parent.linkedTxnId.isNullOrBlank() &&
+                                parent.linkedTxnId != txn.id &&
+                                parent.linkedTxnId in currentTxnIds)
+                        if (isDuplicateOrUnpaid) orphanIds += txn.id
+                    } else if (explicitlyDeleted || isDemoTxn) {
+                        orphanIds += txn.id
+                    } else {
+                        detachedTxns += txn.copy(source = "manual", linkedId = null)
+                    }
                 }
                 "savings" -> {
                     // Never auto-purge a surviving real savings transaction unless it was explicitly deleted
-                    !txn.id.startsWith("demo_") &&
+                    if (!isDemoTxn &&
                         !activeLogsById.containsKey(link) &&
-                        (link in deletedOriginalIds || txn.id in deletedOriginalIds)
+                        explicitlyDeleted
+                    ) {
+                        orphanIds += txn.id
+                    }
                 }
                 AutoAccountingEngine.WALLET_TRANSFER_SOURCE -> {
-                    link !in currentTxnIds
+                    if (link !in currentTxnIds && (explicitlyDeleted || isDemoTxn)) {
+                        orphanIds += txn.id
+                    }
                 }
-                else -> false
+                else -> Unit
             }
-            if (isOrphanOrDuplicate) {
-                orphanIds += txn.id
-            }
+        }
+        detachedTxns.forEach { preserved ->
+            txnDao.upsert(preserved)
+            repaired++
         }
         orphanIds.forEach { orphanId ->
             txnDao.deleteById(orphanId)
             currentTxnIds.remove(orphanId)
             repaired++
         }
-        // Second pass: remove any automatic network fee whose linked parent transaction no longer exists
+        // Second pass: remove automatic network fee ONLY if its parent was explicitly deleted or is demo;
+        // otherwise detach and preserve real fee records so no expense shilling is silently lost.
         txnDao.getAll().forEach { txn ->
             val link = txn.linkedId?.takeIf { it.isNotBlank() } ?: return@forEach
             if (txn.source == AutoAccountingEngine.NETWORK_FEE_SOURCE && link !in currentTxnIds) {
-                txnDao.deleteById(txn.id)
+                if (link in deletedOriginalIds || txn.id in deletedOriginalIds || txn.id.startsWith("demo_")) {
+                    txnDao.deleteById(txn.id)
+                } else {
+                    txnDao.upsert(txn.copy(linkedId = null))
+                }
                 repaired++
             }
         }
@@ -3105,7 +3232,12 @@ class FinanceRepository(
         }
     }
 
-    suspend fun loadDemoData() = db.withTransaction {
+    suspend fun loadDemoData() {
+        // Always safeguard real user data into a permanent pre-clear snapshot before loading demo mode
+        if (!isDatabaseOnlyDemoOrEmpty()) {
+            runCatching { storageVault.savePreClearSnapshot(exportBackupJson()) }
+        }
+        db.withTransaction {
         txnDao.deleteAll()
         pendingTxnDao.deleteAll()
         invoiceDao.deleteAll()
@@ -3229,6 +3361,7 @@ class FinanceRepository(
                 SavingsLogEntity("demo_slog_2", g2.id, "deposit", 1_400_000.0, FormatUtils.addDaysIso(today, -12), "Mchango wa robo mwaka", today)
             )
         )
+        }
     }
 
     // --- Backward-compatible JSON Backup Export & Import ---
@@ -3242,6 +3375,7 @@ class FinanceRepository(
         val allLogs = savingsDao.getAllLogs()
         val allCategories = categoryDao.getAll()
         val allPending = pendingTxnDao.getAll()
+        val allDeletedRecords = deletedRecordDao.getAll()
 
         val audit = FinancialMathEngine.auditLedger(
             transactions = allTxns,
@@ -3425,10 +3559,26 @@ class FinanceRepository(
         }
         root.put("pendingTransactions", pendingArray)
 
+        val deletedArray = JSONArray()
+        allDeletedRecords.forEach { d ->
+            deletedArray.put(JSONObject().apply {
+                put("id", d.id)
+                put("entityType", d.entityType)
+                put("originalId", d.originalId)
+                put("title", d.title)
+                put("subtitle", d.subtitle)
+                put("amount", FinancialMathEngine.safeMoney(d.amount))
+                put("payloadJson", d.payloadJson)
+                put("deletedAt", d.deletedAt)
+                put("deletedAtMillis", d.deletedAtMillis)
+            })
+        }
+        root.put("deletedRecords", deletedArray)
+
         root.toString(2)
     }
 
-    suspend fun importBackupJson(jsonText: String) = withContext(Dispatchers.IO) {
+    suspend fun importBackupJson(jsonText: String, mergeWithExisting: Boolean = false) = withContext(Dispatchers.IO) {
         // Parse & validate ALL tables strictly in memory BEFORE modifying a single row in SQLite
         val root = JSONObject(jsonText)
         val txnsJson = root.optJSONArray("transactions")
@@ -3630,29 +3780,133 @@ class FinanceRepository(
             }
         }
 
-        // Atomic all-or-nothing database swap after full pre-validation
-        db.withTransaction {
-            txnDao.deleteAll()
-            pendingTxnDao.deleteAll()
-            invoiceDao.deleteAll()
-            billDao.deleteAll()
-            savingsDao.deleteAllLogs()
-            savingsDao.deleteAllGoals()
+        val parsedDeleted = mutableListOf<DeletedRecordEntity>()
+        root.optJSONArray("deletedRecords")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val origId = o.optString("originalId", "").trim()
+                val payload = o.optString("payloadJson", "")
+                if (origId.isNotEmpty() && payload.isNotBlank()) {
+                    parsedDeleted += DeletedRecordEntity(
+                        id = o.optString("id").ifBlank { "del_${UUID.randomUUID().toString().take(12)}" },
+                        entityType = o.optString("entityType", "transaction"),
+                        originalId = origId,
+                        title = o.optString("title", ""),
+                        subtitle = o.optString("subtitle", ""),
+                        amount = SystemStabilityEngine.safeJsonMoney(o, "amount"),
+                        payloadJson = payload,
+                        deletedAt = SystemStabilityEngine.sanitizeIsoDate(o.optString("deletedAt")),
+                        deletedAtMillis = o.optLong("deletedAtMillis", System.currentTimeMillis())
+                    )
+                }
+            }
+        }
 
-            parsedSettings?.let { settingsDao.upsert(it) }
-            if (parsedTxns.isNotEmpty()) txnDao.upsertAll(parsedTxns)
-            parsedInvoices.forEach { (inv, items) ->
-                invoiceDao.upsertInvoice(inv)
-                if (items.isNotEmpty()) invoiceDao.insertItems(items)
+        // Always preserve current real user data into a safety archive before importing/merging
+        if (!isDatabaseOnlyDemoOrEmpty()) {
+            runCatching { storageVault.savePreClearSnapshot(exportBackupJson()) }
+        }
+
+        // Atomic all-or-nothing database swap or non-destructive union merge after full pre-validation
+        db.withTransaction {
+            if (!mergeWithExisting) {
+                txnDao.deleteAll()
+                pendingTxnDao.deleteAll()
+                invoiceDao.deleteAll()
+                billDao.deleteAll()
+                savingsDao.deleteAllLogs()
+                savingsDao.deleteAllGoals()
+
+                parsedSettings?.let { settingsDao.upsert(it) }
+                if (parsedTxns.isNotEmpty()) txnDao.upsertAll(parsedTxns)
+                parsedInvoices.forEach { (inv, items) ->
+                    invoiceDao.upsertInvoice(inv)
+                    if (items.isNotEmpty()) invoiceDao.insertItems(items)
+                }
+                if (parsedBills.isNotEmpty()) billDao.upsertAll(parsedBills)
+                if (parsedGoals.isNotEmpty()) savingsDao.upsertGoals(parsedGoals)
+                if (parsedLogs.isNotEmpty()) savingsDao.upsertLogs(parsedLogs)
+                if (parsedCats.isNotEmpty()) {
+                    categoryDao.deleteAll()
+                    categoryDao.upsertAll(parsedCats)
+                }
+                if (parsedPending.isNotEmpty()) pendingTxnDao.upsertAll(parsedPending)
+                if (parsedDeleted.isNotEmpty()) deletedRecordDao.upsertAll(parsedDeleted)
+            } else {
+                val existingDeletedIds = deletedRecordDao.getAll().mapTo(HashSet()) { it.originalId }
+                val liveTxnIds = txnDao.getAll().filter { !it.id.startsWith("demo_") }.mapTo(HashSet()) { it.id }
+                val liveBillIds = billDao.getAll().filter { !it.id.startsWith("demo_") }.mapTo(HashSet()) { it.id }
+                val liveInvoicesById = invoiceDao.getAllWithItems()
+                    .filter { !it.invoice.id.startsWith("demo_") }
+                    .associateBy { it.invoice.id }
+                val liveGoalIds = savingsDao.getGoals().filter { !it.id.startsWith("demo_") }.mapTo(HashSet()) { it.id }
+                val liveLogIds = savingsDao.getAllLogs().filter { !it.id.startsWith("demo_") }.mapTo(HashSet()) { it.id }
+                val livePendingIds = pendingTxnDao.getAll().filter { !it.id.startsWith("demo_") }.mapTo(HashSet()) { it.id }
+                val liveCategoryKeys = categoryDao.getAll().mapTo(HashSet()) { "${it.type}:${it.name.trim().lowercase()}" }
+                val liveCategoryIds = categoryDao.getAll().mapTo(HashSet()) { it.id }
+
+                val currentSettings = settingsDao.getSettings()
+                if (!FullVaultRecoveryEngine.hasCustomBusinessProfile(currentSettings) &&
+                    FullVaultRecoveryEngine.hasCustomBusinessProfile(parsedSettings)
+                ) {
+                    parsedSettings?.let { settingsDao.upsert(it.copy(id = 1, demo = false)) }
+                }
+                val newBills = parsedBills.filter { !it.id.startsWith("demo_") && it.id !in liveBillIds && it.id !in existingDeletedIds }
+                if (newBills.isNotEmpty()) billDao.upsertAll(newBills)
+
+                parsedInvoices.forEach { (inv, items) ->
+                    if (inv.id.startsWith("demo_") || inv.id in existingDeletedIds) return@forEach
+                    val existingInv = liveInvoicesById[inv.id]
+                    if (existingInv == null) {
+                        invoiceDao.upsertInvoice(inv)
+                        if (items.isNotEmpty()) invoiceDao.insertItems(items)
+                    } else if (existingInv.items.isEmpty() && items.isNotEmpty()) {
+                        invoiceDao.insertItems(items)
+                    }
+                }
+
+                val newGoals = parsedGoals.filter { !it.id.startsWith("demo_") && it.id !in liveGoalIds && it.id !in existingDeletedIds }
+                if (newGoals.isNotEmpty()) savingsDao.upsertGoals(newGoals)
+                val knownGoals = liveGoalIds + newGoals.map { it.id }
+                val newLogs = parsedLogs.filter {
+                    !it.id.startsWith("demo_") &&
+                        it.id !in liveLogIds &&
+                        it.id !in existingDeletedIds &&
+                        it.savingsId in knownGoals &&
+                        it.savingsId !in existingDeletedIds
+                }
+                if (newLogs.isNotEmpty()) savingsDao.upsertLogs(newLogs)
+
+                val newPending = parsedPending.filter { p ->
+                    val mirrorId = p.linkedTxnId?.takeIf { it.isNotBlank() }
+                    val deterministicMirror = "txn_ptx_${p.id.removePrefix("ptx_")}"
+                    !p.id.startsWith("demo_") &&
+                        p.id !in livePendingIds &&
+                        p.id !in existingDeletedIds &&
+                        (mirrorId == null || mirrorId !in liveTxnIds) &&
+                        deterministicMirror !in liveTxnIds
+                }
+                if (newPending.isNotEmpty()) pendingTxnDao.upsertAll(newPending)
+
+                val newTxns = parsedTxns.filter { t ->
+                    val link = t.linkedId?.takeIf { it.isNotBlank() }
+                    !t.id.startsWith("demo_") &&
+                        t.id !in liveTxnIds &&
+                        t.id !in existingDeletedIds &&
+                        (link == null || link !in existingDeletedIds)
+                }
+                if (newTxns.isNotEmpty()) txnDao.upsertAll(newTxns)
+
+                parsedCats.forEach { cat ->
+                    val key = "${cat.type}:${cat.name.trim().lowercase()}"
+                    if (!cat.isDefault && cat.id !in liveCategoryIds && key !in liveCategoryKeys) {
+                        runCatching { categoryDao.upsert(cat) }
+                    }
+                }
+                val liveDeletedRecordIds = deletedRecordDao.getAll().mapTo(HashSet()) { it.id }
+                val newDeleted = parsedDeleted.filter { it.id !in liveDeletedRecordIds }
+                if (newDeleted.isNotEmpty()) deletedRecordDao.upsertAll(newDeleted)
             }
-            if (parsedBills.isNotEmpty()) billDao.upsertAll(parsedBills)
-            if (parsedGoals.isNotEmpty()) savingsDao.upsertGoals(parsedGoals)
-            if (parsedLogs.isNotEmpty()) savingsDao.upsertLogs(parsedLogs)
-            if (parsedCats.isNotEmpty()) {
-                categoryDao.deleteAll()
-                categoryDao.upsertAll(parsedCats)
-            }
-            if (parsedPending.isNotEmpty()) pendingTxnDao.upsertAll(parsedPending)
             ensureDefaultCategoriesSeeded()
         }
         reconcileLedgerIntegrity()
@@ -3724,16 +3978,26 @@ class FinanceRepository(
     suspend fun syncToPhoneStorageNow(): Boolean = persistSafetySnapshot(force = true)
 
     suspend fun restoreLatestSafetySnapshot(): Boolean = withContext(Dispatchers.IO) {
+        val liveHasRealData = !isDatabaseOnlyDemoOrEmpty()
+        val beforeCount = countRealRecordsInRoom()
         val json = storageVault.readBestAvailableSnapshot(requireRealUserData = true)
             ?: storageVault.readBestAvailableSnapshot(requireRealUserData = false)
-            ?: return@withContext false
         runCatching {
-            importBackupJson(json)
-            reconcileLedgerIntegrity()
-            prefs.setPendingReinstallRestore(false)
-            prefs.setRestorePromptDismissed(true)
-            storageVault.refreshStatus()
-            true
+            if (!json.isNullOrBlank()) {
+                // Non-destructive merge when live DB already has user records so NOTHING is lost!
+                importBackupJson(json, mergeWithExisting = liveHasRealData)
+            } else {
+                reconcileLedgerIntegrity()
+            }
+            val afterCount = countRealRecordsInRoom()
+            val restoredAnything = !json.isNullOrBlank() || afterCount > beforeCount
+            if (restoredAnything) {
+                prefs.setPendingReinstallRestore(false)
+                prefs.setRestorePromptDismissed(true)
+                persistSafetySnapshot(force = false)
+                storageVault.refreshStatus()
+            }
+            restoredAnything
         }.getOrDefault(false)
     }
 
@@ -3936,7 +4200,7 @@ class FinanceRepository(
         val posted = db.withTransaction {
             val pending = pendingTxnDao.getById(id) ?: return@withTransaction null
             val txnId = pending.linkedTxnId?.takeIf { it.isNotBlank() }
-                ?: "tx_${UUID.randomUUID().toString().take(12)}"
+                ?: "txn_ptx_${pending.id.removePrefix("ptx_")}"
             val existingTxn = txnDao.getById(txnId)
             val currency = currentCurrencyLocked()
             val today = FormatUtils.todayIso()

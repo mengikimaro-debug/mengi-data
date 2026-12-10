@@ -1,9 +1,16 @@
 package tz.mengidata.app.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import tz.mengidata.app.system.LocalDevicePerformance
+import tz.mengidata.app.ui.components.MengiMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -887,11 +894,17 @@ fun WalletScreen(
                     key = { _, txn -> txn.id },
                     contentType = { _, _ -> "wallet_txn_row" }
                 ) { _, txn ->
+                    val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
                     WalletActivityRow(
                         txn = txn,
                         currency = currency,
                         language = language,
                         masked = privacyMaskEnabled,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                            placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                            fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                        ),
                         onClick = onOpenTransactions
                     )
                 }
@@ -1435,9 +1448,19 @@ private fun WalletActivityRow(
     currency: String,
     language: AppLanguage,
     masked: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val rowScale by animateFloatAsState(
+        targetValue = if (isPressed && animationsActive) 0.98f else 1f,
+        animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+        label = "wallet_row_scale"
+    )
     val isTransfer = AutoAccountingEngine.isWalletTransfer(txn)
     val isDepends = AutoAccountingEngine.isDependsMethod(txn.method) ||
         AutoAccountingEngine.isDependsAllocation(txn) ||
@@ -1473,10 +1496,16 @@ private fun WalletActivityRow(
 
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, colors.cardBorder),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = rowScale
+                scaleY = rowScale
+            }
     ) {
         Column(
             modifier = Modifier

@@ -260,8 +260,18 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo la v8.0 Full System Upgrade: Kituo cha Mfumo chenye uboreshaji kamili wa hatua 5 (Cache, Urejeshaji Salio & Akiba, SQLite WAL, Backup ya Simu & RAM) pamoja na uthibitisho wa papo hapo, na Settings fupi safi bila marudio",
-                            "v8.0 Full System Upgrade: Deep 5-stage System Optimizer (Cache, Ledger & Savings Recovery, SQLite WAL, Phone Backup & RAM) with instant verification banner, interactive Auto/Eco/Balanced/High performance modes, and streamlined clutter-free Settings"
+                            "Toleo la v8.1 Zero-Loss Vault & Motion Upgrade: Ulinzi kamili wa data kuzuia backup tupu/ndogo kufuta rekodi zako, urejeshaji wa kiotomatiki wa miamala, bili, ankara, akiba na pending zote kutoka historia ya simu bila kufuta rekodi mpya, animation laini za mfumo mzima, na Light Mode ya White Milk 60% yenye Neon Cherry Red",
+                            "v8.1 Zero-Loss Vault & Motion Upgrade: Full anti-shrink backup shield preventing empty or smaller snapshots from overwriting your data, automatic multi-table recovery (transactions, bills, invoices, savings & pending) from phone backup history without clobbering live entries, upgraded app-wide animations, and 60% White Milk Light Mode with Neon Cherry Red edge glow"
+                        ),
+                        tr(
+                            language,
+                            "Udhibiti Kamili wa Bili (Binafsi vs Nyumbani): Chagua na ubadilishe kwa urahisi kati ya Bili Binafsi na Bili ya Nyumbani wakati wa kuongeza au kuhariri bili bila kulazimishwa na mfumo",
+                            "Full Bill Scope Control (Personal vs Household): Explicitly choose or edit whether any bill is Personal or Household without forced auto-routing"
+                        ),
+                        tr(
+                            language,
+                            "Kituo cha Mfumo v8: Uboreshaji kamili wa hatua 5 (Cache, Urejeshaji Salio & Akiba, SQLite WAL, Backup ya Simu & RAM) pamoja na uthibitisho wa papo hapo, na Settings fupi safi bila marudio",
+                            "v8 System Center: Deep 5-stage System Optimizer (Cache, Ledger & Savings Recovery, SQLite WAL, Phone Backup & RAM) with instant verification banner, interactive Auto/Eco/Balanced/High performance modes, and streamlined clutter-free Settings"
                         ),
                         tr(
                             language,

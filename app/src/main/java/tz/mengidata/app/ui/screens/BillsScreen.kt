@@ -1,10 +1,14 @@
 package tz.mengidata.app.ui.screens
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,7 +83,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import tz.mengidata.app.system.LocalDevicePerformance
+import tz.mengidata.app.ui.components.MengiMotion
+import tz.mengidata.app.ui.components.PremiumReveal
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -345,39 +353,43 @@ fun BillsScreen(
 
             // 2-option Category Switcher inside the Bills tab: Household Bill vs Personal Bill
             item(key = "category_tabs", contentType = "category_tabs") {
-                BillScopeSegmentedSwitcher(
-                    isHouseholdSelected = selectedCategoryTab == BillCategoryTab.HOUSEHOLD,
-                    householdCount = comparison.householdCount,
-                    personalCount = comparison.personalCount,
-                    householdFirst = true,
-                    language = language,
-                    onSelectHousehold = {
-                        if (selectedCategoryTab != BillCategoryTab.HOUSEHOLD) {
-                            selectedCategoryTab = BillCategoryTab.HOUSEHOLD
-                            billCategoryFilter = null
-                        }
-                    },
-                    onSelectPersonal = {
-                        if (selectedCategoryTab != BillCategoryTab.PERSONAL) {
-                            selectedCategoryTab = BillCategoryTab.PERSONAL
-                            billCategoryFilter = null
-                        }
-                    },
-                    householdTestTag = "bills_cat_household",
-                    personalTestTag = "bills_cat_personal"
-                )
+                PremiumReveal(delayMillis = 0) {
+                    BillScopeSegmentedSwitcher(
+                        isHouseholdSelected = selectedCategoryTab == BillCategoryTab.HOUSEHOLD,
+                        householdCount = comparison.householdCount,
+                        personalCount = comparison.personalCount,
+                        householdFirst = true,
+                        language = language,
+                        onSelectHousehold = {
+                            if (selectedCategoryTab != BillCategoryTab.HOUSEHOLD) {
+                                selectedCategoryTab = BillCategoryTab.HOUSEHOLD
+                                billCategoryFilter = null
+                            }
+                        },
+                        onSelectPersonal = {
+                            if (selectedCategoryTab != BillCategoryTab.PERSONAL) {
+                                selectedCategoryTab = BillCategoryTab.PERSONAL
+                                billCategoryFilter = null
+                            }
+                        },
+                        householdTestTag = "bills_cat_household",
+                        personalTestTag = "bills_cat_personal"
+                    )
+                }
             }
 
             // Automatic Household vs Personal comparison card ("Ipi Iko Juu")
             item(key = "comparison_overview", contentType = "comparison_overview") {
-                BillsComparisonOverviewCard(
-                    summary = comparison,
-                    selectedTab = selectedCategoryTab,
-                    currency = currency,
-                    language = language,
-                    onSelectTab = { selectedCategoryTab = it },
-                    onPayAllDueBills = onPayAllDueBills
-                )
+                PremiumReveal(delayMillis = 35) {
+                    BillsComparisonOverviewCard(
+                        summary = comparison,
+                        selectedTab = selectedCategoryTab,
+                        currency = currency,
+                        language = language,
+                        onSelectTab = { selectedCategoryTab = it },
+                        onPayAllDueBills = onPayAllDueBills
+                    )
+                }
             }
 
             item(key = "search_and_filters", contentType = "search_and_filters") {
@@ -567,12 +579,21 @@ fun BillsScreen(
                         key = "day_header_${selectedCategoryTab.name}_${dayGroup.dayIso}",
                         contentType = "day_header"
                     ) {
-                        BillsDailyGroupHeader(
-                            group = dayGroup,
-                            tab = selectedCategoryTab,
-                            currency = currency,
-                            language = language
-                        )
+                        val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                        Box(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                            )
+                        ) {
+                            BillsDailyGroupHeader(
+                                group = dayGroup,
+                                tab = selectedCategoryTab,
+                                currency = currency,
+                                language = language
+                            )
+                        }
                     }
 
                     items(
@@ -585,6 +606,12 @@ fun BillsScreen(
                             }
                         }
                     ) { entry ->
+                        val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                        val itemAnimModifier = Modifier.animateItem(
+                            fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                            placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                            fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                        )
                         when (entry) {
                             is BillLedgerEntry.ScheduledBill -> {
                                 val bill = entry.bill
@@ -595,6 +622,7 @@ fun BillsScreen(
                                     isHighToday = isHighToday,
                                     currency = currency,
                                     language = language,
+                                    modifier = itemAnimModifier,
                                     onTogglePaid = { onTogglePaid(bill.id) },
                                     onDuplicate = { onDuplicateBill(bill) },
                                     onScheduleNextMonth = { onScheduleNextMonth(bill.id) },
@@ -610,6 +638,7 @@ fun BillsScreen(
                                     entry = entry,
                                     currency = currency,
                                     language = language,
+                                    modifier = itemAnimModifier,
                                     onEdit = { editingAutoExpense = entry },
                                     onQuickSwitchScope = {
                                         val txn = entry.txn
@@ -791,7 +820,7 @@ internal fun BillScopeSegmentedSwitcher(
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = if (colors.isDark) Color(0xFF121419) else Color(0xFFE8EBF1),
+        color = if (colors.isDark) Color(0xFF121419) else Color(0xFFE4DDD1),
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -879,13 +908,25 @@ private fun BillScopeOptionPill(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pillScale by animateFloatAsState(
+        targetValue = when {
+            isPressed && animationsActive -> 0.96f
+            else -> 1f
+        },
+        animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+        label = "bill_scope_scale"
+    )
     val bgColor by animateColorAsState(
         targetValue = when {
             selected && colors.isDark -> Color(0xFF252934)
-            selected -> Color(0xFFFFFFFF)
+            selected -> Color(0xFFFBF9F5)
             else -> Color.Transparent
         },
-        animationSpec = tween(200),
+        animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
         label = "bill_scope_bg"
     )
     val borderColor by animateColorAsState(
@@ -893,17 +934,23 @@ private fun BillScopeOptionPill(
             selected -> accentDot.copy(alpha = if (colors.isDark) 0.78f else 0.85f)
             else -> Color.Transparent
         },
-        animationSpec = tween(200),
+        animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
         label = "bill_scope_border"
     )
 
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = RoundedCornerShape(17.dp),
         color = bgColor,
         border = if (selected) BorderStroke(1.2.dp, borderColor) else null,
         shadowElevation = if (selected && !colors.isDark) 1.5.dp else 0.dp,
-        modifier = modifier.heightIn(min = 52.dp)
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .graphicsLayer {
+                scaleX = pillScale
+                scaleY = pillScale
+            }
     ) {
         Row(
             modifier = Modifier
@@ -1043,20 +1090,51 @@ private fun BillsSolidFilterPill(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalMengiColors.current
-    val bg = when {
-        selected && colors.isDark -> Color(0xFF333845)
-        selected -> Color(0xFF454A56)
-        colors.isDark -> Color(0xFF14161B)
-        else -> Color(0xFFFFFFFF)
-    }
-    val borderColor = if (selected) Color(0xFF5A6072) else colors.cardBorder
-    val fg = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pillScale by animateFloatAsState(
+        targetValue = when {
+            isPressed && animationsActive -> 0.94f
+            selected && animationsActive -> 1.02f
+            else -> 1f
+        },
+        animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+        label = "bill_filter_pill_scale"
+    )
+    val bg by animateColorAsState(
+        targetValue = when {
+            selected && colors.isDark -> Color(0xFF333845)
+            selected -> Color(0xFF3E434E)
+            colors.isDark -> Color(0xFF14161B)
+            else -> Color(0xFFF7F4EE)
+        },
+        animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
+        label = "bill_filter_pill_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Color(0xFF5A6072) else colors.cardBorder,
+        animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
+        label = "bill_filter_pill_border"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
+        label = "bill_filter_pill_fg"
+    )
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = CircleShape,
         color = bg,
         border = BorderStroke(1.dp, borderColor),
-        modifier = modifier.heightIn(min = 36.dp)
+        modifier = modifier
+            .heightIn(min = 36.dp)
+            .graphicsLayer {
+                scaleX = pillScale
+                scaleY = pillScale
+            }
     ) {
         Box(
             contentAlignment = Alignment.Center,

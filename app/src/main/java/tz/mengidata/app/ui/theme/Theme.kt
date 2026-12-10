@@ -50,16 +50,16 @@ val ExpressiveBodyFamily = FontFamily(
     Font(R.font.dm_sans, FontWeight.Bold)
 )
 
-// Android 17 Luxury Matte Jet Black · Smoke Grey · Cherry Red Accent Palette (WCAG AA/AAA Verified)
-// Light Mode: Cool Smoke-Mist Canvas (#F3F4F7) & Pure White Cards with Jet Black ink and layered Smoke Grey
-private val M3LightCanvas = Color(0xFFF3F4F7)          // Refined Smoke-Mist Canvas for Crisp Card Separation
-private val M3LightSurface = Color(0xFFFFFFFF)         // Pure Crisp White Card Surface
-private val M3LightContainerLow = Color(0xFFECEEF3)    // Light Smoke Grey Container Low
-private val M3LightContainer = Color(0xFFE3E6ED)       // Smoke Grey Container
-private val M3LightContainerHigh = Color(0xFFD8DCE5)   // Elevated Smoke Grey Container
-private val M3LightContainerHighest = Color(0xFFCBD0DC)
-private val M3LightOutline = Color(0xFF525866)         // Matte Smoke Grey Outline
-private val M3LightOutlineVariant = Color(0xFFD5D9E2)  // Crisp Architectural Hairline Border
+// Android 17 Luxury Matte Jet Black · White Milk (60%) · Cherry Red Accent Palette (WCAG AA/AAA Verified)
+// Light Mode: Warm Creamy White Milk Canvas (60% soft-milk tone, zero glare) & Fresh Milk Card Surfaces
+private val M3LightCanvas = Color(0xFFEBE6DC)          // 60% Soft Creamy White Milk Background Canvas
+private val M3LightSurface = Color(0xFFF7F4EE)         // Warm Fresh Milk Card Surface
+private val M3LightContainerLow = Color(0xFFF1ECE3)    // Soft Milk Container Low
+private val M3LightContainer = Color(0xFFE6E0D5)       // Creamy Milk Container
+private val M3LightContainerHigh = Color(0xFFDDD6C9)   // Elevated Warm Milk Container
+private val M3LightContainerHighest = Color(0xFFD2CABB)
+private val M3LightOutline = Color(0xFF5A564F)         // Warm Charcoal-Milk Outline
+private val M3LightOutlineVariant = Color(0xFFD5CFC3)  // Subtle Warm Milk Architectural Border
 
 // Dark Mode: Deep Obsidian Jet Black (#08080A) & Carbon Jet Cards (#111216)
 // Paired with precision-stepped Smoke Grey surfaces and crisp Silver-Smoke ink
@@ -73,13 +73,13 @@ private val M3DarkOutline = Color(0xFF555B6A)          // Matte Smoke Grey Outli
 private val M3DarkOutlineVariant = Color(0xFF242832)   // Subtle Precision Smoke Hairline Border
 
 private val InkDark = Color(0xFF0A0B0E)                // True Jet Black Ink on Light
-private val InkMutedLight = Color(0xFF454A57)          // Smoke Charcoal Secondary Text
+private val InkMutedLight = Color(0xFF46433E)          // Warm Charcoal Secondary Text on Milk White
 private val InkSnow = Color(0xFFF3F4F6)                // Crisp Platinum-White Text
 private val InkMutedDark = Color(0xFFA4AAB7)           // Silver Smoke Grey Secondary Text
 
 private val PinePrimaryLight = Color(0xFF353A46)       // Deep Matte Smoke Charcoal Primary on Light
-private val PineContainerLight = Color(0xFFE4E7EE)     // Soft Smoke Grey Pill Container
-private val PineOnContainerLight = Color(0xFF0E1015)   // Jet Black Ink on Smoke Container
+private val PineContainerLight = Color(0xFFE7E1D6)     // Soft Creamy Milk Pill Container
+private val PineOnContainerLight = Color(0xFF0E1015)   // Jet Black Ink on Milk Container
 
 private val PinePrimaryDark = Color(0xFFB0B6C4)        // Brushed Silver-Smoke Primary on Jet Black
 private val PineOnPrimaryDark = Color(0xFF08080A)      // True Jet Black Ink on Silver-Smoke
@@ -87,7 +87,7 @@ private val PineContainerDark = Color(0xFF2E323E)      // Elevated Smoke Grey Ac
 private val PineOnContainerDark = Color(0xFFF3F4F6)    // Crisp Smoke-White on Active Pill
 
 private val SlateSecondaryLight = Color(0xFF22252E)    // Deep Jet-Smoke Secondary
-private val SlateContainerLight = Color(0xFFE8EAF0)    // Smoke Grey Secondary Pill
+private val SlateContainerLight = Color(0xFFEAE5DB)    // Warm Milk Secondary Pill
 private val SlateOnContainerLight = Color(0xFF0E1015)
 private val SlateSecondaryDark = Color(0xFF989EAE)     // Matte Smoke Secondary
 private val SlateOnSecondaryDark = Color(0xFF0A0B0E)
@@ -95,7 +95,7 @@ private val SlateContainerDark = Color(0xFF232730)     // Smoke Grey Secondary C
 private val SlateOnContainerDark = Color(0xFFECEEF2)
 
 private val ClayTertiaryLight = Color(0xFF4C5261)      // Mid Matte Smoke Grey Accent
-private val ClayContainerLight = Color(0xFFECEEF3)
+private val ClayContainerLight = Color(0xFFEEE9E0)
 private val ClayOnContainerLight = Color(0xFF12141A)
 
 private val ClayTertiaryDark = Color(0xFFC4C9D6)       // Soft Platinum Smoke Accent
@@ -185,8 +185,8 @@ private val LightExtendedColors = MengiExtendedColors(
     cardBorder = M3LightOutlineVariant,
     subtleSurface = M3LightContainerLow,
     glassHighlight = M3LightContainerHigh,
-    dockSurface = Color(0xFFFFFFFF),
-    dockBorder = Color(0xFFD2D6E0)
+    dockSurface = Color(0xFFF5F1E9),
+    dockBorder = Color(0xFFD3CCC0)
 )
 
 private val DarkExtendedColors = MengiExtendedColors(
@@ -235,7 +235,7 @@ internal val MengiLightColorScheme = lightColorScheme(
     onSurface = InkDark,
     surfaceVariant = M3LightContainerHigh,
     onSurfaceVariant = InkMutedLight,
-    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLowest = Color(0xFFFAF8F3),
     surfaceContainerLow = M3LightContainerLow,
     surfaceContainer = M3LightContainer,
     surfaceContainerHigh = M3LightContainerHigh,

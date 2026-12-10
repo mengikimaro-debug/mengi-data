@@ -1,9 +1,13 @@
 package tz.mengidata.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,10 +40,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +61,7 @@ import tz.mengidata.app.data.accounting.HigherBillCategory
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import kotlin.math.roundToInt
 
@@ -129,7 +136,14 @@ fun BillsComparisonOverviewCard(
     }
 
     MengiCard(
-        modifier = modifier.testTag("bills_comparison_card"),
+        modifier = modifier
+            .cherryRedPartialNeonEdge(
+                cornerRadius = 28.dp,
+                isDark = colors.isDark,
+                startFraction = 0.10f,
+                endFraction = 0.42f
+            )
+            .testTag("bills_comparison_card"),
         contentPadding = 16.dp
     ) {
         // Eyebrow + combined total
@@ -174,9 +188,16 @@ fun BillsComparisonOverviewCard(
         Spacer(Modifier.height(10.dp))
 
         // Verdict pill clearly answering which category is higher
+        val perf = LocalDevicePerformance.current
+        val animationsActive = perf.animationScale > 0.01f
+        val animVerdictBg by animateColorAsState(
+            targetValue = verdictBg,
+            animationSpec = if (!animationsActive) snap() else tween(220, easing = MengiMotion.StandardEasing),
+            label = "bills_verdict_bg"
+        )
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = verdictBg,
+            color = animVerdictBg,
             border = BorderStroke(1.dp, colors.cardBorder.copy(alpha = 0.65f)),
             modifier = Modifier
                 .fillMaxWidth()
@@ -211,12 +232,12 @@ fun BillsComparisonOverviewCard(
         if (summary.combinedTotal > 0.005) {
             val animHouseholdShare by animateFloatAsState(
                 targetValue = summary.householdShare.coerceIn(0f, 1f),
-                animationSpec = tween(520, easing = MengiMotion.EmphasizedDecelerate),
+                animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
                 label = "bills_household_share"
             )
             val animPersonalShare by animateFloatAsState(
                 targetValue = summary.personalShare.coerceIn(0f, 1f),
-                animationSpec = tween(520, easing = MengiMotion.EmphasizedDecelerate),
+                animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
                 label = "bills_personal_share"
             )
             Spacer(Modifier.height(12.dp))
@@ -444,25 +465,46 @@ private fun ComparisonCategoryTile(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalMengiColors.current
-    val surfaceColor = when {
-        selected -> visualColors.softBg
-        colors.isDark -> Color(0xFF14161C)
-        else -> Color(0xFFF6F7FA)
-    }
-    val borderColor = when {
-        selected -> visualColors.dot.copy(alpha = if (colors.isDark) 0.85f else 0.9f)
-        else -> colors.cardBorder
-    }
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val tileScale by animateFloatAsState(
+        targetValue = if (isPressed && animationsActive) 0.968f else 1f,
+        animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+        label = "compare_tile_scale"
+    )
+    val surfaceColor by animateColorAsState(
+        targetValue = when {
+            selected -> visualColors.softBg
+            colors.isDark -> Color(0xFF14161C)
+            else -> Color(0xFFF5F1E9)
+        },
+        animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
+        label = "compare_tile_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            selected -> visualColors.dot.copy(alpha = if (colors.isDark) 0.85f else 0.9f)
+            else -> colors.cardBorder
+        },
+        animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
+        label = "compare_tile_border"
+    )
 
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = RoundedCornerShape(22.dp),
         color = surfaceColor,
         border = BorderStroke(
             width = if (selected) 1.5.dp else 1.dp,
             color = borderColor
         ),
-        modifier = modifier
+        modifier = modifier.graphicsLayer {
+            scaleX = tileScale
+            scaleY = tileScale
+        }
     ) {
         Column(
             modifier = Modifier

@@ -3,6 +3,8 @@ package tz.mengidata.app.ui.screens
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import tz.mengidata.app.system.LocalDevicePerformance
+import tz.mengidata.app.ui.components.MengiMotion
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -247,11 +249,17 @@ fun HubScreen(
                 ) { goal ->
                     val goalSummary = summaryByGoalId[goal.id]
                         ?: SavingsRecordEngine.summarizeGoalHistory(goal, emptyList())
+                    val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
                     OneUiSavingsGoalCard(
                         goal = goal,
                         historySummary = goalSummary,
                         currency = currency,
                         language = language,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                            placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                            fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                        ),
                         onDeposit = { txnTarget = goal to "deposit" },
                         onWithdraw = { txnTarget = goal to "withdraw" },
                         onHistory = { logsGoalId = goal.id },

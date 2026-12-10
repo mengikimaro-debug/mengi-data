@@ -2,11 +2,19 @@ package tz.mengidata.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import tz.mengidata.app.system.LocalDevicePerformance
+import tz.mengidata.app.ui.components.MengiMotion
+import tz.mengidata.app.ui.components.PremiumReveal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -752,9 +760,22 @@ fun TransactionsScreen(
             } else {
                 // Obsidian Jet Black · Smoke Grey Ledger Hero Card with Partial Cherry Neon Edge
                 item(key = "summary_strip") {
+                    val perf = LocalDevicePerformance.current
+                    val animationsActive = perf.animationScale > 0.01f
                     val flowTotal = (totalIn + totalOut).coerceAtLeast(1.0)
-                    val inShare = (totalIn / flowTotal).toFloat().coerceIn(0f, 1f)
-                    val outShare = (totalOut / flowTotal).toFloat().coerceIn(0f, 1f)
+                    val targetInShare = (totalIn / flowTotal).toFloat().coerceIn(0f, 1f)
+                    val targetOutShare = (totalOut / flowTotal).toFloat().coerceIn(0f, 1f)
+                    val inShare by animateFloatAsState(
+                        targetValue = targetInShare,
+                        animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
+                        label = "ledger_in_share"
+                    )
+                    val outShare by animateFloatAsState(
+                        targetValue = targetOutShare,
+                        animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
+                        label = "ledger_out_share"
+                    )
+                    PremiumReveal(delayMillis = 0) {
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,
                         color = colors.heroStart,
@@ -873,6 +894,7 @@ fun TransactionsScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
 
@@ -1253,8 +1275,15 @@ fun TransactionsScreen(
                             val formattedDayNet = remember(dayNet, currency) {
                                 (if (dayNet >= 0.0) "+" else "") + FormatUtils.formatMoney(dayNet, currency)
                             }
+                            val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
                             Column(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                        placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                        fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                                    ),
                                 verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 Row(
@@ -1596,20 +1625,51 @@ private fun LedgerSolidFilterPill(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalMengiColors.current
-    val bg = when {
-        selected && colors.isDark -> Color(0xFF333845)
-        selected -> Color(0xFF454A56)
-        colors.isDark -> Color(0xFF14161B)
-        else -> Color(0xFFFFFFFF)
-    }
-    val borderColor = if (selected) Color(0xFF5A6072) else colors.cardBorder
-    val fg = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pillScale by animateFloatAsState(
+        targetValue = when {
+            isPressed && animationsActive -> 0.94f
+            selected && animationsActive -> 1.02f
+            else -> 1f
+        },
+        animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+        label = "ledger_filter_pill_scale"
+    )
+    val bg by animateColorAsState(
+        targetValue = when {
+            selected && colors.isDark -> Color(0xFF333845)
+            selected -> Color(0xFF3E434E)
+            colors.isDark -> Color(0xFF14161B)
+            else -> Color(0xFFF7F4EE)
+        },
+        animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
+        label = "ledger_filter_pill_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Color(0xFF5A6072) else colors.cardBorder,
+        animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
+        label = "ledger_filter_pill_border"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
+        label = "ledger_filter_pill_fg"
+    )
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = CircleShape,
         color = bg,
         border = BorderStroke(1.dp, borderColor),
-        modifier = modifier.heightIn(min = 36.dp)
+        modifier = modifier
+            .heightIn(min = 36.dp)
+            .graphicsLayer {
+                scaleX = pillScale
+                scaleY = pillScale
+            }
     ) {
         Box(
             contentAlignment = Alignment.Center,

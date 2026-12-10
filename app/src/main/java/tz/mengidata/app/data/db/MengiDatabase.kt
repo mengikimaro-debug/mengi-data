@@ -292,29 +292,54 @@ abstract class MengiDatabase : RoomDatabase() {
             }
         }
 
+        private fun hasColumn(db: SupportSQLiteDatabase, tableName: String, columnName: String): Boolean {
+            return runCatching {
+                db.query("PRAGMA table_info(`$tableName`)").use { cursor ->
+                    val nameIdx = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIdx >= 0 && cursor.getString(nameIdx).equals(columnName, ignoreCase = true)) {
+                            return@use true
+                        }
+                    }
+                    false
+                }
+            }.getOrDefault(false)
+        }
+
+        private fun addColumnIfMissing(
+            db: SupportSQLiteDatabase,
+            tableName: String,
+            columnName: String,
+            definitionSql: String
+        ) {
+            if (!hasColumn(db, tableName, columnName)) {
+                db.execSQL("ALTER TABLE `$tableName` ADD COLUMN `$columnName` $definitionSql")
+            }
+        }
+
         private val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `pending_transactions` ADD COLUMN `phoneNumber` TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE `pending_transactions` ADD COLUMN `location` TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE `pending_transactions` ADD COLUMN `paidAmount` REAL NOT NULL DEFAULT 0.0")
+                addColumnIfMissing(db, "pending_transactions", "phoneNumber", "TEXT NOT NULL DEFAULT ''")
+                addColumnIfMissing(db, "pending_transactions", "location", "TEXT NOT NULL DEFAULT ''")
+                addColumnIfMissing(db, "pending_transactions", "paidAmount", "REAL NOT NULL DEFAULT 0.0")
             }
         }
 
         private val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `pending_transactions` ADD COLUMN `linkedTxnId` TEXT")
+                addColumnIfMissing(db, "pending_transactions", "linkedTxnId", "TEXT")
             }
         }
 
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `invoice_items` ADD COLUMN `itemType` TEXT NOT NULL DEFAULT ''")
+                addColumnIfMissing(db, "invoice_items", "itemType", "TEXT NOT NULL DEFAULT ''")
             }
         }
 
         private val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `bills` ADD COLUMN `billScope` TEXT NOT NULL DEFAULT ''")
+                addColumnIfMissing(db, "bills", "billScope", "TEXT NOT NULL DEFAULT ''")
             }
         }
 
@@ -341,8 +366,6 @@ abstract class MengiDatabase : RoomDatabase() {
                 )
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     .addCallback(STABILITY_CALLBACK)
-                    .fallbackToDestructiveMigration(dropAllTables = true)
-                    .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
                     .also { INSTANCE = it }

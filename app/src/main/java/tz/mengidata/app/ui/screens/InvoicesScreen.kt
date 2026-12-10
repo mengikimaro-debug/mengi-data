@@ -2,6 +2,8 @@ package tz.mengidata.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import tz.mengidata.app.system.LocalDevicePerformance
+import tz.mengidata.app.ui.components.MengiMotion
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -572,11 +574,17 @@ fun InvoicesScreen(
                     key = { it.invoice.id },
                     contentType = { "invoice_card" }
                 ) { item ->
+                    val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
                     InvoiceRowCard(
                         item = item,
                         paidWalletChannel = invoiceWalletMethods[item.invoice.id],
                         currency = currency,
                         language = language,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                            placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                            fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                        ),
                         onClick = { viewingInvoice = item },
                         onOpenDocument = { onOpenPdf(item) },
                         onSavePdf = { onExportPdf(item) },
@@ -735,6 +743,7 @@ private fun InvoiceRowCard(
     paidWalletChannel: String? = null,
     currency: String,
     language: AppLanguage,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onOpenDocument: () -> Unit = {},
     onSavePdf: () -> Unit = {},
@@ -766,7 +775,7 @@ private fun InvoiceRowCard(
         else -> Triple(tr(language, "Inadaiwa", "Due"), colors.subtleSurface, MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
-    MengiCard(onClick = onClick) {
+    MengiCard(modifier = modifier, onClick = onClick) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

@@ -8,8 +8,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +39,7 @@ import tz.mengidata.app.system.LocalDevicePerformance
 import kotlin.math.abs
 
 /**
- * Centralized Android Material 3 Expressive motion tokens for smooth, native-feel physics.
+ * Centralized Android Material 3 Expressive motion tokens for silky, native-feel physics.
  */
 object MengiMotion {
     val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
@@ -45,24 +47,40 @@ object MengiMotion {
     val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
 
     fun <T> spatialSpring() = spring<T>(
-        dampingRatio = 0.82f,
-        stiffness = Spring.StiffnessMediumLow
+        dampingRatio = 0.78f,
+        stiffness = 380f
     )
 
     fun <T> expressiveSpring() = spring<T>(
-        dampingRatio = 0.68f,
-        stiffness = Spring.StiffnessMedium
+        dampingRatio = 0.62f,
+        stiffness = 460f
     )
 
     fun <T> snappySpring() = spring<T>(
-        dampingRatio = 0.78f,
-        stiffness = Spring.StiffnessMedium
+        dampingRatio = 0.76f,
+        stiffness = 560f
+    )
+
+    fun <T> gentleSpring() = spring<T>(
+        dampingRatio = 0.86f,
+        stiffness = 280f
+    )
+
+    fun listPlacementSpring() = spring(
+        dampingRatio = 0.82f,
+        stiffness = 380f,
+        visibilityThreshold = IntOffset.VisibilityThreshold
+    )
+
+    fun listFadeSpring() = spring<Float>(
+        dampingRatio = 0.88f,
+        stiffness = 360f
     )
 }
 
 /**
- * GPU-accelerated entrance reveal container using graphicsLayer (zero relayout churn).
- * Cascades smoothly when screens open and respects Android OS animation scale.
+ * GPU-accelerated entrance reveal container using real spring physics on graphicsLayer
+ * (zero relayout churn). Cascades organically when screens open and respects OS animation scale.
  */
 @Composable
 fun PremiumReveal(
@@ -80,26 +98,26 @@ fun PremiumReveal(
             progress.snapTo(1f)
             hasRevealed = true
         } else if (!hasRevealed) {
-            val cappedDelay = (delayMillis.coerceIn(0, 140) * perf.animationScale).toLong()
+            val cappedDelay = (delayMillis.coerceIn(0, 220) * perf.animationScale).toLong()
             if (cappedDelay > 0L) delay(cappedDelay)
-            val durationMs = perf.scaledDuration(260).coerceIn(140, 320)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = durationMs,
-                    easing = MengiMotion.EmphasizedDecelerate
+                animationSpec = spring(
+                    dampingRatio = 0.82f,
+                    stiffness = if (perf.animationScale < 0.85f) 460f else 340f
                 )
             )
             hasRevealed = true
         }
     }
 
-    val p = progress.value
+    val p = progress.value.coerceIn(0f, 1.05f)
+    val clampedAlpha = p.coerceIn(0f, 1f)
     Box(
         modifier = modifier.graphicsLayer {
-            alpha = p
-            translationY = (1f - p) * 20f
-            val s = 0.98f + (0.02f * p)
+            alpha = clampedAlpha
+            translationY = (1f - p) * 28f
+            val s = 0.968f + (0.032f * p)
             scaleX = s
             scaleY = s
         }
@@ -109,7 +127,7 @@ fun PremiumReveal(
 }
 
 /**
- * Full-precision smoothly rolling monetary counter.
+ * Full-precision smoothly rolling monetary counter with subtle settle micro-pulse.
  * Interpolates Double balances cleanly via normalized 0..1 progress so large TZS totals
  * glide smoothly with zero Float rounding drift.
  */
@@ -131,24 +149,31 @@ fun AnimatedMoneyText(
     var startAmount by remember { mutableDoubleStateOf(safeAmount) }
     var targetAmount by remember { mutableDoubleStateOf(safeAmount) }
     val animProgress = remember { Animatable(1f) }
+    val settleScale = remember { Animatable(1f) }
 
     LaunchedEffect(safeAmount, animationsActive) {
         if (!animationsActive || abs(safeAmount - targetAmount) < 0.005) {
             startAmount = safeAmount
             targetAmount = safeAmount
             animProgress.snapTo(1f)
+            settleScale.snapTo(1f)
         } else {
             val currentShown = startAmount + (targetAmount - startAmount) * animProgress.value
             startAmount = currentShown
             targetAmount = safeAmount
             animProgress.snapTo(0f)
-            val durationMs = perf.scaledDuration(320).coerceIn(160, 420)
+            settleScale.snapTo(1.032f)
+            val durationMs = perf.scaledDuration(440).coerceIn(180, 520)
             animProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
                     durationMillis = durationMs,
                     easing = MengiMotion.EmphasizedDecelerate
                 )
+            )
+            settleScale.animateTo(
+                targetValue = 1f,
+                animationSpec = MengiMotion.expressiveSpring()
             )
             startAmount = safeAmount
         }
@@ -169,6 +194,7 @@ fun AnimatedMoneyText(
         prefix + formatted
     }
 
+    val pulseScale = settleScale.value.coerceIn(0.96f, 1.06f)
     Text(
         text = display,
         style = style,
@@ -176,7 +202,10 @@ fun AnimatedMoneyText(
         fontWeight = fontWeight ?: style.fontWeight,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier
+        modifier = modifier.graphicsLayer {
+            scaleX = pulseScale
+            scaleY = pulseScale
+        }
     )
 }
 
@@ -244,13 +273,15 @@ fun AnimatedCherryPulseDot(
     modifier: Modifier = Modifier
 ) {
     val perf = LocalDevicePerformance.current
-    val core = if (isDark) Color(0xFFFF5E7E) else Color(0xFFE11D48)
-    val halo = Color(0xFFF43F5E)
+    val core = if (isDark) Color(0xFFFF5E7E) else Color(0xFFFF1744)
+    val halo = if (isDark) Color(0xFFF43F5E) else Color(0xFFFF2A55)
+    val wave1Peak = if (isDark) 0.36f else 0.48f
+    val wave2Peak = if (isDark) 0.28f else 0.38f
     if (perf.animationScale <= 0.01f) {
         Canvas(modifier = modifier.size(size * 2.3f)) {
             if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
             val r = (size.toPx() / 2f).coerceAtLeast(0.5f)
-            drawCircle(color = halo.copy(alpha = 0.22f), radius = r * 1.85f)
+            drawCircle(color = halo.copy(alpha = if (isDark) 0.22f else 0.32f), radius = r * 1.85f)
             drawCircle(color = core, radius = r)
         }
         return
@@ -273,15 +304,15 @@ fun AnimatedCherryPulseDot(
         if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
         val coreR = (size.toPx() / 2f).coerceAtLeast(0.5f)
         drawCircle(
-            color = halo.copy(alpha = ((1f - safeWave1) * 0.36f).coerceIn(0f, 1f)),
+            color = halo.copy(alpha = ((1f - safeWave1) * wave1Peak).coerceIn(0f, 1f)),
             radius = coreR * (1.05f + 1.15f * safeWave1)
         )
         drawCircle(
-            color = halo.copy(alpha = ((1f - wave2) * 0.28f).coerceIn(0f, 1f)),
+            color = halo.copy(alpha = ((1f - wave2) * wave2Peak).coerceIn(0f, 1f)),
             radius = coreR * (1.05f + 1.15f * wave2)
         )
         drawCircle(
-            color = core.copy(alpha = 0.30f),
+            color = core.copy(alpha = if (isDark) 0.30f else 0.38f),
             radius = coreR * 1.32f
         )
         drawCircle(
@@ -391,9 +422,9 @@ fun AnimatedMetricProgressBar(
         } else {
             animProgress.animateTo(
                 targetValue = clamped,
-                animationSpec = tween(
-                    durationMillis = perf.scaledDuration(520).coerceIn(240, 640),
-                    easing = MengiMotion.EmphasizedDecelerate
+                animationSpec = spring(
+                    dampingRatio = 0.84f,
+                    stiffness = if (perf.animationScale < 0.85f) 340f else 240f
                 )
             )
         }

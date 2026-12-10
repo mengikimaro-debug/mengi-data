@@ -1232,15 +1232,18 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     .fillMaxHeight()
                             ) {
                                 val animationsActive = devicePerformance.animationScale > 0.01f
-                                val enterMs = devicePerformance.scaledDuration(260).coerceIn(140, 320)
-                                val exitMs = devicePerformance.scaledDuration(190).coerceIn(110, 240)
+                                val enterMs = devicePerformance.scaledDuration(310).coerceIn(160, 380)
+                                val exitMs = devicePerformance.scaledDuration(210).coerceIn(120, 260)
                                 val secondaryEnter: () -> EnterTransition = {
                                     if (!animationsActive) {
                                         EnterTransition.None
                                     } else {
                                         slideInHorizontally(
                                             animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
-                                        ) { it / 4 } + fadeIn(
+                                        ) { it / 3 } + fadeIn(
+                                            animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
+                                        ) + scaleIn(
+                                            initialScale = 0.96f,
                                             animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
                                         )
                                     }
@@ -1251,7 +1254,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     } else {
                                         slideOutHorizontally(
                                             animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
-                                        ) { -it / 10 } + fadeOut(
+                                        ) { -it / 6 } + fadeOut(
+                                            animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
+                                        ) + scaleOut(
+                                            targetScale = 0.97f,
                                             animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
                                         )
                                     }
@@ -1262,7 +1268,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     } else {
                                         slideInHorizontally(
                                             animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
-                                        ) { -it / 10 } + fadeIn(
+                                        ) { -it / 6 } + fadeIn(
+                                            animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
+                                        ) + scaleIn(
+                                            initialScale = 0.97f,
                                             animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
                                         )
                                     }
@@ -1273,7 +1282,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     } else {
                                         slideOutHorizontally(
                                             animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
-                                        ) { it / 4 } + fadeOut(
+                                        ) { it / 3 } + fadeOut(
+                                            animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
+                                        ) + scaleOut(
+                                            targetScale = 0.96f,
                                             animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
                                         )
                                     }
@@ -1287,12 +1299,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         } else {
                                             fadeIn(tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)) +
                                                 scaleIn(
-                                                    initialScale = 0.968f,
+                                                    initialScale = 0.958f,
                                                     animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
                                                 ) +
                                                 slideInVertically(
                                                     animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
-                                                ) { it / 32 }
+                                                ) { it / 24 }
                                         }
                                     },
                                     exitTransition = {
@@ -1301,9 +1313,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         } else {
                                             fadeOut(tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)) +
                                                 scaleOut(
-                                                    targetScale = 0.985f,
+                                                    targetScale = 0.978f,
                                                     animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
-                                                )
+                                                ) +
+                                                slideOutVertically(
+                                                    animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
+                                                ) { -it / 36 }
                                         }
                                     },
                                     popEnterTransition = {
@@ -1312,7 +1327,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         } else {
                                             fadeIn(tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)) +
                                                 scaleIn(
-                                                    initialScale = 0.975f,
+                                                    initialScale = 0.968f,
                                                     animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
                                                 )
                                         }
@@ -1323,7 +1338,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         } else {
                                             fadeOut(tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)) +
                                                 scaleOut(
-                                                    targetScale = 0.985f,
+                                                    targetScale = 0.978f,
                                                     animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
                                                 )
                                         }
