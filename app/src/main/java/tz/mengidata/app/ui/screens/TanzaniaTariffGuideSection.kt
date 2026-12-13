@@ -527,8 +527,8 @@ private fun TariffLiveCalculatorCard(
                                 Text(
                                     text = tr(
                                         language,
-                                        "Huduma tofauti ya malipo · Bila tozo ya serikali",
-                                        "Separate merchant service · Zero govt levy"
+                                        "Malipo ya biashara: BURE (TSh 0) · Kutoa wakala kuna ada rasmi",
+                                        "Merchant pay: FREE (TZS 0) · Agent cash-out uses official rates"
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -546,12 +546,12 @@ private fun TariffLiveCalculatorCard(
                             )
                         }
 
-                        val primaryFeeToRecord = if (isLipaNambaProfile && lipaNambaFee > 0.005) lipaNambaFee else cashOutFee
-                        val primaryLabelToRecord = if (isLipaNambaProfile && lipaNambaFee > 0.005) {
-                            tr(language, "Lipa Namba TSh ${formatTzsLong(parsedAmount.toLong())}", "Lipa Namba TZS ${formatTzsLong(parsedAmount.toLong())}")
-                        } else {
-                            tr(language, "Kutoa TSh ${formatTzsLong(parsedAmount.toLong())}", "Cash-Out TZS ${formatTzsLong(parsedAmount.toLong())}")
-                        }
+                        val primaryFeeToRecord = cashOutFee
+                        val primaryLabelToRecord = tr(
+                            language,
+                            "Kutoa TSh ${formatTzsLong(parsedAmount.toLong())}",
+                            "Cash-Out TZS ${formatTzsLong(parsedAmount.toLong())}"
+                        )
                         if (primaryFeeToRecord > 0.005) {
                             Spacer(Modifier.height(2.dp))
                             FilledTonalButton(
@@ -619,14 +619,10 @@ private fun TariffTierRow(
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = if (isLipaNambaProfile) {
-                        if (tier.lipaNambaFee <= 0.005) tr(language, "BURE", "FREE") else FormatUtils.formatMoney(tier.lipaNambaFee, "TZS")
-                    } else {
-                        FormatUtils.formatMoney(tier.cashOutTotal, "TZS")
-                    },
+                    text = FormatUtils.formatMoney(tier.cashOutTotal, "TZS"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (isLipaNambaProfile) MaterialTheme.colorScheme.primary else colors.expense,
+                    color = colors.expense,
                     maxLines = 1
                 )
             }
@@ -635,10 +631,8 @@ private fun TariffTierRow(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (isLipaNambaProfile) {
-                        "${tr(language, "Kutoa Wakala", "Cash-Out")}: TSh ${formatTzsLong(tier.cashOutTotal.toLong())}"
-                    } else if (tier.governmentLevy > 0.005) {
-                        "${tr(language, "Ada", "Fee")} ${formatTzsLong(tier.operatorFee.toLong())} + ${tr(language, "Tozo", "Levy")} ${formatTzsLong(tier.governmentLevy.toLong())}"
+                    text = if (tier.governmentLevy > 0.005) {
+                        "${tr(language, "Kutoa", "Cash-Out")}: ${formatTzsLong(tier.operatorFee.toLong())} + ${tr(language, "Tozo", "Levy")} ${formatTzsLong(tier.governmentLevy.toLong())}"
                     } else if (isBank) {
                         tr(language, "ATM Benki Husika", "On-Us ATM")
                     } else {

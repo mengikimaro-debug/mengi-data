@@ -260,6 +260,11 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
+                            "Toleo la v9.1 Hesabu Halisi & Lipa Namba Sahihi: Usahihi kamili wa hesabu za Pesa Iliyoingia na Iliyotoka (ukiondoa marudio ya transfer/akiba/malipo ya ndani), viwango halisi vya Tanzania vya Lipa Namba (BURE TSh 0 kwa malipo ya bidhaa na ada rasmi za Wakala kwa kutoa pesa), na kitufe cha 'Weka Ada Halisi' cha kuandika ada halisi kutoka SMS",
+                            "v9.1 Exact Money In/Out & True Lipa Namba Tariffs: 100% accurate Money In/Out ledger totals (preventing double-counting from internal transfers, savings & deposits), true Tanzania Lipa Namba tariffs (FREE TZS 0 merchant payments and official Wakala cash-out rates), plus a 'Custom Fee' field to enter exact SMS/agent fees"
+                        ),
+                        tr(
+                            language,
                             "Toleo la v9.0 Full System Upgrade: Backup ya nyuma isiyokatizwa hata ukifunga app haraka, afya ya mfumo ya moja kwa moja (live), vidhibiti kamili vya Ulinzi wa Kuondoa App (Device Admin + Interceptor) na All Files Access moja kwa moja kwenye Mipangilio, pamoja na ukaguzi wa toleo jipya kwa mguso 1",
                             "v9.0 Full System Upgrade: Non-cancellable process-level background WAL flush & vault backup, live synchronized System Health telemetry, complete in-Settings Uninstall Guard & All Files Access controls, and 1-tap update check from the System Control Center"
                         ),

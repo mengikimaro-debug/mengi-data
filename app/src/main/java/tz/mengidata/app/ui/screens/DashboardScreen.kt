@@ -587,7 +587,12 @@ fun DashboardScreen(
                                         text = if (privacyMaskEnabled) {
                                             "••••••"
                                         } else {
-                                            "+${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyIn, currency)}  ·  -${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyOut, currency)}"
+                                            val baseFlow = "+${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyIn, currency)}  ·  -${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyOut, currency)}"
+                                            if (walletSnapshot.dependsBalance > 0.005 || kotlin.math.abs(walletSnapshot.balanceSyncNetAdjustment) > 0.005) {
+                                                "$baseFlow  ·  ${tr(language, "Baki", "Net")}: ${FormatUtils.formatCompactMoney(walletSnapshot.operatingNetBalance, currency)}"
+                                            } else {
+                                                baseFlow
+                                            }
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,

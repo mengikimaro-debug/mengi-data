@@ -322,15 +322,17 @@ fun TransactionsScreen(
                 FormatUtils.isDateInPeriod(txn.date, selectedPeriod, selectedPastMonthKey)
             }
             if (!inPeriod) return@filter false
+            val isInternal = AutoAccountingEngine.isWalletTransfer(txn) || AutoAccountingEngine.isWalletBalanceSync(txn)
             val matchesType = when (typeFilter) {
                 "all" -> true
-                "income" -> txn.isIncome
-                "direct" -> txn.source != "bill" && !AutoAccountingEngine.isSavingsTransaction(txn) && !AutoAccountingEngine.isHouseholdTransaction(txn)
-                "expense" -> !txn.isIncome && AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.EXPENSE
-                "household" -> AutoAccountingEngine.isHouseholdTransaction(txn) || AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.HOUSEHOLD_BILL
-                "personal" -> !txn.isIncome && !AutoAccountingEngine.isHouseholdTransaction(txn) && !AutoAccountingEngine.isSavingsTransaction(txn)
-                "bill" -> AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.BILL || (txn.source == "bill" && !AutoAccountingEngine.isHouseholdTransaction(txn))
-                "savings" -> AutoAccountingEngine.isSavingsTransaction(txn) || AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.SAVINGS
+                "income" -> !isInternal && txn.isIncome
+                "direct" -> !isInternal && txn.source != "bill" && !AutoAccountingEngine.isSavingsTransaction(txn) && !AutoAccountingEngine.isHouseholdTransaction(txn)
+                "expense" -> !isInternal && !txn.isIncome && AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.EXPENSE
+                "household" -> !isInternal && (AutoAccountingEngine.isHouseholdTransaction(txn) || AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.HOUSEHOLD_BILL)
+                "personal" -> !isInternal && !txn.isIncome && !AutoAccountingEngine.isHouseholdTransaction(txn) && !AutoAccountingEngine.isSavingsTransaction(txn)
+                "bill" -> !isInternal && (AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.BILL || (txn.source == "bill" && !AutoAccountingEngine.isHouseholdTransaction(txn)))
+                "savings" -> !isInternal && (AutoAccountingEngine.isSavingsTransaction(txn) || AutoAccountingEngine.classifyTransaction(txn) == AutoBucket.SAVINGS)
+                "transfers" -> isInternal
                 else -> true
             }
             if (!matchesType) return@filter false
@@ -1061,7 +1063,8 @@ fun TransactionsScreen(
                                 "personal" to tr(language, "Bili Binafsi", "Personal Bill"),
                                 "savings" to tr(language, "Akiba ($savingsTotalCount)", "Savings ($savingsTotalCount)"),
                                 "bill" to tr(language, "Bili Zangu", "My Bills"),
-                                "direct" to tr(language, "Miamala Pekee", "Direct Only")
+                                "direct" to tr(language, "Miamala Pekee", "Direct Only"),
+                                "transfers" to tr(language, "Uhamisho / Salio", "Transfers / Sync")
                             ).forEach { (key, label) ->
                                 LedgerSolidFilterPill(
                                     label = label,
@@ -1998,11 +2001,11 @@ private fun TransactionEditorSheet(
             allCategoriesWithDefaults.filter { it.type == type }
         }
     }
-    val autoMatchedCategory = remember(description, allCategoriesWithDefaults, type) {
+    val autoMatchedCategory = remember(description, availableCats, type) {
         if (description.isNotBlank()) {
             CategoryAnalyticsEngine.autoMatchCategoryForText(
                 inputText = description,
-                categories = allCategoriesWithDefaults,
+                categories = availableCats,
                 preferredType = type
             )
         } else {
@@ -2224,19 +2227,16 @@ private fun TransactionEditorSheet(
                             errorText = null
                             val incomeNames = categories.filter { it.isIncome }.map { it.name }.ifEmpty { FormatUtils.incomeCategories }
                             val slash = AutoAccountingEngine.parseSlashTag(newVal)
-                            val classified = AutoAccountingEngine.classifyText(
-                                description = newVal,
-                                party = party,
-                                learnedHouseholdNames = learnedHouseholdNames
-                            )
-                            if (initial == null && (slash.isPendingTag || classified.isPending)) {
+                            // Only explicit slash-tags (e.g. /pending, /household, /akiba) may switch type or pending mode;
+                            // ordinary typing MUST respect the user's selected Mapato / Matumizi / Nyumbani tab.
+                            if (initial == null && slash.isPendingTag) {
                                 isPendingEntry = true
-                                val resolvedPendingType = slash.pendingTypeHint ?: classified.suggestedTxnType
+                                val resolvedPendingType = slash.pendingTypeHint
                                 if (resolvedPendingType == "income") {
                                     type = "income"
                                     isHouseholdSelected = false
                                     if (category !in incomeNames) {
-                                        category = classified.suggestedCategory.takeIf { it in incomeNames } ?: incomeNames.first()
+                                        category = incomeNames.first()
                                     }
                                 } else if (resolvedPendingType == "expense") {
                                     type = "expense"
@@ -2268,26 +2268,14 @@ private fun TransactionEditorSheet(
                                     isHouseholdSelected = false
                                     type = "expense"
                                 }
-                                AutoAccountingEngine.isHouseholdText(newVal) -> {
-                                    isHouseholdSelected = true
-                                    type = "expense"
-                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                                }
                                 newVal.isNotBlank() -> {
                                     val matched = CategoryAnalyticsEngine.autoMatchCategoryForText(
                                         inputText = newVal,
-                                        categories = allCategoriesWithDefaults,
+                                        categories = availableCats,
                                         preferredType = type
                                     )
-                                    if (matched != null) {
-                                        if (matched.category.type != type && matched.score >= 85) {
-                                            type = matched.category.type
-                                        }
+                                    if (matched != null && matched.category.type == type) {
                                         category = matched.category.name
-                                        isHouseholdSelected = matched.category.name.equals(
-                                            AutoAccountingEngine.HOUSEHOLD_CATEGORY,
-                                            ignoreCase = true
-                                        )
                                     }
                                 }
                             }
@@ -2312,7 +2300,7 @@ private fun TransactionEditorSheet(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = amountText,
-                            onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' }; errorText = null },
+                            onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; errorText = null },
                             label = { Text(tr(language, "Kiasi ($currency) *", "Amount ($currency) *"), style = MaterialTheme.typography.labelSmall) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             textStyle = MaterialTheme.typography.bodyMedium,
@@ -2365,19 +2353,14 @@ private fun TransactionEditorSheet(
                             party = newVal
                             val incomeNames = categories.filter { it.isIncome }.map { it.name }.ifEmpty { FormatUtils.incomeCategories }
                             val slash = AutoAccountingEngine.parseSlashTag(newVal)
-                            val classified = AutoAccountingEngine.classifyText(
-                                description = description,
-                                party = newVal,
-                                learnedHouseholdNames = learnedHouseholdNames
-                            )
-                            if (initial == null && (slash.isPendingTag || classified.isPending)) {
+                            if (initial == null && slash.isPendingTag) {
                                 isPendingEntry = true
-                                val resolvedPendingType = slash.pendingTypeHint ?: classified.suggestedTxnType
+                                val resolvedPendingType = slash.pendingTypeHint
                                 if (resolvedPendingType == "income") {
                                     type = "income"
                                     isHouseholdSelected = false
                                     if (category !in incomeNames) {
-                                        category = classified.suggestedCategory.takeIf { it in incomeNames } ?: incomeNames.first()
+                                        category = incomeNames.first()
                                     }
                                 } else if (resolvedPendingType == "expense") {
                                     type = "expense"
@@ -2641,7 +2624,7 @@ private fun TransactionEditorSheet(
                     }
                     Button(
                         onClick = {
-                            val amount = amountText.toDoubleOrNull() ?: 0.0
+                            val amount = tz.mengidata.app.data.accounting.FinancialMathEngine.parseCleanAmount(amountText)
                             if ((description.isBlank() && party.isBlank()) || amount <= 0.0) {
                                 errorText = tr(
                                     language,
@@ -2665,7 +2648,8 @@ private fun TransactionEditorSheet(
                             val isSavings = !isHousehold && type == "expense" && (
                                 category.equals("Akiba", ignoreCase = true) ||
                                     category.equals("Savings", ignoreCase = true) ||
-                                    detected.bucket == AutoBucket.SAVINGS
+                                    (descSlash.hasSlashTag && descSlash.detectedBucket == AutoBucket.SAVINGS) ||
+                                    (partySlash.hasSlashTag && partySlash.detectedBucket == AutoBucket.SAVINGS)
                                 )
                             val wouldTriggerHouseholdHeuristic = !isHousehold && !isSavings && type == "expense" && (
                                 initial?.source == AutoAccountingEngine.HOUSEHOLD_SOURCE ||
@@ -2686,7 +2670,7 @@ private fun TransactionEditorSheet(
                                 else -> category
                             }
                             if (isPendingEntry && initial == null) {
-                                val partialPaid = (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, amount)
+                                val partialPaid = tz.mengidata.app.data.accounting.FinancialMathEngine.parseCleanAmount(partialPaidText).coerceIn(0.0, amount)
                                 onSavePending(
                                     PendingTransactionEntity(
                                         id = "",
@@ -2705,7 +2689,7 @@ private fun TransactionEditorSheet(
                                 val resolvedFeeOverride: Double = when {
                                     initial != null || type != "expense" || !NetworkFeeEngine.hasFeeByDefault(method) -> 0.0
                                     feeText.isBlank() || feeText.trim() == "0" -> 0.0
-                                    else -> feeText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                                    else -> tz.mengidata.app.data.accounting.FinancialMathEngine.parseCleanAmount(feeText).coerceAtLeast(0.0)
                                 }
                                 onSave(
                                     (initial ?: TransactionEntity(id = "", type = type, date = date, description = finalUniqueDesc)).copy(

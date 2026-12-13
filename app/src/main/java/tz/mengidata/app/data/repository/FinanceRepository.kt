@@ -593,8 +593,9 @@ class FinanceRepository(
         allTxns.forEach { t ->
             val sanitizedAmt = FinancialMathEngine.safeMoney(t.amount)
             val sanitizedDate = SystemStabilityEngine.sanitizeIsoDate(t.date)
-            if (!t.amount.isFinite() || t.amount < 0.0 || abs(sanitizedAmt - t.amount) > 1e-6 || sanitizedDate != t.date) {
-                txnDao.upsert(t.copy(amount = sanitizedAmt, date = sanitizedDate))
+            val normalizedType = if (t.type.trim().equals("income", ignoreCase = true)) "income" else "expense"
+            if (!t.amount.isFinite() || t.amount < 0.0 || abs(sanitizedAmt - t.amount) > 1e-6 || sanitizedDate != t.date || normalizedType != t.type) {
+                txnDao.upsert(t.copy(amount = sanitizedAmt, date = sanitizedDate, type = normalizedType))
                 repaired++
             }
         }
@@ -1001,6 +1002,16 @@ class FinanceRepository(
                 AutoAccountingEngine.WALLET_TRANSFER_SOURCE -> {
                     if (link !in currentTxnIds && (explicitlyDeleted || isDemoTxn)) {
                         orphanIds += txn.id
+                    } else if (!txn.isIncome && link in currentTxnIds) {
+                        val paired = txnDao.getById(link)
+                        if (paired != null &&
+                            paired.source == AutoAccountingEngine.WALLET_TRANSFER_SOURCE &&
+                            paired.isIncome &&
+                            abs(FinancialMathEngine.safeMoney(paired.amount) - FinancialMathEngine.safeMoney(txn.amount)) > 0.005
+                        ) {
+                            txnDao.upsert(paired.copy(amount = FinancialMathEngine.safeMoney(txn.amount)))
+                            repaired++
+                        }
                     }
                 }
                 else -> Unit
@@ -1303,7 +1314,7 @@ class FinanceRepository(
         val isNew = txn.id.isBlank()
         val sanitizedAmount = SystemStabilityEngine.safeMoney(txn.amount)
         val sanitizedDate = SystemStabilityEngine.sanitizeIsoDate(txn.date)
-        val normalizedType = if (txn.type == "expense") "expense" else "income"
+        val normalizedType = if (txn.type.trim().equals("expense", ignoreCase = true)) "expense" else "income"
         val withId = txn.copy(
             id = txn.id.ifBlank { "txn_${UUID.randomUUID()}" },
             type = normalizedType,
@@ -1542,16 +1553,99 @@ class FinanceRepository(
                 )
             }
 
-            if (clean.source == "pending" && !clean.linkedId.isNullOrBlank()) {
-                pendingTxnDao.getById(clean.linkedId)?.let { linkedPending ->
-                    val clampedPaid = clean.amount.coerceIn(0.0, max(linkedPending.amount, clean.amount))
-                    pendingTxnDao.upsert(
-                        linkedPending.copy(
-                            type = clean.type,
-                            paidAmount = clampedPaid,
-                            linkedTxnId = clean.id
-                        )
-                    )
+            val linkedId = clean.linkedId?.takeIf { it.isNotBlank() }
+            if (linkedId != null) {
+                when (clean.source) {
+                    "pending" -> {
+                        pendingTxnDao.getById(linkedId)?.let { linkedPending ->
+                            val clampedPaid = clean.amount.coerceIn(0.0, max(linkedPending.amount, clean.amount))
+                            pendingTxnDao.upsert(
+                                linkedPending.copy(
+                                    type = clean.type,
+                                    paidAmount = clampedPaid,
+                                    linkedTxnId = clean.id
+                                )
+                            )
+                        }
+                    }
+                    AutoAccountingEngine.WALLET_TRANSFER_SOURCE -> {
+                        if (!isNew) {
+                            txnDao.getById(linkedId)?.let { pairedLeg ->
+                                if (pairedLeg.source == AutoAccountingEngine.WALLET_TRANSFER_SOURCE) {
+                                    txnDao.upsert(
+                                        pairedLeg.copy(
+                                            amount = clean.amount,
+                                            date = clean.date
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    "bill", AutoAccountingEngine.HOUSEHOLD_SOURCE -> {
+                        if (!isNew) {
+                            billDao.getById(linkedId)?.let { linkedBill ->
+                                if (linkedBill.linkedTxnId == clean.id) {
+                                    billDao.upsert(
+                                        linkedBill.copy(
+                                            amount = clean.amount,
+                                            paidDate = clean.date,
+                                            method = clean.method
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    "savings" -> {
+                        if (!isNew) {
+                            savingsDao.getLogById(linkedId)?.let { existingLog ->
+                                val updatedLogType = if (clean.isIncome) "withdraw" else "deposit"
+                                savingsDao.upsertLog(
+                                    existingLog.copy(
+                                        amount = clean.amount,
+                                        date = clean.date,
+                                        type = updatedLogType
+                                    )
+                                )
+                                savingsDao.getGoalById(existingLog.savingsId)?.let { goal ->
+                                    val allGoalLogs = savingsDao.getLogsForGoal(goal.id)
+                                    var netDec = java.math.BigDecimal.ZERO
+                                    for (gLog in allGoalLogs) {
+                                        val amt = FinancialMathEngine.toSafeDecimal(gLog.amount)
+                                        if (gLog.type.equals("withdraw", ignoreCase = true)) {
+                                            netDec = netDec.subtract(amt)
+                                        } else {
+                                            netDec = netDec.add(amt)
+                                        }
+                                    }
+                                    savingsDao.upsertGoal(
+                                        goal.copy(
+                                            currentAmount = FinancialMathEngine.roundNonNegativeMoney(netDec),
+                                            updatedAt = FormatUtils.nowIsoTimestamp()
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    "invoice" -> {
+                        if (!isNew) {
+                            invoiceDao.getByIdWithItems(linkedId)?.let { invWithItems ->
+                                val linkedInv = invWithItems.invoice
+                                if (linkedInv.linkedTxnId == clean.id && !invWithItems.labourSplit.hasBothMaterialAndLabour) {
+                                    val clampedPaid = clean.amount.coerceIn(0.0, max(invWithItems.total, clean.amount))
+                                    invoiceDao.upsertInvoice(
+                                        linkedInv.copy(
+                                            amountPaid = clampedPaid,
+                                            paidDate = clean.date,
+                                            updatedAt = FormatUtils.nowIsoTimestamp()
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

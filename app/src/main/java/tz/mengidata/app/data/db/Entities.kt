@@ -47,7 +47,7 @@ data class TransactionEntity(
     val linkedId: String? = null,
     val createdAt: String = FormatUtils.nowIsoTimestamp()
 ) {
-    val isIncome: Boolean get() = type == "income"
+    val isIncome: Boolean get() = type.trim().equals("income", ignoreCase = true)
 }
 
 @Entity(
@@ -251,7 +251,7 @@ data class TransactionCategoryEntity(
     val isDefault: Boolean = false,
     val createdAt: String = FormatUtils.nowIsoTimestamp()
 ) {
-    val isIncome: Boolean get() = type == "income"
+    val isIncome: Boolean get() = type.trim().equals("income", ignoreCase = true)
 }
 
 @Entity(
@@ -290,7 +290,7 @@ data class PendingTransactionEntity(
     val linkedTxnId: String? = null,
     val createdAt: String = FormatUtils.nowIsoTimestamp()
 ) {
-    val isIncome: Boolean get() = type == "income"
+    val isIncome: Boolean get() = type.trim().equals("income", ignoreCase = true)
     val isOverdue: Boolean get() = !isFullyPaid && FormatUtils.isOverdue(expectedDate)
 
     val safeTotalAmount: Double

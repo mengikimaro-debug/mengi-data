@@ -157,6 +157,31 @@ object FinancialMathEngine {
         return roundMoney(res)
     }
 
+    /**
+     * Safely parses user-entered currency strings including commas, spaces, or currency symbols
+     * (e.g. "50,000", "125 000.50", "TZS 10,500") into a sanitized non-negative Double.
+     */
+    fun parseCleanAmount(raw: String): Double {
+        val cleaned = raw.trim()
+            .replace(",", "")
+            .replace(" ", "")
+            .replace("_", "")
+        if (cleaned.isEmpty()) return 0.0
+        val filtered = StringBuilder(cleaned.length)
+        var dotSeen = false
+        for (ch in cleaned) {
+            when {
+                ch.isDigit() -> filtered.append(ch)
+                ch == '.' && !dotSeen -> {
+                    dotSeen = true
+                    filtered.append(ch)
+                }
+            }
+        }
+        val parsed = filtered.toString().toDoubleOrNull() ?: return 0.0
+        return safeMoney(parsed)
+    }
+
     fun subtractMoney(a: Double, b: Double): Double {
         val res = toSignedDecimal(a).subtract(toSignedDecimal(b))
         return roundMoney(res)
@@ -275,8 +300,10 @@ object FinancialMathEngine {
         val result = HashMap<String, Double>(chronological.size)
         var running = BigDecimal.ZERO
         for (t in chronological) {
-            val amt = toSafeDecimal(t.amount)
-            running = if (t.isIncome) running.add(amt) else running.subtract(amt)
+            if (!AutoAccountingEngine.isWalletTransfer(t) && !AutoAccountingEngine.isWalletBalanceSync(t)) {
+                val amt = toSafeDecimal(t.amount)
+                running = if (t.isIncome) running.add(amt) else running.subtract(amt)
+            }
             result[t.id] = roundMoney(running)
         }
         return result

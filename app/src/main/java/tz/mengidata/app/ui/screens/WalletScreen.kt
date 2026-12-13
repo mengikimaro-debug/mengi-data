@@ -139,14 +139,15 @@ fun WalletScreen(
             val channelOk = selectedChannel == null ||
                 FormatUtils.samePaymentMethod(txn.method, selectedChannel!!)
             val isTransfer = AutoAccountingEngine.isWalletTransfer(txn)
+            val isBalanceSync = AutoAccountingEngine.isWalletBalanceSync(txn)
             val isDepends = AutoAccountingEngine.isDependsMethod(txn.method) ||
                 AutoAccountingEngine.isDependsAllocation(txn) ||
                 AutoAccountingEngine.isDependsSpend(txn)
             val flowOk = when (flowFilter) {
                 "depends" -> isDepends
-                "in" -> txn.isIncome && !isTransfer
-                "out" -> !txn.isIncome && !isTransfer
-                "transfer" -> isTransfer
+                "in" -> txn.isIncome && !isTransfer && !isBalanceSync
+                "out" -> !txn.isIncome && !isTransfer && !isBalanceSync
+                "transfer" -> isTransfer || isBalanceSync
                 else -> true
             }
             channelOk && flowOk
@@ -280,6 +281,41 @@ fun WalletScreen(
                                         language = language,
                                         masked = privacyMaskEnabled
                                     )
+                                }
+
+                                if (!privacyMaskEnabled && (snapshot.dependsBalance > 0.005 || kotlin.math.abs(snapshot.balanceSyncNetAdjustment) > 0.005)) {
+                                    val parts = buildList {
+                                        add(
+                                            tr(language, "In − Out: ", "In − Out: ") +
+                                                FormatUtils.formatCompactMoney(snapshot.operatingNetBalance, currency)
+                                        )
+                                        if (snapshot.dependsBalance > 0.005) {
+                                            add("Depends: ${FormatUtils.formatCompactMoney(snapshot.dependsBalance, currency)}")
+                                        }
+                                        if (kotlin.math.abs(snapshot.balanceSyncNetAdjustment) > 0.005) {
+                                            val sign = if (snapshot.balanceSyncNetAdjustment >= 0.0) "+" else ""
+                                            add(
+                                                tr(language, "Salio Halisi: ", "Sync Adj: ") +
+                                                    "$sign${FormatUtils.formatCompactMoney(snapshot.balanceSyncNetAdjustment, currency)}"
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Color(0xFF141720).copy(alpha = 0.72f),
+                                        border = BorderStroke(1.dp, Color(0xFF2D3240)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = parts.joinToString("  ·  "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFFD2D8E4),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                        )
+                                    }
                                 }
 
                                 // Primary Wallet Actions

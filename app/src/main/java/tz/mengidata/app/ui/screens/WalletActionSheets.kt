@@ -271,7 +271,7 @@ fun NetworkBankFeeInputSection(
     }
 
     val effectiveDefaultOp = remember(channel, defaultOperation) {
-        if (FormatUtils.samePaymentMethod(channel, "Lipa Namba")) {
+        if (defaultOperation == FeeOperationType.SEND_SAME_NETWORK && FormatUtils.samePaymentMethod(channel, "Lipa Namba")) {
             FeeOperationType.PAY_LIPA_NAMBA
         } else {
             defaultOperation
@@ -279,14 +279,20 @@ fun NetworkBankFeeInputSection(
     }
     var userPinnedOperation by remember(channel, effectiveDefaultOp) { mutableStateOf(false) }
     var operationType by remember(channel, effectiveDefaultOp) { mutableStateOf(effectiveDefaultOp) }
-    var autoEnabled by remember(channel, effectiveDefaultOp) { mutableStateOf(false) }
+    // 0 = No Fee (0), 1 = Auto TZ Tariff, 2 = Custom Exact Fee (from SMS/Wakala receipt)
+    var feeMode by remember(channel, effectiveDefaultOp) { mutableIntStateOf(0) }
+    var customFeeText by remember(channel, effectiveDefaultOp) { mutableStateOf("") }
 
     val smartDetectedOp = remember(channel, contextText, effectiveDefaultOp) {
-        TanzaniaTariffSchedule.detectOperationType(
-            channel = channel,
-            description = contextText,
-            fallback = effectiveDefaultOp
-        )
+        if (contextText.isBlank()) {
+            effectiveDefaultOp
+        } else {
+            TanzaniaTariffSchedule.detectOperationType(
+                channel = channel,
+                description = contextText,
+                fallback = effectiveDefaultOp
+            )
+        }
     }
 
     LaunchedEffect(smartDetectedOp, userPinnedOperation) {
@@ -316,20 +322,27 @@ fun NetworkBankFeeInputSection(
         if (mainAmount > 0.0) TanzaniaTariffSchedule.quote(channel, mainAmount, FeeOperationType.PAY_LIPA_NAMBA, currency).totalFee else 0.0
     }
 
-    LaunchedEffect(autoEnabled, quote.totalFee, mainAmount, channel, operationType, currency) {
-        val nextText = if (!autoEnabled) {
-            "0"
-        } else if (mainAmount > 0.0 && quote.totalFee > 0.0) {
-            FormatUtils.formatEditableAmount(quote.totalFee, currency)
-        } else {
-            ""
+    LaunchedEffect(feeMode, customFeeText, quote.totalFee, mainAmount, channel, operationType, currency) {
+        val nextText = when (feeMode) {
+            0 -> "0"
+            2 -> customFeeText.ifBlank { "0" }
+            else -> if (mainAmount > 0.0 && quote.totalFee > 0.0) {
+                FormatUtils.formatEditableAmount(quote.totalFee, currency)
+            } else {
+                "0"
+            }
         }
         if (feeText != nextText) {
             onFeeTextChange(nextText)
         }
     }
 
-    val activeFee = if (autoEnabled && mainAmount > 0.0) quote.totalFee else 0.0
+    val parsedCustomFee = tz.mengidata.app.data.accounting.FinancialMathEngine.parseCleanAmount(customFeeText)
+    val activeFee = when (feeMode) {
+        1 -> if (mainAmount > 0.0) quote.totalFee else 0.0
+        2 -> parsedCustomFee
+        else -> 0.0
+    }
 
     Surface(
         shape = RoundedCornerShape(if (compact) 14.dp else 16.dp),
@@ -368,9 +381,9 @@ fun NetworkBankFeeInputSection(
                     )
                     Text(
                         text = if (channelType == FeeChannelType.BANK) {
-                            tr(language, "Makato Otomatiki ya Mfuko ($localizedChannel)", "Auto Wallet Bank Fee ($localizedChannel)")
+                            tr(language, "Makato ya Mfuko ($localizedChannel)", "Wallet Bank Fee ($localizedChannel)")
                         } else {
-                            tr(language, "Makato Otomatiki ya Mfuko ($localizedChannel)", "Auto Wallet Network Fee ($localizedChannel)")
+                            tr(language, "Makato ya Mfuko ($localizedChannel)", "Wallet Network Fee ($localizedChannel)")
                         },
                         style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
@@ -380,13 +393,21 @@ fun NetworkBankFeeInputSection(
                     )
                 }
                 StatusPill(
-                    text = if (autoEnabled) {
-                        tr(language, "⚡ Auto TZ", "⚡ Auto TZ")
-                    } else {
-                        tr(language, "Bila Makato", "Fee Waived")
+                    text = when (feeMode) {
+                        1 -> tr(language, "⚡ Auto TZ", "⚡ Auto TZ")
+                        2 -> tr(language, "Ada Halisi", "Custom Fee")
+                        else -> tr(language, "Bila Makato", "Fee Waived")
                     },
-                    containerColor = if (autoEnabled) MaterialTheme.colorScheme.primaryContainer else colors.subtleSurface,
-                    contentColor = if (autoEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    containerColor = when (feeMode) {
+                        1 -> MaterialTheme.colorScheme.primaryContainer
+                        2 -> colors.expenseSoft
+                        else -> colors.subtleSurface
+                    },
+                    contentColor = when (feeMode) {
+                        1 -> MaterialTheme.colorScheme.primary
+                        2 -> colors.expense
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
 
@@ -406,23 +427,28 @@ fun NetworkBankFeeInputSection(
                         FeeOperationType.PAY_LIPA_NAMBA -> lipaNambaPreviewFee
                     }
                     FilterChip(
-                        selected = operationType == op && autoEnabled,
+                        selected = operationType == op && feeMode == 1,
                         onClick = {
                             userPinnedOperation = true
                             operationType = op
-                            autoEnabled = true
+                            feeMode = 1
                         },
                         shape = CircleShape,
                         label = {
                             val labelBase = TanzaniaTariffSchedule.shortOperationLabel(op, language)
                             Text(
                                 text = if (mainAmount > 0.0) {
-                                    "$labelBase · ${FormatUtils.formatCompactMoney(opFeePreview, currency)}"
+                                    val feeLabel = if (opFeePreview <= 0.005) {
+                                        tr(language, "BURE", "FREE")
+                                    } else {
+                                        FormatUtils.formatCompactMoney(opFeePreview, currency)
+                                    }
+                                    "$labelBase · $feeLabel"
                                 } else {
                                     labelBase
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (operationType == op && autoEnabled) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (operationType == op && feeMode == 1) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1
                             )
                         },
@@ -431,7 +457,7 @@ fun NetworkBankFeeInputSection(
                 }
             }
 
-            // Read-only automatic shilling breakdown card (no manual fee typing required)
+            // Fee breakdown or Custom Exact Fee input card
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = if (colors.isDark) 0.72f else 0.88f),
@@ -444,19 +470,68 @@ fun NetworkBankFeeInputSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (mainAmount <= 0.0) {
+                    if (feeMode == 2) {
+                        OutlinedTextField(
+                            value = customFeeText,
+                            onValueChange = { input ->
+                                if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                    customFeeText = input
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = "${tr(language, "Ada Halisi kutoka SMS / Wakala", "Exact Fee from SMS / Agent")} ($currency)",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            placeholder = {
+                                if (quote.totalFee > 0.005) {
+                                    Text(FormatUtils.formatEditableAmount(quote.totalFee, currency))
+                                } else {
+                                    Text("0")
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("network_fee_custom_input")
+                        )
+                        if (mainAmount > 0.0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = tr(language, "Jumla Inayokatwa Mfuko ($localizedChannel)", "Total Wallet Deduction ($localizedChannel)"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = FormatUtils.formatMoney(mainAmount + activeFee, currency),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    } else if (mainAmount <= 0.0) {
                         Text(
                             text = tr(
                                 language,
-                                "Bila makato ya ziada (0). Kiasi utakachoweka ndicho pekee kitakachorekodiwa — au bonyeza hapa chini kuongeza makato ya $localizedChannel.",
-                                "No extra fee by default (0). Only the exact amount you enter will be recorded — or tap below to include $localizedChannel fee."
+                                "Bila makato ya ziada (0). Kiasi utakachoweka ndicho pekee kitakachorekodiwa — au chagua Auto TZ / Weka Ada Halisi.",
+                                "No extra fee by default (0). Only the exact amount you enter will be recorded — or pick Auto TZ / Custom Fee."
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    } else if (!autoEnabled) {
+                    } else if (feeMode == 0) {
                         Text(
                             text = tr(
                                 language,
@@ -482,15 +557,29 @@ fun NetworkBankFeeInputSection(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = FormatUtils.formatMoney(activeFee, currency),
+                                text = if (activeFee <= 0.005) {
+                                    tr(language, "BURE (0)", "FREE (0)")
+                                } else {
+                                    FormatUtils.formatMoney(activeFee, currency)
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = colors.expense,
+                                color = if (activeFee <= 0.005) colors.income else colors.expense,
                                 maxLines = 1
                             )
                         }
 
-                        if (quote.operatorFee > 0.005 || quote.governmentLevy > 0.005) {
+                        if (operationType == FeeOperationType.PAY_LIPA_NAMBA && activeFee <= 0.005) {
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Malipo ya Lipa Namba kwa mteja ni BURE (TSh 0, bila tozo). Ukitoa pesa au ukikatwa ada maalum, chagua 'Kutoa Pesa' au 'Weka Ada Halisi'.",
+                                    "Lipa Namba customer payments are FREE (TZS 0, no levy). If cashing out or charged a settlement fee, pick 'Cash-Out' or 'Custom Fee'."
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else if (quote.operatorFee > 0.005 || quote.governmentLevy > 0.005) {
                             val parts = buildList {
                                 add("${tr(language, "Mtandao", "Operator")}: ${FormatUtils.formatMoney(quote.operatorFee, currency)}")
                                 if (quote.governmentLevy > 0.005) {
@@ -531,7 +620,7 @@ fun NetworkBankFeeInputSection(
                 }
             }
 
-            // Toggle between Auto TZ (default ON) vs Waived (0)
+            // Toggle between No Fee (0) vs Auto TZ vs Custom Exact Fee
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -540,40 +629,59 @@ fun NetworkBankFeeInputSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterChip(
-                    selected = !autoEnabled,
-                    onClick = { autoEnabled = false },
+                    selected = feeMode == 0,
+                    onClick = { feeMode = 0 },
                     shape = CircleShape,
                     label = {
                         Text(
                             text = tr(language, "Bila Makato (0)", "No Fee (0)"),
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (!autoEnabled) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (feeMode == 0) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1
                         )
                     },
                     modifier = Modifier.testTag("network_fee_zero_chip")
                 )
                 FilterChip(
-                    selected = autoEnabled,
-                    onClick = { autoEnabled = true },
+                    selected = feeMode == 1,
+                    onClick = { feeMode = 1 },
                     shape = CircleShape,
                     label = {
                         Text(
                             text = if (mainAmount > 0.0) {
-                                "${tr(language, "⚡ Ongeza Makato TZ", "⚡ Add TZ Fee")}: ${FormatUtils.formatMoney(quote.totalFee, currency)}"
+                                val feeDisplay = if (quote.totalFee <= 0.005) {
+                                    tr(language, "BURE", "FREE")
+                                } else {
+                                    FormatUtils.formatMoney(quote.totalFee, currency)
+                                }
+                                "${tr(language, "⚡ Auto TZ", "⚡ Auto TZ")}: $feeDisplay"
                             } else {
-                                tr(language, "⚡ Ongeza Makato TZ", "⚡ Add TZ Fee")
+                                tr(language, "⚡ Auto TZ", "⚡ Auto TZ")
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (autoEnabled) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (feeMode == 1) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1
                         )
                     },
                     modifier = Modifier.testTag("network_fee_suggest_chip")
                 )
+                FilterChip(
+                    selected = feeMode == 2,
+                    onClick = { feeMode = 2 },
+                    shape = CircleShape,
+                    label = {
+                        Text(
+                            text = tr(language, "Weka Ada Halisi", "Custom Fee"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (feeMode == 2) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    },
+                    modifier = Modifier.testTag("network_fee_custom_chip")
+                )
             }
 
-            if (quote.exceedsSingleLimit && quote.maxTransactionLimit > 0L && autoEnabled) {
+            if (quote.exceedsSingleLimit && quote.maxTransactionLimit > 0L && feeMode == 1) {
                 Text(
                     text = tr(
                         language,
@@ -852,11 +960,15 @@ fun WalletWithdrawSheet(
                 language = language,
                 defaultOperation = when {
                     modeIndex == 2 -> FeeOperationType.CASH_OUT
+                    modeIndex == 0 -> FeeOperationType.CASH_OUT
                     FormatUtils.samePaymentMethod(selectedChannel, "Lipa Namba") -> FeeOperationType.PAY_LIPA_NAMBA
-                    modeIndex == 1 -> FeeOperationType.SEND_SAME_NETWORK
-                    else -> FeeOperationType.CASH_OUT
+                    else -> FeeOperationType.SEND_SAME_NETWORK
                 },
-                contextText = if (modeIndex == 2) "kutoa pesa wakala cash out" else "$description $party"
+                contextText = when (modeIndex) {
+                    0 -> "kutoa pesa depends $description"
+                    2 -> "kutoa pesa wakala cash out $description"
+                    else -> "$description $party"
+                }
             )
 
             OutlinedTextField(
@@ -894,7 +1006,7 @@ fun WalletWithdrawSheet(
             }
 
             val parsedFee = if (NetworkFeeEngine.hasFeeByDefault(selectedChannel)) {
-                (feeText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+                tz.mengidata.app.data.accounting.FinancialMathEngine.parseCleanAmount(feeText)
             } else {
                 0.0
             }
@@ -1371,7 +1483,7 @@ fun WalletTransferSheet(
             )
 
             val parsedFee = if (NetworkFeeEngine.hasFeeByDefault(fromChannel)) {
-                (feeText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+                tz.mengidata.app.data.accounting.FinancialMathEngine.parseCleanAmount(feeText)
             } else {
                 0.0
             }

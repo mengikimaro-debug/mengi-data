@@ -304,38 +304,46 @@ class AutoFeeAndCategoryTest {
             FeeOperationType.PAY_LIPA_NAMBA,
             TanzaniaTariffSchedule.defaultOperationForTransfer("M-Pesa", "Lipa Namba")
         )
+        assertEquals(
+            FeeOperationType.CASH_OUT,
+            TanzaniaTariffSchedule.defaultOperationForTransfer("Lipa Namba", "Taslimu")
+        )
+        assertEquals(
+            FeeOperationType.CASH_OUT,
+            TanzaniaTariffSchedule.defaultOperationForTransfer("Lipa Namba", "Depends")
+        )
+        assertEquals(
+            FeeOperationType.SEND_OTHER_NETWORK,
+            TanzaniaTariffSchedule.defaultOperationForTransfer("Lipa Namba", "CRDB / NMB")
+        )
+        assertEquals(
+            FeeOperationType.CASH_OUT,
+            TanzaniaTariffSchedule.detectOperationType(
+                channel = "Lipa Namba",
+                description = "Kutoa pesa wakala"
+            )
+        )
 
-        // Verify Lipa kwa Namba has 0 govt levy and distinct fees vs Cash-Out and Send across providers
-        for (provider in listOf("M-Pesa", "Tigo Pesa", "Airtel Money", "HaloPesa", "T-Pesa", "Lipa Namba")) {
+        // Real Tanzania rule: customer Lipa kwa Namba / TanQR merchant payment is BURE (TSh 0, 0 govt levy)
+        for (provider in listOf("M-Pesa", "Tigo Pesa", "Airtel Money", "HaloPesa", "T-Pesa", "AzamPesa", "Lipa Namba", "CRDB / NMB", "Benki")) {
             val cashOut = TanzaniaTariffSchedule.quote(provider, 50_000.0, FeeOperationType.CASH_OUT, "TZS")
-            val sendSame = TanzaniaTariffSchedule.quote(provider, 50_000.0, FeeOperationType.SEND_SAME_NETWORK, "TZS")
-            val sendOther = TanzaniaTariffSchedule.quote(provider, 50_000.0, FeeOperationType.SEND_OTHER_NETWORK, "TZS")
             val lipaNamba = TanzaniaTariffSchedule.quote(provider, 50_000.0, FeeOperationType.PAY_LIPA_NAMBA, "TZS")
 
             assertEquals("$provider Lipa Namba must have 0 government levy", 0.0, lipaNamba.governmentLevy, 0.001)
-            assertTrue("$provider Lipa Namba fee (${lipaNamba.totalFee}) should be positive for 50k", lipaNamba.totalFee > 0.0)
+            assertEquals("$provider Lipa Namba customer payment must be BURE (0)", 0.0, lipaNamba.totalFee, 0.001)
             assertTrue(
-                "$provider Lipa Namba (${lipaNamba.totalFee}) should be distinct from & lower than Send Same (${sendSame.totalFee})",
-                lipaNamba.totalFee < sendSame.totalFee
-            )
-            assertTrue(
-                "$provider Lipa Namba (${lipaNamba.totalFee}) should be distinct from & lower than Send Other (${sendOther.totalFee})",
-                lipaNamba.totalFee < sendOther.totalFee
-            )
-            assertTrue(
-                "$provider Lipa Namba (${lipaNamba.totalFee}) should be distinct from & lower than Cash-Out (${cashOut.totalFee})",
-                lipaNamba.totalFee < cashOut.totalFee
+                "$provider Cash-Out (${cashOut.totalFee}) must remain positive for 50k",
+                cashOut.totalFee > 0.0
             )
         }
 
-        // Bank Lipa Namba / TanQR is distinct from ATM Cash-Out, Same-Bank Send (0), and TIPS Interbank
-        val crdbCashOut = TanzaniaTariffSchedule.quote("CRDB / NMB", 50_000.0, FeeOperationType.CASH_OUT, "TZS").totalFee
-        val crdbSame = TanzaniaTariffSchedule.quote("CRDB / NMB", 50_000.0, FeeOperationType.SEND_SAME_NETWORK, "TZS").totalFee
-        val crdbOther = TanzaniaTariffSchedule.quote("CRDB / NMB", 50_000.0, FeeOperationType.SEND_OTHER_NETWORK, "TZS").totalFee
-        val crdbLipa = TanzaniaTariffSchedule.quote("CRDB / NMB", 50_000.0, FeeOperationType.PAY_LIPA_NAMBA, "TZS").totalFee
-        assertTrue(crdbLipa > crdbSame)
-        assertTrue(crdbLipa < crdbOther)
-        assertTrue(crdbLipa < crdbCashOut)
+        // Lipa Namba Wakala Cash-Out uses official Tanzania Cash-Out + Levy tiers
+        assertEquals(1_552.0, TanzaniaTariffSchedule.quote("Lipa Namba", 10_000.0, FeeOperationType.CASH_OUT, "TZS").totalFee, 0.001)
+        assertEquals(3_273.0, TanzaniaTariffSchedule.quote("Lipa Namba", 50_000.0, FeeOperationType.CASH_OUT, "TZS").totalFee, 0.001)
+        assertEquals(4_357.0, TanzaniaTariffSchedule.quote("Lipa Namba", 100_000.0, FeeOperationType.CASH_OUT, "TZS").totalFee, 0.001)
+        assertEquals(8_745.0, TanzaniaTariffSchedule.quote("Lipa Namba", 500_000.0, FeeOperationType.CASH_OUT, "TZS").totalFee, 0.001)
+        assertEquals(9_776.0, TanzaniaTariffSchedule.quote("Lipa Namba", 1_000_000.0, FeeOperationType.CASH_OUT, "TZS").totalFee, 0.001)
+        assertEquals(12_000.0, TanzaniaTariffSchedule.quote("Lipa Namba", 5_000_000.0, FeeOperationType.CASH_OUT, "TZS").totalFee, 0.001)
 
         // Dedicated Lipa Namba profile is present in TanzaniaTariffSchedule.allProfiles()
         assertNotNull(TanzaniaTariffSchedule.allProfiles().firstOrNull { it.channelKey == "Lipa Namba" })

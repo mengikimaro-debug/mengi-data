@@ -69,7 +69,10 @@ data class WalletSnapshot(
     val totalNetworkFees: Double = 0.0,
     val totalTransferVolume: Double = 0.0,
     val transferCount: Int = 0,
-    val activeChannelsCount: Int = 0
+    val activeChannelsCount: Int = 0,
+    val operatingNetBalance: Double = 0.0,
+    val balanceSyncNetAdjustment: Double = 0.0,
+    val unpairedTransferDelta: Double = 0.0
 )
 
 object WalletEngine {
@@ -112,7 +115,9 @@ object WalletEngine {
         var todayInDec = BigDecimal.ZERO
         var todayOutDec = BigDecimal.ZERO
         var transferOutDec = BigDecimal.ZERO
+        var transferInDec = BigDecimal.ZERO
         var transferOutCount = 0
+        var balanceSyncNetDec = BigDecimal.ZERO
 
         // Depends (waiting pocket for personal expenses) accumulators
         var dependsInDec = BigDecimal.ZERO
@@ -194,9 +199,19 @@ object WalletEngine {
 
             val isBalanceSync = AutoAccountingEngine.isWalletBalanceSync(t)
             if (isTransfer || isBalanceSync) {
-                if (isTransfer && !t.isIncome) {
-                    transferOutDec = transferOutDec.add(amtDec)
-                    transferOutCount++
+                if (isTransfer) {
+                    if (t.isIncome) {
+                        transferInDec = transferInDec.add(amtDec)
+                    } else {
+                        transferOutDec = transferOutDec.add(amtDec)
+                        transferOutCount++
+                    }
+                } else {
+                    balanceSyncNetDec = if (t.isIncome) {
+                        balanceSyncNetDec.add(amtDec)
+                    } else {
+                        balanceSyncNetDec.subtract(amtDec)
+                    }
                 }
                 continue
             }
@@ -257,6 +272,9 @@ object WalletEngine {
 
         val totalIn = FinancialMathEngine.roundNonNegativeMoney(totalInDec)
         val totalOut = FinancialMathEngine.roundNonNegativeMoney(totalOutDec)
+        val operatingNetBalance = FinancialMathEngine.roundMoney(totalInDec.subtract(totalOutDec))
+        val balanceSyncNetAdjustment = FinancialMathEngine.roundMoney(balanceSyncNetDec)
+        val unpairedTransferDelta = FinancialMathEngine.roundMoney(transferInDec.subtract(transferOutDec))
         val liquidWalletBalance = FinancialMathEngine.roundMoney(liquidWalletBalanceDec)
         val dependsBalanceDec = dependsInDec.subtract(dependsOutDec)
         val dependsBalance = FinancialMathEngine.roundMoney(dependsBalanceDec)
@@ -409,7 +427,10 @@ object WalletEngine {
             totalNetworkFees = FinancialMathEngine.roundNonNegativeMoney(outflowAmt["network_fee"] ?: BigDecimal.ZERO),
             totalTransferVolume = FinancialMathEngine.roundNonNegativeMoney(transferOutDec),
             transferCount = transferOutCount,
-            activeChannelsCount = channels.count { it.transactionCount > 0 }
+            activeChannelsCount = channels.count { it.transactionCount > 0 },
+            operatingNetBalance = operatingNetBalance,
+            balanceSyncNetAdjustment = balanceSyncNetAdjustment,
+            unpairedTransferDelta = unpairedTransferDelta
         )
     }
 

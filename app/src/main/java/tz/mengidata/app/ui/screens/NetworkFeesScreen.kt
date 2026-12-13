@@ -1009,9 +1009,6 @@ private fun RecordNetworkFeeSheet(
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                         onClick = {
                             selectedChannel = ch
-                            if (FormatUtils.samePaymentMethod(ch, "Lipa Namba")) {
-                                selectedOpType = FeeOperationType.PAY_LIPA_NAMBA
-                            }
                         },
                         shape = CircleShape,
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
@@ -1122,8 +1119,8 @@ private fun RecordNetworkFeeSheet(
                         val detailLine = when {
                             selectedOpType == FeeOperationType.PAY_LIPA_NAMBA -> tr(
                                 language,
-                                "Lipa kwa Namba · Ada ya huduma ${FormatUtils.formatMoney(autoQuote.operatorFee, currency)} · Tozo ya Serikali 0",
-                                "Lipa kwa Namba · Merchant service fee ${FormatUtils.formatMoney(autoQuote.operatorFee, currency)} · Zero govt levy"
+                                "Lipa kwa Namba (malipo ya bidhaa) ni BURE (TSh 0) · Ukikatwa ada ya kutoa au makato maalum, chagua 'Kutoa Pesa' au 'Weka Moja kwa Moja'.",
+                                "Lipa kwa Namba (merchant payment) is FREE (TZS 0) · For cash-out or custom merchant fees, select 'Cash-Out' or 'Manual Entry'."
                             )
                             autoQuote.governmentLevy > 0.0 -> tr(
                                 language,

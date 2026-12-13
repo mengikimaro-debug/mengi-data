@@ -196,11 +196,11 @@ object AutoAccountingEngine {
     fun isWalletTransfer(txn: TransactionEntity): Boolean = txn.source == WALLET_TRANSFER_SOURCE
 
     fun isWalletBalanceSync(txn: TransactionEntity): Boolean =
-        txn.source == WALLET_SOURCE && (
-            txn.reference.equals("BAL-SYNC", ignoreCase = true) ||
+        txn.reference.trim().startsWith("BAL-SYNC", ignoreCase = true) ||
+            (txn.source == WALLET_SOURCE && (
                 txn.category.equals("Marekebisho ya Salio", ignoreCase = true) ||
-                txn.category.equals("Balance Sync", ignoreCase = true)
-            )
+                    txn.category.equals("Balance Sync", ignoreCase = true)
+                ))
 
     fun isDependsMethod(method: String): Boolean =
         FormatUtils.normalizePaymentMethod(method).equals(DEPENDS_CHANNEL, ignoreCase = true)
@@ -243,9 +243,9 @@ object AutoAccountingEngine {
     )
 
     private val savingsKeywords = listOf(
-        "akiba", "kibubu", "save", "saving", "savings", "mfuko", "dharura",
-        "hisa", "utt", "uwekezaji", "invest", "investment", "reserve",
-        "weka akiba", "lengo", "deposit", "fungu la akiba"
+        "akiba", "kibubu", "saving", "savings", "mfuko wa akiba", "mfuko wa dharura",
+        "hisa", "utt", "uwekezaji", "invest", "investment",
+        "weka akiba", "lengo la akiba", "fungu la akiba"
     )
 
     private val billKeywords = listOf(
@@ -606,7 +606,17 @@ object AutoAccountingEngine {
      */
     fun isSavingsTransaction(txn: TransactionEntity): Boolean {
         if (isHouseholdTransaction(txn)) return false
+        if (isWalletTransfer(txn) || isWalletBalanceSync(txn)) return false
         if (txn.source == "savings") return true
+        // Income transactions are ONLY savings withdrawals when explicitly tagged with source == "savings"
+        // (never treat a manual client deposit or sale as a savings withdrawal)
+        if (txn.isIncome) return false
+        // Explicit user-chosen personal expenses, bills, network fees, or Depends spends are never hijacked into savings
+        if (txn.source == PERSONAL_EXPENSE_SOURCE ||
+            txn.source == "bill" ||
+            txn.source == NETWORK_FEE_SOURCE ||
+            txn.source == DEPENDS_SOURCE
+        ) return false
         if (txn.category.equals("Akiba", ignoreCase = true) || txn.category.equals("Savings", ignoreCase = true)) {
             return true
         }
@@ -995,10 +1005,9 @@ object AutoAccountingEngine {
         val totalBillsPaid = FinancialMathEngine.addMoney(billsPaidViaTxns, unsyncedPaidBills)
         val totalBillsUnpaid = FinancialMathEngine.sumMoneyOf(bills.filter { !it.paid }) { it.amount }
 
-        val savingsDepositsViaTxns = FinancialMathEngine.sumMoneyOf(
+        val totalSavingsDeposited = FinancialMathEngine.sumMoneyOf(
             transactions.filter { !it.isIncome && isSavingsTransaction(it) && !isWalletTransfer(it) && !isWalletBalanceSync(it) }
         ) { it.amount }
-        val totalSavingsDeposited = savingsDepositsViaTxns
         val netSavingsBalance = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
 
         // Zero-loss total money out includes every bucket (Personal, Bills, Household, Savings) so cash balance never loses a shilling
@@ -1006,7 +1015,7 @@ object AutoAccountingEngine {
             directExpenses,
             totalBillsPaid,
             totalHouseholdBills,
-            savingsDepositsViaTxns
+            totalSavingsDeposited
         )
         val verifiedCashBalance = FinancialMathEngine.subtractMoney(totalMoneyIn, totalMoneyOut)
         val totalNetWorthWithSavings = FinancialMathEngine.addSigned(verifiedCashBalance, netSavingsBalance)
