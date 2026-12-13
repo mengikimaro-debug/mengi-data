@@ -3977,6 +3977,17 @@ class FinanceRepository(
 
     suspend fun syncToPhoneStorageNow(): Boolean = persistSafetySnapshot(force = true)
 
+    /**
+     * Launches a process-scoped (Application-lifetime) WAL checkpoint + atomic safety snapshot
+     * on `autoBackupScope` so swiping away MainActivity never cancels a background save mid-flight.
+     */
+    fun persistSafetySnapshotNonCancellable(force: Boolean = false) {
+        if (!force && !prefs.autoPhoneBackupEnabled.value) return
+        autoBackupScope.launch {
+            runCatching { persistSafetySnapshot(force = force) }
+        }
+    }
+
     suspend fun restoreLatestSafetySnapshot(): Boolean = withContext(Dispatchers.IO) {
         val liveHasRealData = !isDatabaseOnlyDemoOrEmpty()
         val beforeCount = countRealRecordsInRoom()

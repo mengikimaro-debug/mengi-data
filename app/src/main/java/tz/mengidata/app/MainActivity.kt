@@ -282,6 +282,7 @@ class MainActivity : FragmentActivity() {
         runCatching { viewModel.refreshDevicePerformance(includeDbProbe = false) }
         runCatching { viewModel.refreshCopyrightIntegrity() }
         runCatching { viewModel.refreshAppBiometricStatus() }
+        runCatching { viewModel.refreshSystemHealth() }
     }
 
     override fun onPause() {

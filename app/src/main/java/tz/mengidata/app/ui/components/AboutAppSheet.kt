@@ -260,6 +260,11 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
+                            "Toleo la v9.0 Full System Upgrade: Backup ya nyuma isiyokatizwa hata ukifunga app haraka, afya ya mfumo ya moja kwa moja (live), vidhibiti kamili vya Ulinzi wa Kuondoa App (Device Admin + Interceptor) na All Files Access moja kwa moja kwenye Mipangilio, pamoja na ukaguzi wa toleo jipya kwa mguso 1",
+                            "v9.0 Full System Upgrade: Non-cancellable process-level background WAL flush & vault backup, live synchronized System Health telemetry, complete in-Settings Uninstall Guard & All Files Access controls, and 1-tap update check from the System Control Center"
+                        ),
+                        tr(
+                            language,
                             "Toleo la v8.2 Hifadhi ya Ndani ya App & Chaguo la Uninstall: Wakati wa kuondoa app, mfumo unakuuliza wazi kama unafuta app pekee huku data zikibaki salama au unafuta app na data zote kabisa, pamoja na chaguo rasmi la Android 'Keep app data'",
                             "v8.2 Dedicated App Storage & Uninstall Choice: Uninstalling now explicitly asks whether to keep all data safely or wipe both app and backups permanently, backed by Android's native 'Keep app data' prompt"
                         ),

@@ -214,7 +214,7 @@ fun SettingsScreen(
             // 0. Flagship Jet Black Obsidian System Control Center Hero
             item(key = "settings_system_hero") {
                 val healthScore = systemHealth.overallScore.coerceIn(0, 100)
-                val securityActive = pinLockEnabled || biometricLockEnabled || uninstallGuardStatus.isDeviceAdminActive
+                val securityActive = pinLockEnabled || biometricLockEnabled || uninstallGuardStatus.isProtected
                 PremiumReveal(delayMillis = 0) {
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,
@@ -265,11 +265,30 @@ fun SettingsScreen(
                                             color = Color(0xFFB4BAC6)
                                         )
                                     }
-                                    StatusPill(
-                                        text = "v${BuildConfig.VERSION_NAME}",
-                                        containerColor = Color(0xFF242730),
-                                        contentColor = Color(0xFFF2F3F5)
-                                    )
+                                    Surface(
+                                        onClick = onCheckUpdates,
+                                        shape = CircleShape,
+                                        color = Color(0xFF242730),
+                                        contentColor = Color(0xFFF2F3F5),
+                                        modifier = Modifier.testTag("settings_hero_check_update_btn")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SystemUpdate,
+                                                contentDescription = tr(language, "Kagua Toleo Jipya", "Check Updates"),
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = "v${BuildConfig.VERSION_NAME}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
                                 }
 
                                 Row(
@@ -826,6 +845,109 @@ fun SettingsScreen(
                             modifier = Modifier.testTag("anti_screen_copy_switch")
                         )
                     }
+
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = colors.cardBorder)
+                    Spacer(Modifier.height(12.dp))
+
+                    // Native Android Uninstall Protection Guard (Device Admin + Accessibility Interceptor)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = tr(language, "Ulinzi wa Kuondoa App", "Uninstall Protection"),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = when {
+                                    uninstallGuardStatus.isFullyProtected -> tr(
+                                        language,
+                                        "Ulinzi kamili umewashwa (Alama ya Kidole inahitajika)",
+                                        "Full shield active (Fingerprint required to uninstall)"
+                                    )
+                                    uninstallGuardStatus.isProtected -> tr(
+                                        language,
+                                        "Sehemu ya ulinzi imewashwa — kamilisha hatua iliyobaki",
+                                        "Partial guard active — finish remaining layer"
+                                    )
+                                    else -> tr(
+                                        language,
+                                        "Zuia mtu yeyote kufuta app bila kidole chako",
+                                        "Require your Fingerprint before anyone can uninstall"
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        StatusPill(
+                            text = if (uninstallGuardStatus.isProtected) {
+                                tr(language, "Imewashwa", "Active")
+                            } else {
+                                tr(language, "Imezimwa", "Off")
+                            },
+                            containerColor = if (uninstallGuardStatus.isProtected) colors.incomeSoft else colors.subtleSurface,
+                            contentColor = if (uninstallGuardStatus.isProtected) colors.income else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!uninstallGuardStatus.isDeviceAdminActive && !uninstallGuardStatus.isDeviceOwnerUninstallBlocked) {
+                            FilledTonalButton(
+                                onClick = onActivateDeviceAdmin,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("activate_device_admin_btn")
+                            ) {
+                                Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(8.dp))
+                                Text(
+                                    text = tr(language, "Washa Ulinzi (Device Admin)", "Enable Device Admin Guard"),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (!uninstallGuardStatus.isAccessibilityGuardActive && !uninstallGuardStatus.isDeviceOwnerUninstallBlocked) {
+                            OutlinedButton(
+                                onClick = onOpenAccessibilityGuard,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("open_accessibility_guard_btn")
+                            ) {
+                                Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(8.dp))
+                                Text(
+                                    text = tr(language, "Washa Kizuizi cha Uninstall", "Enable Uninstall Interceptor"),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (uninstallGuardStatus.isProtected) {
+                            OutlinedButton(
+                                onClick = onDisableUninstallProtection,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("disable_uninstall_guard_btn")
+                            ) {
+                                Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(8.dp))
+                                Text(
+                                    text = tr(language, "Zima Ulinzi (Kwa Kidole)", "Disable Guard (Fingerprint)"),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -930,11 +1052,51 @@ fun SettingsScreen(
                                 color = colors.income,
                                 fontWeight = FontWeight.Medium
                             )
+                            Text(
+                                text = if (phoneStorageStatus.storageAccessGranted) {
+                                    tr(
+                                        language,
+                                        "• Ruhusa ya Faili Zote: Imeruhusiwa (Documents/Mengidata iko tayari)",
+                                        "• All Files Access: Granted (Documents/Mengidata active)"
+                                    )
+                                } else {
+                                    tr(
+                                        language,
+                                        "• Ruhusa ya Faili Zote haijawashwa — washa ili backup za simu zihifadhiwe na kurejeshwa kiotomatiki",
+                                        "• All Files Access not granted — enable so phone backups save & auto-restore seamlessly"
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (phoneStorageStatus.storageAccessGranted) colors.income else colors.warning,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
 
                     Spacer(Modifier.height(12.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!phoneStorageStatus.storageAccessGranted) {
+                            FilledTonalButton(
+                                onClick = onRequestManageStoragePermission,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("grant_all_files_access_btn")
+                            ) {
+                                Icon(Icons.Rounded.Storage, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(8.dp))
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Ruhusu Hifadhi ya Faili Zote",
+                                        "Allow All Files Access"
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
                         Button(
                             onClick = onSyncPhoneStorage,
                             shape = CircleShape,

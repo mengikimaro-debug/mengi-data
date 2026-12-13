@@ -3214,10 +3214,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun autoBackupOnBackground() {
         if (!prefs.autoPhoneBackupEnabled.value) return
         AndroidSystemBackupScheduler.scheduleImmediateBackup(getApplication(), delayMs = 800L)
-        launchSafe {
-            runCatching { repository.persistSafetySnapshot(force = false) }
-            refreshStorageStatus()
-        }
+        repository.persistSafetySnapshotNonCancellable(force = false)
     }
 
     fun syncDatabaseToPhoneStorage() {
@@ -3677,6 +3674,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 lastResumeRefreshMs = now
                 refreshStorageStatus()
                 refreshSavedPublicPdfs()
+                computeAndUpdateSystemHealthLocked()
             }
             val state = _updateState.value
             if (state is UpdateUiState.PermissionRequired && updateManager.canRequestPackageInstalls()) {
@@ -4084,31 +4082,39 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun refreshSystemHealth() {
+    fun refreshSystemHealth(repairedCount: Int = _systemHealth.value.ledgerAutoRepairedCount) {
         launchSafe(Dispatchers.IO) {
-            val app = getApplication<Application>()
-            val dbDiag = runCatching { database.readDiagnostics() }
-                .getOrDefault(MengiDatabase.DatabaseDiagnostics())
-            val storage = phoneStorageStatus.value
-            val backupLayers = listOf(
-                storage.hasInternalBackup,
-                storage.hasPhoneStorageBackup,
-                storage.hasPublicDocumentsBackup,
-                storage.hasDownloadMirrorBackup,
-                storage.hasCustomFolderBackup
-            ).count { it }
-            val hasCrash = SystemStabilityEngine.hasPreviousCrashReport(app)
-            val usedRam = _deviceTelemetry.value.usedRamPercent
-            _systemHealth.value = SystemStabilityEngine.computeSystemHealth(
-                dbIntegrityOk = dbDiag.integrityOk,
-                walModeActive = dbDiag.walModeActive,
-                dbSizeKb = dbDiag.sizeKb,
-                activeBackupLayers = backupLayers,
-                androidSystemBackupArmed = storage.androidSystemBackupArmed,
-                hasPreviousCrashReport = hasCrash,
-                usedRamPercent = usedRam
-            )
+            computeAndUpdateSystemHealthLocked(repairedCount = repairedCount)
         }
+    }
+
+    private suspend fun computeAndUpdateSystemHealthLocked(
+        repairedCount: Int = _systemHealth.value.ledgerAutoRepairedCount
+    ) {
+        val app = getApplication<Application>()
+        val dbDiag = runCatching { database.readDiagnostics() }
+            .getOrDefault(MengiDatabase.DatabaseDiagnostics())
+        val storage = runCatching { repository.refreshStorageStatusAsync() }
+            .getOrDefault(phoneStorageStatus.value)
+        val backupLayers = listOf(
+            storage.hasInternalBackup,
+            storage.hasPhoneStorageBackup,
+            storage.hasPublicDocumentsBackup,
+            storage.hasDownloadMirrorBackup,
+            storage.hasCustomFolderBackup
+        ).count { it }
+        val hasCrash = SystemStabilityEngine.hasPreviousCrashReport(app)
+        val usedRam = _deviceTelemetry.value.usedRamPercent
+        _systemHealth.value = SystemStabilityEngine.computeSystemHealth(
+            dbIntegrityOk = dbDiag.integrityOk,
+            walModeActive = dbDiag.walModeActive,
+            dbSizeKb = dbDiag.sizeKb,
+            activeBackupLayers = backupLayers,
+            androidSystemBackupArmed = storage.androidSystemBackupArmed,
+            hasPreviousCrashReport = hasCrash,
+            usedRamPercent = usedRam,
+            ledgerAutoRepairedCount = repairedCount
+        )
     }
 
     fun onSystemMemoryPressure(level: Int) {
@@ -4223,7 +4229,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     _deviceTelemetry.value = freshHw.copy(
                         refreshRateHz = activeWindowRefreshHz.coerceAtLeast(freshHw.refreshRateHz)
                     )
-                    refreshSystemHealth()
+                    withContext(Dispatchers.IO) {
+                        computeAndUpdateSystemHealthLocked(repairedCount = repairedRecords)
+                    }
 
                     val reclaimedHeapMb = (heapBeforeMb - freshHw.appUsedHeapMb).coerceAtLeast(0)
                     val report = OptimizationReport(
