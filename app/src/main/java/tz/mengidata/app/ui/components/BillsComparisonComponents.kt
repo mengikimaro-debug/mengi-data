@@ -495,7 +495,7 @@ private fun ComparisonCategoryTile(
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(22.dp),
+        shape = MaterialTheme.shapes.large,
         color = surfaceColor,
         border = BorderStroke(
             width = if (selected) 1.5.dp else 1.dp,

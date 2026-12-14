@@ -90,20 +90,20 @@ import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
 import java.util.Locale
 
-// Bespoke Matte Jet Black · Smoke Grey OTA Console Palette
-private val VaultObsidian = Color(0xFF0A0B0D)
-private val VaultSlate = Color(0xFF15171C)
-private val VaultEmeraldDeep = Color(0xFF242731)
-private val VaultPanel = Color(0xFF191B21)
-private val VaultPanelBorder = Color(0xFF2D313B)
-private val VaultTextPrimary = Color(0xFFF2F3F5)
-private val VaultTextMuted = Color(0xFFA7ACB8)
-private val TurboMint = Color(0xFFB8BDC9)
-private val TurboMintSoft = Color(0xFF2C303A)
-private val ChampagneGold = Color(0xFFD6CEC2)
-private val ChampagneGoldSoft = Color(0xFF26262C)
-private val AlertCoral = Color(0xFFF45B74)
-private val AlertCoralSoft = Color(0xFF2E141B)
+// Matte ReUI 60-30-10 OTA Console Palette (60% Jet Black · 30% Smoke Grey · 10% Cherry Red)
+private val VaultObsidian = Color(0xFF0A0A0C)
+private val VaultSlate = Color(0xFF121215)
+private val VaultEmeraldDeep = Color(0xFF1A1C22)
+private val VaultPanel = Color(0xFF16171B)
+private val VaultPanelBorder = Color(0xFF2C2F38)
+private val VaultTextPrimary = Color(0xFFF0F1F4)
+private val VaultTextMuted = Color(0xFF9EA3B0)
+private val TurboMint = Color(0xFFB4B8C4)
+private val TurboMintSoft = Color(0xFF242730)
+private val ChampagneGold = Color(0xFFD0D3DC)
+private val ChampagneGoldSoft = Color(0xFF1F2128)
+private val AlertCoral = Color(0xFFDC4F5F)
+private val AlertCoralSoft = Color(0xFF2B1117)
 
 /**
  * Flagship bespoke OTA Update Console for SettingsScreen.
@@ -150,10 +150,10 @@ fun UpdateCenterCard(
         updateState is UpdateUiState.Verifying
 
     Surface(
-        shape = RoundedCornerShape(30.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = VaultObsidian,
-        border = BorderStroke(1.2.dp, VaultPanelBorder),
-        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, VaultPanelBorder),
+        shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("update_center_console")
@@ -161,29 +161,8 @@ fun UpdateCenterCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(VaultObsidian, VaultSlate, VaultEmeraldDeep),
-                        start = Offset(0f, 0f),
-                        end = Offset(900f, 900f)
-                    )
-                )
+                .background(VaultObsidian)
         ) {
-            // Subtle architectural backdrop arcs in top-right corner
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val center = Offset(size.width * 0.92f, size.height * 0.14f)
-                drawCircle(
-                    color = TurboMint.copy(alpha = 0.055f),
-                    radius = size.minDimension * 0.42f,
-                    center = center
-                )
-                drawCircle(
-                    color = ChampagneGold.copy(alpha = 0.09f),
-                    radius = size.minDimension * 0.56f,
-                    center = center,
-                    style = Stroke(width = 1.2f)
-                )
-            }
 
             Column(
                 modifier = Modifier
@@ -231,9 +210,9 @@ fun UpdateCenterCard(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Surface(
-                                    shape = CircleShape,
+                                    shape = ReUiButtonShape,
                                     color = TurboMintSoft,
-                                    border = BorderStroke(1.dp, TurboMint.copy(alpha = 0.55f))
+                                    border = BorderStroke(1.dp, TurboMint.copy(alpha = 0.45f))
                                 ) {
                                     Text(
                                         text = "v$targetVersion",
@@ -352,9 +331,9 @@ fun UpdateCenterCard(
 
                         is UpdateUiState.Available -> {
                             Surface(
-                                shape = RoundedCornerShape(20.dp),
+                                shape = MaterialTheme.shapes.large,
                                 color = VaultPanel,
-                                border = BorderStroke(1.2.dp, TurboMint.copy(alpha = 0.55f)),
+                                border = BorderStroke(1.dp, TurboMint.copy(alpha = 0.45f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -403,7 +382,7 @@ fun UpdateCenterCard(
 
                                     Button(
                                         onClick = { onDownloadUpdate(state.info) },
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = ReUiButtonShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = TurboMint,
                                             contentColor = VaultObsidian
@@ -432,9 +411,9 @@ fun UpdateCenterCard(
 
                         is UpdateUiState.PermissionRequired -> {
                             Surface(
-                                shape = RoundedCornerShape(20.dp),
+                                shape = MaterialTheme.shapes.large,
                                 color = ChampagneGoldSoft,
-                                border = BorderStroke(1.2.dp, ChampagneGold.copy(alpha = 0.6f)),
+                                border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.45f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -864,9 +843,9 @@ fun DashboardUpdateCapsule(
 
     Surface(
         onClick = onOpenSettings,
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.large,
         color = VaultObsidian,
-        border = BorderStroke(1.2.dp, TurboMint.copy(alpha = 0.5f)),
+        border = BorderStroke(1.dp, VaultPanelBorder),
         shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
@@ -875,11 +854,7 @@ fun DashboardUpdateCapsule(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(VaultObsidian, VaultSlate, VaultEmeraldDeep)
-                    )
-                )
+                .background(VaultObsidian)
                 .padding(16.dp)
         ) {
             when (updateState) {

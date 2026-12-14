@@ -150,7 +150,7 @@ fun MengiSidebarSheet(
             .fillMaxHeight(),
         drawerContainerColor = MaterialTheme.colorScheme.background,
         drawerContentColor = MaterialTheme.colorScheme.onBackground,
-        drawerShape = RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
+        drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
         windowInsets = WindowInsets.safeDrawing
     ) {
         Column(
@@ -160,16 +160,16 @@ fun MengiSidebarSheet(
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Matte Android 17 Header Card (Jet Black · Smoke Grey · Partial Cherry Neon)
+            // ReUI Executive Workspace Header Card
             Surface(
-                shape = RoundedCornerShape(30.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = colors.heroStart,
-                border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
+                border = BorderStroke(1.dp, Color(0xFF27272A)),
                 shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .cherryRedPartialNeonEdge(
-                        cornerRadius = 30.dp,
+                        cornerRadius = 14.dp,
                         isDark = colors.isDark,
                         startFraction = 0.08f,
                         endFraction = 0.38f
@@ -243,11 +243,11 @@ fun MengiSidebarSheet(
                                         val next = if (themeState.isDark) ThemeMode.LIGHT else ThemeMode.DARK
                                         themeState.onSetThemeMode(next)
                                     },
-                                    shape = CircleShape,
-                                    color = Color(0xFF1A1C22),
-                                    border = BorderStroke(0.8.dp, Color(0xFF313540)),
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = Color(0xFF18181B),
+                                    border = BorderStroke(1.dp, Color(0xFF27272A)),
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .size(36.dp)
                                         .testTag("sidebar_theme_toggle_btn")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -258,37 +258,37 @@ fun MengiSidebarSheet(
                                                 if (themeState.isDark) "Badili kwenda Mwanga" else "Badili kwenda Giza",
                                                 if (themeState.isDark) "Switch to Light Mode" else "Switch to Dark Mode"
                                             ),
-                                            tint = if (colors.isDark) Color(0xFFD0D4DE) else Color(0xFFFFFFFF),
-                                            modifier = Modifier.size(18.dp)
+                                            tint = Color(0xFFFAFAFA),
+                                            modifier = Modifier.size(17.dp)
                                         )
                                     }
                                 }
                                 Surface(
                                     onClick = onCloseDrawer,
-                                    shape = CircleShape,
-                                    color = Color(0xFF1A1C22),
-                                    border = BorderStroke(0.8.dp, Color(0xFF313540)),
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = Color(0xFF18181B),
+                                    border = BorderStroke(1.dp, Color(0xFF27272A)),
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .size(36.dp)
                                         .testTag("close_sidebar_btn")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = tr(language, "Funga menyu", "Close menu"),
-                                            tint = Color(0xFFF3F4F6),
-                                            modifier = Modifier.size(18.dp)
+                                            tint = Color(0xFFFAFAFA),
+                                            modifier = Modifier.size(17.dp)
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // Matte Balance Pill
+                        // ReUI Net Balance Tile
                         Surface(
-                            color = Color(0xFF121317),
-                            border = BorderStroke(1.dp, Color(0xFF2D313B)),
-                            shape = RoundedCornerShape(20.dp),
+                            color = Color(0xFF141418),
+                            border = BorderStroke(1.dp, Color(0xFF27272A)),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -319,15 +319,16 @@ fun MengiSidebarSheet(
                                     )
                                 }
                                 Surface(
-                                    color = Color(0xFF3E424E),
-                                    shape = CircleShape
+                                    color = Color(0xFF242730),
+                                    border = BorderStroke(1.dp, Color(0xFF3B3F4C)),
+                                    shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
                                         text = "v${BuildConfig.VERSION_NAME}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFFFFFFFF),
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFE5E7EE),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
                             }
@@ -336,17 +337,19 @@ fun MengiSidebarSheet(
                 }
             }
 
+            val navItemShape = RoundedCornerShape(8.dp)
+            val badgeShape = RoundedCornerShape(6.dp)
             val itemColors = NavigationDrawerItemDefaults.colors(
-                selectedContainerColor = if (colors.isDark) Color(0xFF3A3F4B) else Color(0xFF454A56),
-                selectedIconColor = Color(0xFFFB7185),
-                selectedTextColor = Color(0xFFFFFFFF),
-                unselectedContainerColor = MaterialTheme.colorScheme.surface,
-                unselectedIconColor = if (colors.isDark) Color(0xFFA8ADB8) else Color(0xFF4A4E59),
-                unselectedTextColor = if (colors.isDark) Color(0xFFF3F4F6) else Color(0xFF0A0B0E)
+                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                unselectedContainerColor = Color.Transparent,
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurface
             )
 
-            // One UI 8.5 Grouped Navigation Squircle Card
-            MengiCard(contentPadding = 10.dp) {
+            // ReUI Grouped Primary Sidebar Card
+            MengiCard(contentPadding = 8.dp) {
                 SidebarPrimaryItems.forEach { item ->
                     val selected = selectedRouteMatch(item.route)
                     val showHighBillBadge = item.route == BillsRoute && zeroLossLedger.isTodayBillHigh
@@ -371,13 +374,13 @@ fun MengiSidebarSheet(
                                 {
                                     Surface(
                                         color = colors.expense,
-                                        shape = CircleShape
+                                        shape = badgeShape
                                     ) {
                                         Text(
                                             text = tr(language, "Juu", "High"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
                                 }
@@ -386,18 +389,18 @@ fun MengiSidebarSheet(
                                 {
                                     Surface(
                                         color = if (selected) {
-                                            Color.White.copy(alpha = 0.16f)
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                                         } else {
                                             MaterialTheme.colorScheme.primaryContainer
                                         },
-                                        shape = CircleShape
+                                        shape = badgeShape
                                     ) {
                                         Text(
                                             text = "$invoicesCount",
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) Color.White else MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
                                 }
@@ -405,14 +408,12 @@ fun MengiSidebarSheet(
                             item.route == HubRoute -> {
                                 {
                                     Surface(
-                                        color = if (selected) {
-                                            Color.White.copy(alpha = 0.16f)
-                                        } else if (zeroLossLedger.netSavingsBalance > 0.005) {
+                                        color = if (zeroLossLedger.netSavingsBalance > 0.005) {
                                             colors.incomeSoft
                                         } else {
                                             colors.subtleSurface
                                         },
-                                        shape = CircleShape
+                                        shape = badgeShape
                                     ) {
                                         Text(
                                             text = if (privacyMaskEnabled) {
@@ -421,23 +422,21 @@ fun MengiSidebarSheet(
                                                 FormatUtils.formatCompactMoney(zeroLossLedger.netSavingsBalance, currency)
                                             },
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) {
-                                                Color.White
-                                            } else if (zeroLossLedger.netSavingsBalance > 0.005) {
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (zeroLossLedger.netSavingsBalance > 0.005) {
                                                 colors.income
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
                                             maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
                                 }
                             }
                             else -> null
                         },
-                        shape = CircleShape,
+                        shape = navItemShape,
                         colors = itemColors,
                         modifier = Modifier
                             .padding(vertical = 2.dp)
@@ -466,14 +465,12 @@ fun MengiSidebarSheet(
                     },
                     badge = {
                         Surface(
-                            color = if (isNetworkFeesSelected) {
-                                Color.White.copy(alpha = 0.16f)
-                            } else if (networkFeesTotal > 0.005) {
+                            color = if (networkFeesTotal > 0.005) {
                                 colors.expenseSoft
                             } else {
                                 colors.subtleSurface
                             },
-                            shape = CircleShape
+                            shape = badgeShape
                         ) {
                             Text(
                                 text = if (privacyMaskEnabled) {
@@ -482,20 +479,18 @@ fun MengiSidebarSheet(
                                     FormatUtils.formatCompactMoney(networkFeesTotal, currency)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isNetworkFeesSelected) {
-                                    Color.White
-                                } else if (networkFeesTotal > 0.005) {
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (networkFeesTotal > 0.005) {
                                     colors.expense
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     },
-                    shape = CircleShape,
+                    shape = navItemShape,
                     colors = itemColors,
                     modifier = Modifier
                         .padding(vertical = 2.dp)
@@ -503,8 +498,8 @@ fun MengiSidebarSheet(
                 )
             }
 
-            // One UI 8.5 Grouped System / Settings Squircle Card
-            MengiCard(contentPadding = 10.dp) {
+            // ReUI Grouped Tools & Settings Card
+            MengiCard(contentPadding = 8.dp) {
                 NavigationDrawerItem(
                     label = {
                         Text(
@@ -528,11 +523,11 @@ fun MengiSidebarSheet(
                         ) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = CircleShape
+                                shape = badgeShape
                             ) {
                                 if (isConvertingCurrency) {
                                     Box(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         CircularProgressIndicator(
@@ -544,10 +539,10 @@ fun MengiSidebarSheet(
                                 } else {
                                     Text(
                                         text = activeCurrencyOption.symbol,
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
                             }
@@ -559,7 +554,7 @@ fun MengiSidebarSheet(
                             )
                         }
                     },
-                    shape = CircleShape,
+                    shape = navItemShape,
                     colors = itemColors,
                     modifier = Modifier
                         .padding(vertical = 2.dp)
@@ -572,12 +567,12 @@ fun MengiSidebarSheet(
                     exit = shrinkVertically() + fadeOut()
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
                             .testTag("drawer_currency_list")
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -690,7 +685,7 @@ fun MengiSidebarSheet(
                     badge = {
                         Surface(
                             color = if (zeroLossLedger.integrityVerified) colors.incomeSoft else colors.warningSoft,
-                            shape = CircleShape
+                            shape = badgeShape
                         ) {
                             Text(
                                 text = if (zeroLossLedger.integrityVerified) {
@@ -700,11 +695,11 @@ fun MengiSidebarSheet(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (zeroLossLedger.integrityVerified) colors.income else colors.warning,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     },
-                    shape = CircleShape,
+                    shape = navItemShape,
                     colors = itemColors,
                     modifier = Modifier
                         .padding(vertical = 2.dp)
@@ -731,18 +726,18 @@ fun MengiSidebarSheet(
                         {
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = CircleShape
+                                shape = badgeShape
                             ) {
                                 Text(
                                     text = "$partyCount",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
                         }
                     } else null,
-                    shape = CircleShape,
+                    shape = navItemShape,
                     colors = itemColors,
                     modifier = Modifier
                         .padding(vertical = 2.dp)
@@ -767,14 +762,13 @@ fun MengiSidebarSheet(
                             contentDescription = tr(language, "Taarifa za Biashara & Ankara", "Business & Invoices")
                         )
                     },
-                    shape = CircleShape,
+                    shape = navItemShape,
                     colors = itemColors,
                     modifier = Modifier
                         .padding(vertical = 2.dp)
                         .testTag("drawer_business_profile_item")
                 )
 
-                // Native One UI 8.5 Sidebar Update Item placed directly above Settings -> opens Full-Screen UpdateScreen
                 SidebarUpdateNavItem(
                     language = language,
                     updateState = updateState,
@@ -799,7 +793,7 @@ fun MengiSidebarSheet(
                             contentDescription = tr(language, "Mipangilio", "Settings")
                         )
                     },
-                    shape = CircleShape,
+                    shape = navItemShape,
                     colors = itemColors,
                     modifier = Modifier
                         .padding(vertical = 2.dp)
@@ -822,7 +816,7 @@ fun MengiSidebarSheet(
                             contentDescription = tr(language, "Kuhusu App", "About App")
                         )
                     },
-                    shape = CircleShape,
+                    shape = navItemShape,
                     colors = itemColors,
                     modifier = Modifier
                         .padding(vertical = 2.dp)

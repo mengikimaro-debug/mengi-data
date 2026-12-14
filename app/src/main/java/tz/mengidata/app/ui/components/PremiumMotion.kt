@@ -210,8 +210,7 @@ fun AnimatedMoneyText(
 }
 
 /**
- * Subtle breathing live status dot with soft expanding halo.
- * Falls back cleanly to a crisp static halo when Android animations are disabled.
+ * Calm matte status dot (zero glowing halo or strobe).
  */
 @Composable
 fun PulsingStatusDot(
@@ -219,52 +218,15 @@ fun PulsingStatusDot(
     size: Dp = 9.dp,
     modifier: Modifier = Modifier
 ) {
-    val perf = LocalDevicePerformance.current
-    if (perf.animationScale <= 0.01f) {
-        Canvas(modifier = modifier.size(size * 2.1f)) {
-            if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
-            val coreRadius = (size.toPx() / 2f).coerceAtLeast(0.5f)
-            drawCircle(color = color.copy(alpha = 0.24f), radius = coreRadius * 1.75f)
-            drawCircle(color = color, radius = coreRadius)
-        }
-        return
-    }
-
-    val transition = rememberInfiniteTransition(label = "status_dot_pulse")
-    val pulse by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1750, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "status_dot_ring"
-    )
-
-    Canvas(modifier = modifier.size(size * 2.1f)) {
+    Canvas(modifier = modifier.size(size * 1.6f)) {
         if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
         val coreRadius = (size.toPx() / 2f).coerceAtLeast(0.5f)
-        val safePulse = if (pulse.isFinite()) pulse.coerceIn(0f, 1f) else 0f
-        val haloRadius = coreRadius * (1.15f + 0.85f * safePulse)
-        val haloAlpha = ((1f - safePulse) * 0.34f).coerceIn(0f, 1f)
-        drawCircle(
-            color = color.copy(alpha = haloAlpha),
-            radius = haloRadius
-        )
-        drawCircle(
-            color = color.copy(alpha = 0.20f),
-            radius = coreRadius * 1.35f
-        )
-        drawCircle(
-            color = color,
-            radius = coreRadius
-        )
+        drawCircle(color = color, radius = coreRadius)
     }
 }
 
 /**
- * Signature Cherry Red dual-wave optical pulse dot for live accent highlights.
- * Renders two staggered concentric breathing rings around a luminous Cherry Red core.
+ * Calm matte Cherry Red ReUI indicator dot (zero neon glow, zero pulsing waves).
  */
 @Composable
 fun AnimatedCherryPulseDot(
@@ -272,61 +234,11 @@ fun AnimatedCherryPulseDot(
     isDark: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val perf = LocalDevicePerformance.current
-    val core = if (isDark) Color(0xFFFF5E7E) else Color(0xFFFF1744)
-    val halo = if (isDark) Color(0xFFF43F5E) else Color(0xFFFF2A55)
-    val wave1Peak = if (isDark) 0.36f else 0.48f
-    val wave2Peak = if (isDark) 0.28f else 0.38f
-    if (perf.animationScale <= 0.01f) {
-        Canvas(modifier = modifier.size(size * 2.3f)) {
-            if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
-            val r = (size.toPx() / 2f).coerceAtLeast(0.5f)
-            drawCircle(color = halo.copy(alpha = if (isDark) 0.22f else 0.32f), radius = r * 1.85f)
-            drawCircle(color = core, radius = r)
-        }
-        return
-    }
-
-    val transition = rememberInfiniteTransition(label = "cherry_pulse_dot")
-    val wave1 by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2100, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "cherry_wave_1"
-    )
-    val safeWave1 = if (wave1.isFinite()) wave1.coerceIn(0f, 1f) else 0f
-    val wave2 = (safeWave1 + 0.5f) % 1f
-
-    Canvas(modifier = modifier.size(size * 2.3f)) {
+    val core = if (isDark) Color(0xFFDC4F5F) else Color(0xFF9E1B32)
+    Canvas(modifier = modifier.size(size * 1.5f)) {
         if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
         val coreR = (size.toPx() / 2f).coerceAtLeast(0.5f)
-        drawCircle(
-            color = halo.copy(alpha = ((1f - safeWave1) * wave1Peak).coerceIn(0f, 1f)),
-            radius = coreR * (1.05f + 1.15f * safeWave1)
-        )
-        drawCircle(
-            color = halo.copy(alpha = ((1f - wave2) * wave2Peak).coerceIn(0f, 1f)),
-            radius = coreR * (1.05f + 1.15f * wave2)
-        )
-        drawCircle(
-            color = core.copy(alpha = if (isDark) 0.30f else 0.38f),
-            radius = coreR * 1.32f
-        )
-        drawCircle(
-            color = core,
-            radius = coreR
-        )
-        drawCircle(
-            color = Color(0xFFFFD6DF).copy(alpha = 0.72f),
-            radius = coreR * 0.38f,
-            center = androidx.compose.ui.geometry.Offset(
-                x = center.x - coreR * 0.24f,
-                y = center.y - coreR * 0.24f
-            )
-        )
+        drawCircle(color = core, radius = coreR)
     }
 }
 
@@ -430,22 +342,6 @@ fun AnimatedMetricProgressBar(
         }
     }
 
-    val sheenPos = if (shimmerHighlight && animationsActive) {
-        val inf = rememberInfiniteTransition(label = "metric_bar_sheen")
-        val p by inf.animateFloat(
-            initialValue = -0.35f,
-            targetValue = 1.35f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2900, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "metric_bar_sheen_pos"
-        )
-        p
-    } else {
-        -1f
-    }
-
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -455,8 +351,8 @@ fun AnimatedMetricProgressBar(
             width = size.width,
             height = size.height,
             animProgress = animProgress.value,
-            shimmerHighlight = shimmerHighlight,
-            sheenPos = sheenPos
+            shimmerHighlight = false,
+            sheenPos = -1f
         )
         if (!geom.shouldDraw) return@Canvas
         val h = size.height
@@ -472,22 +368,6 @@ fun AnimatedMetricProgressBar(
                 size = androidx.compose.ui.geometry.Size(geom.fillWidth, h),
                 cornerRadius = corner
             )
-            if (geom.drawShimmer) {
-                val brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.34f),
-                        Color.Transparent
-                    ),
-                    startX = geom.shimmerStartX,
-                    endX = geom.shimmerEndX
-                )
-                drawRoundRect(
-                    brush = brush,
-                    size = androidx.compose.ui.geometry.Size(geom.fillWidth, h),
-                    cornerRadius = corner
-                )
-            }
         }
     }
 }

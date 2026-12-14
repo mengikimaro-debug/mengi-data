@@ -272,7 +272,7 @@ fun WalletScreen(
                                     WalletHeroStatTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowUpward,
-                                        iconTint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFFB7185),
+                                        iconTint = Color(0xFFC88484),
                                         iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
                                         label = tr(language, "Zilizotoka", "Money Out"),
                                         amount = snapshot.totalMoneyOut,
@@ -325,10 +325,10 @@ fun WalletScreen(
                                 ) {
                                     Button(
                                         onClick = { showDepositSheet = true },
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF454A56) else Color(0xFFFFFFFF),
-                                            contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
+                                            containerColor = Color(0xFF4A4E5A),
+                                            contentColor = Color(0xFFFFFFFF)
                                         ),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
@@ -342,15 +342,12 @@ fun WalletScreen(
                                     }
                                     FilledTonalButton(
                                         onClick = { withdrawSheetMode = WalletWithdrawMode.DEPENDS_PERSONAL },
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF22252E) else Color(0xFF282C36),
-                                            contentColor = Color(0xFFFFFFFF)
+                                            containerColor = Color(0xFF1C1E24),
+                                            contentColor = Color(0xFFF0F0F2)
                                         ),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (colors.isDark) Color(0xFF393E4B) else Color(0xFF3E4351)
-                                        ),
+                                        border = BorderStroke(1.dp, Color(0xFF2E313B)),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -363,15 +360,12 @@ fun WalletScreen(
                                     }
                                     FilledTonalButton(
                                         onClick = { showTransferSheet = true },
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF171920) else Color(0xFF1B1E26),
-                                            contentColor = Color(0xFFF2F3F5)
+                                            containerColor = Color(0xFF15161B),
+                                            contentColor = Color(0xFFF0F0F2)
                                         ),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (colors.isDark) Color(0xFF2E323D) else Color(0xFF343946)
-                                        ),
+                                        border = BorderStroke(1.dp, Color(0xFF2B2E36)),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
                                             .weight(1.1f)
@@ -405,7 +399,7 @@ fun WalletScreen(
                                     Icon(
                                         Icons.Rounded.Home,
                                         contentDescription = null,
-                                        tint = if (colors.isDark) Color(0xFFFB7185) else Color(0xFFF43F5E),
+                                        tint = Color(0xFFD4D4D8),
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.size(8.dp))
@@ -1134,10 +1128,10 @@ private fun WalletChannelCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         color = bg,
         border = border,
-        tonalElevation = if (selected) 2.dp else 0.dp,
+        tonalElevation = 0.dp,
         modifier = Modifier
             .width(176.dp)
             .testTag("wallet_channel_${channel.channelKey.lowercase().replace(" ", "_")}")
@@ -1160,7 +1154,7 @@ private fun WalletChannelCard(
                         Icon(
                             imageVector = walletChannelIcon(channel.channelKey),
                             contentDescription = null,
-                            tint = if (selected) Color(0xFFF43F5E) else MaterialTheme.colorScheme.primary,
+                            tint = if (selected) Color(0xFFECECEF) else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(17.dp)
                         )
                     }

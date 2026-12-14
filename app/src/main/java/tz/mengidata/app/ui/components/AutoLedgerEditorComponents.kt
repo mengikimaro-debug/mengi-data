@@ -504,6 +504,8 @@ fun AutoLedgerEditDialog(
         Surface(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
@@ -722,7 +724,7 @@ fun AutoLedgerEditDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             onClick = onDismiss,
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Text(tr(language, "Ghairi", "Cancel"))
@@ -746,7 +748,7 @@ fun AutoLedgerEditDialog(
                                 }
                             },
                             enabled = canSave,
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("auto_ledger_edit_save_btn")

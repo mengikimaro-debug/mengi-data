@@ -856,7 +856,7 @@ private fun AnalyticsHeroSummaryPanel(
                                             Icon(
                                                 imageVector = Icons.Rounded.Category,
                                                 contentDescription = tr(language, "Simamia makundi", "Manage categories"),
-                                                tint = Color(0xFFFB7185),
+                                                tint = Color(0xFFD4D4D8),
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -933,7 +933,7 @@ private fun AnalyticsHeroSummaryPanel(
                                         modifier = Modifier
                                             .size(8.dp)
                                             .clip(CircleShape)
-                                            .background(if (showExpense) Color(0xFFF43F5E) else topAccent)
+                                            .background(if (showExpense) Color(0xFFC88484) else topAccent)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -1108,7 +1108,7 @@ private fun AnimatedCategoryDonutChart(
                 width = (size.width - outerRingInset * 2f).coerceAtLeast(1f),
                 height = (size.height - outerRingInset * 2f).coerceAtLeast(1f)
             )
-            val outerAccentColor = if (showExpense) Color(0xFFF43F5E) else Color(0xFFB0B6C4)
+            val outerAccentColor = if (showExpense) Color(0xFFC88484) else Color(0xFF9EA4B2)
             drawArc(
                 color = outerAccentColor.copy(alpha = if (showExpense) 0.42f else 0.25f),
                 startAngle = if (orbitAngle.isFinite()) orbitAngle else 0f,
@@ -1491,9 +1491,10 @@ fun QuickCategoryIconColorPickerDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1521,9 +1522,9 @@ fun QuickCategoryIconColorPickerDialog(
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(activeAccent.copy(alpha = 0.18f))
-                                .border(1.5.dp, activeAccent, RoundedCornerShape(14.dp)),
+                                .border(1.5.dp, activeAccent, RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -1636,7 +1637,7 @@ fun QuickCategoryIconColorPickerDialog(
                             FilterChip(
                                 selected = selectedDomain == grp.id,
                                 onClick = { selectedDomain = grp.id },
-                                shape = CircleShape,
+                                shape = ReUiButtonShape,
                                 label = {
                                     Text(
                                         text = "${tr(language, grp.labelSw, grp.labelEn)} (${grp.keys.size})",
@@ -1690,7 +1691,7 @@ fun QuickCategoryIconColorPickerDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -1699,7 +1700,7 @@ fun QuickCategoryIconColorPickerDialog(
                     }
                     Button(
                         onClick = { onApply(selectedIconKey, selectedColorHex) },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -1785,9 +1786,10 @@ fun CategoryManagerSheet(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1817,7 +1819,7 @@ fun CategoryManagerSheet(
                             if (onRestoreDefaults != null) {
                                 FilledTonalButton(
                                     onClick = onRestoreDefaults,
-                                    shape = CircleShape,
+                                    shape = ReUiButtonShape,
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                     modifier = Modifier
                                         .height(32.dp)
@@ -1866,7 +1868,7 @@ fun CategoryManagerSheet(
 
                     // Create / Edit Form Card
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = colors.subtleSurface,
                         border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier.fillMaxWidth()
@@ -1997,7 +1999,7 @@ fun CategoryManagerSheet(
                                     FilterChip(
                                         selected = selectedGroup,
                                         onClick = { selectedIconDomain = grp.id },
-                                        shape = CircleShape,
+                                        shape = ReUiButtonShape,
                                         label = {
                                             Text(
                                                 text = "${tr(language, grp.labelSw, grp.labelEn)} (${grp.keys.size})",
@@ -2164,7 +2166,7 @@ fun CategoryManagerSheet(
                                 if (editing != null) {
                                     OutlinedButton(
                                         onClick = { resetForm() },
-                                        shape = CircleShape,
+                                        shape = ReUiButtonShape,
                                         modifier = Modifier.weight(1f).height(48.dp)
                                     ) {
                                         Text(tr(language, "Ghairi", "Cancel"))
@@ -2202,7 +2204,7 @@ fun CategoryManagerSheet(
                                         resetForm()
                                     },
                                     enabled = nameInput.trim().length >= 2 && uniqueCheck.isAvailable,
-                                    shape = CircleShape,
+                                    shape = ReUiButtonShape,
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
@@ -2551,9 +2553,10 @@ fun CompactCategoryGridPopDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
@@ -2597,7 +2600,7 @@ fun CompactCategoryGridPopDialog(
                                 else -> "list"
                             }
                         },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier.height(26.dp)
                     ) {
@@ -2622,7 +2625,7 @@ fun CompactCategoryGridPopDialog(
                     if (onOpenCategoryManager != null) {
                         Surface(
                             onClick = onOpenCategoryManager,
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.height(26.dp)
                         ) {
@@ -2671,7 +2674,7 @@ fun CompactCategoryGridPopDialog(
                         val accent = accessibleCategoryAccent(cat.colorHex)
                         Surface(
                             onClick = { onSelectCategory(cat.name) },
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             color = if (selected) MaterialTheme.colorScheme.primary else colors.subtleSurface,
                             border = BorderStroke(
                                 width = 0.8.dp,
@@ -2807,7 +2810,7 @@ fun CompactCategoryGridPopDialog(
                                         val accent = accessibleCategoryAccent(cat.colorHex)
                                         Surface(
                                             onClick = { onSelectCategory(cat.name) },
-                                            shape = CircleShape,
+                                            shape = ReUiButtonShape,
                                             color = if (selected) {
                                                 lerp(surfaceColor, accent, if (colors.isDark) 0.30f else 0.16f)
                                             } else {

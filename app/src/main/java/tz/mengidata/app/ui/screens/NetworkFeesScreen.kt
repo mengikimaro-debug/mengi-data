@@ -90,6 +90,8 @@ import tz.mengidata.app.ui.components.OneUiSheetShape
 import tz.mengidata.app.ui.components.PastMonthSelectorRow
 import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
+import tz.mengidata.app.ui.components.ReUiButtonShape
+import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
@@ -299,7 +301,7 @@ fun NetworkFeesScreen(
                                     FeeHeroBucketTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.PhoneAndroid,
-                                        iconTint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFFB7185),
+                                        iconTint = Color(0xFFD4D4D8),
                                         iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
                                         label = tr(language, "Mitandao ya Simu", "Mobile Networks"),
                                         amount = summary.mobileNetworksTotal,
@@ -965,7 +967,9 @@ private fun RecordNetworkFeeSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -1010,7 +1014,7 @@ private fun RecordNetworkFeeSheet(
                         onClick = {
                             selectedChannel = ch
                         },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -1034,7 +1038,7 @@ private fun RecordNetworkFeeSheet(
                         FilterChip(
                             selected = selectedOpType == op,
                             onClick = { selectedOpType = op },
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             label = { Text(TanzaniaTariffSchedule.shortOperationLabel(op, language), maxLines = 1) },
                             modifier = Modifier.testTag("record_fee_op_${op.name.lowercase(Locale.ROOT)}")
                         )
@@ -1220,7 +1224,7 @@ private fun RecordNetworkFeeSheet(
                     }
                 },
                 enabled = effectiveFeeAmount > 0.0,
-                shape = CircleShape,
+                shape = ReUiButtonShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)

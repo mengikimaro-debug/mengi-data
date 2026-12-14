@@ -461,7 +461,7 @@ fun SpendingTrendsChartCard(
         if (activePoint != null) {
             Spacer(Modifier.height(14.dp))
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 color = colors.subtleSurface,
                 border = BorderStroke(1.dp, colors.cardBorder),
                 modifier = Modifier.fillMaxWidth()

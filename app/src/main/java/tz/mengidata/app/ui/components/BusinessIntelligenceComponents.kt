@@ -548,7 +548,9 @@ fun PartyDirectorySheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -585,7 +587,7 @@ fun PartyDirectorySheet(
                 placeholder = { Text(tr(language, "Tafuta jina, simu au barua pepe...", "Search name, phone or email...")) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
-                shape = CircleShape,
+                shape = OneUiFieldShape,
                 colors = oneUiTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()

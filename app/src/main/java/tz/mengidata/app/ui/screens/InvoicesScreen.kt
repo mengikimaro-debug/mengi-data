@@ -118,6 +118,8 @@ import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiSheetShape
 import tz.mengidata.app.ui.components.PremiumReveal
+import tz.mengidata.app.ui.components.ReUiButtonShape
+import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
@@ -275,8 +277,8 @@ fun InvoicesScreen(
                                         } else {
                                             tr(language, "$collectionPct% · $paidCount nyaraka", "$collectionPct% · $paidCount docs")
                                         },
-                                        containerColor = if (overdueCount > 0) Color(0xFF3A1822) else if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
-                                        contentColor = if (overdueCount > 0) Color(0xFFFB7185) else if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
+                                        containerColor = if (overdueCount > 0) Color(0xFF2A1C1D) else if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
+                                        contentColor = if (overdueCount > 0) Color(0xFFC88484) else if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
                                     )
                                 }
 
@@ -341,7 +343,7 @@ fun InvoicesScreen(
                                                 text = FormatUtils.formatCompactMoney(totalReceivables, currency),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (totalReceivables > 0.005) Color(0xFFFB7185) else Color(0xFFFFFFFF)
+                                                color = if (totalReceivables > 0.005) Color(0xFFC88484) else Color(0xFFFFFFFF)
                                             )
                                         }
                                     }
@@ -381,7 +383,7 @@ fun InvoicesScreen(
                                                         Icon(
                                                             imageVector = Icons.Rounded.Build,
                                                             contentDescription = null,
-                                                            tint = Color(0xFFFB7185),
+                                                            tint = Color(0xFFD4D4D8),
                                                             modifier = Modifier.size(14.dp)
                                                         )
                                                         Text(
@@ -453,9 +455,10 @@ fun InvoicesScreen(
 
             item(key = "public_pdf_archive") {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    tonalElevation = 1.dp,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1059,7 +1062,9 @@ private fun InvoiceDetailSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
@@ -1069,7 +1074,7 @@ private fun InvoiceDetailSheet(
             item(key = "detail_header") {
                 val colors = LocalMengiColors.current
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = colors.subtleSurface,
                     border = BorderStroke(1.dp, colors.cardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -1088,7 +1093,7 @@ private fun InvoiceDetailSheet(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Surface(
-                                    shape = CircleShape,
+                                    shape = ReUiButtonShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     border = BorderStroke(1.dp, colors.cardBorder)
                                 ) {
@@ -1662,7 +1667,7 @@ private fun InvoiceDetailSheet(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
                             onClick = onOpenPdf,
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             modifier = Modifier.weight(1f).height(48.dp).testTag("open_invoice_pdf_btn")
                         ) {
                             Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -1674,7 +1679,7 @@ private fun InvoiceDetailSheet(
                                 pdfSavedInline = true
                                 onExportPdf()
                             },
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             modifier = Modifier.weight(1f).height(48.dp).testTag("export_invoice_pdf_btn")
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -1692,7 +1697,7 @@ private fun InvoiceDetailSheet(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = onSharePdf,
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             modifier = Modifier.weight(1f).height(48.dp).testTag("share_invoice_pdf_btn")
                         ) {
                             Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -1701,7 +1706,7 @@ private fun InvoiceDetailSheet(
                         }
                         OutlinedButton(
                             onClick = onPrintPdf,
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             modifier = Modifier.weight(1f).height(48.dp).testTag("print_invoice_pdf_btn")
                         ) {
                             Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -1713,7 +1718,7 @@ private fun InvoiceDetailSheet(
                     if (!item.isPaid) {
                         OutlinedButton(
                             onClick = onOpenPartialPayment,
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("partial_invoice_pay_btn")
                         ) {
                             Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1722,7 +1727,7 @@ private fun InvoiceDetailSheet(
                         }
                         Button(
                             onClick = onMarkPaid,
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             modifier = Modifier.fillMaxWidth().height(50.dp).testTag("mark_invoice_paid_btn")
                         ) {
                             Text(tr(language, "Weka Imelipwa Yote", "Mark Fully Paid"))
@@ -1730,7 +1735,7 @@ private fun InvoiceDetailSheet(
                     } else {
                         OutlinedButton(
                             onClick = onMarkUnpaid,
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             modifier = Modifier.fillMaxWidth().height(50.dp)
                         ) {
                             Text(tr(language, "Rudisha Inadaiwa", "Mark Unpaid"))
@@ -1767,9 +1772,10 @@ private fun ConfirmInvoicePaidDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1813,7 +1819,7 @@ private fun ConfirmInvoicePaidDialog(
 
                 // Recognized Labour Charge -> Direct to Wallet Breakdown Card
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = colors.subtleSurface,
                     border = BorderStroke(1.dp, colors.cardBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -1903,7 +1909,7 @@ private fun ConfirmInvoicePaidDialog(
                             FilterChip(
                                 selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                                 onClick = { selectedChannel = ch },
-                                shape = CircleShape,
+                                shape = ReUiButtonShape,
                                 label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) },
                                 modifier = Modifier.testTag("confirm_paid_wallet_${ch.lowercase().replace(" ", "_")}")
                             )
@@ -1947,7 +1953,7 @@ private fun ConfirmInvoicePaidDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         modifier = Modifier
                             .weight(0.85f)
                             .height(44.dp)
@@ -1956,7 +1962,7 @@ private fun ConfirmInvoicePaidDialog(
                     }
                     Button(
                         onClick = { onConfirm(selectedChannel) },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         modifier = Modifier
                             .weight(1.35f)
                             .height(44.dp)
@@ -1999,9 +2005,10 @@ private fun PartialInvoicePaymentDialog(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
@@ -2074,7 +2081,7 @@ private fun PartialInvoicePaymentDialog(
                         FilterChip(
                             selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                             onClick = { selectedChannel = ch },
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                         )
                     }
@@ -2098,7 +2105,7 @@ private fun PartialInvoicePaymentDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(0.9f)
@@ -2111,7 +2118,7 @@ private fun PartialInvoicePaymentDialog(
                             val amt = amountText.toDoubleOrNull() ?: 0.0
                             if (amt > 0.0) onConfirm(amt, selectedChannel)
                         },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1.2f)
@@ -2291,10 +2298,10 @@ private fun InvoiceBuilderSheet(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
@@ -2322,7 +2329,7 @@ private fun InvoiceBuilderSheet(
                     )
                     Surface(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         color = colors.subtleSurface,
                         border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier
@@ -2425,7 +2432,7 @@ private fun InvoiceBuilderSheet(
                                     }
                                     Surface(
                                         onClick = { materialItems.add(DraftLineItem(itemType = InvoiceLabourEngine.TYPE_MATERIAL)) },
-                                        shape = CircleShape,
+                                        shape = ReUiButtonShape,
                                         color = MaterialTheme.colorScheme.surface,
                                         border = BorderStroke(1.dp, colors.cardBorder),
                                         modifier = Modifier
@@ -2579,7 +2586,7 @@ private fun InvoiceBuilderSheet(
                                 }
                                 Surface(
                                     onClick = { labourItems.add(DraftLineItem(itemType = InvoiceLabourEngine.TYPE_LABOUR)) },
-                                    shape = CircleShape,
+                                    shape = ReUiButtonShape,
                                     color = MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(1.dp, colors.cardBorder),
                                     modifier = Modifier
@@ -3044,7 +3051,7 @@ private fun InvoiceBuilderSheet(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(0.9f)
@@ -3174,7 +3181,7 @@ private fun InvoiceBuilderSheet(
                             )
                         },
                         enabled = true,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1.3f)
@@ -3204,6 +3211,7 @@ private fun InvoiceBuilderSheet(
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
         DatePickerDialog(
             onDismissRequest = { showIssueDatePicker = false },
+            shape = OneUiDialogShape,
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -3242,6 +3250,7 @@ private fun InvoiceBuilderSheet(
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
         DatePickerDialog(
             onDismissRequest = { showDueDatePicker = false },
+            shape = OneUiDialogShape,
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -3287,7 +3296,10 @@ private fun SavedPublicPdfsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = OneUiSheetShape
+        shape = OneUiSheetShape,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),

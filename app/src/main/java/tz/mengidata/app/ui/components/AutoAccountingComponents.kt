@@ -469,7 +469,9 @@ fun AutoAccountingSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -652,9 +654,10 @@ fun SmartAutoEntrySheet(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
@@ -856,14 +859,14 @@ fun SmartAutoEntrySheet(
                         FilterChip(
                             selected = !isPendingActive,
                             onClick = { pendingOverride = false },
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             label = { Text(tr(language, "Kamili", "Completed"), style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.weight(1f).height(32.dp).testTag("smart_status_completed")
                         )
                         FilterChip(
                             selected = isPendingActive,
                             onClick = { pendingOverride = true },
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             label = { Text(tr(language, "Inasubiri (Pending)", "Pending"), style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.weight(1f).height(32.dp).testTag("smart_status_pending")
                         )
@@ -941,7 +944,7 @@ fun SmartAutoEntrySheet(
                             val selectedMethod = FormatUtils.samePaymentMethod(method, m)
                             Surface(
                                 onClick = { method = m },
-                                shape = CircleShape,
+                                shape = ReUiButtonShape,
                                 color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
                                 border = BorderStroke(
                                     0.8.dp,
@@ -994,7 +997,7 @@ fun SmartAutoEntrySheet(
                             expectedDate.ifBlank { date }
                         )
                     },
-                    shape = CircleShape,
+                    shape = ReUiButtonShape,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier
                         .fillMaxWidth()

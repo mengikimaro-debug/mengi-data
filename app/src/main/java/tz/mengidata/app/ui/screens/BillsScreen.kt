@@ -125,11 +125,14 @@ import tz.mengidata.app.ui.components.CompactCategoryPickerField
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.MengiCard
+import tz.mengidata.app.ui.components.OneUiDialogShape
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiFloatingFab
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSheetShape
+import tz.mengidata.app.ui.components.ReUiButtonShape
+import tz.mengidata.app.ui.components.ReUiDropdownShape
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.accessibleCategoryAccent
@@ -474,11 +477,7 @@ fun BillsScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Category,
                                     contentDescription = null,
-                                    tint = if (billCategoryFilter != null) {
-                                        if (billColors.isDark) Color(0xFFFB7185) else Color(0xFFF43F5E)
-                                    } else {
-                                        catPillFg
-                                    },
+                                    tint = catPillFg,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
@@ -520,7 +519,7 @@ fun BillsScreen(
                                     Icon(
                                         Icons.Rounded.Close,
                                         contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
-                                        tint = if (billColors.isDark) Color(0xFFFB7185) else Color(0xFFC41438),
+                                        tint = billColors.expense,
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
@@ -819,8 +818,8 @@ internal fun BillScopeSegmentedSwitcher(
     val personalColors = bucketVisualColors(AutoBucket.BILL)
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = if (colors.isDark) Color(0xFF121419) else Color(0xFFE4DDD1),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -1382,7 +1381,10 @@ private fun BillCard(
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        containerColor = MaterialTheme.colorScheme.surface
+                        shape = ReUiDropdownShape,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp,
+                        border = BorderStroke(1.dp, LocalMengiColors.current.cardBorder)
                     ) {
                         DropdownMenuItem(
                             text = { Text(tr(language, "Hariri Bili", "Edit Bill")) },
@@ -1594,9 +1596,10 @@ private fun BillEditorSheet(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1859,7 +1862,7 @@ private fun BillEditorSheet(
                             val selectedMethod = FormatUtils.samePaymentMethod(method, m)
                             Surface(
                                 onClick = { method = m },
-                                shape = CircleShape,
+                                shape = ReUiButtonShape,
                                 color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
                                 border = BorderStroke(
                                     0.8.dp,
@@ -1890,7 +1893,7 @@ private fun BillEditorSheet(
                         FilterChip(
                             selected = recurring,
                             onClick = { recurring = !recurring },
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.EventRepeat,
@@ -1911,7 +1914,7 @@ private fun BillEditorSheet(
                         FilterChip(
                             selected = paid,
                             onClick = { paid = !paid },
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
@@ -1970,7 +1973,7 @@ private fun BillEditorSheet(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -2033,7 +2036,7 @@ private fun BillEditorSheet(
                             )
                         },
                         enabled = cleanCandidateBillName.length >= 2,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1.35f)

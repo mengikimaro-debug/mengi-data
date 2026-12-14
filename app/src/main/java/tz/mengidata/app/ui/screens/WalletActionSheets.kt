@@ -61,6 +61,8 @@ import tz.mengidata.app.ui.components.AutoCategoryMatchPill
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiSheetShape
+import tz.mengidata.app.ui.components.ReUiButtonShape
+import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
@@ -90,7 +92,9 @@ fun WalletDepositSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -123,7 +127,7 @@ fun WalletDepositSheet(
                     FilterChip(
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                         onClick = { selectedChannel = ch },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -176,7 +180,7 @@ fun WalletDepositSheet(
                     }
                 },
                 enabled = parsedAmount > 0.0,
-                shape = CircleShape,
+                shape = ReUiButtonShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -433,7 +437,7 @@ fun NetworkBankFeeInputSection(
                             operationType = op
                             feeMode = 1
                         },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         label = {
                             val labelBase = TanzaniaTariffSchedule.shortOperationLabel(op, language)
                             Text(
@@ -631,7 +635,7 @@ fun NetworkBankFeeInputSection(
                 FilterChip(
                     selected = feeMode == 0,
                     onClick = { feeMode = 0 },
-                    shape = CircleShape,
+                    shape = ReUiButtonShape,
                     label = {
                         Text(
                             text = tr(language, "Bila Makato (0)", "No Fee (0)"),
@@ -645,7 +649,7 @@ fun NetworkBankFeeInputSection(
                 FilterChip(
                     selected = feeMode == 1,
                     onClick = { feeMode = 1 },
-                    shape = CircleShape,
+                    shape = ReUiButtonShape,
                     label = {
                         Text(
                             text = if (mainAmount > 0.0) {
@@ -668,7 +672,7 @@ fun NetworkBankFeeInputSection(
                 FilterChip(
                     selected = feeMode == 2,
                     onClick = { feeMode = 2 },
-                    shape = CircleShape,
+                    shape = ReUiButtonShape,
                     label = {
                         Text(
                             text = tr(language, "Weka Ada Halisi", "Custom Fee"),
@@ -763,7 +767,9 @@ fun WalletWithdrawSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -884,7 +890,7 @@ fun WalletWithdrawSheet(
                                 feeText = ""
                             }
                         },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -919,7 +925,7 @@ fun WalletWithdrawSheet(
                                         party = bill.payee
                                     }
                                 },
-                                shape = CircleShape,
+                                shape = ReUiButtonShape,
                                 label = {
                                     Text(
                                         text = "${bill.name} · ${FormatUtils.formatCompactMoney(bill.amount, currency)}",
@@ -1036,7 +1042,7 @@ fun WalletWithdrawSheet(
                     }
                 },
                 enabled = canConfirmCashOut,
-                shape = CircleShape,
+                shape = ReUiButtonShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -1097,7 +1103,9 @@ fun SpendFromDependsSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -1204,7 +1212,7 @@ fun SpendFromDependsSheet(
                     FilterChip(
                         selected = selectedCategory.equals(cat, ignoreCase = true),
                         onClick = { selectedCategory = cat },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         label = { Text(FormatUtils.localizedCategory(cat, language), maxLines = 1) }
                     )
                 }
@@ -1228,7 +1236,7 @@ fun SpendFromDependsSheet(
                     }
                 },
                 enabled = parsedAmount > 0.0,
-                shape = CircleShape,
+                shape = ReUiButtonShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -1264,7 +1272,9 @@ fun ReturnDependsToWalletSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -1297,7 +1307,7 @@ fun ReturnDependsToWalletSheet(
                     FilterChip(
                         selected = FormatUtils.samePaymentMethod(toChannel, ch),
                         onClick = { toChannel = ch },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -1338,7 +1348,7 @@ fun ReturnDependsToWalletSheet(
                     }
                 },
                 enabled = parsedAmount > 0.0,
-                shape = CircleShape,
+                shape = ReUiButtonShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -1376,7 +1386,9 @@ fun WalletTransferSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -1413,7 +1425,7 @@ fun WalletTransferSheet(
                                 feeText = ""
                             }
                         },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -1435,7 +1447,7 @@ fun WalletTransferSheet(
                     FilterChip(
                         selected = FormatUtils.samePaymentMethod(toChannel, ch),
                         onClick = { toChannel = ch },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -1495,7 +1507,7 @@ fun WalletTransferSheet(
                     }
                 },
                 enabled = parsedAmount > 0.0 && differentChannels,
-                shape = CircleShape,
+                shape = ReUiButtonShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -1547,7 +1559,9 @@ fun WalletReconcileBalanceSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -1590,7 +1604,7 @@ fun WalletReconcileBalanceSheet(
                     FilterChip(
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                         onClick = { selectedChannel = ch },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) },
                         modifier = Modifier.testTag("wallet_reconcile_ch_${ch.lowercase().replace(" ", "_")}")
                     )
@@ -1680,7 +1694,7 @@ fun WalletReconcileBalanceSheet(
                 FilterChip(
                     selected = actualBalanceText == "0",
                     onClick = { actualBalanceText = "0" },
-                    shape = CircleShape,
+                    shape = ReUiButtonShape,
                     label = {
                         Text(
                             tr(language, "TSh 0 (Nimetoa Zote)", "0 (All Withdrawn)"),
@@ -1765,7 +1779,7 @@ fun WalletReconcileBalanceSheet(
                     }
                 },
                 enabled = hasValidInput,
-                shape = CircleShape,
+                shape = ReUiButtonShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)

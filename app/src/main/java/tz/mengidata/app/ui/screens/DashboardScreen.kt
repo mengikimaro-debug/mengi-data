@@ -86,6 +86,7 @@ import tz.mengidata.app.ui.components.PulsingStatusDot
 import tz.mengidata.app.ui.components.SmartAutoEntrySheet
 import tz.mengidata.app.ui.components.SpendingTrendsChartCard
 import tz.mengidata.app.ui.components.DashboardUpdateCapsule
+import tz.mengidata.app.ui.components.ReUiButtonShape
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.theme.LocalMengiColors
@@ -318,11 +319,11 @@ fun DashboardScreen(
                                     label = "dash_savings_share"
                                 )
                                 Surface(
-                                    shape = CircleShape,
-                                    color = if (colors.isDark) Color(0xFF0A0B0E) else Color(0xFF0E1014),
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xFF18181B),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(10.dp)
+                                        .height(8.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxSize(),
@@ -333,8 +334,8 @@ fun DashboardScreen(
                                                 modifier = Modifier
                                                     .weight(keptShare)
                                                     .fillMaxHeight()
-                                                    .clip(CircleShape)
-                                                    .background(if (colors.isDark) Color(0xFF9EA6B8) else Color(0xFFB4BCCB))
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(Color(0xFF78A38F))
                                             )
                                         }
                                         if (personalShare > 0.01f) {
@@ -342,8 +343,8 @@ fun DashboardScreen(
                                                 modifier = Modifier
                                                     .weight(personalShare)
                                                     .fillMaxHeight()
-                                                    .clip(CircleShape)
-                                                    .background(if (colors.isDark) Color(0xFF6B7180) else Color(0xFF7D8394))
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(Color(0xFFDC4F5F))
                                             )
                                         }
                                         if (householdShare > 0.01f) {
@@ -351,8 +352,8 @@ fun DashboardScreen(
                                                 modifier = Modifier
                                                     .weight(householdShare)
                                                     .fillMaxHeight()
-                                                    .clip(CircleShape)
-                                                    .background(if (colors.isDark) Color(0xFFB88C9E) else Color(0xFFC9A0B0))
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(Color(0xFF6B707D))
                                             )
                                         }
                                         if (savingsShare > 0.01f) {
@@ -360,8 +361,8 @@ fun DashboardScreen(
                                                 modifier = Modifier
                                                     .weight(savingsShare)
                                                     .fillMaxHeight()
-                                                    .clip(CircleShape)
-                                                    .background(if (colors.isDark) Color(0xFFD4C4B0) else Color(0xFFE5DFD3))
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(Color(0xFF90949F))
                                             )
                                         }
                                     }
@@ -375,10 +376,10 @@ fun DashboardScreen(
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowDownward,
-                                        iconTint = if (colors.isDark) Color(0xFFD2D8E4) else Color(0xFFE2E6EF),
-                                        iconBg = if (colors.isDark) Color(0xFF222630) else Color(0xFF262A35),
-                                        containerColor = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
-                                        borderColor = if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D),
+                                        iconTint = Color(0xFF78A38F),
+                                        iconBg = Color(0xFF16221D),
+                                        containerColor = Color(0xFF121215),
+                                        borderColor = Color(0xFF2B2E36),
                                         label = tr(language, "Kiliingia", "Money In"),
                                         amount = metrics.periodIncome,
                                         currency = currency,
@@ -388,10 +389,10 @@ fun DashboardScreen(
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowUpward,
-                                        iconTint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFFB7185),
-                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
-                                        containerColor = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
-                                        borderColor = if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D),
+                                        iconTint = Color(0xFFDC4F5F),
+                                        iconBg = Color(0xFF2B1117),
+                                        containerColor = Color(0xFF121215),
+                                        borderColor = Color(0xFF2B2E36),
                                         label = tr(language, "Kimetumika", "Total Spent"),
                                         amount = metrics.periodTotalOutflow,
                                         currency = currency,
@@ -402,9 +403,9 @@ fun DashboardScreen(
 
                                 // Exact Breakdown of Total Spent: Personal + Household + Savings == Total Spent
                                 Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = if (colors.isDark) Color(0xFF101216) else Color(0xFF14161C),
-                                    border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF232730) else Color(0xFF282C36)),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xFF121318),
+                                    border = BorderStroke(1.dp, Color(0xFF27272A)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -452,9 +453,9 @@ fun DashboardScreen(
                                 ) {
                                     Button(
                                         onClick = onQuickAddTransaction,
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF454A56) else Color(0xFF484D5B),
+                                            containerColor = Color(0xFF4A4E5A),
                                             contentColor = Color(0xFFFFFFFF)
                                         ),
                                         contentPadding = PaddingValues(horizontal = 14.dp),
@@ -469,12 +470,12 @@ fun DashboardScreen(
                                     }
                                     FilledTonalButton(
                                         onClick = { showSmartEntry = true },
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF22252D) else Color(0xFF242832),
-                                            contentColor = if (colors.isDark) Color(0xFFECEEF2) else Color(0xFFFFFFFF)
+                                            containerColor = Color(0xFF1C1E24),
+                                            contentColor = Color(0xFFF0F0F2)
                                         ),
-                                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF383D4A) else Color(0xFF3D4250)),
+                                        border = BorderStroke(1.dp, Color(0xFF2E313B)),
                                         contentPadding = PaddingValues(horizontal = 12.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -487,12 +488,12 @@ fun DashboardScreen(
                                     }
                                     FilledTonalButton(
                                         onClick = onOpenInvoices,
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (colors.isDark) Color(0xFF16181E) else Color(0xFF191B22),
-                                            contentColor = if (colors.isDark) Color(0xFFECEEF2) else Color(0xFFFFFFFF)
+                                            containerColor = Color(0xFF15161B),
+                                            contentColor = Color(0xFFF0F0F2)
                                         ),
-                                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2E323D) else Color(0xFF323744)),
+                                        border = BorderStroke(1.dp, Color(0xFF2B2E36)),
                                         contentPadding = PaddingValues(horizontal = 12.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -515,14 +516,14 @@ fun DashboardScreen(
                 PremiumReveal(delayMillis = 15) {
                     Surface(
                         onClick = onOpenWallet,
-                        shape = RoundedCornerShape(22.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, colors.cardBorder),
-                        tonalElevation = 1.dp,
+                        tonalElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .cherryRedPartialNeonEdge(
-                                cornerRadius = 22.dp,
+                                cornerRadius = 14.dp,
                                 isDark = colors.isDark,
                                 startFraction = 0.12f,
                                 endFraction = 0.44f
@@ -547,15 +548,16 @@ fun DashboardScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    shape = CircleShape,
-                                    color = colors.subtleSurface,
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                                     modifier = Modifier.size(44.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Rounded.AccountBalanceWallet,
                                             contentDescription = tr(language, "Wallet", "Wallet"),
-                                            tint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFE11D48),
+                                            tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -625,7 +627,7 @@ fun DashboardScreen(
                                 ) {
                                     activeAccounts.forEach { acc ->
                                         Surface(
-                                            shape = CircleShape,
+                                            shape = ReUiButtonShape,
                                             color = colors.subtleSurface,
                                             border = BorderStroke(1.dp, colors.cardBorder)
                                         ) {
@@ -675,10 +677,10 @@ fun DashboardScreen(
                         quickItems.forEachIndexed { index, (icon, label, action) ->
                             Surface(
                                 onClick = action,
-                                shape = RoundedCornerShape(18.dp),
+                                shape = MaterialTheme.shapes.large,
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, colors.cardBorder),
-                                tonalElevation = 1.dp,
+                                tonalElevation = 0.dp,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 68.dp)
@@ -690,19 +692,16 @@ fun DashboardScreen(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Surface(
-                                        shape = CircleShape,
+                                        shape = ReUiButtonShape,
                                         color = colors.subtleSurface,
+                                        border = BorderStroke(1.dp, colors.cardBorder),
                                         modifier = Modifier.size(32.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = icon,
                                                 contentDescription = label,
-                                                tint = if (index == 1) {
-                                                    if (colors.isDark) Color(0xFFFB7185) else Color(0xFFE11D48)
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                },
+                                                tint = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.size(17.dp)
                                             )
                                         }
@@ -781,8 +780,9 @@ fun DashboardScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         color = colors.expenseSoft,
+                                        border = BorderStroke(1.dp, colors.expense.copy(alpha = 0.25f)),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -802,8 +802,9 @@ fun DashboardScreen(
                                         }
                                     }
                                     Surface(
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         color = colors.subtleSurface,
+                                        border = BorderStroke(1.dp, colors.cardBorder),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -876,7 +877,7 @@ private fun HeroStatChip(
     val isDark = LocalMengiColors.current.isDark
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(12.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor)
     ) {
@@ -888,7 +889,7 @@ private fun HeroStatChip(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(iconBg),
                 contentAlignment = Alignment.Center
             ) {

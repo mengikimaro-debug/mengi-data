@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -36,11 +37,11 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +75,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.R
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
@@ -220,7 +223,9 @@ fun GlobalSearchSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -254,7 +259,7 @@ fun GlobalSearchSheet(
                     }
                 } else null,
                 singleLine = true,
-                shape = CircleShape,
+                shape = OneUiFieldShape,
                 colors = oneUiTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -282,8 +287,8 @@ fun GlobalSearchSheet(
                             onDismiss()
                             onNavigate(route)
                         },
-                        shape = CircleShape,
-                        color = if (colors.isDark) Color(0xFF1B1E26) else colors.subtleSurface,
+                        shape = ReUiButtonShape,
+                        color = colors.subtleSurface,
                         border = BorderStroke(1.dp, colors.cardBorder)
                     ) {
                         Row(
@@ -294,7 +299,7 @@ fun GlobalSearchSheet(
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = if (route == WalletRoute) (if (colors.isDark) Color(0xFFFB7185) else Color(0xFFE11D48)) else MaterialTheme.colorScheme.onSurface,
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
@@ -324,23 +329,26 @@ fun GlobalSearchSheet(
                     val selected = scope == key
                     Surface(
                         onClick = { scope = key },
-                        shape = CircleShape,
-                        color = when {
-                            selected && colors.isDark -> Color(0xFF3A3F4B)
-                            selected -> Color(0xFF454A56)
-                            colors.isDark -> Color(0xFF16171C)
-                            else -> Color(0xFFFFFFFF)
+                        shape = ReUiButtonShape,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            colors.subtleSurface
                         },
                         border = BorderStroke(
                             1.dp,
-                            if (selected) Color(0xFF5A6070) else colors.cardBorder
+                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else colors.cardBorder
                         )
                     ) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                         )
                     }
@@ -467,18 +475,12 @@ fun PinLockScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = Color(0xFF14151A),
-                border = BorderStroke(1.5.dp, Color(0xFF2E323D)),
-                shadowElevation = 4.dp,
+                border = BorderStroke(1.dp, Color(0xFF2E323D)),
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .size(78.dp)
-                    .cherryRedPartialNeonEdge(
-                        cornerRadius = 24.dp,
-                        isDark = true,
-                        startFraction = 0.08f,
-                        endFraction = 0.42f
-                    )
             ) {
                 Image(
                     painter = painterResource(R.drawable.mengidata_oneui_icon_1795525888393),
@@ -511,13 +513,13 @@ fun PinLockScreen(
                         else -> tr(language, "Ingiza namba ya siri ya tarakimu 4 kufungua", "Enter 4-digit PIN to unlock")
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (isError || !biometricErrorMessage.isNullOrBlank()) Color(0xFFFB7185) else Color(0xFFA8ADB8),
+                    color = if (isError || !biometricErrorMessage.isNullOrBlank()) Color(0xFFC88484) else Color(0xFFA8ADB8),
                     textAlign = TextAlign.Center
                 )
             }
 
             if (pinLockEnabled) {
-                // 4 Security Code Dots (Jet Black & Smoke Grey)
+                // 4 Security Code Dots (Matte ReUI Neutral)
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     repeat(4) { idx ->
                         val filled = idx < entered.length
@@ -527,7 +529,7 @@ fun PinLockScreen(
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        isError -> Color(0xFFF43F5E)
+                                        isError -> Color(0xFFC88484)
                                         filled -> Color(0xFFD0D4DE)
                                         else -> Color(0xFF2B2E38)
                                     }
@@ -621,7 +623,7 @@ fun PinLockScreen(
             } else {
                 // Dedicated Biometric Vault Gate when Biometric Lock is active without a 4-digit PIN
                 Surface(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = OneUiDialogShape,
                     color = Color(0xFF121317),
                     border = BorderStroke(1.dp, Color(0xFF2B2E38)),
                     modifier = Modifier.fillMaxWidth()
@@ -716,22 +718,39 @@ fun PinSetupDialog(
     onDismiss: () -> Unit,
     onSavePin: (String) -> Unit
 ) {
+    val colors = LocalMengiColors.current
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        shape = OneUiDialogShape,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = {
-            Text(
-                if (isChangingExisting) tr(language, "Badili Namba ya Siri", "Change Security PIN")
-                else tr(language, "Weka Namba ya Siri (Tarakimu 4)", "Set 4-Digit Security PIN")
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = OneUiDialogShape,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 390.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = if (isChangingExisting) tr(language, "Badili Namba ya Siri", "Change Security PIN")
+                    else tr(language, "Weka Namba ya Siri (Tarakimu 4)", "Set 4-Digit Security PIN"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Text(
                     text = tr(
                         language,
@@ -764,33 +783,50 @@ fun PinSetupDialog(
                     modifier = Modifier.fillMaxWidth().testTag("pin_setup_confirm_input")
                 )
                 if (error != null) {
-                    Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = error!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                HorizontalDivider(color = colors.cardBorder)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = ReUiButtonShape,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text(tr(language, "Ghairi", "Cancel"), fontWeight = FontWeight.SemiBold)
+                    }
+                    Button(
+                        onClick = {
+                            if (!PinSecurityHelper.isValidPin(pin)) {
+                                error = tr(language, "Weka tarakimu 4 kamili.", "Enter exactly 4 digits.")
+                                return@Button
+                            }
+                            if (pin != confirmPin) {
+                                error = tr(language, "Namba za siri hazilingani.", "PINs do not match.")
+                                return@Button
+                            }
+                            onSavePin(pin)
+                        },
+                        shape = ReUiButtonShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("pin_setup_save_btn")
+                    ) {
+                        Text(tr(language, "Hifadhi Namba ya Siri", "Save PIN"), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (!PinSecurityHelper.isValidPin(pin)) {
-                        error = tr(language, "Weka tarakimu 4 kamili.", "Enter exactly 4 digits.")
-                        return@Button
-                    }
-                    if (pin != confirmPin) {
-                        error = tr(language, "Namba za siri hazilingani.", "PINs do not match.")
-                        return@Button
-                    }
-                    onSavePin(pin)
-                },
-                shape = CircleShape,
-                modifier = Modifier.testTag("pin_setup_save_btn")
-            ) {
-                Text(tr(language, "Hifadhi Namba ya Siri", "Save PIN"))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) {
-                Text(tr(language, "Ghairi", "Cancel"))
-            }
         }
-    )
+    }
 }

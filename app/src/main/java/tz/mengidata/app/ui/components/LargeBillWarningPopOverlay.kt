@@ -86,21 +86,18 @@ fun LargeBillWarningPopOverlay(
             .testTag("large_bill_warning_popup")
     ) {
         val current = popup ?: return@AnimatedVisibility
-        val cardBg = if (colors.isDark) Color(0xFF281E20) else Color(0xFFFDF3F1)
-        val borderCol = if (colors.isDark) Color(0xFF8C4A46) else Color(0xFFD47A72)
         val accentCol = colors.expense
-        val textCol = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFF2B1615)
-        val subCol = if (colors.isDark) Color(0xFFD5B8B5) else Color(0xFF6B3A36)
 
         Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.TopCenter
         ) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = cardBg,
-                border = BorderStroke(1.5.dp, borderCol),
-                shadowElevation = 10.dp,
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
@@ -111,19 +108,20 @@ fun LargeBillWarningPopOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(colors.expenseSoft),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.expenseSoft,
+                            border = BorderStroke(1.dp, accentCol.copy(alpha = 0.35f)),
+                            modifier = Modifier.size(44.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WarningAmber,
-                                contentDescription = tr(language, "Onyo la Bili Kubwa", "Large Bill Warning"),
-                                tint = accentCol,
-                                modifier = Modifier.size(24.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = tr(language, "Onyo la Bili Kubwa", "Large Bill Warning"),
+                                    tint = accentCol,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
 
                         Column(modifier = Modifier.weight(1f)) {
@@ -134,13 +132,13 @@ fun LargeBillWarningPopOverlay(
                                 Text(
                                     text = tr(language, "ONYO: BILI KUBWA", "WARNING: LARGE BILL"),
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = accentCol
                                 )
                                 StatusPill(
                                     text = "3s POP-UP",
-                                    containerColor = colors.warningSoft,
-                                    contentColor = colors.warning
+                                    containerColor = colors.subtleSurface,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Spacer(Modifier.height(2.dp))
@@ -148,7 +146,7 @@ fun LargeBillWarningPopOverlay(
                                 text = "${current.billName} • ${current.amountFormatted}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = textCol,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -159,24 +157,29 @@ fun LargeBillWarningPopOverlay(
                                     "${current.category} exceeds warning limit (${current.thresholdFormatted})"
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = subCol,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        IconButton(
+                        Surface(
                             onClick = onDismiss,
+                            shape = ReUiButtonShape,
+                            color = colors.subtleSurface,
+                            border = BorderStroke(1.dp, colors.cardBorder),
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(38.dp)
                                 .testTag("dismiss_large_bill_warning_btn")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = tr(language, "Funga onyo", "Dismiss warning"),
-                                tint = subCol,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = tr(language, "Funga onyo", "Dismiss warning"),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
 
@@ -184,11 +187,11 @@ fun LargeBillWarningPopOverlay(
                     LinearProgressIndicator(
                         progress = { progress.value },
                         color = accentCol,
-                        trackColor = colors.cardBorder,
+                        trackColor = colors.subtleSurface,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(CircleShape)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
                     )
                 }
             }

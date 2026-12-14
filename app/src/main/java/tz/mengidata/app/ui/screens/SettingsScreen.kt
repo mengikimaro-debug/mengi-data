@@ -319,16 +319,16 @@ fun SettingsScreen(
                                             tr(language, "Kagua DB", "Check DB")
                                         },
                                         containerColor = Color(0xFF1A1D24),
-                                        contentColor = if (systemHealth.dbIntegrityOk) Color(0xFFD2D8E4) else Color(0xFFFB7185)
+                                        contentColor = if (systemHealth.dbIntegrityOk) Color(0xFFD2D8E4) else Color(0xFFC88484)
                                     )
                                 }
 
                                 AnimatedMetricProgressBar(
                                     targetFraction = healthScore / 100f,
                                     trackColor = Color(0xFF0A0B0E),
-                                    fillColor = if (healthScore >= 80) Color(0xFF9EA6B8) else Color(0xFFFB7185),
+                                    fillColor = if (healthScore >= 80) Color(0xFF9EA6B8) else Color(0xFFC88484),
                                     height = 8.dp,
-                                    shimmerHighlight = healthScore > 0
+                                    shimmerHighlight = false
                                 )
 
                                 Row(
@@ -354,7 +354,7 @@ fun SettingsScreen(
                                                 text = if (securityActive) tr(language, "Imelindwa", "Shield On") else tr(language, "Wazi", "Basic"),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (securityActive) Color(0xFFFFFFFF) else Color(0xFFFB7185)
+                                                color = if (securityActive) Color(0xFFFFFFFF) else Color(0xFFC88484)
                                             )
                                         }
                                     }
@@ -413,9 +413,9 @@ fun SettingsScreen(
                                     Button(
                                         onClick = onOptimizeSystemNow,
                                         enabled = !isOptimizingPerformance,
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF454A56),
+                                            containerColor = Color(0xFF4A4E5A),
                                             contentColor = Color(0xFFFFFFFF)
                                         ),
                                         modifier = Modifier
@@ -442,12 +442,12 @@ fun SettingsScreen(
                                     FilledTonalButton(
                                         onClick = onReconcileLedger,
                                         enabled = !isOptimizingPerformance,
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = Color(0xFF1D2028),
-                                            contentColor = Color(0xFFE8ECF4)
+                                            containerColor = Color(0xFF1C1E24),
+                                            contentColor = Color(0xFFF0F0F2)
                                         ),
-                                        border = BorderStroke(1.dp, Color(0xFF343946)),
+                                        border = BorderStroke(1.dp, Color(0xFF2E313B)),
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
@@ -504,7 +504,7 @@ fun SettingsScreen(
                                             Icon(
                                                 imageVector = if (dbOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                                                 contentDescription = null,
-                                                tint = if (dbOk) Color(0xFF6EE7B7) else Color(0xFFFBBF24),
+                                                tint = if (dbOk) Color(0xFF7AA692) else Color(0xFFC4A676),
                                                 modifier = Modifier.size(17.dp)
                                             )
                                             Column(modifier = Modifier.weight(1f)) {

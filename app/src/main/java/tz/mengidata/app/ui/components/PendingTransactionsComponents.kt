@@ -137,10 +137,10 @@ fun PendingTransactionsSummaryCard(
     val outgoingAccent = Color(0xFFFCA5A5)
 
     Surface(
-        shape = RoundedCornerShape(26.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = colors.heroStart,
         border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
-        shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("pending_txns_summary_card")
@@ -183,7 +183,7 @@ fun PendingTransactionsSummaryCard(
                             Icon(
                                 imageVector = Icons.Rounded.Schedule,
                                 contentDescription = null,
-                                tint = if (overdueCount > 0) Color(0xFFF43F5E) else heroInkPrimary,
+                                tint = if (overdueCount > 0) Color(0xFFC88484) else heroInkPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -207,10 +207,10 @@ fun PendingTransactionsSummaryCard(
                     }
                     Surface(
                         shape = CircleShape,
-                        color = if (overdueCount > 0) Color(0xFF4C1120) else Color.White.copy(alpha = 0.14f),
+                        color = if (overdueCount > 0) Color(0xFF2B1C1D) else Color.White.copy(alpha = 0.10f),
                         border = BorderStroke(
                             1.dp,
-                            if (overdueCount > 0) Color(0xFFF43F5E).copy(alpha = 0.65f) else heroTileBorder
+                            if (overdueCount > 0) Color(0xFFC88484).copy(alpha = 0.45f) else heroTileBorder
                         )
                     ) {
                         Text(
@@ -550,7 +550,7 @@ private fun PendingConversationListRow(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
@@ -863,11 +863,11 @@ fun PendingTransactionDetailPopup(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, colors.cardBorder),
             tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .widthIn(max = 440.dp)
@@ -889,7 +889,7 @@ fun PendingTransactionDetailPopup(
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(statusBg),
                         contentAlignment = Alignment.Center
                     ) {
@@ -924,7 +924,7 @@ fun PendingTransactionDetailPopup(
                     }
                     Surface(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         color = colors.subtleSurface,
                         border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier
@@ -944,7 +944,7 @@ fun PendingTransactionDetailPopup(
 
                 // Crisp Status & Payment Breakdown Card
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = colors.subtleSurface,
                     border = BorderStroke(1.dp, colors.cardBorder),
                     modifier = Modifier
@@ -1096,7 +1096,7 @@ fun PendingTransactionDetailPopup(
 
                 // Contact & Details Card (Simu, Eneo, Maelezo, Kundi)
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = colors.subtleSurface,
                     border = BorderStroke(1.dp, colors.cardBorder),
                     modifier = Modifier
@@ -1242,7 +1242,7 @@ fun PendingTransactionDetailPopup(
                     if (!item.isFullyPaid) {
                         OutlinedButton(
                             onClick = onRecordPayment,
-                            shape = CircleShape,
+                            shape = ReUiButtonShape,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             modifier = Modifier
@@ -1268,7 +1268,7 @@ fun PendingTransactionDetailPopup(
 
                     Button(
                         onClick = onCompleteToLedger,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1302,7 +1302,7 @@ fun PendingTransactionDetailPopup(
                 ) {
                     FilledTonalButton(
                         onClick = onEdit,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -1324,7 +1324,7 @@ fun PendingTransactionDetailPopup(
 
                     OutlinedButton(
                         onClick = onDelete,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         border = BorderStroke(1.dp, colors.expense.copy(alpha = 0.5f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.expense),
                         modifier = Modifier
@@ -1384,10 +1384,10 @@ fun PendingPaymentUpdateSheet(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
@@ -1415,7 +1415,7 @@ fun PendingPaymentUpdateSheet(
                     )
                     Surface(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         color = colors.subtleSurface,
                         border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier.size(48.dp)
@@ -1542,7 +1542,7 @@ fun PendingPaymentUpdateSheet(
                                         addedPaymentText = FormatUtils.formatEditableAmount(quickVal, currency)
                                         errorText = null
                                     },
-                                    shape = CircleShape,
+                                    shape = ReUiButtonShape,
                                     label = {
                                         Text(
                                             text = "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
@@ -1561,7 +1561,7 @@ fun PendingPaymentUpdateSheet(
 
                     if (addedAmount > 0.0) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = if (projectedRemaining <= 0.005) colors.incomeSoft else colors.warningSoft,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1602,7 +1602,7 @@ fun PendingPaymentUpdateSheet(
                             }
                             onRecordPartialPayment(addedAmount)
                         },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1618,7 +1618,7 @@ fun PendingPaymentUpdateSheet(
 
                     FilledTonalButton(
                         onClick = onMarkFullyPaid,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1781,10 +1781,10 @@ fun PendingTransactionEditorSheet(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
@@ -1817,7 +1817,7 @@ fun PendingTransactionEditorSheet(
                     )
                     Surface(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         color = colors.subtleSurface,
                         border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier
@@ -2094,7 +2094,7 @@ fun PendingTransactionEditorSheet(
                                             paidAmountText = FormatUtils.formatEditableAmount(quickVal, currency)
                                             errorText = null
                                         },
-                                        shape = CircleShape,
+                                        shape = ReUiButtonShape,
                                         label = {
                                             Text(
                                                 "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
@@ -2176,7 +2176,7 @@ fun PendingTransactionEditorSheet(
                             val selectedMethod = FormatUtils.samePaymentMethod(method, m)
                             Surface(
                                 onClick = { method = m },
-                                shape = CircleShape,
+                                shape = ReUiButtonShape,
                                 color = if (selectedMethod) MaterialTheme.colorScheme.primary else colors.subtleSurface,
                                 border = BorderStroke(
                                     1.dp,
@@ -2217,7 +2217,7 @@ fun PendingTransactionEditorSheet(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -2286,7 +2286,7 @@ fun PendingTransactionEditorSheet(
                             )
                         },
                         enabled = true,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1.4f)

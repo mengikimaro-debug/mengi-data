@@ -88,7 +88,9 @@ fun AboutAppSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -126,7 +128,7 @@ fun AboutAppSheet(
 
             // Matte Brand Hero Card
             Surface(
-                shape = RoundedCornerShape(26.dp),
+                shape = OneUiDialogShape,
                 color = colors.heroStart,
                 border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
                 modifier = Modifier
@@ -182,7 +184,7 @@ fun AboutAppSheet(
                                     )
                                     Surface(
                                         color = Color(0xFF3E424E),
-                                        shape = CircleShape
+                                        shape = ReUiButtonShape
                                     ) {
                                         Text(
                                             text = "v${BuildConfig.VERSION_NAME}",
@@ -258,6 +260,16 @@ fun AboutAppSheet(
                     }
 
                     val highlights = listOf(
+                        tr(
+                            language,
+                            "Toleo Jipya v9.2 ReUI Kamili & Pop-View Zote: Dirisha zote za pop-up, dialog, bottom sheet, menyu kunjuzi, arifa, kituo cha masasisho, na kadi za skrini zote sasa zinatumia muundo mmoja wa Matte ReUI wenye mipaka nadhifu bila mng'ao",
+                            "New Version v9.2 Full Matte ReUI & Unified Pop-Views: Every pop-up, dialog, bottom sheet, dropdown menu, warning banner, update console, and screen card now shares one crisp, flat Matte ReUI design system with zero glow"
+                        ),
+                        tr(
+                            language,
+                            "Mfumo wa ReUI Matte (Jet Black 60% · Smoke Grey 30% · Cherry Red 10%): Muonekano tulivu wa ReUI bila mng'ao kwenye kurasa zote — mandhari ya Jet Black, vitufe/vichupo/mipaka ya Matte Smoke Grey na viashiria vidogo vya Matte Cherry Red",
+                            "App-Wide Matte ReUI (60% Jet Black · 30% Smoke Grey · 10% Cherry Red): Flat, zero-glow ReUI system across every screen — Jet Black canvas & cards, Matte Smoke Grey buttons, active tabs, and borders, with subtle 10% Matte Cherry Red accents"
+                        ),
                         tr(
                             language,
                             "Toleo la v9.1 Hesabu Halisi & Lipa Namba Sahihi: Usahihi kamili wa hesabu za Pesa Iliyoingia na Iliyotoka (ukiondoa marudio ya transfer/akiba/malipo ya ndani), viwango halisi vya Tanzania vya Lipa Namba (BURE TSh 0 kwa malipo ya bidhaa na ada rasmi za Wakala kwa kutoa pesa), na kitufe cha 'Weka Ada Halisi' cha kuandika ada halisi kutoka SMS",
@@ -415,7 +427,7 @@ fun AboutAppSheet(
                             val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse(FOUNDER_WHATSAPP_URL))
                             runCatching { context.startActivity(waIntent) }
                         },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.income,
                             contentColor = Color.White
@@ -444,7 +456,7 @@ fun AboutAppSheet(
                             val callIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$FOUNDER_PHONE_E164"))
                             runCatching { context.startActivity(callIntent) }
                         },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -558,7 +570,7 @@ fun AboutAppSheet(
 
                 OutlinedButton(
                     onClick = onCopyCopyrightCertificate,
-                    shape = CircleShape,
+                    shape = ReUiButtonShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)

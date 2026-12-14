@@ -125,11 +125,14 @@ import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.MengiCard
+import tz.mengidata.app.ui.components.OneUiDialogShape
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiFloatingFab
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiSheetShape
+import tz.mengidata.app.ui.components.ReUiButtonShape
+import tz.mengidata.app.ui.components.ReUiDropdownShape
 import tz.mengidata.app.ui.components.PastMonthSelectorRow
 import tz.mengidata.app.ui.components.PendingPaymentUpdateSheet
 import tz.mengidata.app.ui.components.PendingTransactionEditorSheet
@@ -440,7 +443,7 @@ fun TransactionsScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.PictureAsPdf,
                                             contentDescription = tr(language, "Pakua Taarifa PDF", "Export Statement PDF"),
-                                            tint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFC41438),
+                                            tint = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -633,11 +636,7 @@ fun TransactionsScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Category,
                                         contentDescription = null,
-                                        tint = if (pendingCategoryFilter != null) {
-                                            if (colors.isDark) Color(0xFFFB7185) else Color(0xFFF43F5E)
-                                        } else {
-                                            catFg
-                                        },
+                                        tint = catFg,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
@@ -677,7 +676,7 @@ fun TransactionsScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
-                                            tint = if (colors.isDark) Color(0xFFFB7185) else Color(0xFFC41438),
+                                            tint = colors.expense,
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
@@ -855,7 +854,7 @@ fun TransactionsScreen(
                                     )
                                     LedgerHeroStatTile(
                                         icon = Icons.Rounded.ArrowUpward,
-                                        iconTint = if (colors.isDark) Color(0xFFF43F5E) else Color(0xFFFB7185),
+                                        iconTint = Color(0xFFC88484),
                                         label = tr(language, "Kimetumika", "Money Spent"),
                                         value = "-" + FormatUtils.formatMoney(totalOut, currency),
                                         valueColor = Color(0xFFF3F4F6),
@@ -1101,11 +1100,7 @@ fun TransactionsScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Category,
                                         contentDescription = null,
-                                        tint = if (categoryFilter != null) {
-                                            if (colors.isDark) Color(0xFFFB7185) else Color(0xFFF43F5E)
-                                        } else {
-                                            catPillFg
-                                        },
+                                        tint = catPillFg,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
@@ -1147,7 +1142,7 @@ fun TransactionsScreen(
                                         Icon(
                                             Icons.Rounded.Close,
                                             contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
-                                            tint = if (colors.isDark) Color(0xFFFB7185) else Color(0xFFC41438),
+                                            tint = colors.expense,
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
@@ -1722,7 +1717,7 @@ private fun LedgerTransactionRow(
         isHousehold -> bColors.dot
         isSavings -> colors.savings
         txn.isIncome -> if (colors.isDark) Color(0xFFD6DCE8) else Color(0xFF2B2F3A)
-        else -> if (colors.isDark) Color(0xFFFB7185) else Color(0xFFC41438)
+        else -> colors.expense
     }
     val amountColor = when {
         txn.isIncome -> colors.income
@@ -1884,7 +1879,10 @@ private fun LedgerTransactionRow(
             DropdownMenu(
                 expanded = showMenu,
                 onDismissRequest = { showMenu = false },
-                containerColor = MaterialTheme.colorScheme.surface
+                shape = ReUiDropdownShape,
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                border = BorderStroke(1.dp, LocalMengiColors.current.cardBorder)
             ) {
                 DropdownMenuItem(
                     text = { Text(tr(language, "Hariri Muamala", "Edit Transaction")) },
@@ -2071,9 +2069,10 @@ private fun TransactionEditorSheet(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
@@ -2184,7 +2183,7 @@ private fun TransactionEditorSheet(
                             FilterChip(
                                 selected = !isPendingEntry,
                                 onClick = { isPendingEntry = false },
-                                shape = CircleShape,
+                                shape = ReUiButtonShape,
                                 label = {
                                     Text(
                                         text = tr(language, "Imekamilika", "Completed"),
@@ -2200,7 +2199,7 @@ private fun TransactionEditorSheet(
                             FilterChip(
                                 selected = isPendingEntry,
                                 onClick = { isPendingEntry = true },
-                                shape = CircleShape,
+                                shape = ReUiButtonShape,
                                 label = {
                                     Text(
                                         text = if (type == "income") {
@@ -2481,7 +2480,7 @@ private fun TransactionEditorSheet(
                                         feeText = ""
                                     }
                                 },
-                                shape = CircleShape,
+                                shape = ReUiButtonShape,
                                 color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
                                 border = BorderStroke(
                                     0.8.dp,
@@ -2613,7 +2612,7 @@ private fun TransactionEditorSheet(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -2709,7 +2708,7 @@ private fun TransactionEditorSheet(
                             }
                         },
                         enabled = true,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1.4f)

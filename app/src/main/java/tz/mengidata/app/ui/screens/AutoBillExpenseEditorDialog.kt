@@ -53,7 +53,9 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.CompactCategoryPickerField
+import tz.mengidata.app.ui.components.OneUiDialogShape
 import tz.mengidata.app.ui.components.OneUiFieldShape
+import tz.mengidata.app.ui.components.ReUiButtonShape
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
@@ -131,9 +133,10 @@ internal fun AutoBillExpenseEditorDialog(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
@@ -312,7 +315,7 @@ internal fun AutoBillExpenseEditorDialog(
                             val selectedMethod = FormatUtils.samePaymentMethod(method, m)
                             Surface(
                                 onClick = { method = m },
-                                shape = CircleShape,
+                                shape = ReUiButtonShape,
                                 color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
                                 border = BorderStroke(
                                     0.8.dp,
@@ -362,7 +365,7 @@ internal fun AutoBillExpenseEditorDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -415,7 +418,7 @@ internal fun AutoBillExpenseEditorDialog(
                                 targetTab
                             )
                         },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1.35f)

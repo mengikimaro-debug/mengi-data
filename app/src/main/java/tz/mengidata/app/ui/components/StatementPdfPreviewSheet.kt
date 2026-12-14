@@ -226,8 +226,9 @@ fun StatementPdfPreviewDialog(
 
             Surface(
                 color = MaterialTheme.colorScheme.background,
-                shape = if (isDesktopOrWide) RoundedCornerShape(22.dp) else RoundedCornerShape(0.dp),
+                shape = if (isDesktopOrWide) OneUiDialogShape else RoundedCornerShape(0.dp),
                 border = if (isDesktopOrWide) BorderStroke(1.dp, colors.cardBorder) else null,
+                tonalElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(if (isDesktopOrWide) 16.dp else 0.dp)
@@ -237,7 +238,7 @@ fun StatementPdfPreviewDialog(
                     // ==================== 1. TOP ADAPTIVE HEADER BAR ====================
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 2.dp,
+                        tonalElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(

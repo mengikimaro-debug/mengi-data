@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.TableChart
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -97,6 +96,8 @@ import tz.mengidata.app.ui.components.OneUiFloatingFab
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSheetShape
 import tz.mengidata.app.ui.components.PremiumReveal
+import tz.mengidata.app.ui.components.ReUiButtonShape
+import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
@@ -344,41 +345,75 @@ fun HubScreen(
     blockedDeleteGoal?.let { goal ->
         val summary = summaryByGoalId[goal.id]
             ?: SavingsRecordEngine.summarizeGoalHistory(goal, savingsLogs)
-        AlertDialog(
+        val colors = LocalMengiColors.current
+        Dialog(
             onDismissRequest = { blockedDeleteGoal = null },
-            shape = OneUiDialogShape,
-            title = {
-                Text(
-                    tr(language, "Rekodi za Akiba Zinalindwa", "Savings Records Protected"),
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    tr(
-                        language,
-                        "Kwenye akiba, rekodi za nyuma (${summary.recordCount}) za \"${goal.title}\" lazima zibaki hadi lengo la ${FormatUtils.formatMoney(goal.targetAmount, currency)} litakapokamilika. Bado ${FormatUtils.formatMoney(summary.remainingAmount, currency)}.",
-                        "Past savings records (${summary.recordCount}) for \"${goal.title}\" must remain until the goal target of ${FormatUtils.formatMoney(goal.targetAmount, currency)} is completed. ${FormatUtils.formatMoney(summary.remainingAmount, currency)} remaining."
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        blockedDeleteGoal = null
-                        logsGoalId = goal.id
-                    },
-                    modifier = Modifier.testTag("blocked_delete_view_history_btn")
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 390.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(tr(language, "Angalia Rekodi", "View Records"))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { blockedDeleteGoal = null }) {
-                    Text(tr(language, "Sawa", "OK"))
+                    Text(
+                        text = tr(language, "Rekodi za Akiba Zinalindwa", "Savings Records Protected"),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = tr(
+                            language,
+                            "Kwenye akiba, rekodi za nyuma (${summary.recordCount}) za \"${goal.title}\" lazima zibaki hadi lengo la ${FormatUtils.formatMoney(goal.targetAmount, currency)} litakapokamilika. Bado ${FormatUtils.formatMoney(summary.remainingAmount, currency)}.",
+                            "Past savings records (${summary.recordCount}) for \"${goal.title}\" must remain until the goal target of ${FormatUtils.formatMoney(goal.targetAmount, currency)} is completed. ${FormatUtils.formatMoney(summary.remainingAmount, currency)} remaining."
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HorizontalDivider(color = colors.cardBorder)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { blockedDeleteGoal = null },
+                            shape = ReUiButtonShape,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier
+                                .weight(0.85f)
+                                .height(48.dp)
+                        ) {
+                            Text(tr(language, "Sawa", "OK"), fontWeight = FontWeight.SemiBold)
+                        }
+                        Button(
+                            onClick = {
+                                blockedDeleteGoal = null
+                                logsGoalId = goal.id
+                            },
+                            shape = ReUiButtonShape,
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .height(48.dp)
+                                .testTag("blocked_delete_view_history_btn")
+                        ) {
+                            Text(tr(language, "Angalia Rekodi", "View Records"), fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 
     deleteGoalId?.let { id ->
@@ -911,9 +946,10 @@ private fun SavingsGoalEditorSheet(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1064,7 +1100,7 @@ private fun SavingsGoalEditorSheet(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(0.9f)
@@ -1106,7 +1142,7 @@ private fun SavingsGoalEditorSheet(
                             )
                         },
                         enabled = cleanCandidateTitle.length >= 2,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1.3f)
@@ -1152,9 +1188,10 @@ private fun SavingsTransactionDialog(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1227,7 +1264,7 @@ private fun SavingsTransactionDialog(
                                     val current = amountText.toDoubleOrNull()?.toLong() ?: 0L
                                     amountText = (current + preset).toString()
                                 },
-                                shape = CircleShape,
+                                shape = ReUiButtonShape,
                                 color = colors.savingsSoft
                             ) {
                                 Text(
@@ -1273,7 +1310,7 @@ private fun SavingsTransactionDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(0.9f)
@@ -1287,7 +1324,7 @@ private fun SavingsTransactionDialog(
                             val cleanParty = AutoAccountingEngine.stripSlashTag(partyName)
                             if (amt > 0.0) onSubmit(amt, note.trim(), cleanParty)
                         },
-                        shape = CircleShape,
+                        shape = ReUiButtonShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1.2f)
@@ -1322,7 +1359,9 @@ private fun SavingsHistorySheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        dragHandle = { ReUiSheetDragHandle() }
     ) {
         LazyColumn(
             modifier = Modifier

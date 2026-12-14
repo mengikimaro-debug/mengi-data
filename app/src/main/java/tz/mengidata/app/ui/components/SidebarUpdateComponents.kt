@@ -170,11 +170,11 @@ fun SidebarUpdateNavItem(
                 }
                 Surface(
                     color = pillBg,
-                    shape = CircleShape
+                    shape = RoundedCornerShape(6.dp)
                 ) {
                     if (isCheckingOrVerifying) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(
@@ -187,15 +187,15 @@ fun SidebarUpdateNavItem(
                         Text(
                             text = pillText,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = pillFg,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
                         )
                     }
                 }
             }
         },
-        shape = CircleShape,
+        shape = RoundedCornerShape(8.dp),
         colors = itemColors,
         modifier = modifier
             .padding(vertical = 2.dp)
@@ -350,10 +350,10 @@ fun UpdateScreen(
                         // Centered App Squircle Emblem with Floating Status Badge
                         Box(contentAlignment = Alignment.BottomEnd) {
                             Surface(
-                                shape = RoundedCornerShape(28.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = colors.heroStart,
-                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                                shadowElevation = if (colors.isDark) 0.dp else 6.dp,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shadowElevation = 0.dp,
                                 modifier = Modifier.size(92.dp)
                             ) {
                                 Image(

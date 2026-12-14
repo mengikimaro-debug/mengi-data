@@ -915,7 +915,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                             ) { data ->
                                 Snackbar(
                                     snackbarData = data,
-                                    shape = CircleShape,
+                                    shape = RoundedCornerShape(10.dp),
                                     containerColor = MaterialTheme.colorScheme.inverseSurface,
                                     contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                                     actionColor = MaterialTheme.colorScheme.inversePrimary
@@ -923,14 +923,15 @@ fun MengiApp(viewModel: MengiViewModel) {
                             }
                         },
                         topBar = {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                             CenterAlignedTopAppBar(
-                                expandedHeight = 48.dp,
+                                expandedHeight = 52.dp,
                                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                                    containerColor = MaterialTheme.colorScheme.background,
-                                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    titleContentColor = MaterialTheme.colorScheme.onSurface
                                 ),
                                 navigationIcon = {
-                                    Box(modifier = Modifier.padding(start = 4.dp)) {
+                                    Box(modifier = Modifier.padding(start = 6.dp)) {
                                         IconButton(
                                             onClick = {
                                                 if (isSecondaryFullScreen) {
@@ -942,10 +943,11 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             modifier = Modifier.testTag(if (isSecondaryFullScreen) "settings_back_btn" else "open_sidebar_btn")
                                         ) {
                                             Surface(
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                tonalElevation = 2.dp,
-                                                modifier = Modifier.size(34.dp)
+                                                shape = RoundedCornerShape(9.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                border = BorderStroke(1.dp, colors.cardBorder),
+                                                tonalElevation = 0.dp,
+                                                modifier = Modifier.size(36.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     AnimatedContent(
@@ -953,10 +955,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                         transitionSpec = {
                                                             if (devicePerformance.animationScale > 0.01f) {
                                                                 (fadeIn(tween(200, easing = MengiMotion.EmphasizedDecelerate)) +
-                                                                    scaleIn(initialScale = 0.82f, animationSpec = tween(200, easing = MengiMotion.EmphasizedDecelerate)))
+                                                                    scaleIn(initialScale = 0.86f, animationSpec = tween(200, easing = MengiMotion.EmphasizedDecelerate)))
                                                                     .togetherWith(
                                                                         fadeOut(tween(140, easing = MengiMotion.EmphasizedAccelerate)) +
-                                                                            scaleOut(targetScale = 0.82f, animationSpec = tween(140, easing = MengiMotion.EmphasizedAccelerate))
+                                                                            scaleOut(targetScale = 0.86f, animationSpec = tween(140, easing = MengiMotion.EmphasizedAccelerate))
                                                                     )
                                                             } else {
                                                                 EnterTransition.None togetherWith ExitTransition.None
@@ -972,7 +974,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                                 tr(language, "Fungua menyu", "Open menu")
                                                             },
                                                             tint = MaterialTheme.colorScheme.onSurface,
-                                                            modifier = Modifier.size(17.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                     }
                                                 }
@@ -1086,22 +1088,30 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 modifier = Modifier.testTag("topbar_privacy_toggle_btn")
                                             ) {
                                                 Surface(
-                                                    shape = CircleShape,
+                                                    shape = RoundedCornerShape(9.dp),
                                                     color = if (privacyMaskEnabled) {
                                                         MaterialTheme.colorScheme.primaryContainer
                                                     } else {
-                                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                                        MaterialTheme.colorScheme.surfaceContainerLow
                                                     },
-                                                    tonalElevation = 2.dp,
-                                                    modifier = Modifier.size(34.dp)
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (privacyMaskEnabled) {
+                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                                        } else {
+                                                            colors.cardBorder
+                                                        }
+                                                    ),
+                                                    tonalElevation = 0.dp,
+                                                    modifier = Modifier.size(36.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         AnimatedContent(
                                                             targetState = privacyMaskEnabled,
                                                             transitionSpec = {
                                                                 if (devicePerformance.animationScale > 0.01f) {
-                                                                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.8f, animationSpec = tween(180)))
-                                                                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.8f, animationSpec = tween(120)))
+                                                                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.84f, animationSpec = tween(180)))
+                                                                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.84f, animationSpec = tween(120)))
                                                                 } else {
                                                                     EnterTransition.None togetherWith ExitTransition.None
                                                                 }
@@ -1123,10 +1133,11 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 modifier = Modifier.testTag("topbar_global_search_btn")
                                             ) {
                                                 Surface(
-                                                    shape = CircleShape,
-                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                    tonalElevation = 2.dp,
-                                                    modifier = Modifier.size(34.dp)
+                                                    shape = RoundedCornerShape(9.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                                    tonalElevation = 0.dp,
+                                                    modifier = Modifier.size(36.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Icon(
@@ -1142,6 +1153,11 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     }
                                 }
                             )
+                            androidx.compose.material3.HorizontalDivider(
+                                thickness = 1.dp,
+                                color = colors.cardBorder
+                            )
+                            }
                         }
                     ) { innerPadding ->
                         Row(
@@ -2087,7 +2103,7 @@ private fun UnauthorizedCloneLockScreen(
                 Icon(
                     imageVector = Icons.Rounded.Copyright,
                     contentDescription = null,
-                    tint = Color(0xFFF43F5E),
+                    tint = Color(0xFFC88484),
                     modifier = Modifier.size(44.dp)
                 )
                 Text(
@@ -2113,7 +2129,7 @@ private fun UnauthorizedCloneLockScreen(
                     text = CopyrightVault.shortNotice(language),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFFB7185),
+                    color = Color(0xFFC88484),
                     textAlign = TextAlign.Center
                 )
             }
