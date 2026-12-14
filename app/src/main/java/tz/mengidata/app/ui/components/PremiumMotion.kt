@@ -210,7 +210,7 @@ fun AnimatedMoneyText(
 }
 
 /**
- * Calm matte status dot (zero glowing halo or strobe).
+ * Serene status dot with calm ambient halo (respects device animation scale).
  */
 @Composable
 fun PulsingStatusDot(
@@ -218,15 +218,31 @@ fun PulsingStatusDot(
     size: Dp = 9.dp,
     modifier: Modifier = Modifier
 ) {
+    val perf = LocalDevicePerformance.current
+    val active = perf.animationScale > 0.01f
+    val pulse by if (active) {
+        rememberInfiniteTransition(label = "status_dot_pulse").animateFloat(
+            initialValue = 0.72f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "status_dot_alpha"
+        )
+    } else {
+        remember { mutableStateOf(0.85f) }
+    }
     Canvas(modifier = modifier.size(size * 1.6f)) {
         if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
         val coreRadius = (size.toPx() / 2f).coerceAtLeast(0.5f)
+        drawCircle(color = color.copy(alpha = 0.22f * pulse), radius = coreRadius * 1.45f)
         drawCircle(color = color, radius = coreRadius)
     }
 }
 
 /**
- * Calm matte Cherry Red ReUI indicator dot (zero neon glow, zero pulsing waves).
+ * Serene Cherry Red indicator dot with ultra-thin ambient glow.
  */
 @Composable
 fun AnimatedCherryPulseDot(
@@ -234,10 +250,26 @@ fun AnimatedCherryPulseDot(
     isDark: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val core = if (isDark) Color(0xFFDC4F5F) else Color(0xFF9E1B32)
-    Canvas(modifier = modifier.size(size * 1.5f)) {
+    val perf = LocalDevicePerformance.current
+    val active = perf.animationScale > 0.01f
+    val pulse by if (active) {
+        rememberInfiniteTransition(label = "cherry_dot_pulse").animateFloat(
+            initialValue = 0.65f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "cherry_dot_alpha"
+        )
+    } else {
+        remember { mutableStateOf(0.85f) }
+    }
+    val core = if (isDark) Color(0xFFE11D48) else Color(0xFFC81D3E)
+    Canvas(modifier = modifier.size(size * 1.6f)) {
         if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
         val coreR = (size.toPx() / 2f).coerceAtLeast(0.5f)
+        drawCircle(color = core.copy(alpha = 0.24f * pulse), radius = coreR * 1.48f)
         drawCircle(color = core, radius = coreR)
     }
 }

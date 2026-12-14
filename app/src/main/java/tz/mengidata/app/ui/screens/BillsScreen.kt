@@ -818,8 +818,8 @@ internal fun BillScopeSegmentedSwitcher(
     val personalColors = bucketVisualColors(AutoBucket.BILL)
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(22.dp),
+        color = if (colors.isDark) Color(0xFF121419) else Color(0xFFE4DDD1),
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = modifier.fillMaxWidth()
     ) {

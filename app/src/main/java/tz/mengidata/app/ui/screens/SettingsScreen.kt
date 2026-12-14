@@ -413,7 +413,7 @@ fun SettingsScreen(
                                     Button(
                                         onClick = onOptimizeSystemNow,
                                         enabled = !isOptimizingPerformance,
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = Color(0xFF4A4E5A),
                                             contentColor = Color(0xFFFFFFFF)
@@ -442,7 +442,7 @@ fun SettingsScreen(
                                     FilledTonalButton(
                                         onClick = onReconcileLedger,
                                         enabled = !isOptimizingPerformance,
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = Color(0xFF1C1E24),
                                             contentColor = Color(0xFFF0F0F2)

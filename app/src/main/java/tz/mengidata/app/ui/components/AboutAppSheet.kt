@@ -262,13 +262,8 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo Jipya v9.2 ReUI Kamili & Pop-View Zote: Dirisha zote za pop-up, dialog, bottom sheet, menyu kunjuzi, arifa, kituo cha masasisho, na kadi za skrini zote sasa zinatumia muundo mmoja wa Matte ReUI wenye mipaka nadhifu bila mng'ao",
-                            "New Version v9.2 Full Matte ReUI & Unified Pop-Views: Every pop-up, dialog, bottom sheet, dropdown menu, warning banner, update console, and screen card now shares one crisp, flat Matte ReUI design system with zero glow"
-                        ),
-                        tr(
-                            language,
-                            "Mfumo wa ReUI Matte (Jet Black 60% · Smoke Grey 30% · Cherry Red 10%): Muonekano tulivu wa ReUI bila mng'ao kwenye kurasa zote — mandhari ya Jet Black, vitufe/vichupo/mipaka ya Matte Smoke Grey na viashiria vidogo vya Matte Cherry Red",
-                            "App-Wide Matte ReUI (60% Jet Black · 30% Smoke Grey · 10% Cherry Red): Flat, zero-glow ReUI system across every screen — Jet Black canvas & cards, Matte Smoke Grey buttons, active tabs, and borders, with subtle 10% Matte Cherry Red accents"
+                            "Toleo Jipya v9.3 Muonekano Asili wa One UI 8.5 & Android 17: Tumerudisha kikamilifu muonekano wa awali uliopendwa — White Milk 60% (Mwanga) & Jet Black Matte (Giza), Smoke Grey tulivu, mwangaza mwembamba wa Cherry Red unaoteleza robo duara, dock ya kuelea ya capsule na vichupo laini",
+                            "New Version v9.3 Restored Signature One UI 8.5 & Android 17 Design: Full return of the beloved visual identity — 60% White Milk (Light) & Jet Black Matte (Dark), calm Smoke Grey chrome, serene quarter-circle Cherry Red ambient edge, floating capsule dock, and expressive Outfit typography"
                         ),
                         tr(
                             language,

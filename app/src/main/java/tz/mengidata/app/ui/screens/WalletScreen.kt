@@ -325,7 +325,7 @@ fun WalletScreen(
                                 ) {
                                     Button(
                                         onClick = { showDepositSheet = true },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = Color(0xFF4A4E5A),
                                             contentColor = Color(0xFFFFFFFF)
@@ -342,7 +342,7 @@ fun WalletScreen(
                                     }
                                     FilledTonalButton(
                                         onClick = { withdrawSheetMode = WalletWithdrawMode.DEPENDS_PERSONAL },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = Color(0xFF1C1E24),
                                             contentColor = Color(0xFFF0F0F2)
@@ -360,7 +360,7 @@ fun WalletScreen(
                                     }
                                     FilledTonalButton(
                                         onClick = { showTransferSheet = true },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = Color(0xFF15161B),
                                             contentColor = Color(0xFFF0F0F2)

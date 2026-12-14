@@ -42,8 +42,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,8 +71,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -89,37 +97,26 @@ import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.LocalMengiThemeState
 import tz.mengidata.app.viewmodel.PastMonthSummary
+import kotlin.math.PI
+import kotlin.math.sin
 
-// ReUI Shared Shape Tokens (rounded-xl sheet/dialog, rounded-lg inputs/menus/buttons)
-val OneUiSheetShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
-val OneUiDialogShape = RoundedCornerShape(14.dp)
-val OneUiFieldShape = RoundedCornerShape(10.dp)
-val ReUiDropdownShape = RoundedCornerShape(10.dp)
-val ReUiButtonShape = RoundedCornerShape(8.dp)
+// Samsung One UI 8.5 / Android 17 Expressive Shared Shape Tokens
+val OneUiSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+val OneUiDialogShape = RoundedCornerShape(26.dp)
+val OneUiFieldShape = RoundedCornerShape(16.dp)
+val ReUiDropdownShape = RoundedCornerShape(18.dp)
+val ReUiButtonShape = CircleShape
 
 /**
- * Matte ReUI Bottom Sheet Drag Handle (crisp 36x4dp Smoke Grey bar, zero blur/glare).
+ * Standard Material 3 / One UI 8.5 Bottom Sheet Drag Handle pill.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReUiSheetDragHandle(modifier: Modifier = Modifier) {
-    val colors = LocalMengiColors.current
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .width(36.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(
-                    if (colors.isDark) MaterialTheme.colorScheme.outlineVariant
-                    else colors.cardBorder
-                )
-        )
-    }
+    BottomSheetDefaults.DragHandle(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
+    )
 }
 
 @Composable
@@ -134,15 +131,87 @@ fun oneUiTextFieldColors(): TextFieldColors {
 }
 
 /**
- * ReUI Flat Matte Card Edge (zero neon, zero glow, zero sheen).
- * Preserves modifier signature for seamless whole-app compatibility.
+ * Slow Serene Quarter-Circle Neon: ultra-thin Cherry Red ambient filament drifting serenely (20s)
+ * from top-left and fading cleanly toward bottom-right.
  */
 fun Modifier.cherryRedPartialNeonEdge(
     cornerRadius: Dp,
     isDark: Boolean,
     startFraction: Float = 0.06f,
     endFraction: Float = 0.31f
-): Modifier = this
+): Modifier = composed {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val phase by if (animationsActive) {
+        rememberInfiniteTransition(label = "cherry_neon_edge_tx").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 20_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "cherry_neon_phase"
+        )
+    } else {
+        remember { mutableStateOf(0.28f) }
+    }
+    val borderPath = remember { Path() }
+    val segmentOuter = remember { Path() }
+    val segmentCore = remember { Path() }
+    val pathMeasure = remember { PathMeasure() }
+
+    drawWithContent {
+        drawContent()
+        val w = size.width
+        val h = size.height
+        if (!w.isFinite() || !h.isFinite() || w <= 8f || h <= 8f) return@drawWithContent
+
+        val r = cornerRadius.toPx().coerceIn(2f, minOf(w, h) / 2f)
+        borderPath.reset()
+        borderPath.addRoundRect(RoundRect(0f, 0f, w, h, r, r))
+        pathMeasure.setPath(borderPath, true)
+        val totalLen = pathMeasure.length
+        if (!totalLen.isFinite() || totalLen <= 12f) return@drawWithContent
+
+        val span = (endFraction - startFraction).coerceIn(0.14f, 0.34f)
+        val arcLen = totalLen * span
+        val driftStart = ((0.64f + phase) % 1f) * totalLen
+        val driftEnd = driftStart + arcLen
+
+        segmentOuter.reset()
+        if (driftEnd <= totalLen) {
+            pathMeasure.getSegment(driftStart, driftEnd, segmentOuter, true)
+        } else {
+            pathMeasure.getSegment(driftStart, totalLen, segmentOuter, true)
+            pathMeasure.getSegment(0f, driftEnd - totalLen, segmentOuter, true)
+        }
+
+        val coreStart = (driftStart + arcLen * 0.22f) % totalLen
+        val coreLen = arcLen * 0.56f
+        val coreEnd = coreStart + coreLen
+        segmentCore.reset()
+        if (coreEnd <= totalLen) {
+            pathMeasure.getSegment(coreStart, coreEnd, segmentCore, true)
+        } else {
+            pathMeasure.getSegment(coreStart, totalLen, segmentCore, true)
+            pathMeasure.getSegment(0f, coreEnd - totalLen, segmentCore, true)
+        }
+
+        val coreColor = if (isDark) Color(0xFFE11D48) else Color(0xFFC81D3E)
+        val breath = (0.58f + 0.42f * sin(phase * PI).toFloat()).coerceIn(0.25f, 1f)
+
+        drawPath(
+            path = segmentOuter,
+            color = coreColor.copy(alpha = (if (isDark) 0.22f else 0.18f) * breath),
+            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawPath(
+            path = segmentCore,
+            color = coreColor.copy(alpha = (if (isDark) 0.80f else 0.72f) * breath),
+            style = Stroke(width = 1.35.dp.toPx(), cap = StrokeCap.Round)
+        )
+    }
+}
 
 /**
  * ReUI Card Primitive (rounded-xl 14.dp, pure --card surface, crisp 1.dp --border hairline).
@@ -165,8 +234,9 @@ fun MengiCard(
             else -> BorderStroke(1.dp, colors.cardBorder)
         }
     }
-    val shape = MaterialTheme.shapes.large // 14.dp ReUI rounded-xl card
-    val shadow = if (colors.isDark || highContrast) 0.dp else 0.75.dp
+    val shape = MaterialTheme.shapes.large // 26.dp One UI 8.5 expressive squircle card
+    val tonal = if (colors.isDark || highContrast) 0.dp else 1.dp
+    val shadow = if (colors.isDark || highContrast) 0.dp else 2.dp
 
     if (onClick != null) {
         val perf = LocalDevicePerformance.current
@@ -175,7 +245,7 @@ fun MengiCard(
         val cardScale by animateFloatAsState(
             targetValue = if (isPressed && perf.animationScale > 0.01f) 0.985f else 1f,
             animationSpec = if (perf.animationScale <= 0.01f) snap() else MengiMotion.snappySpring(),
-            label = "reui_card_press_scale"
+            label = "oneui_card_press_scale"
         )
         Surface(
             onClick = onClick,
@@ -189,7 +259,7 @@ fun MengiCard(
             shape = shape,
             color = containerColor,
             border = border,
-            tonalElevation = 0.dp,
+            tonalElevation = tonal,
             shadowElevation = shadow
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
@@ -200,7 +270,7 @@ fun MengiCard(
             shape = shape,
             color = containerColor,
             border = border,
-            tonalElevation = 0.dp,
+            tonalElevation = tonal,
             shadowElevation = shadow
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
@@ -264,7 +334,7 @@ fun OneUiScreenHeader(
 }
 
 /**
- * ReUI Segmented TabsList (rounded-lg muted track + elevated rounded-md crisp active thumb).
+ * Samsung One UI 8.5 Segmented Capsule Tabs (pill track + sliding elevated capsule thumb).
  */
 @Composable
 fun OneUiSegmentedTabs(
@@ -280,8 +350,8 @@ fun OneUiSegmentedTabs(
     val animationsActive = perf.animationScale > 0.01f
     val clampedIndex = selectedIndex.coerceIn(0, options.lastIndex)
     val textFgMs = perf.scaledDuration(180)
-    val trackShape = RoundedCornerShape(10.dp)
-    val thumbShape = RoundedCornerShape(8.dp)
+    val trackShape = CircleShape
+    val thumbShape = CircleShape
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -297,19 +367,18 @@ fun OneUiSegmentedTabs(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(3.dp)
+                .padding(4.dp)
         ) {
             val count = options.size.coerceAtLeast(1)
-            val gap = 3.dp
+            val gap = 4.dp
             val totalGap = gap * (count - 1)
             val itemWidth = ((maxWidth - totalGap) / count).coerceAtLeast(1.dp)
             val indicatorOffset by animateDpAsState(
                 targetValue = (itemWidth + gap) * clampedIndex,
                 animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
-                label = "reui_tab_slide"
+                label = "oneui_tab_slide"
             )
 
-            // Crisp Matte Smoke Grey active tab thumb on Jet Black track
             Surface(
                 shape = thumbShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -317,7 +386,7 @@ fun OneUiSegmentedTabs(
                     width = 1.dp,
                     color = if (colors.isDark) Color(0xFF3E424E) else colors.cardBorder
                 ),
-                shadowElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(itemWidth)
@@ -338,7 +407,7 @@ fun OneUiSegmentedTabs(
                     val itemScale by animateFloatAsState(
                         targetValue = if (itemPressed && animationsActive) 0.96f else 1f,
                         animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
-                        label = "reui_tab_scale"
+                        label = "oneui_tab_scale"
                     )
                     val textColor by animateColorAsState(
                         targetValue = if (selected) {
@@ -347,7 +416,7 @@ fun OneUiSegmentedTabs(
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         animationSpec = if (textFgMs == 0) snap() else tween(textFgMs, easing = MengiMotion.StandardEasing),
-                        label = "reui_tab_fg"
+                        label = "oneui_tab_fg"
                     )
                     val tag = testTags.getOrNull(idx)
                     val compactGrid = count >= 4
@@ -376,7 +445,7 @@ fun OneUiSegmentedTabs(
                                 lineHeight = if (compactGrid) 15.sp else 17.sp,
                                 letterSpacing = 0.sp
                             ),
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = textColor,
                             textAlign = TextAlign.Center,
                             maxLines = if (compactGrid) 1 else 2,
@@ -390,7 +459,7 @@ fun OneUiSegmentedTabs(
 }
 
 /**
- * ReUI Floating Dock Navigation Bar (rounded-2xl crisp bordered dock + Cobalt Blue active pill).
+ * Samsung One UI 8.5 Solid Opaque Floating Capsule Bottom Dock.
  */
 data class OneUiNavTab(
     val label: String,
@@ -411,14 +480,14 @@ fun OneUiFloatingNavBar(
     val animationsActive = perf.animationScale > 0.01f
     val dockHorizontalPad = when {
         tabs.size >= 6 -> 8.dp
-        perf.isCompactScreen -> 10.dp
-        else -> 16.dp
+        perf.isCompactScreen -> 12.dp
+        else -> 18.dp
     }
     val isDenseDock = tabs.size >= 6 || perf.isCompactScreen
     val dockColorMs = perf.scaledDuration(180)
     val activeIdx = tabs.indexOfFirst { it.selected }
-    val dockShape = RoundedCornerShape(16.dp)
-    val itemShape = RoundedCornerShape(11.dp)
+    val dockShape = CircleShape
+    val itemShape = CircleShape
 
     Box(
         modifier = modifier
@@ -430,9 +499,9 @@ fun OneUiFloatingNavBar(
         Surface(
             shape = dockShape,
             color = colors.dockSurface,
-            tonalElevation = 0.dp,
+            tonalElevation = if (colors.isDark) 0.dp else 2.dp,
             border = BorderStroke(1.dp, colors.dockBorder),
-            shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+            shadowElevation = if (colors.isDark) 4.dp else 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
@@ -440,7 +509,7 @@ fun OneUiFloatingNavBar(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (isDenseDock) 4.dp else 6.dp, vertical = 5.dp)
+                    .padding(horizontal = if (isDenseDock) 6.dp else 8.dp, vertical = 6.dp)
             ) {
                 val gap = if (isDenseDock) 2.dp else 4.dp
                 val count = tabs.size.coerceAtLeast(1)
@@ -449,15 +518,14 @@ fun OneUiFloatingNavBar(
                 val indicatorOffset by animateDpAsState(
                     targetValue = (slotWidth + gap) * targetSlot,
                     animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
-                    label = "reui_dock_sliding_pill"
+                    label = "oneui_dock_sliding_pill"
                 )
                 val indicatorAlpha by animateFloatAsState(
                     targetValue = if (activeIdx >= 0) 1f else 0f,
                     animationSpec = if (!animationsActive) snap() else tween(160),
-                    label = "reui_dock_pill_alpha"
+                    label = "oneui_dock_pill_alpha"
                 )
 
-                // Matte Smoke Grey active indicator box on Jet Black dock
                 Surface(
                     shape = itemShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -487,7 +555,7 @@ fun OneUiFloatingNavBar(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             animationSpec = if (dockColorMs == 0) snap() else tween(dockColorMs, easing = MengiMotion.StandardEasing),
-                            label = "reui_dock_fg"
+                            label = "oneui_dock_fg"
                         )
                         val iconScale by animateFloatAsState(
                             targetValue = when {
@@ -496,7 +564,7 @@ fun OneUiFloatingNavBar(
                                 else -> 1f
                             },
                             animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
-                            label = "reui_dock_icon_scale"
+                            label = "oneui_dock_icon_scale"
                         )
 
                         Box(
@@ -509,7 +577,7 @@ fun OneUiFloatingNavBar(
                                     indication = null,
                                     onClick = tab.onClick
                                 )
-                                .padding(vertical = 6.dp, horizontal = 2.dp)
+                                .padding(vertical = 6.dp, horizontal = 4.dp)
                                 .testTag(tab.testTag),
                             contentAlignment = Alignment.Center
                         ) {
@@ -534,24 +602,12 @@ fun OneUiFloatingNavBar(
                                         fontSize = if (isDenseDock) 10.sp else 11.sp,
                                         letterSpacing = 0.sp
                                     ),
-                                    fontWeight = if (tab.selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontWeight = if (tab.selected) FontWeight.Bold else FontWeight.Medium,
                                     color = contentColor,
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
-                                )
-                                val barWidth by animateDpAsState(
-                                    targetValue = if (tab.selected) 16.dp else 0.dp,
-                                    animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
-                                    label = "reui_dock_bar_w"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .width(barWidth)
-                                        .height(2.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
                                 )
                             }
                         }
@@ -563,7 +619,7 @@ fun OneUiFloatingNavBar(
 }
 
 /**
- * ReUI Primary Action FAB (rounded-xl 12.dp Cobalt Blue button with crisp border & tactile spring).
+ * Samsung One UI 8.5 / Android 17 Expressive Floating Action Button.
  */
 @Composable
 fun OneUiFloatingFab(
@@ -583,31 +639,30 @@ fun OneUiFloatingFab(
     val mountScale by animateFloatAsState(
         targetValue = if (fabMounted) 1f else 0.80f,
         animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
-        label = "reui_fab_mount"
+        label = "oneui_fab_mount"
     )
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed && animationsActive) 0.90f else 1f,
         animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
-        label = "reui_fab_scale"
+        label = "oneui_fab_scale"
     )
     val scale = mountScale * pressScale
     val iconRotate by animateFloatAsState(
         targetValue = if (isPressed && animationsActive) 18f else 0f,
         animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
-        label = "reui_fab_rot"
+        label = "oneui_fab_rot"
     )
 
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        tonalElevation = 0.dp,
-        shadowElevation = 2.dp,
+        tonalElevation = 2.dp,
+        shadowElevation = 6.dp,
         modifier = modifier
-            .size(54.dp)
+            .size(58.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -619,7 +674,7 @@ fun OneUiFloatingFab(
                 contentDescription = contentDescription,
                 tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(25.dp)
                     .graphicsLayer { rotationZ = iconRotate }
             )
         }
@@ -627,7 +682,7 @@ fun OneUiFloatingFab(
 }
 
 /**
- * ReUI Eyebrow Badge (rounded-md 6.dp with crisp hairline border and live Cobalt dot).
+ * Expressive One UI Eyebrow Capsule Badge.
  */
 @Composable
 fun SectionEyebrow(
@@ -637,25 +692,25 @@ fun SectionEyebrow(
     val colors = LocalMengiColors.current
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(6.dp),
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, colors.cardBorder)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(5.5.dp)
+                    .size(6.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(MaterialTheme.colorScheme.tertiary)
             )
             Text(
                 text = text.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -663,7 +718,7 @@ fun SectionEyebrow(
 }
 
 /**
- * ReUI Badge / Status Pill (rounded-md 6.dp soft tinted surface + matching subtle border).
+ * Expressive Capsule Status Pill.
  */
 @Composable
 fun StatusPill(
@@ -674,7 +729,7 @@ fun StatusPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(6.dp),
+        shape = CircleShape,
         color = containerColor,
         border = BorderStroke(0.8.dp, contentColor.copy(alpha = 0.22f))
     ) {
@@ -685,13 +740,13 @@ fun StatusPill(
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
         )
     }
 }
 
 /**
- * ReUI Filter Chip Toggle Group (rounded-md 8.dp crisp bordered chips, Cobalt Blue active state).
+ * One UI Pill Filter Chip Row.
  */
 @Composable
 fun PeriodSelectorRow(
@@ -703,12 +758,12 @@ fun PeriodSelectorRow(
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
     val animationsActive = perf.animationScale > 0.01f
-    val chipShape = RoundedCornerShape(8.dp)
+    val chipShape = CircleShape
     Row(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         PeriodFilter.entries.forEach { period ->
             val isSelected = period == selected
@@ -717,7 +772,7 @@ fun PeriodSelectorRow(
             val chipScale by animateFloatAsState(
                 targetValue = if (isPressed && animationsActive) 0.95f else 1f,
                 animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
-                label = "reui_period_scale"
+                label = "oneui_period_scale"
             )
             val bg by animateColorAsState(
                 targetValue = if (isSelected) {
@@ -726,7 +781,7 @@ fun PeriodSelectorRow(
                     MaterialTheme.colorScheme.surface
                 },
                 animationSpec = if (!animationsActive) snap() else tween(170, easing = MengiMotion.StandardEasing),
-                label = "reui_period_bg"
+                label = "oneui_period_bg"
             )
             val fg by animateColorAsState(
                 targetValue = if (isSelected) {
@@ -735,7 +790,7 @@ fun PeriodSelectorRow(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 animationSpec = if (!animationsActive) snap() else tween(170, easing = MengiMotion.StandardEasing),
-                label = "reui_period_fg"
+                label = "oneui_period_fg"
             )
             val chipBorder = if (isSelected) {
                 BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
@@ -748,10 +803,10 @@ fun PeriodSelectorRow(
                 shape = chipShape,
                 color = bg,
                 border = chipBorder,
-                tonalElevation = 0.dp,
+                tonalElevation = if (isSelected || colors.isDark) 0.dp else 1.dp,
                 shadowElevation = 0.dp,
                 modifier = Modifier
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 38.dp)
                     .graphicsLayer {
                         scaleX = chipScale
                         scaleY = chipScale
@@ -760,12 +815,12 @@ fun PeriodSelectorRow(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
                         text = if (language == AppLanguage.EN) period.labelEn else period.labelSw,
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = fg,
                         maxLines = 1
                     )
@@ -776,7 +831,7 @@ fun PeriodSelectorRow(
 }
 
 /**
- * ReUI Horizontal Past-Month Selector Row.
+ * One UI Horizontal Past-Month Pill Selector Row.
  */
 @Composable
 fun PastMonthSelectorRow(
@@ -789,13 +844,13 @@ fun PastMonthSelectorRow(
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
     val animationsActive = perf.animationScale > 0.01f
-    val chipShape = RoundedCornerShape(8.dp)
+    val chipShape = CircleShape
     Row(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .testTag("past_month_selector_row"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         months.forEach { month ->
@@ -805,7 +860,7 @@ fun PastMonthSelectorRow(
             val chipScale by animateFloatAsState(
                 targetValue = if (isPressed && animationsActive) 0.95f else 1f,
                 animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
-                label = "reui_past_month_scale"
+                label = "oneui_past_month_scale"
             )
             val bg by animateColorAsState(
                 targetValue = if (isSelected) {
@@ -814,7 +869,7 @@ fun PastMonthSelectorRow(
                     MaterialTheme.colorScheme.surface
                 },
                 animationSpec = if (!animationsActive) snap() else tween(170, easing = MengiMotion.StandardEasing),
-                label = "reui_past_month_bg"
+                label = "oneui_past_month_bg"
             )
             val fg by animateColorAsState(
                 targetValue = if (isSelected) {
@@ -823,7 +878,7 @@ fun PastMonthSelectorRow(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 animationSpec = if (!animationsActive) snap() else tween(170, easing = MengiMotion.StandardEasing),
-                label = "reui_past_month_fg"
+                label = "oneui_past_month_fg"
             )
             val border = if (isSelected) {
                 BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
@@ -836,10 +891,10 @@ fun PastMonthSelectorRow(
                 shape = chipShape,
                 color = bg,
                 border = border,
-                tonalElevation = 0.dp,
+                tonalElevation = if (isSelected || colors.isDark) 0.dp else 1.dp,
                 shadowElevation = 0.dp,
                 modifier = Modifier
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 38.dp)
                     .graphicsLayer {
                         scaleX = chipScale
                         scaleY = chipScale
@@ -849,18 +904,18 @@ fun PastMonthSelectorRow(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
                 ) {
                     if (month.transactionCount > 0) {
                         Box(
                             modifier = Modifier
-                                .size(5.5.dp)
+                                .size(6.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (isSelected) {
                                         MaterialTheme.colorScheme.onPrimary
                                     } else {
-                                        MaterialTheme.colorScheme.primary
+                                        MaterialTheme.colorScheme.tertiary
                                     }
                                 )
                         )
@@ -868,7 +923,7 @@ fun PastMonthSelectorRow(
                     Text(
                         text = month.label,
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = fg,
                         maxLines = 1
                     )
@@ -897,17 +952,17 @@ fun EmptyStateCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
-                modifier = Modifier.size(50.dp)
+                modifier = Modifier.size(52.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(25.dp)
                     )
                 }
             }
@@ -928,7 +983,7 @@ fun EmptyStateCard(
                 Spacer(Modifier.height(4.dp))
                 Button(
                     onClick = onAction,
-                    shape = RoundedCornerShape(8.dp)
+                    shape = CircleShape
                 ) {
                     Text(actionLabel)
                 }
@@ -1164,16 +1219,38 @@ fun ConfirmActionDialog(
 }
 
 /**
- * ReUI Flat Matte Hero Backdrop (zero radial glow, zero spotlight shine).
- * Keeps signature for seamless whole-app compatibility.
+ * Architectural Hero Orbital Canvas Backdrop (calm subtle rings + serene top-left Cherry Red ambient tint).
  */
 @Composable
 fun HeroArchitecturalBackdrop(
     modifier: Modifier = Modifier,
-    ringColor: Color = Color.Transparent,
-    accentTint: Color = Color.Transparent
+    ringColor: Color = Color.White.copy(alpha = 0.06f),
+    accentTint: Color = Color(0xFFE11D48).copy(alpha = 0.14f)
 ) {
-    Box(modifier = modifier)
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (!w.isFinite() || !h.isFinite() || w <= 2f || h <= 2f) return@Canvas
+        val topRight = Offset(w * 0.92f, h * 0.16f)
+        val baseRadius = minOf(w, h) * 0.45f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accentTint, Color.Transparent),
+                center = Offset(w * 0.14f, h * 0.12f),
+                radius = maxOf(w, h) * 0.56f
+            ),
+            radius = maxOf(w, h) * 0.56f,
+            center = Offset(w * 0.14f, h * 0.12f)
+        )
+        listOf(0.60f, 0.95f, 1.32f).forEach { factor ->
+            drawCircle(
+                color = ringColor,
+                radius = baseRadius * factor,
+                center = topRight,
+                style = Stroke(width = 1.dp.toPx())
+            )
+        }
+    }
 }
 
 

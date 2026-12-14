@@ -90,20 +90,20 @@ import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
 import java.util.Locale
 
-// Matte ReUI 60-30-10 OTA Console Palette (60% Jet Black · 30% Smoke Grey · 10% Cherry Red)
-private val VaultObsidian = Color(0xFF0A0A0C)
-private val VaultSlate = Color(0xFF121215)
-private val VaultEmeraldDeep = Color(0xFF1A1C22)
-private val VaultPanel = Color(0xFF16171B)
-private val VaultPanelBorder = Color(0xFF2C2F38)
-private val VaultTextPrimary = Color(0xFFF0F1F4)
-private val VaultTextMuted = Color(0xFF9EA3B0)
-private val TurboMint = Color(0xFFB4B8C4)
-private val TurboMintSoft = Color(0xFF242730)
-private val ChampagneGold = Color(0xFFD0D3DC)
-private val ChampagneGoldSoft = Color(0xFF1F2128)
-private val AlertCoral = Color(0xFFDC4F5F)
-private val AlertCoralSoft = Color(0xFF2B1117)
+// Signature Orbital Console Palette (Obsidian Slate + Emerald Mint + Champagne Gold)
+private val VaultObsidian = Color(0xFF0A0F18)
+private val VaultSlate = Color(0xFF101926)
+private val VaultEmeraldDeep = Color(0xFF13262E)
+private val VaultPanel = Color(0xFF141E2B)
+private val VaultPanelBorder = Color(0xFF283548)
+private val VaultTextPrimary = Color(0xFFF3F6FA)
+private val VaultTextMuted = Color(0xFFA0AEC0)
+private val TurboMint = Color(0xFF34D399)
+private val TurboMintSoft = Color(0xFF112A24)
+private val ChampagneGold = Color(0xFFFBBF24)
+private val ChampagneGoldSoft = Color(0xFF2B2212)
+private val AlertCoral = Color(0xFFF87171)
+private val AlertCoralSoft = Color(0xFF2E1418)
 
 /**
  * Flagship bespoke OTA Update Console for SettingsScreen.
@@ -153,7 +153,7 @@ fun UpdateCenterCard(
         shape = MaterialTheme.shapes.extraLarge,
         color = VaultObsidian,
         border = BorderStroke(1.dp, VaultPanelBorder),
-        shadowElevation = 0.dp,
+        shadowElevation = 4.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("update_center_console")
@@ -161,9 +161,17 @@ fun UpdateCenterCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(VaultObsidian)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(VaultObsidian, VaultSlate, VaultEmeraldDeep)
+                    )
+                )
         ) {
-
+            HeroArchitecturalBackdrop(
+                modifier = Modifier.matchParentSize(),
+                ringColor = TurboMint.copy(alpha = 0.08f),
+                accentTint = TurboMint.copy(alpha = 0.14f)
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -450,7 +458,7 @@ fun UpdateCenterCard(
                                     }
                                     Button(
                                         onClick = onOpenInstallPermissionSettings,
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = ChampagneGold,
                                             contentColor = VaultObsidian
@@ -542,7 +550,7 @@ fun UpdateCenterCard(
                                     }
                                     Button(
                                         onClick = { onDownloadUpdate(state.info) },
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = TurboMint,
                                             contentColor = VaultObsidian
@@ -603,7 +611,7 @@ fun UpdateCenterCard(
                                     if (!state.apkPath.isNullOrBlank()) {
                                         Button(
                                             onClick = { onDirectInstallApk(state.apkPath) },
-                                            shape = RoundedCornerShape(14.dp),
+                                            shape = CircleShape,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = TurboMint,
                                                 contentColor = VaultObsidian
@@ -668,7 +676,7 @@ fun UpdateCenterCard(
                                     if (state.isSignatureConflict) {
                                         Button(
                                             onClick = onUninstallOldApp,
-                                            shape = RoundedCornerShape(14.dp),
+                                            shape = CircleShape,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = ChampagneGold,
                                                 contentColor = VaultObsidian
@@ -688,7 +696,7 @@ fun UpdateCenterCard(
                                     } else if (!state.cachedApkPath.isNullOrBlank()) {
                                         Button(
                                             onClick = { onDirectInstallApk(state.cachedApkPath) },
-                                            shape = RoundedCornerShape(14.dp),
+                                            shape = CircleShape,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = TurboMint,
                                                 contentColor = VaultObsidian
@@ -778,7 +786,7 @@ fun UpdateCenterCard(
                     Button(
                         onClick = onCheckUpdates,
                         enabled = !isBusy,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ChampagneGold,
                             contentColor = VaultObsidian,
@@ -801,7 +809,7 @@ fun UpdateCenterCard(
 
                     OutlinedButton(
                         onClick = onOpenReleasesBrowser,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = CircleShape,
                         border = BorderStroke(1.dp, VaultPanelBorder),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = VaultTextPrimary),
                         modifier = Modifier
@@ -846,7 +854,7 @@ fun DashboardUpdateCapsule(
         shape = MaterialTheme.shapes.large,
         color = VaultObsidian,
         border = BorderStroke(1.dp, VaultPanelBorder),
-        shadowElevation = 0.dp,
+        shadowElevation = 4.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("dashboard_update_banner")
@@ -854,7 +862,11 @@ fun DashboardUpdateCapsule(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(VaultObsidian)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(VaultObsidian, VaultSlate, VaultEmeraldDeep)
+                    )
+                )
                 .padding(16.dp)
         ) {
             when (updateState) {
@@ -920,7 +932,7 @@ fun DashboardUpdateCapsule(
                         ) {
                             Button(
                                 onClick = { onDownloadUpdate(updateState.info) },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = TurboMint,
                                     contentColor = VaultObsidian
@@ -939,7 +951,7 @@ fun DashboardUpdateCapsule(
                             }
                             OutlinedButton(
                                 onClick = onOpenSettings,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = CircleShape,
                                 border = BorderStroke(1.dp, VaultPanelBorder),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = VaultTextPrimary),
                                 modifier = Modifier.height(44.dp)

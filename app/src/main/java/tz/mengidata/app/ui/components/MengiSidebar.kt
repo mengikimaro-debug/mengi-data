@@ -150,7 +150,7 @@ fun MengiSidebarSheet(
             .fillMaxHeight(),
         drawerContainerColor = MaterialTheme.colorScheme.background,
         drawerContentColor = MaterialTheme.colorScheme.onBackground,
-        drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
+        drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
         windowInsets = WindowInsets.safeDrawing
     ) {
         Column(
@@ -160,16 +160,16 @@ fun MengiSidebarSheet(
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // ReUI Executive Workspace Header Card
+            // Executive Workspace Header Card
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = colors.heroStart,
-                border = BorderStroke(1.dp, Color(0xFF27272A)),
-                shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+                border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
+                shadowElevation = if (colors.isDark) 0.dp else 3.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .cherryRedPartialNeonEdge(
-                        cornerRadius = 14.dp,
+                        cornerRadius = 24.dp,
                         isDark = colors.isDark,
                         startFraction = 0.08f,
                         endFraction = 0.38f
@@ -243,9 +243,9 @@ fun MengiSidebarSheet(
                                         val next = if (themeState.isDark) ThemeMode.LIGHT else ThemeMode.DARK
                                         themeState.onSetThemeMode(next)
                                     },
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = Color(0xFF18181B),
-                                    border = BorderStroke(1.dp, Color(0xFF27272A)),
+                                    shape = CircleShape,
+                                    color = Color(0xFF1A1D26),
+                                    border = BorderStroke(1.dp, Color(0xFF2E3340)),
                                     modifier = Modifier
                                         .size(36.dp)
                                         .testTag("sidebar_theme_toggle_btn")
@@ -265,9 +265,9 @@ fun MengiSidebarSheet(
                                 }
                                 Surface(
                                     onClick = onCloseDrawer,
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = Color(0xFF18181B),
-                                    border = BorderStroke(1.dp, Color(0xFF27272A)),
+                                    shape = CircleShape,
+                                    color = Color(0xFF1A1D26),
+                                    border = BorderStroke(1.dp, Color(0xFF2E3340)),
                                     modifier = Modifier
                                         .size(36.dp)
                                         .testTag("close_sidebar_btn")
@@ -284,11 +284,11 @@ fun MengiSidebarSheet(
                             }
                         }
 
-                        // ReUI Net Balance Tile
+                        // Net Balance Tile
                         Surface(
-                            color = Color(0xFF141418),
-                            border = BorderStroke(1.dp, Color(0xFF27272A)),
-                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFF14161D),
+                            border = BorderStroke(1.dp, Color(0xFF2A2E38)),
+                            shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -321,14 +321,14 @@ fun MengiSidebarSheet(
                                 Surface(
                                     color = Color(0xFF242730),
                                     border = BorderStroke(1.dp, Color(0xFF3B3F4C)),
-                                    shape = RoundedCornerShape(6.dp)
+                                    shape = CircleShape
                                 ) {
                                     Text(
                                         text = "v${BuildConfig.VERSION_NAME}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color(0xFFE5E7EE),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                     )
                                 }
                             }
@@ -337,8 +337,8 @@ fun MengiSidebarSheet(
                 }
             }
 
-            val navItemShape = RoundedCornerShape(8.dp)
-            val badgeShape = RoundedCornerShape(6.dp)
+            val navItemShape = RoundedCornerShape(16.dp)
+            val badgeShape = CircleShape
             val itemColors = NavigationDrawerItemDefaults.colors(
                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -567,7 +567,7 @@ fun MengiSidebarSheet(
                     exit = shrinkVertically() + fadeOut()
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier

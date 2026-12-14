@@ -475,12 +475,18 @@ fun PinLockScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = Color(0xFF14151A),
                 border = BorderStroke(1.dp, Color(0xFF2E323D)),
-                shadowElevation = 0.dp,
+                shadowElevation = 4.dp,
                 modifier = Modifier
                     .size(78.dp)
+                    .cherryRedPartialNeonEdge(
+                        cornerRadius = 24.dp,
+                        isDark = true,
+                        startFraction = 0.1f,
+                        endFraction = 0.42f
+                    )
             ) {
                 Image(
                     painter = painterResource(R.drawable.mengidata_oneui_icon_1795525888393),

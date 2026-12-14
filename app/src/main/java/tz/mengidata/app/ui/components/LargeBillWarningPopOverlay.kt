@@ -96,7 +96,7 @@ fun LargeBillWarningPopOverlay(
                 shape = OneUiDialogShape,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, colors.cardBorder),
-                tonalElevation = 0.dp,
+                tonalElevation = if (colors.isDark) 0.dp else 2.dp,
                 shadowElevation = if (colors.isDark) 0.dp else 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -109,7 +109,7 @@ fun LargeBillWarningPopOverlay(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = colors.expenseSoft,
                             border = BorderStroke(1.dp, accentCol.copy(alpha = 0.35f)),
                             modifier = Modifier.size(44.dp)

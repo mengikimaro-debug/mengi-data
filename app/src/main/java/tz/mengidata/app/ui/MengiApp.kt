@@ -915,7 +915,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                             ) { data ->
                                 Snackbar(
                                     snackbarData = data,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(18.dp),
                                     containerColor = MaterialTheme.colorScheme.inverseSurface,
                                     contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                                     actionColor = MaterialTheme.colorScheme.inversePrimary
@@ -943,10 +943,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             modifier = Modifier.testTag(if (isSecondaryFullScreen) "settings_back_btn" else "open_sidebar_btn")
                                         ) {
                                             Surface(
-                                                shape = RoundedCornerShape(9.dp),
+                                                shape = CircleShape,
                                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                                 border = BorderStroke(1.dp, colors.cardBorder),
-                                                tonalElevation = 0.dp,
+                                                tonalElevation = if (colors.isDark) 0.dp else 1.dp,
                                                 modifier = Modifier.size(36.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
@@ -1088,7 +1088,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 modifier = Modifier.testTag("topbar_privacy_toggle_btn")
                                             ) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(9.dp),
+                                                    shape = CircleShape,
                                                     color = if (privacyMaskEnabled) {
                                                         MaterialTheme.colorScheme.primaryContainer
                                                     } else {
@@ -1102,7 +1102,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                             colors.cardBorder
                                                         }
                                                     ),
-                                                    tonalElevation = 0.dp,
+                                                    tonalElevation = if (colors.isDark) 0.dp else 1.dp,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
@@ -1133,10 +1133,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 modifier = Modifier.testTag("topbar_global_search_btn")
                                             ) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(9.dp),
+                                                    shape = CircleShape,
                                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                                     border = BorderStroke(1.dp, colors.cardBorder),
-                                                    tonalElevation = 0.dp,
+                                                    tonalElevation = if (colors.isDark) 0.dp else 1.dp,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
@@ -1154,8 +1154,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                 }
                             )
                             androidx.compose.material3.HorizontalDivider(
-                                thickness = 1.dp,
-                                color = colors.cardBorder
+                                thickness = 0.6.dp,
+                                color = colors.cardBorder.copy(alpha = 0.55f)
                             )
                             }
                         }

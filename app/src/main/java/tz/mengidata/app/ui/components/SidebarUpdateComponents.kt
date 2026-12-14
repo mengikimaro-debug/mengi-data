@@ -170,7 +170,7 @@ fun SidebarUpdateNavItem(
                 }
                 Surface(
                     color = pillBg,
-                    shape = RoundedCornerShape(6.dp)
+                    shape = CircleShape
                 ) {
                     if (isCheckingOrVerifying) {
                         Box(
@@ -189,13 +189,13 @@ fun SidebarUpdateNavItem(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = pillFg,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
                 }
             }
         },
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = itemColors,
         modifier = modifier
             .padding(vertical = 2.dp)
@@ -350,10 +350,10 @@ fun UpdateScreen(
                         // Centered App Squircle Emblem with Floating Status Badge
                         Box(contentAlignment = Alignment.BottomEnd) {
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(28.dp),
                                 color = colors.heroStart,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                shadowElevation = 0.dp,
+                                shadowElevation = 4.dp,
                                 modifier = Modifier.size(92.dp)
                             ) {
                                 Image(
