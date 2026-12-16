@@ -262,8 +262,13 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo Jipya v9.3 Muonekano Asili wa One UI 8.5 & Android 17: Tumerudisha kikamilifu muonekano wa awali uliopendwa — White Milk 60% (Mwanga) & Jet Black Matte (Giza), Smoke Grey tulivu, mwangaza mwembamba wa Cherry Red unaoteleza robo duara, dock ya kuelea ya capsule na vichupo laini",
-                            "New Version v9.3 Restored Signature One UI 8.5 & Android 17 Design: Full return of the beloved visual identity — 60% White Milk (Light) & Jet Black Matte (Dark), calm Smoke Grey chrome, serene quarter-circle Cherry Red ambient edge, floating capsule dock, and expressive Outfit typography"
+                            "Toleo Jipya v9.4 Light Mode Mpya & Fonti Kali Zinazoonekana Vizuri: Marekebisho kamili ya fonti kwenye app yote ili vichwa, salio, lebo na vitufe vionekane kwa unene na uwazi halisi (Bold/SemiBold), pamoja na muonekano mpya wa Light Mode (Porcelain & Snow White) wenye kadi nyeupe safi, mipaka yenye utofauti wa juu, rangi ang'avu za mapato/matumizi na dock ya chini inayosomeka kwa urahisi",
+                            "New Version v9.4 Redesigned Light Mode & Razor-Sharp Typography: Fixed app-wide bold/semibold font rendering so headings, balances, labels, and buttons stand out crisply, paired with a fresh Porcelain & Snow White Light Mode featuring pure white elevated cards, high-contrast borders, vivid semantic colors, and a high-contrast floating navigation dock"
+                        ),
+                        tr(
+                            language,
+                            "Toleo la v9.3 Muonekano Asili wa One UI 8.5 & Android 17: Tumerudisha kikamilifu muonekano wa awali uliopendwa — Jet Black Matte (Giza), Smoke Grey tulivu, mwangaza mwembamba wa Cherry Red unaoteleza robo duara, dock ya kuelea ya capsule na vichupo laini",
+                            "v9.3 Restored Signature One UI 8.5 & Android 17 Design: Full return of the beloved visual identity — Jet Black Matte (Dark), calm Smoke Grey chrome, serene quarter-circle Cherry Red ambient edge, floating capsule dock, and expressive Outfit typography"
                         ),
                         tr(
                             language,

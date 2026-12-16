@@ -819,7 +819,7 @@ internal fun BillScopeSegmentedSwitcher(
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = if (colors.isDark) Color(0xFF121419) else Color(0xFFE4DDD1),
+        color = if (colors.isDark) Color(0xFF121419) else Color(0xFFE5EAF2),
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -922,7 +922,7 @@ private fun BillScopeOptionPill(
     val bgColor by animateColorAsState(
         targetValue = when {
             selected && colors.isDark -> Color(0xFF252934)
-            selected -> Color(0xFFFBF9F5)
+            selected -> Color(0xFFFFFFFF)
             else -> Color.Transparent
         },
         animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
@@ -943,7 +943,7 @@ private fun BillScopeOptionPill(
         shape = RoundedCornerShape(17.dp),
         color = bgColor,
         border = if (selected) BorderStroke(1.2.dp, borderColor) else null,
-        shadowElevation = if (selected && !colors.isDark) 1.5.dp else 0.dp,
+        shadowElevation = if (selected && !colors.isDark) 3.dp else 0.dp,
         modifier = modifier
             .heightIn(min = 52.dp)
             .graphicsLayer {
@@ -1105,20 +1105,28 @@ private fun BillsSolidFilterPill(
     val bg by animateColorAsState(
         targetValue = when {
             selected && colors.isDark -> Color(0xFF333845)
-            selected -> Color(0xFF3E434E)
+            selected -> MaterialTheme.colorScheme.primary
             colors.isDark -> Color(0xFF14161B)
-            else -> Color(0xFFF7F4EE)
+            else -> Color(0xFFFFFFFF)
         },
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "bill_filter_pill_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) Color(0xFF5A6072) else colors.cardBorder,
+        targetValue = when {
+            selected && colors.isDark -> Color(0xFF5A6072)
+            selected -> MaterialTheme.colorScheme.primary
+            else -> colors.cardBorder
+        },
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "bill_filter_pill_border"
     )
     val fg by animateColorAsState(
-        targetValue = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = when {
+            selected -> Color(0xFFFFFFFF)
+            colors.isDark -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurface
+        },
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "bill_filter_pill_fg"
     )

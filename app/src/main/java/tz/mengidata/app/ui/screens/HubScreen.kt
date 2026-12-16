@@ -200,17 +200,18 @@ fun HubScreen(
                                 shape = CircleShape,
                                 color = when {
                                     selected && colors.isDark -> Color(0xFF3A3F4B)
-                                    selected -> Color(0xFF454A56)
+                                    selected -> MaterialTheme.colorScheme.primary
                                     colors.isDark -> Color(0xFF16171C)
                                     else -> Color(0xFFFFFFFF)
                                 },
                                 border = when {
                                     selected && colors.isDark -> BorderStroke(1.dp, Color(0xFF626878))
                                     colors.isDark -> BorderStroke(1.dp, Color(0xFF2C2F3A))
-                                    selected -> BorderStroke(1.dp, Color(0xFF454A56))
-                                    else -> BorderStroke(1.dp, Color(0xFFD0D4DC))
+                                    selected -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                                    else -> BorderStroke(1.dp, colors.cardBorder)
                                 },
-                                tonalElevation = if (selected) 1.dp else 0.dp,
+                                tonalElevation = 0.dp,
+                                shadowElevation = if (selected || colors.isDark) 0.dp else 1.5.dp,
                                 modifier = Modifier.testTag("savings_filter_$key")
                             ) {
                                 Text(

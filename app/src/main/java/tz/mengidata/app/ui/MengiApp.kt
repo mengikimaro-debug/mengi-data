@@ -946,7 +946,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 shape = CircleShape,
                                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                                 border = BorderStroke(1.dp, colors.cardBorder),
-                                                tonalElevation = if (colors.isDark) 0.dp else 1.dp,
+                                                tonalElevation = 0.dp,
                                                 modifier = Modifier.size(36.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
@@ -1009,8 +1009,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             1 -> {
                                                 Text(
                                                     text = tr(language, "Mipangilio", "Settings"),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = MaterialTheme.colorScheme.onBackground,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -1018,8 +1019,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             2 -> {
                                                 Text(
                                                     text = tr(language, "Masasisho ya App", "Software Update"),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = MaterialTheme.colorScheme.onBackground,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -1027,8 +1029,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             3 -> {
                                                 Text(
                                                     text = tr(language, "Makato ya Mitandao & Benki", "Network & Bank Fees"),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = MaterialTheme.colorScheme.onBackground,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -1036,12 +1039,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             else -> {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                                                 ) {
                                                     Surface(
                                                         shape = RoundedCornerShape(7.dp),
                                                         color = MaterialTheme.colorScheme.primaryContainer,
-                                                        modifier = Modifier.size(22.dp)
+                                                        modifier = Modifier.size(24.dp)
                                                     ) {
                                                         Image(
                                                             painter = painterResource(id = R.drawable.mengidata_oneui_icon_1795525888393),
@@ -1052,8 +1055,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                     }
                                                     Text(
                                                         text = settings.businessName.ifBlank { "VaultLedger" },
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        color = MaterialTheme.colorScheme.onBackground,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onSurface,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -1102,7 +1106,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                             colors.cardBorder
                                                         }
                                                     ),
-                                                    tonalElevation = if (colors.isDark) 0.dp else 1.dp,
+                                                    tonalElevation = 0.dp,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
@@ -1136,7 +1140,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                     shape = CircleShape,
                                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                                     border = BorderStroke(1.dp, colors.cardBorder),
-                                                    tonalElevation = if (colors.isDark) 0.dp else 1.dp,
+                                                    tonalElevation = 0.dp,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {

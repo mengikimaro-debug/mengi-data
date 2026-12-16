@@ -542,15 +542,17 @@ fun InvoicesScreen(
                             Surface(
                                 onClick = { filter = key },
                                 shape = CircleShape,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
-                                tonalElevation = if (selected) 2.dp else 0.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else colors.cardBorder),
+                                tonalElevation = 0.dp,
+                                shadowElevation = if (selected || colors.isDark) 0.dp else 1.5.dp,
                                 modifier = Modifier.testTag("inv_filter_$key")
                             ) {
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else if (colors.isDark) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
                                 )
                             }

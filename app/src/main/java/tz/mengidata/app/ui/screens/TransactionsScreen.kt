@@ -1639,20 +1639,28 @@ private fun LedgerSolidFilterPill(
     val bg by animateColorAsState(
         targetValue = when {
             selected && colors.isDark -> Color(0xFF333845)
-            selected -> Color(0xFF3E434E)
+            selected -> MaterialTheme.colorScheme.primary
             colors.isDark -> Color(0xFF14161B)
-            else -> Color(0xFFF7F4EE)
+            else -> Color(0xFFFFFFFF)
         },
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "ledger_filter_pill_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) Color(0xFF5A6072) else colors.cardBorder,
+        targetValue = when {
+            selected && colors.isDark -> Color(0xFF5A6072)
+            selected -> MaterialTheme.colorScheme.primary
+            else -> colors.cardBorder
+        },
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "ledger_filter_pill_border"
     )
     val fg by animateColorAsState(
-        targetValue = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = when {
+            selected -> Color(0xFFFFFFFF)
+            colors.isDark -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurface
+        },
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "ledger_filter_pill_fg"
     )

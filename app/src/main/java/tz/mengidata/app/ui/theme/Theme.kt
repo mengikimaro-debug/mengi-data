@@ -35,39 +35,31 @@ import tz.mengidata.app.R
 import tz.mengidata.app.i18n.ThemeMode
 
 // Samsung One UI 8.5 / Android 17 Expressive Typography Pairing:
-// Outfit (geometric expressive headlines) + Plus Jakarta Sans (clean high-readability UI & figures)
+// Register each static Regular (.ttf) once at FontWeight.Normal so Android/Compose
+// FontSynthesis.All renders genuine crisp SemiBold/Bold/ExtraBold strokes instead of thin 400 weight.
 val ExpressiveDisplayFamily = FontFamily(
-    Font(R.font.outfit, FontWeight.Medium),
-    Font(R.font.outfit, FontWeight.SemiBold),
-    Font(R.font.outfit, FontWeight.Bold),
-    Font(R.font.outfit, FontWeight.ExtraBold)
+    Font(R.font.outfit, FontWeight.Normal)
 )
 
 val ExpressiveBodyFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
+    Font(R.font.plus_jakarta_sans, FontWeight.Normal)
 )
 
 val ReUiSansFamily = ExpressiveBodyFamily
 val ReUiMonoFamily = FontFamily(
-    Font(R.font.jetbrains_mono, FontWeight.Normal),
-    Font(R.font.jetbrains_mono, FontWeight.Medium),
-    Font(R.font.jetbrains_mono, FontWeight.SemiBold),
-    Font(R.font.jetbrains_mono, FontWeight.Bold)
+    Font(R.font.jetbrains_mono, FontWeight.Normal)
 )
 
 // Signature Palette:
-// Light Mode -> 60% Warm White Milk + Smoke Grey Chrome + Cherry Red Edge Backlight
-private val M3LightCanvas = Color(0xFFFAF7F2)          // 60% Warm White Milk Canvas
-private val M3LightSurface = Color(0xFFFFFFFF)         // Crisp Elevated Milk Card
-private val M3LightContainerLow = Color(0xFFF4EFE6)    // Soft Warm Milk Low
-private val M3LightContainer = Color(0xFFEDE6DA)       // Warm Milk Container
-private val M3LightContainerHigh = Color(0xFFE4DDD1)   // Warm Beige Milk High
-private val M3LightContainerHighest = Color(0xFFDAD1C3)// Warm Milk Highest
-private val M3LightOutline = Color(0xFF746F68)         // Calm Stone Outline
-private val M3LightOutlineVariant = Color(0xFFE4DDD1)  // Hairline Warm Milk Border
+// Light Mode -> Crisp Porcelain Pearl Canvas + Pure Snow White Cards + Deep Midnight Ink + Cherry Red Accents
+private val M3LightCanvas = Color(0xFFF3F5F9)          // Clean Airy Porcelain Canvas
+private val M3LightSurface = Color(0xFFFFFFFF)         // Pure Snow White Card
+private val M3LightContainerLow = Color(0xFFEDF1F7)    // Crisp Pearl Subtle Surface
+private val M3LightContainer = Color(0xFFE4E9F2)       // Clean Cool Pearl Container
+private val M3LightContainerHigh = Color(0xFFD9E0EC)   // Defined Interactive Container
+private val M3LightContainerHighest = Color(0xFFCCD4E3)// Emphasized Container
+private val M3LightOutline = Color(0xFF646E82)         // Sharp Slate Outline
+private val M3LightOutlineVariant = Color(0xFFD8DFE9)  // Crisp Card Hairline Border
 
 // Dark Mode -> True Jet Black Matte + Calm Smoke Grey + Serene Cherry Red Edge Backlight
 private val M3DarkCanvas = Color(0xFF060608)           // True Jet Black Matte Canvas
@@ -79,25 +71,25 @@ private val M3DarkContainerHighest = Color(0xFF2F3340) // Smoke Grey High
 private val M3DarkOutline = Color(0xFF6E7382)          // Calm Smoke Grey Outline
 private val M3DarkOutlineVariant = Color(0xFF282C36)   // Crisp Dark Smoke Hairline
 
-private val InkDark = Color(0xFF101218)                // Crisp Deep Ink
-private val InkMutedLight = Color(0xFF5C5852)          // Warm Slate Muted (WCAG AA+)
+private val InkDark = Color(0xFF0A0F1A)                // Ultra-Crisp Midnight Ink (18.5:1 on white)
+private val InkMutedLight = Color(0xFF424B5E)          // High-Contrast Slate Muted (8.1:1 WCAG AAA)
 private val InkSnow = Color(0xFFF2F3F7)                // Clean High-Readability Snow Ink
 private val InkMutedDark = Color(0xFFA0A6B4)           // Soft Smoke Grey Muted
 
-// Calm Smoke Grey Primary UI Chrome (Buttons, Active Tabs, Floating Dock)
-private val PinePrimaryLight = Color(0xFF363A46)       // Crisp Smoke Charcoal (11.5:1 on white)
-private val PineContainerLight = Color(0xFFEDE6DA)     // Warm Milk Active Container
-private val PineOnContainerLight = Color(0xFF1A1C23)   // Deep Charcoal Ink
+// Primary UI Chrome (Buttons, Active Tabs, Floating Dock)
+private val PinePrimaryLight = Color(0xFF161C2B)       // Deep Executive Obsidian Slate (16.5:1 on white)
+private val PineContainerLight = Color(0xFFE6ECF6)     // Crisp Ice-Slate Active Container
+private val PineOnContainerLight = Color(0xFF0D1321)   // Deep Midnight Ink
 
 private val PinePrimaryDark = Color(0xFFB4B8C4)        // Calm Smoke Grey Primary
 private val PineOnPrimaryDark = Color(0xFF08090C)      // Jet Black on Smoke Grey
 private val PineContainerDark = Color(0xFF242730)      // Matte Smoke Grey Container
 private val PineOnContainerDark = Color(0xFFECEEF3)    // Crisp Smoke Foreground
 
-// Complementary Smoke Grey Secondary Chrome
-private val SlateSecondaryLight = Color(0xFF565A66)
-private val SlateContainerLight = Color(0xFFEBE5DA)
-private val SlateOnContainerLight = Color(0xFF1E2026)
+// Complementary Secondary Chrome
+private val SlateSecondaryLight = Color(0xFF3E485C)
+private val SlateContainerLight = Color(0xFFE8EDF5)
+private val SlateOnContainerLight = Color(0xFF121826)
 private val SlateSecondaryDark = Color(0xFF969BA8)
 private val SlateOnSecondaryDark = Color(0xFF08090C)
 private val SlateContainerDark = Color(0xFF1E2129)
@@ -105,32 +97,32 @@ private val SlateOnContainerDark = Color(0xFFE6E8ED)
 
 // Cherry Red Accent (Tertiary & Edge Backlight)
 private val ClayTertiaryLight = Color(0xFFC81D3E)      // Signature Cherry Red
-private val ClayContainerLight = Color(0xFFFCE8EC)
-private val ClayOnContainerLight = Color(0xFF7A1026)
+private val ClayContainerLight = Color(0xFFFDECEF)
+private val ClayOnContainerLight = Color(0xFF841028)
 
 private val ClayTertiaryDark = Color(0xFFE84863)       // Luminous Cherry Red Dark
 private val ClayOnTertiaryDark = Color(0xFF08090C)
 private val ClayContainerDark = Color(0xFF2D1219)
 private val ClayOnContainerDark = Color(0xFFF8CBD3)
 
-// Semantic Ledger Tokens (Clear, Calm, WCAG AA+)
-private val OchreWarningLight = Color(0xFF8C6223)
-private val OchreWarningSoftLight = Color(0xFFF6EFE3)
+// Semantic Ledger Tokens (Clear, Vivid, WCAG AA+/AAA)
+private val OchreWarningLight = Color(0xFF9A5B13)
+private val OchreWarningSoftLight = Color(0xFFFEF3E2)
 private val OchreWarningDark = Color(0xFFD4AE72)
 private val OchreWarningSoftDark = Color(0xFF251E14)
 
-private val SageIncomeLight = Color(0xFF1F6E52)
-private val SageIncomeSoftLight = Color(0xFFE9F4EF)
+private val SageIncomeLight = Color(0xFF0E7450)
+private val SageIncomeSoftLight = Color(0xFFE6F6EF)
 private val SageIncomeDark = Color(0xFF6EC4A3)
 private val SageIncomeSoftDark = Color(0xFF13241D)
 
-private val TerraExpenseLight = Color(0xFFB81D3A)      // Cherry Red Expense/Alert
-private val TerraExpenseSoftLight = Color(0xFFFBE7EB)
+private val TerraExpenseLight = Color(0xFFC21B3A)      // Crisp Cherry Red Expense/Alert
+private val TerraExpenseSoftLight = Color(0xFFFDECEF)
 private val TerraExpenseDark = Color(0xFFE8526B)
 private val TerraExpenseSoftDark = Color(0xFF2C1218)
 
-private val MatteSavingsLight = Color(0xFF474C59)
-private val MatteSavingsSoftLight = Color(0xFFECEEE8)
+private val MatteSavingsLight = Color(0xFF2B4C7E)
+private val MatteSavingsSoftLight = Color(0xFFEAF0FA)
 private val MatteSavingsDark = Color(0xFF9FA6B5)
 private val MatteSavingsSoftDark = Color(0xFF1C2029)
 
@@ -176,11 +168,11 @@ data class MengiExtendedColors(
 
 private val LightExtendedColors = MengiExtendedColors(
     isDark = false,
-    heroStart = Color(0xFF0A0B0F),           // Executive Jet Black Hero Surface
-    heroMid = Color(0xFF13151C),
-    heroEnd = Color(0xFF1B1E28),
+    heroStart = Color(0xFF121723),           // Executive Midnight Slate Hero Surface
+    heroMid = Color(0xFF1A2233),
+    heroEnd = Color(0xFF232D42),
     heroAccentGlow = Color(0xFFE11D48).copy(alpha = 0.24f), // Serene Cherry Red Ambient Edge
-    heroGoldGlow = Color(0xFF8C92A3).copy(alpha = 0.14f),
+    heroGoldGlow = Color(0xFF8C96AD).copy(alpha = 0.14f),
     lime = Color(0xFFB4B8C4),
     limeSoft = PineContainerLight,
     limeInk = PineOnContainerLight,
@@ -196,7 +188,7 @@ private val LightExtendedColors = MengiExtendedColors(
     subtleSurface = M3LightContainerLow,
     glassHighlight = M3LightContainerHigh,
     dockSurface = Color(0xFFFFFFFF),
-    dockBorder = M3LightOutlineVariant
+    dockBorder = Color(0xFFD2DAE6)
 )
 
 private val DarkExtendedColors = MengiExtendedColors(
@@ -290,93 +282,93 @@ internal val MengiDarkColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFF8CBD3)
 )
 
-// Samsung One UI 8.5 / Android 17 Expressive Typography Scale
+// Samsung One UI 8.5 / Android 17 Expressive Typography Scale (Crisp & High-Readability)
 val MengiTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = ExpressiveDisplayFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 34.sp,
         lineHeight = 40.sp,
-        letterSpacing = (-0.8).sp
+        letterSpacing = (-0.5).sp
     ),
     displaySmall = TextStyle(
         fontFamily = ExpressiveDisplayFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 26.sp,
         lineHeight = 32.sp,
-        letterSpacing = (-0.5).sp
+        letterSpacing = (-0.35).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = ExpressiveDisplayFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        letterSpacing = (-0.35).sp
+        letterSpacing = (-0.25).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = ExpressiveDisplayFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 19.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 19.5.sp,
         lineHeight = 25.sp,
-        letterSpacing = (-0.25).sp
+        letterSpacing = (-0.15).sp
     ),
     titleLarge = TextStyle(
         fontFamily = ExpressiveDisplayFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 17.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 17.5.sp,
         lineHeight = 23.sp,
-        letterSpacing = (-0.15).sp
+        letterSpacing = (-0.1).sp
     ),
     titleMedium = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-        letterSpacing = (-0.1).sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 15.5.sp,
+        lineHeight = 21.5.sp,
+        letterSpacing = 0.sp
     ),
     titleSmall = TextStyle(
         fontFamily = ExpressiveBodyFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.5.sp,
-        lineHeight = 19.sp
+        fontSize = 14.sp,
+        lineHeight = 19.5.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.5.sp,
+        lineHeight = 22.5.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = ExpressiveBodyFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontSize = 14.5.sp,
+        lineHeight = 20.5.sp
     ),
     bodySmall = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.5.sp,
-        lineHeight = 18.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.5.sp
     ),
     labelLarge = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 13.5.sp,
+        lineHeight = 18.5.sp
     ),
     labelMedium = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.5.sp,
+        lineHeight = 17.sp,
         letterSpacing = 0.1.sp
     ),
     labelSmall = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
-        letterSpacing = 0.35.sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 11.5.sp,
+        lineHeight = 15.5.sp,
+        letterSpacing = 0.25.sp
     )
 )
 

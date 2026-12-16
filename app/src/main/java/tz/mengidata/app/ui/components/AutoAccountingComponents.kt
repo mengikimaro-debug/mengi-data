@@ -126,40 +126,40 @@ fun bucketVisualColors(bucket: AutoBucket): BucketVisualColors {
     } else {
         when (bucket) {
             AutoBucket.MONEY_IN -> BucketVisualColors(
-                dot = Color(0xFF2C4C70),
-                softBg = Color(0xFFDCE5F0),
-                border = Color(0xFFB7C7DB),
-                ink = Color(0xFF19304A)
+                dot = Color(0xFF0E7450),
+                softBg = Color(0xFFE6F6EF),
+                border = Color(0xFFB5E2D0),
+                ink = Color(0xFF094E35)
             )
             AutoBucket.SAVINGS -> BucketVisualColors(
-                dot = Color(0xFF4E446B),
-                softBg = Color(0xFFE3DFEC),
-                border = Color(0xFFC5BED6),
-                ink = Color(0xFF2C2542)
+                dot = Color(0xFF2B4C7E),
+                softBg = Color(0xFFEAF0FA),
+                border = Color(0xFFC2D2EC),
+                ink = Color(0xFF1A3154)
             )
             AutoBucket.BILL -> BucketVisualColors(
-                dot = Color(0xFF825626),
-                softBg = Color(0xFFEDE2D3),
-                border = Color(0xFFD6C3AA),
-                ink = Color(0xFF4D3112)
+                dot = Color(0xFF9A5B13),
+                softBg = Color(0xFFFEF3E2),
+                border = Color(0xFFEED3A8),
+                ink = Color(0xFF5E3608)
             )
             AutoBucket.HIGH_BILL_TODAY -> BucketVisualColors(
-                dot = Color(0xFF8C4349),
-                softBg = Color(0xFFEEDCE0),
-                border = Color(0xFFD6B6BC),
-                ink = Color(0xFF542226)
+                dot = Color(0xFFC21B3A),
+                softBg = Color(0xFFFDECEF),
+                border = Color(0xFFF3B8C4),
+                ink = Color(0xFF7A0F24)
             )
             AutoBucket.HOUSEHOLD_BILL -> BucketVisualColors(
-                dot = Color(0xFF3A526E),
-                softBg = Color(0xFFDDE4ED),
-                border = Color(0xFFB8C6D6),
-                ink = Color(0xFF1E3147)
+                dot = Color(0xFF1E568A),
+                softBg = Color(0xFFE8F1FA),
+                border = Color(0xFFBBD3EC),
+                ink = Color(0xFF123659)
             )
             AutoBucket.EXPENSE -> BucketVisualColors(
-                dot = Color(0xFF6E4F3D),
-                softBg = Color(0xFFE8DDD5),
-                border = Color(0xFFCFC0B4),
-                ink = Color(0xFF422D21)
+                dot = Color(0xFFA63A2B),
+                softBg = Color(0xFFFCEEEB),
+                border = Color(0xFFEDC6BE),
+                ink = Color(0xFF6B2117)
             )
         }
     }

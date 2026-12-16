@@ -519,7 +519,8 @@ fun DashboardScreen(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, colors.cardBorder),
-                        tonalElevation = if (colors.isDark) 0.dp else 1.dp,
+                        tonalElevation = 0.dp,
+                        shadowElevation = if (colors.isDark) 0.dp else 3.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .cherryRedPartialNeonEdge(
@@ -680,7 +681,8 @@ fun DashboardScreen(
                                 shape = MaterialTheme.shapes.large,
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, colors.cardBorder),
-                                tonalElevation = if (colors.isDark) 0.dp else 1.dp,
+                                tonalElevation = 0.dp,
+                                shadowElevation = if (colors.isDark) 0.dp else 3.dp,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 68.dp)
