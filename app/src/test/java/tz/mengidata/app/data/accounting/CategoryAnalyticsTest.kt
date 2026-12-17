@@ -106,12 +106,24 @@ class CategoryAnalyticsTest {
             assertNotNull(categoryIconForName(cat))
         }
 
-        // Full 72-icon catalog is available and mapped with Swahili + English labels
-        assertTrue(CategoryAnalyticsEngine.iconKeyOptions.size >= 72)
+        // Full 185-icon catalog is available and mapped with Swahili + English labels and 100% unique colors
+        assertTrue(CategoryAnalyticsEngine.iconKeyOptions.size >= 185)
+        val iconColors = mutableSetOf<String>()
         CategoryAnalyticsEngine.iconKeyOptions.forEach { key ->
             assertNotNull("Icon vector missing for key: $key", categoryIconForKey(key))
             assertTrue("SW label missing for key: $key", categoryIconLabel(key, AppLanguage.SW).isNotBlank())
             assertTrue("EN label missing for key: $key", categoryIconLabel(key, AppLanguage.EN).isNotBlank())
+            val hex = CategoryAnalyticsEngine.uniqueColorHexForIcon(key).uppercase()
+            assertTrue("Duplicate icon color $hex for key $key", iconColors.add(hex))
+            assertFalse("Legacy green hex $hex must not be assigned to $key", hex in CategoryAnalyticsEngine.legacyGreenHexCodes)
         }
+
+        // Every default category has its own unique, non-repeating color
+        val defaultColors = defaults.map { it.colorHex.trim().uppercase() }
+        assertEquals(
+            "Every default category must have a unique non-repeating color",
+            defaults.size,
+            defaultColors.toSet().size
+        )
     }
 }

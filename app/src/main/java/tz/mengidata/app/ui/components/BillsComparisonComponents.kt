@@ -137,12 +137,6 @@ fun BillsComparisonOverviewCard(
 
     MengiCard(
         modifier = modifier
-            .cherryRedPartialNeonEdge(
-                cornerRadius = 28.dp,
-                isDark = colors.isDark,
-                startFraction = 0.10f,
-                endFraction = 0.42f
-            )
             .testTag("bills_comparison_card"),
         contentPadding = 16.dp
     ) {
@@ -152,32 +146,26 @@ fun BillsComparisonOverviewCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                AnimatedCherryPulseDot(size = 7.dp, isDark = colors.isDark)
-                val monthSuffix = if (summary.activeMonthKey.isNotBlank()) {
-                    " · ${FormatUtils.monthYearLabel(summary.activeMonthKey, language)}"
-                } else {
-                    ""
-                }
-                Text(
-                    text = tr(language, "Ulinganisho$monthSuffix", "Comparison$monthSuffix"),
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            val monthSuffix = if (summary.activeMonthKey.isNotBlank()) {
+                " · ${FormatUtils.monthYearLabel(summary.activeMonthKey, language)}"
+            } else {
+                ""
             }
+            Text(
+                text = tr(language, "Ulinganisho$monthSuffix", "Comparison$monthSuffix"),
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
             if (summary.combinedTotal > 0.005) {
                 AnimatedMoneyText(
                     amount = summary.combinedTotal,
                     currency = currency,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 15.sp,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 16.5.sp,
                         fontWeight = FontWeight.ExtraBold
                     ),
                     color = MaterialTheme.colorScheme.onSurface
@@ -198,29 +186,29 @@ fun BillsComparisonOverviewCard(
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = animVerdictBg,
-            border = BorderStroke(1.dp, colors.cardBorder.copy(alpha = 0.65f)),
+            border = BorderStroke(1.dp, verdictInk.copy(alpha = if (colors.isDark) 0.30f else 0.22f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("bills_higher_verdict")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Icon(
                     imageVector = verdictIcon,
                     contentDescription = null,
                     tint = verdictInk,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Text(
                     text = verdictText,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.5.sp,
-                        lineHeight = 19.sp
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
                     ),
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = verdictInk,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -240,14 +228,14 @@ fun BillsComparisonOverviewCard(
                 animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
                 label = "bills_personal_share"
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(9.dp)
+                    .height(13.dp)
                     .clip(CircleShape)
                     .background(colors.subtleSurface),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 if (animHouseholdShare > 0.005f) {
                     Box(
@@ -269,41 +257,41 @@ fun BillsComparisonOverviewCard(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(9.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
+                            .size(9.dp)
                             .clip(CircleShape)
                             .background(householdColors.dot)
                     )
                     Text(
                         text = tr(language, "Nyumbani $householdPct%", "Household $householdPct%"),
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                        fontWeight = FontWeight.ExtraBold,
                         color = householdColors.ink
                     )
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Text(
                         text = tr(language, "Binafsi $personalPct%", "Personal $personalPct%"),
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                        fontWeight = FontWeight.ExtraBold,
                         color = personalColors.ink
                     )
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
+                            .size(9.dp)
                             .clip(CircleShape)
                             .background(personalColors.dot)
                     )
@@ -477,15 +465,15 @@ private fun ComparisonCategoryTile(
     val surfaceColor by animateColorAsState(
         targetValue = when {
             selected -> visualColors.softBg
-            colors.isDark -> Color(0xFF14161C)
-            else -> Color(0xFFF5F1E9)
+            colors.isDark -> Color(0xFF141824)
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
         },
         animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
         label = "compare_tile_bg"
     )
     val borderColor by animateColorAsState(
         targetValue = when {
-            selected -> visualColors.dot.copy(alpha = if (colors.isDark) 0.85f else 0.9f)
+            selected -> visualColors.dot.copy(alpha = if (colors.isDark) 0.88f else 0.92f)
             else -> colors.cardBorder
         },
         animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
@@ -495,10 +483,10 @@ private fun ComparisonCategoryTile(
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(18.dp),
         color = surfaceColor,
         border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
+            width = if (selected) 1.6.dp else 1.dp,
             color = borderColor
         ),
         modifier = modifier.graphicsLayer {
@@ -512,7 +500,7 @@ private fun ComparisonCategoryTile(
                 .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -520,16 +508,19 @@ private fun ComparisonCategoryTile(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(visualColors.dot.copy(alpha = if (colors.isDark) 0.22f else 0.16f)),
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) visualColors.dot
+                                else visualColors.dot.copy(alpha = if (colors.isDark) 0.24f else 0.16f)
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = title,
-                            tint = if (colors.isDark) visualColors.dot else visualColors.ink,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (selected) Color.White else if (colors.isDark) visualColors.dot else visualColors.ink,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
@@ -541,25 +532,25 @@ private fun ComparisonCategoryTile(
                             Text(
                                 text = tr(language, "JUU", "HIGH"),
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.5.sp,
+                                    fontSize = 11.sp,
                                     letterSpacing = 0.5.sp
                                 ),
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (colors.isDark) Color(0xFF0A0B0E) else Color(0xFFFFFFFF),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 13.5.sp,
-                            lineHeight = 17.sp
+                            fontSize = 14.5.sp,
+                            lineHeight = 18.sp
                         ),
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = if (selected) visualColors.ink else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -567,8 +558,8 @@ private fun ComparisonCategoryTile(
                     Text(
                         text = totalText,
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 18.sp,
-                            lineHeight = 22.sp,
+                            fontSize = 19.5.sp,
+                            lineHeight = 24.sp,
                             letterSpacing = (-0.3).sp
                         ),
                         fontWeight = FontWeight.ExtraBold,
@@ -580,10 +571,10 @@ private fun ComparisonCategoryTile(
             }
 
             Column(
-                modifier = Modifier.padding(top = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.padding(top = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                HorizontalDivider(color = colors.cardBorder.copy(alpha = 0.65f))
+                HorizontalDivider(color = colors.cardBorder.copy(alpha = 0.75f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -592,14 +583,15 @@ private fun ComparisonCategoryTile(
                 ) {
                     Text(
                         text = todayLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                     Text(
                         text = todayValue,
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -613,14 +605,15 @@ private fun ComparisonCategoryTile(
                 ) {
                     Text(
                         text = avgLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                     Text(
                         text = avgValue,
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -628,18 +621,18 @@ private fun ComparisonCategoryTile(
                 }
 
                 Surface(
-                    shape = CircleShape,
-                    color = visualColors.dot.copy(alpha = if (colors.isDark) 0.14f else 0.11f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = visualColors.dot.copy(alpha = if (colors.isDark) 0.18f else 0.12f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = metaText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                        fontWeight = FontWeight.ExtraBold,
                         color = visualColors.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -671,37 +664,38 @@ fun BillsDailyGroupHeader(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .width(4.dp)
+                        .height(30.dp)
                         .clip(CircleShape)
                         .background(visualColors.dot)
                 )
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Text(
                             text = FormatUtils.friendlyDateLabel(group.dayIso, language),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                            fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -712,10 +706,10 @@ fun BillsDailyGroupHeader(
                         ) {
                             Text(
                                 text = "${group.totalCount}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                fontWeight = FontWeight.ExtraBold,
                                 color = visualColors.ink,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
                     }
@@ -739,7 +733,8 @@ fun BillsDailyGroupHeader(
                         }
                         Text(
                             text = compareNote,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                            fontWeight = FontWeight.SemiBold,
                             color = if (group.isHigherThanOtherOnDay) visualColors.ink else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -752,12 +747,13 @@ fun BillsDailyGroupHeader(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = tr(language, "Jumla ya siku", "Day total"),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = FormatUtils.formatMoney(group.dayTotal, currency),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp),
                     fontWeight = FontWeight.ExtraBold,
                     color = visualColors.ink,
                     maxLines = 1

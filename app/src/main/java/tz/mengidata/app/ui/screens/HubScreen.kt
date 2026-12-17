@@ -83,7 +83,6 @@ import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
-import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
@@ -101,7 +100,6 @@ import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
-import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
@@ -198,18 +196,11 @@ fun HubScreen(
                             Surface(
                                 onClick = { goalFilter = key },
                                 shape = CircleShape,
-                                color = when {
-                                    selected && colors.isDark -> Color(0xFF3A3F4B)
-                                    selected -> MaterialTheme.colorScheme.primary
-                                    colors.isDark -> Color(0xFF16171C)
-                                    else -> Color(0xFFFFFFFF)
-                                },
-                                border = when {
-                                    selected && colors.isDark -> BorderStroke(1.dp, Color(0xFF626878))
-                                    colors.isDark -> BorderStroke(1.dp, Color(0xFF2C2F3A))
-                                    selected -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                                    else -> BorderStroke(1.dp, colors.cardBorder)
-                                },
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary else colors.cardBorder
+                                ),
                                 tonalElevation = 0.dp,
                                 shadowElevation = if (selected || colors.isDark) 0.dp else 1.5.dp,
                                 modifier = Modifier.testTag("savings_filter_$key")
@@ -218,11 +209,7 @@ fun HubScreen(
                                     text = label,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = when {
-                                        selected -> Color(0xFFFFFFFF)
-                                        colors.isDark -> Color(0xFFD2D6DF)
-                                        else -> Color(0xFF0A0B0E)
-                                    },
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
                                 )
                             }
@@ -461,12 +448,6 @@ private fun OneUiSavingsVaultSummaryCard(
         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .cherryRedPartialNeonEdge(
-                cornerRadius = 34.dp,
-                isDark = colors.isDark,
-                startFraction = 0.08f,
-                endFraction = 0.40f
-            )
     ) {
         Box(
             modifier = Modifier
@@ -487,18 +468,12 @@ private fun OneUiSavingsVaultSummaryCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AnimatedCherryPulseDot(size = 7.5.dp, isDark = true)
-                        Text(
-                            text = tr(language, "JUMLA YA AKIBA", "TOTAL VAULT SAVINGS"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
-                        )
-                    }
+                    Text(
+                        text = tr(language, "JUMLA YA AKIBA", "TOTAL VAULT SAVINGS"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                    )
                     StatusPill(
                         text = "$pct% · ${goals.size} ${tr(language, "malengo", "goals")}",
                         containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),

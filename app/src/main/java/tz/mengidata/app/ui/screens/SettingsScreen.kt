@@ -87,10 +87,8 @@ import tz.mengidata.app.security.CopyrightVault
 import tz.mengidata.app.security.UninstallGuardStatus
 import tz.mengidata.app.system.DevicePerformanceProfile
 import tz.mengidata.app.system.PerformanceModePreference
-import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.ConfirmActionDialog
-import tz.mengidata.app.ui.components.DevicePerformanceSettingsCard
 import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiFieldShape
@@ -105,7 +103,6 @@ import tz.mengidata.app.ui.components.RecoveryVaultSheet
 import tz.mengidata.app.ui.components.ReportColorLegendStrip
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.TypedConfirmDangerDialog
-import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.LocalMengiThemeState
@@ -211,9 +208,8 @@ fun SettingsScreen(
                 )
             }
 
-            // 0. Flagship Jet Black Obsidian System Control Center Hero
+            // 0. Clean System Status & Maintenance Hero
             item(key = "settings_system_hero") {
-                val healthScore = systemHealth.overallScore.coerceIn(0, 100)
                 val securityActive = pinLockEnabled || biometricLockEnabled || uninstallGuardStatus.isProtected
                 PremiumReveal(delayMillis = 0) {
                     Surface(
@@ -226,12 +222,6 @@ fun SettingsScreen(
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .cherryRedPartialNeonEdge(
-                                cornerRadius = 34.dp,
-                                isDark = colors.isDark,
-                                startFraction = 0.08f,
-                                endFraction = 0.40f
-                            )
                             .testTag("settings_system_hero_card")
                     ) {
                         Box(
@@ -253,18 +243,12 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        AnimatedCherryPulseDot(size = 7.5.dp, isDark = true)
-                                        Text(
-                                            text = tr(language, "KITUO CHA MFUMO", "SYSTEM CONTROL CENTER"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFFB4BAC6)
-                                        )
-                                    }
+                                    Text(
+                                        text = tr(language, "HALI YA MFUMO", "SYSTEM STATUS"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFFB4BAC6)
+                                    )
                                     Surface(
                                         onClick = onCheckUpdates,
                                         shape = CircleShape,
@@ -291,45 +275,14 @@ fun SettingsScreen(
                                     }
                                 }
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Bottom
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "$healthScore/100",
-                                            style = MaterialTheme.typography.displaySmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFFFFFFFF)
-                                        )
-                                        Text(
-                                            text = statsSummary.ifBlank {
-                                                tr(language, "Mfumo upo imara na tayari", "System healthy & operational")
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFFA7ACB8),
-                                            maxLines = 1
-                                        )
-                                    }
-                                    StatusPill(
-                                        text = if (systemHealth.dbIntegrityOk) {
-                                            tr(language, "DB Imara", "DB Verified")
-                                        } else {
-                                            tr(language, "Kagua DB", "Check DB")
-                                        },
-                                        containerColor = Color(0xFF1A1D24),
-                                        contentColor = if (systemHealth.dbIntegrityOk) Color(0xFFD2D8E4) else Color(0xFFC88484)
+                                if (statsSummary.isNotBlank()) {
+                                    Text(
+                                        text = statsSummary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFD2D8E4),
+                                        maxLines = 2
                                     )
                                 }
-
-                                AnimatedMetricProgressBar(
-                                    targetFraction = healthScore / 100f,
-                                    trackColor = Color(0xFF0A0B0E),
-                                    fillColor = if (healthScore >= 80) Color(0xFF9EA6B8) else Color(0xFFC88484),
-                                    height = 8.dp,
-                                    shimmerHighlight = false
-                                )
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -342,7 +295,7 @@ fun SettingsScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
                                             Text(
@@ -351,7 +304,7 @@ fun SettingsScreen(
                                                 color = Color(0xFF9EA4B2)
                                             )
                                             Text(
-                                                text = if (securityActive) tr(language, "Imelindwa", "Shield On") else tr(language, "Wazi", "Basic"),
+                                                text = if (securityActive) tr(language, "Imelindwa", "Protected") else tr(language, "Wazi", "Basic"),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (securityActive) Color(0xFFFFFFFF) else Color(0xFFC88484)
@@ -365,7 +318,7 @@ fun SettingsScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
                                             Text(
@@ -374,30 +327,7 @@ fun SettingsScreen(
                                                 color = Color(0xFF9EA4B2)
                                             )
                                             Text(
-                                                text = if (autoPhoneBackupEnabled) tr(language, "Auto ON", "Auto ON") else tr(language, "Mkono", "Manual"),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFFFFFFF)
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = Color(0xFF13151A),
-                                        border = BorderStroke(1.dp, Color(0xFF2A2E38)),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Text(
-                                                text = tr(language, "Kasi", "Engine"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF9EA4B2)
-                                            )
-                                            Text(
-                                                text = "${deviceTelemetry.refreshRateHz}Hz · WAL",
+                                                text = if (autoPhoneBackupEnabled) tr(language, "Kiotomatiki", "Auto ON") else tr(language, "Mkono", "Manual"),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color(0xFFFFFFFF)
@@ -569,34 +499,28 @@ fun SettingsScreen(
                     HorizontalDivider(color = colors.cardBorder)
                     Spacer(Modifier.height(12.dp))
 
-                    // Android 12+ Material You Dynamic Color toggle
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = tr(language, "Rangi za Mandhari", "Dynamic Color"),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            if (!themeState.dynamicColorSupported) {
+                    // Android 12+ Material You Dynamic Color toggle (shown only when supported)
+                    if (themeState.dynamicColorSupported) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
-                                    text = "Android 12+",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = tr(language, "Rangi za Mandhari", "Dynamic Color"),
+                                    style = MaterialTheme.typography.titleSmall
                                 )
                             }
+                            Switch(
+                                checked = themeState.dynamicColorEnabled,
+                                onCheckedChange = themeState.onSetDynamicColor,
+                                modifier = Modifier.testTag("dynamic_color_switch")
+                            )
                         }
-                        Switch(
-                            checked = themeState.dynamicColorEnabled && themeState.dynamicColorSupported,
-                            onCheckedChange = themeState.onSetDynamicColor,
-                            enabled = themeState.dynamicColorSupported,
-                            modifier = Modifier.testTag("dynamic_color_switch")
-                        )
-                    }
 
-                    Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(12.dp))
+                    }
 
                     // High Contrast Accessibility toggle
                     Row(
@@ -631,21 +555,6 @@ fun SettingsScreen(
                         testTags = langs.map { "settings_lang_${it.code}" }
                     )
                 }
-            }
-
-            // 1A. Live Adaptive Device Performance Engine Card
-            item(key = "device_performance_card") {
-                DevicePerformanceSettingsCard(
-                    profile = devicePerformance,
-                    telemetry = deviceTelemetry,
-                    systemHealth = systemHealth,
-                    isOptimizing = isOptimizingPerformance,
-                    lastOptimizationReport = lastOptimizationReport,
-                    language = language,
-                    onSelectMode = onSetPerformanceMode,
-                    onOptimizeNow = onOptimizeSystemNow,
-                    onRefreshTelemetry = onRefreshDeviceTelemetry
-                )
             }
 
             // 1B. Security & Privacy Card (Biometric Lock + PIN Lock + Balance Mask)
@@ -698,68 +607,69 @@ fun SettingsScreen(
                         )
                     }
 
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = colors.cardBorder)
-                    Spacer(Modifier.height(12.dp))
+                    if (appBiometricStatus != AppBiometricStatus.UNAVAILABLE || biometricLockEnabled) {
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = colors.cardBorder)
+                        Spacer(Modifier.height(12.dp))
 
-                    // AndroidX Biometric App Lock Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                        // AndroidX Biometric App Lock Row
                         Row(
-                            modifier = Modifier.weight(1f).padding(end = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (biometricLockEnabled) colors.incomeSoft else colors.subtleSurface,
-                                modifier = Modifier.size(36.dp)
+                            Row(
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Fingerprint,
-                                        contentDescription = tr(language, "Ulinzi wa Biometric", "Biometric Lock"),
-                                        tint = if (biometricLockEnabled) colors.income else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (biometricLockEnabled) colors.incomeSoft else colors.subtleSurface,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Fingerprint,
+                                            contentDescription = tr(language, "Ulinzi wa Biometric", "Biometric Lock"),
+                                            tint = if (biometricLockEnabled) colors.income else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        text = tr(language, "Biometric", "Biometric Lock"),
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = biometricStatusHint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                            Column {
-                                Text(
-                                    text = tr(language, "Biometric", "Biometric Lock"),
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = biometricStatusHint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Switch(
+                                checked = biometricLockEnabled,
+                                onCheckedChange = onToggleBiometricLock,
+                                modifier = Modifier.testTag("biometric_lock_switch")
+                            )
                         }
-                        Switch(
-                            checked = biometricLockEnabled,
-                            onCheckedChange = onToggleBiometricLock,
-                            enabled = appBiometricStatus != AppBiometricStatus.UNAVAILABLE || biometricLockEnabled,
-                            modifier = Modifier.testTag("biometric_lock_switch")
-                        )
-                    }
 
-                    if (appBiometricStatus == AppBiometricStatus.NONE_ENROLLED) {
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = onOpenEnrollBiometric,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("enroll_biometrics_btn")
-                        ) {
-                            Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.size(8.dp))
-                            Text(tr(language, "Sajili Alama ya Kidole / Uso kwenye Simu", "Enroll Biometrics in Android Settings"))
+                        if (appBiometricStatus == AppBiometricStatus.NONE_ENROLLED) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = onOpenEnrollBiometric,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("enroll_biometrics_btn")
+                            ) {
+                                Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(8.dp))
+                                Text(tr(language, "Sajili Alama ya Kidole / Uso kwenye Simu", "Enroll Biometrics in Android Settings"))
+                            }
                         }
                     }
 
@@ -1503,28 +1413,6 @@ private fun OneUiSettingsSectionHeader(
         if (badge != null) {
             Spacer(Modifier.size(8.dp))
             badge()
-        }
-    }
-}
-
-@Composable
-private fun UpdateStatusBanner(
-    containerColor: Color,
-    contentColor: Color,
-    content: @Composable () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        contentColor = contentColor,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            content()
         }
     }
 }

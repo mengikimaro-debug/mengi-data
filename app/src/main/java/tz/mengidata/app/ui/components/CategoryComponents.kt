@@ -52,37 +52,56 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Agriculture
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Apartment
-import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Architecture
 import androidx.compose.material.icons.rounded.Atm
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.AttachMoney
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.BabyChangingStation
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.BakeryDining
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Bathtub
 import androidx.compose.material.icons.rounded.Bed
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.BusinessCenter
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.CarRepair
 import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.CardMembership
+import androidx.compose.material.icons.rounded.Carpenter
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Chair
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checkroom
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ChildCare
+import androidx.compose.material.icons.rounded.Church
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Commute
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.ConnectingAirports
+import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Cottage
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.CreditScore
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.rounded.DinnerDining
 import androidx.compose.material.icons.rounded.DirectionsBoat
 import androidx.compose.material.icons.rounded.DirectionsBus
 import androidx.compose.material.icons.rounded.DirectionsCar
@@ -93,7 +112,10 @@ import androidx.compose.material.icons.rounded.ElectricalServices
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Engineering
+import androidx.compose.material.icons.rounded.Euro
+import androidx.compose.material.icons.rounded.EvStation
 import androidx.compose.material.icons.rounded.Factory
+import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.Fastfood
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -102,11 +124,14 @@ import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Forest
 import androidx.compose.material.icons.rounded.FormatPaint
+import androidx.compose.material.icons.rounded.FreeBreakfast
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.Hardware
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HeadsetMic
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.HomeWork
@@ -114,31 +139,44 @@ import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.Icecream
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Kitchen
 import androidx.compose.material.icons.rounded.LaptopMac
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Liquor
+import androidx.compose.material.icons.rounded.LocalBar
 import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.LocalCarWash
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.LocalGroceryStore
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.LocalLaundryService
 import androidx.compose.material.icons.rounded.LocalMall
+import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.LocalParking
 import androidx.compose.material.icons.rounded.LocalPharmacy
 import androidx.compose.material.icons.rounded.LocalPizza
 import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.LocalTaxi
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Loyalty
 import androidx.compose.material.icons.rounded.Luggage
+import androidx.compose.material.icons.rounded.LunchDining
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MedicalServices
+import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.MoveToInbox
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Park
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.Person
@@ -147,38 +185,55 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Plumbing
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.PrecisionManufacturing
+import androidx.compose.material.icons.rounded.PriceCheck
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.RamenDining
+import androidx.compose.material.icons.rounded.RealEstateAgent
 import androidx.compose.material.icons.rounded.Redeem
+import androidx.compose.material.icons.rounded.RequestQuote
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material.icons.rounded.SolarPower
 import androidx.compose.material.icons.rounded.SoupKitchen
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.rounded.ViewStream
+import androidx.compose.material.icons.rounded.Villa
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.Warehouse
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.Weekend
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material.icons.rounded.Yard
@@ -243,12 +298,17 @@ import java.util.Locale
 fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Locale.ROOT)) {
     // Commerce, Sales & Retail
     "store" -> Icons.Rounded.Storefront
+    "store_mall" -> Icons.Rounded.Store
     "cart" -> Icons.Rounded.ShoppingCart
+    "shopping_basket" -> Icons.Rounded.ShoppingBasket
     "shop_bag" -> Icons.Rounded.ShoppingBag
     "inventory" -> Icons.Rounded.Inventory2
+    "box_delivery" -> Icons.Rounded.MoveToInbox
     "qr" -> Icons.Rounded.QrCode2
     "sell" -> Icons.Rounded.Sell
+    "local_offer" -> Icons.Rounded.LocalOffer
     "loyalty" -> Icons.Rounded.Loyalty
+    "card_membership" -> Icons.Rounded.CardMembership
     "pos" -> Icons.Rounded.PointOfSale
     "barcode" -> Icons.Rounded.QrCodeScanner
     "redeem" -> Icons.Rounded.Redeem
@@ -258,12 +318,18 @@ fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Lo
     "discount" -> Icons.Rounded.Discount
     // Finance, Banking, Mobile Money & Tax
     "payments" -> Icons.Rounded.Payments
+    "dollar" -> Icons.Rounded.AttachMoney
+    "paid" -> Icons.Rounded.Paid
+    "euro" -> Icons.Rounded.Euro
     "bank" -> Icons.Rounded.AccountBalance
     "card" -> Icons.Rounded.CreditCard
     "wallet" -> Icons.Rounded.AccountBalanceWallet
     "savings" -> Icons.Rounded.Savings
     "monetization" -> Icons.Rounded.MonetizationOn
     "receipt" -> Icons.AutoMirrored.Rounded.ReceiptLong
+    "request_quote" -> Icons.Rounded.RequestQuote
+    "price_check" -> Icons.Rounded.PriceCheck
+    "credit_score" -> Icons.Rounded.CreditScore
     "trend" -> Icons.AutoMirrored.Rounded.TrendingUp
     "analytics" -> Icons.Rounded.Analytics
     "percent" -> Icons.Rounded.Percent
@@ -275,13 +341,19 @@ fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Lo
     "safe" -> Icons.Rounded.Shield
     "tax" -> Icons.Rounded.AccountBalance
     "mobile_money" -> Icons.Rounded.PhoneAndroid
-    // Work, Services & Office
+    // Work, Services, Tech & Office
     "work" -> Icons.Rounded.WorkOutline
+    "business_center" -> Icons.Rounded.BusinessCenter
     "handshake" -> Icons.Rounded.Handshake
     "people" -> Icons.Rounded.Groups
     "person" -> Icons.Rounded.Person
     "badge" -> Icons.Rounded.Badge
     "laptop" -> Icons.Rounded.LaptopMac
+    "computer" -> Icons.Rounded.Computer
+    "devices" -> Icons.Rounded.Devices
+    "code" -> Icons.Rounded.Code
+    "sim_card" -> Icons.Rounded.SimCard
+    "router" -> Icons.Rounded.Router
     "print" -> Icons.Rounded.Print
     "calendar" -> Icons.Rounded.CalendarMonth
     "description" -> Icons.Rounded.Description
@@ -294,6 +366,9 @@ fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Lo
     "cloud" -> Icons.Rounded.Cloud
     // Home, Property & Utilities
     "home" -> Icons.Rounded.HomeWork
+    "villa" -> Icons.Rounded.Villa
+    "cottage" -> Icons.Rounded.Cottage
+    "real_estate" -> Icons.Rounded.RealEstateAgent
     "apartment" -> Icons.Rounded.Apartment
     "bolt" -> Icons.Rounded.Bolt
     "water" -> Icons.Rounded.WaterDrop
@@ -301,11 +376,14 @@ fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Lo
     "phone" -> Icons.Rounded.PhoneAndroid
     "solar" -> Icons.Rounded.SolarPower
     "fire" -> Icons.Rounded.LocalFireDepartment
+    "water_heater" -> Icons.Rounded.Thermostat
     "cleaning" -> Icons.Rounded.CleaningServices
     "yard" -> Icons.Rounded.Yard
     "chair" -> Icons.Rounded.Chair
+    "weekend" -> Icons.Rounded.Weekend
     "bed" -> Icons.Rounded.Bed
     "kitchen" -> Icons.Rounded.Kitchen
+    "bathtub" -> Icons.Rounded.Bathtub
     "laundry" -> Icons.Rounded.LocalLaundryService
     "ac" -> Icons.Rounded.AcUnit
     "key" -> Icons.Rounded.Key
@@ -314,10 +392,16 @@ fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Lo
     // Transport, Auto & Logistics
     "truck" -> Icons.Rounded.LocalShipping
     "car" -> Icons.Rounded.DirectionsCar
+    "taxi" -> Icons.Rounded.LocalTaxi
+    "commute" -> Icons.Rounded.Commute
+    "car_repair" -> Icons.Rounded.CarRepair
+    "car_wash" -> Icons.Rounded.LocalCarWash
     "bike" -> Icons.AutoMirrored.Rounded.DirectionsBike
     "bus" -> Icons.Rounded.DirectionsBus
     "flight" -> Icons.Rounded.Flight
+    "airport" -> Icons.Rounded.ConnectingAirports
     "fuel" -> Icons.Rounded.LocalGasStation
+    "ev_station" -> Icons.Rounded.EvStation
     "route" -> Icons.Rounded.Route
     "train" -> Icons.Rounded.Train
     "boat" -> Icons.Rounded.DirectionsBoat
@@ -328,6 +412,10 @@ fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Lo
     "map" -> Icons.Rounded.Map
     // Food, Cafe & Hospitality
     "food" -> Icons.Rounded.Restaurant
+    "breakfast" -> Icons.Rounded.FreeBreakfast
+    "lunch" -> Icons.Rounded.LunchDining
+    "dinner" -> Icons.Rounded.DinnerDining
+    "ramen" -> Icons.Rounded.RamenDining
     "coffee" -> Icons.Rounded.LocalCafe
     "bakery" -> Icons.Rounded.BakeryDining
     "grocery" -> Icons.Rounded.LocalGroceryStore
@@ -337,28 +425,40 @@ fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Lo
     "fastfood" -> Icons.Rounded.Fastfood
     "icecream" -> Icons.Rounded.Icecream
     "drink" -> Icons.Rounded.Liquor
+    "local_bar" -> Icons.Rounded.LocalBar
     "cake" -> Icons.Rounded.Cake
     "soup" -> Icons.Rounded.SoupKitchen
-    // Health, Care & Fashion
+    // Health, Care, Family, Faith & Fashion
     "medical" -> Icons.Rounded.MedicalServices
     "pharmacy" -> Icons.Rounded.LocalPharmacy
+    "medication" -> Icons.Rounded.Medication
+    "vaccines" -> Icons.Rounded.Vaccines
     "fitness" -> Icons.Rounded.FitnessCenter
+    "self_care" -> Icons.Rounded.SelfImprovement
     "spa" -> Icons.Rounded.Spa
     "checkroom" -> Icons.Rounded.Checkroom
     "child" -> Icons.Rounded.ChildCare
+    "family" -> Icons.Rounded.FamilyRestroom
     "hospital" -> Icons.Rounded.LocalHospital
     "heart" -> Icons.Rounded.Favorite
     "psychology" -> Icons.Rounded.Psychology
     "watch" -> Icons.Rounded.Watch
     "cut" -> Icons.Rounded.ContentCut
     "baby" -> Icons.Rounded.BabyChangingStation
+    "church" -> Icons.Rounded.Church
+    "mosque" -> Icons.Rounded.Mosque
     // Industry, Construction, Farming & Livestock
     "build" -> Icons.Rounded.Build
     "handyman" -> Icons.Rounded.Handyman
+    "construction" -> Icons.Rounded.Construction
+    "carpenter" -> Icons.Rounded.Carpenter
+    "architecture" -> Icons.Rounded.Architecture
     "engineering" -> Icons.Rounded.Engineering
     "factory" -> Icons.Rounded.Factory
     "agriculture" -> Icons.Rounded.Agriculture
     "eco" -> Icons.Rounded.Eco
+    "florist" -> Icons.Rounded.LocalFlorist
+    "park" -> Icons.Rounded.Park
     "pets" -> Icons.Rounded.Pets
     "hardware" -> Icons.Rounded.Hardware
     "plumbing" -> Icons.Rounded.Plumbing
@@ -369,9 +469,13 @@ fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Lo
     // Education, Media, Marketing & Security
     "school" -> Icons.Rounded.School
     "book" -> Icons.AutoMirrored.Rounded.MenuBook
+    "science" -> Icons.Rounded.Science
+    "newspaper" -> Icons.Rounded.Newspaper
     "campaign" -> Icons.Rounded.Campaign
     "camera" -> Icons.Rounded.PhotoCamera
     "music" -> Icons.Rounded.MusicNote
+    "headphones" -> Icons.Rounded.Headphones
+    "podcasts" -> Icons.Rounded.Podcasts
     "tv" -> Icons.Rounded.Tv
     "sports" -> Icons.Rounded.SportsSoccer
     "shield" -> Icons.Rounded.Security
@@ -379,6 +483,7 @@ fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Lo
     "gift" -> Icons.Rounded.CardGiftcard
     "charity" -> Icons.Rounded.VolunteerActivism
     "star" -> Icons.Rounded.Star
+    "auto_awesome" -> Icons.Rounded.AutoAwesome
     "gamepad" -> Icons.Rounded.SportsEsports
     "movie" -> Icons.Rounded.Movie
     "mic" -> Icons.Rounded.Mic
@@ -390,12 +495,17 @@ fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Lo
 
 fun categoryIconLabel(key: String, lang: AppLanguage): String = when (key.trim().lowercase(Locale.ROOT)) {
     "store" -> tr(lang, "Duka / Mauzo", "Shop / Store")
+    "store_mall" -> tr(lang, "Duka Kuu", "Retail Store")
     "cart" -> tr(lang, "Kikapu / Ununuzi", "Shopping Cart")
+    "shopping_basket" -> tr(lang, "Kikapu cha Soko", "Market Basket")
     "shop_bag" -> tr(lang, "Bidhaa / Mfuko", "Shopping Bag")
     "inventory" -> tr(lang, "Mzigo / Stoo", "Inventory / Stock")
+    "box_delivery" -> tr(lang, "Mzigo Unaoingia", "Incoming Goods")
     "qr" -> tr(lang, "Lipa Namba / QR", "QR / Merchant")
     "sell" -> tr(lang, "Bei / Punguzo", "Price / Sale")
+    "local_offer" -> tr(lang, "Lebo ya Bei", "Price Tag")
     "loyalty" -> tr(lang, "Wateja / Zawadi", "Loyalty")
+    "card_membership" -> tr(lang, "Uanachama / Kadi", "Membership")
     "pos" -> tr(lang, "Mashine ya Mauzo", "POS Terminal")
     "barcode" -> tr(lang, "Skana / Barcode", "Barcode Scanner")
     "redeem" -> tr(lang, "Vocha / Zawadi", "Redeem / Voucher")
@@ -404,12 +514,18 @@ fun categoryIconLabel(key: String, lang: AppLanguage): String = when (key.trim()
     "mall" -> tr(lang, "Supermarket / Mall", "Shopping Mall")
     "discount" -> tr(lang, "Ofa / Punguzo", "Discount / Offer")
     "payments" -> tr(lang, "Malipo / Pesa", "Payments / Cash")
+    "dollar" -> tr(lang, "Dola / Fedha Taslimu", "USD / Cash")
+    "paid" -> tr(lang, "Pesa Taslimu", "Paid Cash")
+    "euro" -> tr(lang, "Fedha za Kigeni", "Foreign Currency")
     "bank" -> tr(lang, "Benki / Kodi", "Bank / Tax")
     "card" -> tr(lang, "Kadi / Makato", "Card / Fees")
     "wallet" -> tr(lang, "Pochi / Salio", "Wallet")
     "savings" -> tr(lang, "Akiba", "Savings")
     "monetization" -> tr(lang, "Sarafu / Faida", "Coins / Profit")
     "receipt" -> tr(lang, "Risiti / Bili", "Receipt / Bill")
+    "request_quote" -> tr(lang, "Nukuu / Bei", "Quote / Estimate")
+    "price_check" -> tr(lang, "Malipo Tayari", "Paid / Verified")
+    "credit_score" -> tr(lang, "Mkopo / Marejesho", "Credit / Loan")
     "trend" -> tr(lang, "Kamisheni / Ukuaji", "Growth / Trend")
     "analytics" -> tr(lang, "Uchambuzi / Gawio", "Analytics / Dividend")
     "percent" -> tr(lang, "Asilimia / Riba", "Percent / Interest")
@@ -422,11 +538,17 @@ fun categoryIconLabel(key: String, lang: AppLanguage): String = when (key.trim()
     "tax" -> tr(lang, "TRA / Ushuru", "Tax / Duty")
     "mobile_money" -> tr(lang, "M-Pesa / Simu Pesa", "Mobile Money")
     "work" -> tr(lang, "Kazi / Huduma", "Work / Service")
+    "business_center" -> tr(lang, "Mkoba / Biashara", "Business Briefcase")
     "handshake" -> tr(lang, "Ushauri / Mkataba", "Consulting / Deal")
     "people" -> tr(lang, "Wafanyakazi / Timu", "Staff / Team")
     "person" -> tr(lang, "Mtu Binafsi", "Individual")
     "badge" -> tr(lang, "Kitambulisho / Ajira", "Staff Badge")
     "laptop" -> tr(lang, "Ofisi / Kompyuta", "Office / Laptop")
+    "computer" -> tr(lang, "Kompyuta / IT", "Desktop / IT")
+    "devices" -> tr(lang, "Vifaa vya Kielektroniki", "Electronics")
+    "code" -> tr(lang, "Programu / Software", "Software / Tech")
+    "sim_card" -> tr(lang, "Laini / Bando", "SIM / Bundle")
+    "router" -> tr(lang, "Rauta / Fiber", "Router / Fiber")
     "print" -> tr(lang, "Stationery / Printa", "Printing")
     "calendar" -> tr(lang, "Ratiba / Mwezi", "Calendar")
     "description" -> tr(lang, "Nyaraka / Ripoti", "Documents")
@@ -438,6 +560,9 @@ fun categoryIconLabel(key: String, lang: AppLanguage): String = when (key.trim()
     "folder" -> tr(lang, "Faili / Kumbukumbu", "Files / Archive")
     "cloud" -> tr(lang, "Mfumo / Cloud", "Cloud / Hosting")
     "home" -> tr(lang, "Nyumbani / Pango", "Home / Rent")
+    "villa" -> tr(lang, "Nyumba / Makazi", "House / Villa")
+    "cottage" -> tr(lang, "Makazi / Shamba", "Cottage / Home")
+    "real_estate" -> tr(lang, "Dalali / Mali", "Real Estate")
     "apartment" -> tr(lang, "Jengo / Ofisi", "Building / Office")
     "bolt" -> tr(lang, "Umeme / LUKU", "Electricity")
     "water" -> tr(lang, "Maji / DAWASA", "Water")
@@ -445,11 +570,14 @@ fun categoryIconLabel(key: String, lang: AppLanguage): String = when (key.trim()
     "phone" -> tr(lang, "Simu / Vocha", "Phone / Airtime")
     "solar" -> tr(lang, "Sola / Nishati", "Solar Power")
     "fire" -> tr(lang, "Gesi / Jiko", "Gas / Cooking")
+    "water_heater" -> tr(lang, "Joto / Nishati", "Thermostat / Energy")
     "cleaning" -> tr(lang, "Usafi", "Cleaning")
     "yard" -> tr(lang, "Bustani / Mazingira", "Garden / Yard")
     "chair" -> tr(lang, "Samani / Viti", "Furniture")
+    "weekend" -> tr(lang, "Sebule / Samani", "Living Room")
     "bed" -> tr(lang, "Chumba / Samani", "Bedroom / Bedding")
     "kitchen" -> tr(lang, "Vyombo / Jikoni", "Kitchen / Appliances")
+    "bathtub" -> tr(lang, "Bafu / Usafi", "Bathroom")
     "laundry" -> tr(lang, "Kufulia / Dobi", "Laundry")
     "ac" -> tr(lang, "Kiyoyozi / AC", "Air Conditioning")
     "key" -> tr(lang, "Funguo / Kodi", "Keys / Lease")
@@ -457,10 +585,16 @@ fun categoryIconLabel(key: String, lang: AppLanguage): String = when (key.trim()
     "trash" -> tr(lang, "Taka / Usafi", "Waste / Trash")
     "truck" -> tr(lang, "Usafiri / Mizigo", "Transport / Truck")
     "car" -> tr(lang, "Gari / Taxi", "Car / Ride")
+    "taxi" -> tr(lang, "Teksi / Uber / Bolt", "Taxi / Ride-hail")
+    "commute" -> tr(lang, "Usafiri wa Kila Siku", "Daily Commute")
+    "car_repair" -> tr(lang, "Gereji / Gari", "Auto Garage")
+    "car_wash" -> tr(lang, "Kuosha Gari", "Car Wash")
     "bike" -> tr(lang, "Baiskeli", "Bicycle")
     "bus" -> tr(lang, "Basi / Nauli", "Bus / Commute")
     "flight" -> tr(lang, "Safari / Ndege", "Travel / Flight")
+    "airport" -> tr(lang, "Tiketi ya Ndege", "Air Travel")
     "fuel" -> tr(lang, "Mafuta / Sheli", "Fuel / Petrol")
+    "ev_station" -> tr(lang, "Chaji / Nishati", "Charging Station")
     "route" -> tr(lang, "Usambazaji / Njia", "Delivery Route")
     "train" -> tr(lang, "Treni / SGR", "Train / Rail")
     "boat" -> tr(lang, "Meli / Bandari", "Ship / Marine")
@@ -470,6 +604,10 @@ fun categoryIconLabel(key: String, lang: AppLanguage): String = when (key.trim()
     "luggage" -> tr(lang, "Mizigo ya Safari", "Luggage")
     "map" -> tr(lang, "Ramani / Safari", "Map / Trip")
     "food" -> tr(lang, "Chakula / Mgahawa", "Food / Dining")
+    "breakfast" -> tr(lang, "Kiamsha Kinywa", "Breakfast")
+    "lunch" -> tr(lang, "Chakula cha Mchana", "Lunch")
+    "dinner" -> tr(lang, "Chakula cha Jioni", "Dinner")
+    "ramen" -> tr(lang, "Chakula Moto", "Hot Meal")
     "coffee" -> tr(lang, "Chai / Kahawa", "Tea / Coffee")
     "bakery" -> tr(lang, "Vitafunwa / Mkate", "Bakery")
     "grocery" -> tr(lang, "Soko / Mboga", "Groceries")
@@ -479,26 +617,38 @@ fun categoryIconLabel(key: String, lang: AppLanguage): String = when (key.trim()
     "fastfood" -> tr(lang, "Chipsi / Burger", "Fast Food")
     "icecream" -> tr(lang, "Ice Cream / Tamu", "Desserts / Ice Cream")
     "drink" -> tr(lang, "Vinywaji / Soda", "Drinks / Beverages")
+    "local_bar" -> tr(lang, "Vinywaji / Starehe", "Bar / Refreshments")
     "cake" -> tr(lang, "Keki / Sikukuu", "Cake / Birthday")
     "soup" -> tr(lang, "Supu / Chakula", "Soup / Catering")
     "medical" -> tr(lang, "Afya / Hospitali", "Health / Medical")
     "pharmacy" -> tr(lang, "Dawa / Famasi", "Pharmacy")
+    "medication" -> tr(lang, "Vidonge / Dawa", "Medication")
+    "vaccines" -> tr(lang, "Chanjo / Sindano", "Vaccines / Clinic")
     "fitness" -> tr(lang, "Mazoezi / Gym", "Fitness / Gym")
+    "self_care" -> tr(lang, "Mapumziko / Afya", "Wellness / Rest")
     "spa" -> tr(lang, "Saluni / Urembo", "Salon / Beauty")
     "checkroom" -> tr(lang, "Mavazi / Nguo", "Clothing / Fashion")
     "child" -> tr(lang, "Watoto / Familia", "Children / Family")
+    "family" -> tr(lang, "Familia", "Family")
     "hospital" -> tr(lang, "Kliniki / Matibabu", "Clinic / Hospital")
     "heart" -> tr(lang, "Ustawi / Afya", "Wellness / Care")
     "psychology" -> tr(lang, "Ushauri / Afya", "Counseling")
     "watch" -> tr(lang, "Saa / Mapambo", "Watch / Accessories")
     "cut" -> tr(lang, "Kinyozi / Kushona", "Barber / Tailor")
     "baby" -> tr(lang, "Mahitaji ya Mtoto", "Baby Care")
+    "church" -> tr(lang, "Kanisa / Sadaka", "Church / Tithe")
+    "mosque" -> tr(lang, "Msikiti / Zaka", "Mosque / Zakat")
     "build" -> tr(lang, "Matengenezo / Spea", "Repairs / Tools")
     "handyman" -> tr(lang, "Fundi / Ukarabati", "Handyman")
+    "construction" -> tr(lang, "Vifaa vya Ujenzi", "Construction Tools")
+    "carpenter" -> tr(lang, "Seremala / Mbao", "Carpentry")
+    "architecture" -> tr(lang, "Ramani / Usanifu", "Architecture")
     "engineering" -> tr(lang, "Ujenzi / Vifaa", "Construction")
     "factory" -> tr(lang, "Kiwanda / Uzalishaji", "Factory")
     "agriculture" -> tr(lang, "Kilimo / Mazao", "Agriculture")
     "eco" -> tr(lang, "Mbegu / Mbolea", "Eco / Farming")
+    "florist" -> tr(lang, "Maua / Miche", "Florist / Plants")
+    "park" -> tr(lang, "Miti / Mazingira", "Nature / Park")
     "pets" -> tr(lang, "Mifugo / Wanyama", "Livestock / Pets")
     "hardware" -> tr(lang, "Vifaa vya Ujenzi", "Hardware Store")
     "plumbing" -> tr(lang, "Bomba / Maji", "Plumbing")
@@ -508,9 +658,13 @@ fun categoryIconLabel(key: String, lang: AppLanguage): String = when (key.trim()
     "precision" -> tr(lang, "Mashine / Kiwanda", "Machinery")
     "school" -> tr(lang, "Elimu / Shule", "Education / School")
     "book" -> tr(lang, "Vitabu / Mafunzo", "Books / Courses")
+    "science" -> tr(lang, "Maabara / Sayansi", "Lab / Science")
+    "newspaper" -> tr(lang, "Magazeti / Habari", "News / Press")
     "campaign" -> tr(lang, "Masoko / Matangazo", "Marketing / Ads")
     "camera" -> tr(lang, "Picha / Video", "Photo / Media")
     "music" -> tr(lang, "Burudani / Muziki", "Music / Audio")
+    "headphones" -> tr(lang, "Sauti / Vifaa", "Headphones / Audio")
+    "podcasts" -> tr(lang, "Redio / Podcast", "Podcast / Broadcast")
     "tv" -> tr(lang, "King'amuzi / TV", "TV / Subscription")
     "sports" -> tr(lang, "Michezo", "Sports")
     "shield" -> tr(lang, "Ulinzi / Bima", "Security / Shield")
@@ -518,6 +672,7 @@ fun categoryIconLabel(key: String, lang: AppLanguage): String = when (key.trim()
     "gift" -> tr(lang, "Zawadi / Bonasi", "Gift / Bonus")
     "charity" -> tr(lang, "Michango / Sadaka", "Charity / Giving")
     "star" -> tr(lang, "Maalum / Bora", "Special / Star")
+    "auto_awesome" -> tr(lang, "Maalum / Premium", "Premium / Sparkle")
     "gamepad" -> tr(lang, "Michezo ya Video", "Gaming")
     "movie" -> tr(lang, "Sinema / Filamu", "Movies / Cinema")
     "mic" -> tr(lang, "Sauti / Tangazo", "Studio / Podcast")
@@ -550,43 +705,43 @@ private val iconDomainGroups: List<IconDomainGroup> = listOf(
         id = "commerce",
         labelSw = "Biashara & Duka",
         labelEn = "Shop & Sales",
-        keys = listOf("store", "cart", "shop_bag", "inventory", "qr", "sell", "loyalty", "pos", "barcode", "redeem", "diamond", "warehouse", "mall", "discount")
+        keys = listOf("store", "store_mall", "cart", "shopping_basket", "shop_bag", "inventory", "box_delivery", "qr", "sell", "local_offer", "loyalty", "card_membership", "pos", "barcode", "redeem", "diamond", "warehouse", "mall", "discount")
     ),
     IconDomainGroup(
         id = "finance",
         labelSw = "Fedha & Kodi",
         labelEn = "Finance & Tax",
-        keys = listOf("payments", "bank", "card", "wallet", "savings", "monetization", "receipt", "trend", "analytics", "percent", "currency", "atm", "pie_chart", "bar_chart", "calc", "safe", "tax", "mobile_money")
+        keys = listOf("payments", "dollar", "paid", "euro", "bank", "card", "wallet", "savings", "monetization", "receipt", "request_quote", "price_check", "credit_score", "trend", "analytics", "percent", "currency", "atm", "pie_chart", "bar_chart", "calc", "safe", "tax", "mobile_money")
     ),
     IconDomainGroup(
         id = "work",
-        labelSw = "Kazi & Ofisi",
-        labelEn = "Work & Office",
-        keys = listOf("work", "handshake", "people", "person", "badge", "laptop", "print", "calendar", "description", "gavel", "headset", "call", "email", "attach", "folder", "cloud")
+        labelSw = "Kazi, Tech & Ofisi",
+        labelEn = "Work, Tech & Office",
+        keys = listOf("work", "business_center", "handshake", "people", "person", "badge", "laptop", "computer", "devices", "code", "sim_card", "router", "print", "calendar", "description", "gavel", "headset", "call", "email", "attach", "folder", "cloud")
     ),
     IconDomainGroup(
         id = "home",
         labelSw = "Nyumbani & Bili",
         labelEn = "Home & Utilities",
-        keys = listOf("home", "apartment", "bolt", "water", "wifi", "phone", "solar", "fire", "cleaning", "yard", "chair", "bed", "kitchen", "laundry", "ac", "key", "lightbulb", "trash")
+        keys = listOf("home", "villa", "cottage", "real_estate", "apartment", "bolt", "water", "wifi", "phone", "solar", "fire", "water_heater", "cleaning", "yard", "chair", "weekend", "bed", "kitchen", "bathtub", "laundry", "ac", "key", "lightbulb", "trash")
     ),
     IconDomainGroup(
         id = "transport",
         labelSw = "Usafiri & Chakula",
         labelEn = "Transport & Food",
-        keys = listOf("truck", "car", "bike", "bus", "flight", "fuel", "route", "train", "boat", "motorcycle", "tractor", "parking", "luggage", "map", "food", "coffee", "bakery", "grocery", "hotel", "celebration", "pizza", "fastfood", "icecream", "drink", "cake", "soup")
+        keys = listOf("truck", "car", "taxi", "commute", "car_repair", "car_wash", "bike", "bus", "flight", "airport", "fuel", "ev_station", "route", "train", "boat", "motorcycle", "tractor", "parking", "luggage", "map", "food", "breakfast", "lunch", "dinner", "ramen", "coffee", "bakery", "grocery", "hotel", "celebration", "pizza", "fastfood", "icecream", "drink", "local_bar", "cake", "soup")
     ),
     IconDomainGroup(
         id = "industry",
-        labelSw = "Afya, Kilimo & Ujenzi",
-        labelEn = "Health, Farm & Trades",
-        keys = listOf("medical", "pharmacy", "fitness", "spa", "checkroom", "child", "hospital", "heart", "psychology", "watch", "cut", "baby", "build", "handyman", "engineering", "factory", "agriculture", "eco", "pets", "hardware", "plumbing", "electrical", "paint", "forest", "precision")
+        labelSw = "Afya, Imani, Kilimo & Ujenzi",
+        labelEn = "Health, Faith, Farm & Trades",
+        keys = listOf("medical", "pharmacy", "medication", "vaccines", "fitness", "self_care", "spa", "checkroom", "child", "family", "hospital", "heart", "psychology", "watch", "cut", "baby", "church", "mosque", "build", "handyman", "construction", "carpenter", "architecture", "engineering", "factory", "agriculture", "eco", "florist", "park", "pets", "hardware", "plumbing", "electrical", "paint", "forest", "precision")
     ),
     IconDomainGroup(
         id = "education",
         labelSw = "Elimu, Masoko & Mengine",
         labelEn = "School, Ads & More",
-        keys = listOf("school", "book", "campaign", "camera", "music", "tv", "sports", "shield", "lock", "gift", "charity", "star", "tag", "gamepad", "movie", "mic", "trophy", "verified", "fingerprint")
+        keys = listOf("school", "book", "science", "newspaper", "campaign", "camera", "music", "headphones", "podcasts", "tv", "sports", "shield", "lock", "gift", "charity", "star", "auto_awesome", "tag", "gamepad", "movie", "mic", "trophy", "verified", "fingerprint")
     )
 )
 
@@ -751,12 +906,6 @@ private fun AnalyticsHeroSummaryPanel(
         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .cherryRedPartialNeonEdge(
-                cornerRadius = 34.dp,
-                isDark = colors.isDark,
-                startFraction = 0.06f,
-                endFraction = 0.42f
-            )
             .testTag("analytics_hero_card")
     ) {
         Box(
@@ -784,22 +933,12 @@ private fun AnalyticsHeroSummaryPanel(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            if (showExpense) {
-                                AnimatedCherryPulseDot(size = 7.dp, isDark = true)
-                            } else {
-                                PulsingStatusDot(color = Color(0xFFD0D4DE), size = 7.dp)
-                            }
-                            Text(
-                                text = tr(language, "UCHAMBUZI WA MAKUNDI", "CATEGORY ANALYTICS"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFFC2C7D2)
-                            )
-                        }
+                        Text(
+                            text = tr(language, "UCHAMBUZI WA MAKUNDI", "CATEGORY ANALYTICS"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFFC2C7D2)
+                        )
                         Text(
                             text = tr(
                                 language,
@@ -958,15 +1097,15 @@ private fun AnalyticsHeroSummaryPanel(
                     }
                 }
 
-                // Multi-Segment Proportion Strip + Interactive Legend Chips
+                // Multi-Segment Proportion Strip + Spacious Interactive Category Bar
                 if (barItems.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(8.dp)
+                            .height(12.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF0A0B0E)),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         barItems.forEach { item ->
                             val segColor = accessibleCategoryAccent(item.colorHex)
@@ -990,7 +1129,7 @@ private fun AnalyticsHeroSummaryPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         legendItems.forEach { item ->
@@ -999,32 +1138,35 @@ private fun AnalyticsHeroSummaryPanel(
                             val pctText = String.format(Locale.US, "%.0f%%", item.sharePercent)
                             Surface(
                                 onClick = { onCustomizeItem(item) },
-                                shape = CircleShape,
-                                color = Color(0xFF171A21),
-                                border = BorderStroke(1.dp, chipColor.copy(alpha = 0.45f))
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xFF191D27),
+                                border = BorderStroke(1.2.dp, chipColor.copy(alpha = 0.60f)),
+                                modifier = Modifier.heightIn(min = 38.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(chipColor)
-                                    )
-                                    Icon(
-                                        imageVector = categoryIconForKey(item.iconKey),
-                                        contentDescription = null,
-                                        tint = chipColor,
-                                        modifier = Modifier.size(13.dp)
-                                    )
+                                            .size(24.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(chipColor.copy(alpha = 0.24f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = categoryIconForKey(item.iconKey),
+                                            contentDescription = null,
+                                            tint = chipColor,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
                                     Text(
                                         text = "$displayName · $pctText",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFE6E9F0),
+                                        color = Color(0xFFF3F6FC),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1334,10 +1476,10 @@ private fun CategoryBreakdownRow(
             }
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(15.dp))
                     .background(solidIconTileBg)
-                    .border(1.dp, accent.copy(alpha = 0.50f), RoundedCornerShape(14.dp))
+                    .border(1.2.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(15.dp))
                     .then(
                         if (onCustomizeIconAndColor != null) {
                             Modifier.clickable { onCustomizeIconAndColor() }
@@ -1351,20 +1493,20 @@ private fun CategoryBreakdownRow(
                     imageVector = categoryIconForKey(item.iconKey),
                     contentDescription = displayCategory,
                     tint = accent,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(23.dp)
                 )
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(3.dp)
-                        .size(7.dp)
+                        .padding(3.5.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
                         .background(accent)
                 )
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1372,7 +1514,7 @@ private fun CategoryBreakdownRow(
                 ) {
                     Text(
                         text = displayCategory,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -1384,24 +1526,24 @@ private fun CategoryBreakdownRow(
                             onClick = onCustomizeIconAndColor,
                             shape = CircleShape,
                             color = colors.subtleSurface,
-                            border = BorderStroke(0.75.dp, colors.cardBorder),
-                            modifier = Modifier.height(21.dp)
+                            border = BorderStroke(0.9.dp, accent.copy(alpha = 0.40f)),
+                            modifier = Modifier.heightIn(min = 26.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Palette,
                                     contentDescription = tr(language, "Badili Aikoni na Rangi", "Change Icon & Color"),
                                     tint = accent,
-                                    modifier = Modifier.size(11.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
                                 Text(
                                     text = iconSubtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1
                                 )
@@ -1428,7 +1570,7 @@ private fun CategoryBreakdownRow(
             }
             Column(
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 AnimatedMoneyText(
                     amount = item.totalAmount,
@@ -1440,15 +1582,15 @@ private fun CategoryBreakdownRow(
                 )
                 Surface(
                     shape = CircleShape,
-                    color = accent.copy(alpha = if (colors.isDark) 0.20f else 0.12f),
-                    border = BorderStroke(0.8.dp, accent.copy(alpha = 0.42f))
+                    color = accent.copy(alpha = if (colors.isDark) 0.22f else 0.13f),
+                    border = BorderStroke(0.9.dp, accent.copy(alpha = 0.45f))
                 ) {
                     Text(
                         text = formattedShare,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = accent,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -1458,7 +1600,7 @@ private fun CategoryBreakdownRow(
             targetFraction = shareFraction,
             fillColor = barColor,
             trackColor = colors.subtleSurface,
-            height = 6.dp,
+            height = 8.dp,
             shimmerHighlight = isTopRank || item.isOverBudget,
             modifier = Modifier.fillMaxWidth()
         )
@@ -1489,26 +1631,30 @@ fun QuickCategoryIconColorPickerDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 6.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 380.dp)
-                .heightIn(max = 560.dp)
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .widthIn(max = 430.dp)
+                .heightIn(max = 650.dp)
                 .testTag("quick_category_icon_color_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header with live preview badge
+                // Header with rich live preview badge
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1516,29 +1662,33 @@ fun QuickCategoryIconColorPickerDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(activeAccent.copy(alpha = 0.18f))
-                                .border(1.5.dp, activeAccent, RoundedCornerShape(10.dp)),
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(activeAccent.copy(alpha = if (colors.isDark) 0.24f else 0.14f))
+                                .border(1.6.dp, activeAccent, RoundedCornerShape(16.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = categoryIconForKey(selectedIconKey),
                                 contentDescription = null,
                                 tint = activeAccent,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(26.dp)
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = FormatUtils.localizedCategory(item.categoryName, language),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1547,15 +1697,20 @@ fun QuickCategoryIconColorPickerDialog(
                             } ?: selectedColorHex
                             Text(
                                 text = "${categoryIconLabel(selectedIconKey, language)} · $colorName",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = activeAccent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = tr(language, "Funga", "Close"))
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
 
@@ -1565,35 +1720,35 @@ fun QuickCategoryIconColorPickerDialog(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 1. ALL COLORS SECTION (48 Distinct Colors)
+                    // 1. ALL COLORS SECTION (76 Distinct Colors)
                     Text(
                         text = tr(
                             language,
                             "Chagua Rangi (${CategoryAnalyticsEngine.paletteHexOptions.size} Rangi Zote)",
                             "Pick Any Color (${CategoryAnalyticsEngine.paletteHexOptions.size} Colors)"
                         ),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         CategoryAnalyticsEngine.colorSwatchCatalog.forEach { spec ->
                             val swatch = remember(spec.hex) { parseHexColorSafe(spec.hex) }
                             val isSelected = selectedColorHex.equals(spec.hex, ignoreCase = true)
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(42.dp)
                                     .clip(CircleShape)
                                     .background(swatch)
                                     .border(
-                                        width = if (isSelected) 2.5.dp else 1.dp,
+                                        width = if (isSelected) 2.8.dp else 1.dp,
                                         color = if (isSelected) MaterialTheme.colorScheme.onSurface else colors.cardBorder,
                                         shape = CircleShape
                                     )
@@ -1606,7 +1761,7 @@ fun QuickCategoryIconColorPickerDialog(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = tr(language, spec.labelSw, spec.labelEn),
                                         tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }
@@ -1615,14 +1770,14 @@ fun QuickCategoryIconColorPickerDialog(
 
                     HorizontalDivider(color = colors.cardBorder)
 
-                    // 2. ALL ICONS SECTION (115+ Icons Across All Domains)
+                    // 2. ALL ICONS SECTION (185 Icons Across All Domains)
                     Text(
                         text = tr(
                             language,
                             "Chagua Aikoni za Kila Aina (${domainKeys.size}/${CategoryAnalyticsEngine.iconKeyOptions.size})",
                             "Pick Any Icon (${domainKeys.size}/${CategoryAnalyticsEngine.iconKeyOptions.size})"
                         ),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1631,7 +1786,7 @@ fun QuickCategoryIconColorPickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         iconDomainGroups.forEach { grp ->
                             FilterChip(
@@ -1641,6 +1796,8 @@ fun QuickCategoryIconColorPickerDialog(
                                 label = {
                                     Text(
                                         text = "${tr(language, grp.labelSw, grp.labelEn)} (${grp.keys.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selectedDomain == grp.id) FontWeight.Bold else FontWeight.SemiBold,
                                         maxLines = 1
                                     )
                                 }
@@ -1650,33 +1807,41 @@ fun QuickCategoryIconColorPickerDialog(
 
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
+                        val pickerSurface = MaterialTheme.colorScheme.surface
                         domainKeys.forEach { key ->
                             val isSelected = selectedIconKey == key
+                            val iconUniqueHex = remember(key) { CategoryAnalyticsEngine.uniqueColorHexForIcon(key) }
+                            val iconOwnAccent = accessibleCategoryAccent(iconUniqueHex)
+                            val tileAccent = if (isSelected) activeAccent else iconOwnAccent
+                            val tileBg = remember(pickerSurface, tileAccent, isSelected, colors.isDark) {
+                                if (isSelected) tileAccent
+                                else lerp(pickerSurface, tileAccent, if (colors.isDark) 0.20f else 0.11f)
+                            }
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        if (isSelected) activeAccent.copy(alpha = 0.20f)
-                                        else colors.subtleSurface
-                                    )
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(tileBg)
                                     .border(
-                                        width = if (isSelected) 1.8.dp else 0.8.dp,
-                                        color = if (isSelected) activeAccent else colors.cardBorder,
-                                        shape = RoundedCornerShape(12.dp)
+                                        width = if (isSelected) 2.2.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onSurface else tileAccent.copy(alpha = if (colors.isDark) 0.45f else 0.34f),
+                                        shape = RoundedCornerShape(14.dp)
                                     )
-                                    .clickable { selectedIconKey = key }
+                                    .clickable {
+                                        selectedIconKey = key
+                                        selectedColorHex = iconUniqueHex
+                                    }
                                     .testTag("quick_icon_$key"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = categoryIconForKey(key),
                                     contentDescription = categoryIconLabel(key, language),
-                                    tint = if (isSelected) activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = if (isSelected) Color.White else tileAccent,
+                                    modifier = Modifier.size(23.dp)
                                 )
                             }
                         }
@@ -1687,7 +1852,7 @@ fun QuickCategoryIconColorPickerDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
@@ -1696,7 +1861,7 @@ fun QuickCategoryIconColorPickerDialog(
                             .weight(1f)
                             .height(48.dp)
                     ) {
-                        Text(tr(language, "Ghairi", "Cancel"))
+                        Text(tr(language, "Ghairi", "Cancel"), fontWeight = FontWeight.SemiBold)
                     }
                     Button(
                         onClick = { onApply(selectedIconKey, selectedColorHex) },
@@ -1765,11 +1930,20 @@ fun CategoryManagerSheet(
             ?: CategoryAnalyticsEngine.iconKeyOptions
     }
 
+    fun pickNextUnusedColorHex(forIconKey: String): String {
+        val usedHexes = categories.map { it.colorHex.trim().uppercase() }.toSet()
+        val iconOwn = CategoryAnalyticsEngine.uniqueColorHexForIcon(forIconKey).uppercase()
+        if (iconOwn !in usedHexes) return iconOwn
+        return CategoryAnalyticsEngine.paletteHexOptions
+            .firstOrNull { it.uppercase() !in usedHexes }
+            ?: iconOwn
+    }
+
     fun resetForm() {
         editing = null
         nameInput = ""
         iconKey = "tag"
-        colorHex = if (activeType == "income") "#2C4C70" else "#334B63"
+        colorHex = pickNextUnusedColorHex("tag")
         budgetText = ""
         errorText = null
     }
@@ -1789,22 +1963,22 @@ fun CategoryManagerSheet(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 6.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 345.dp)
-                .heightIn(max = 465.dp)
+                .padding(horizontal = 14.dp, vertical = 16.dp)
+                .widthIn(max = 440.dp)
+                .heightIn(max = 700.dp)
                 .testTag("category_manager_small_dialog")
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 11.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item(key = "cat_mgr_header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1813,27 +1987,28 @@ fun CategoryManagerSheet(
                             Text(
                                 text = tr(language, "Simamia Makundi ya Biashara", "Manage Business Categories"),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
                             if (onRestoreDefaults != null) {
                                 FilledTonalButton(
                                     onClick = onRestoreDefaults,
                                     shape = ReUiButtonShape,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                     modifier = Modifier
-                                        .height(32.dp)
+                                        .height(38.dp)
                                         .testTag("restore_default_categories_btn")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Autorenew,
                                         contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(5.dp))
                                     Text(
                                         text = tr(language, "Rudisha Yote", "Restore All"),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
@@ -1842,13 +2017,13 @@ fun CategoryManagerSheet(
                             IconButton(
                                 onClick = onDismiss,
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(48.dp)
                                     .testTag("close_category_manager_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = tr(language, "Funga", "Close"),
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(21.dp)
                                 )
                             }
                         }
@@ -1867,8 +2042,13 @@ fun CategoryManagerSheet(
                     )
 
                     // Create / Edit Form Card
+                    val formPreviewAccent = accessibleCategoryAccent(colorHex)
+                    val formSurface = MaterialTheme.colorScheme.surface
+                    val formBadgeBg = remember(formSurface, formPreviewAccent, colors.isDark) {
+                        lerp(formSurface, formPreviewAccent, if (colors.isDark) 0.28f else 0.14f)
+                    }
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = colors.subtleSurface,
                         border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier.fillMaxWidth()
@@ -1890,29 +2070,31 @@ fun CategoryManagerSheet(
                                         tr(language, "Hariri Kundi: $editedDisplay", "Edit Category: $editedDisplay")
                                     },
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = formBadgeBg,
+                                    border = BorderStroke(1.2.dp, formPreviewAccent.copy(alpha = 0.65f))
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
                                             imageVector = categoryIconForKey(iconKey),
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(16.dp)
+                                            tint = formPreviewAccent,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                         Text(
                                             text = categoryIconLabel(iconKey, language),
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            color = formPreviewAccent,
                                             maxLines = 1
                                         )
                                     }
@@ -2019,27 +2201,33 @@ fun CategoryManagerSheet(
                                 ) {
                                     activeDomainKeys.forEach { key ->
                                         val selected = iconKey == key
+                                        val iconUniqueHex = remember(key) { CategoryAnalyticsEngine.uniqueColorHexForIcon(key) }
+                                        val iconAccent = accessibleCategoryAccent(if (selected) colorHex else iconUniqueHex)
+                                        val tileBg = remember(formSurface, iconAccent, selected, colors.isDark) {
+                                            if (selected) iconAccent
+                                            else lerp(formSurface, iconAccent, if (colors.isDark) 0.20f else 0.11f)
+                                        }
                                         Box(
                                             modifier = Modifier
                                                 .size(48.dp)
                                                 .clip(RoundedCornerShape(14.dp))
-                                                .background(
-                                                    if (selected) MaterialTheme.colorScheme.primaryContainer
-                                                    else MaterialTheme.colorScheme.surface
-                                                )
+                                                .background(tileBg)
                                                 .border(
-                                                    width = if (selected) 1.8.dp else 0.8.dp,
-                                                    color = if (selected) MaterialTheme.colorScheme.primary else colors.cardBorder,
+                                                    width = if (selected) 2.2.dp else 1.dp,
+                                                    color = if (selected) MaterialTheme.colorScheme.onSurface else iconAccent.copy(alpha = if (colors.isDark) 0.45f else 0.34f),
                                                     shape = RoundedCornerShape(14.dp)
                                                 )
-                                                .clickable { iconKey = key }
+                                                .clickable {
+                                                    iconKey = key
+                                                    colorHex = iconUniqueHex
+                                                }
                                                 .testTag("pick_icon_$key"),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = categoryIconForKey(key),
                                                 contentDescription = categoryIconLabel(key, language),
-                                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                tint = if (selected) Color.White else iconAccent,
                                                 modifier = Modifier.size(22.dp)
                                             )
                                         }
@@ -2058,27 +2246,33 @@ fun CategoryManagerSheet(
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             rowKeys.forEach { key ->
                                                 val selected = iconKey == key
+                                                val iconUniqueHex = remember(key) { CategoryAnalyticsEngine.uniqueColorHexForIcon(key) }
+                                                val iconAccent = accessibleCategoryAccent(if (selected) colorHex else iconUniqueHex)
+                                                val tileBg = remember(formSurface, iconAccent, selected, colors.isDark) {
+                                                    if (selected) iconAccent
+                                                    else lerp(formSurface, iconAccent, if (colors.isDark) 0.20f else 0.11f)
+                                                }
                                                 Box(
                                                     modifier = Modifier
                                                         .size(48.dp)
                                                         .clip(RoundedCornerShape(14.dp))
-                                                        .background(
-                                                            if (selected) MaterialTheme.colorScheme.primaryContainer
-                                                            else MaterialTheme.colorScheme.surface
-                                                        )
+                                                        .background(tileBg)
                                                         .border(
-                                                            width = if (selected) 1.8.dp else 0.8.dp,
-                                                            color = if (selected) MaterialTheme.colorScheme.primary else colors.cardBorder,
+                                                            width = if (selected) 2.2.dp else 1.dp,
+                                                            color = if (selected) MaterialTheme.colorScheme.onSurface else iconAccent.copy(alpha = if (colors.isDark) 0.45f else 0.34f),
                                                             shape = RoundedCornerShape(14.dp)
                                                         )
-                                                        .clickable { iconKey = key }
+                                                        .clickable {
+                                                            iconKey = key
+                                                            colorHex = iconUniqueHex
+                                                        }
                                                         .testTag("pick_icon_$key"),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(
                                                         imageVector = categoryIconForKey(key),
                                                         contentDescription = categoryIconLabel(key, language),
-                                                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        tint = if (selected) Color.White else iconAccent,
                                                         modifier = Modifier.size(22.dp)
                                                     )
                                                 }
@@ -2119,8 +2313,8 @@ fun CategoryManagerSheet(
                             }
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                verticalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 CategoryAnalyticsEngine.colorSwatchCatalog.forEach { spec ->
                                     val hex = spec.hex
@@ -2128,11 +2322,11 @@ fun CategoryManagerSheet(
                                     val selected = colorHex.equals(hex, ignoreCase = true)
                                     Box(
                                         modifier = Modifier
-                                            .size(38.dp)
+                                            .size(42.dp)
                                             .clip(CircleShape)
                                             .background(swatch)
                                             .border(
-                                                width = if (selected) 2.5.dp else 1.dp,
+                                                width = if (selected) 2.8.dp else 1.dp,
                                                 color = if (selected) MaterialTheme.colorScheme.onSurface else colors.cardBorder,
                                                 shape = CircleShape
                                             )
@@ -2144,7 +2338,7 @@ fun CategoryManagerSheet(
                                                 imageVector = Icons.Rounded.Check,
                                                 contentDescription = tr(language, spec.labelSw, spec.labelEn),
                                                 tint = Color.White,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(19.dp)
                                             )
                                         }
                                     }
@@ -2263,26 +2457,32 @@ fun CategoryManagerSheet(
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(44.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(solidTileBg),
+                                .background(solidTileBg)
+                                .border(1.1.dp, accent.copy(alpha = 0.50f), RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = categoryIconForKey(cat.iconKey),
                                 contentDescription = displayName,
                                 tint = accent,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = displayName,
                                 style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -2291,6 +2491,14 @@ fun CategoryManagerSheet(
                                     text = tr(language, "Bajeti", "Budget") + ": $formattedBudget",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Text(
+                                    text = categoryIconLabel(cat.iconKey, language),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -2367,15 +2575,27 @@ fun CompactCategoryPickerField(
     val selectedMeta = remember(categories, selectedCategoryName) {
         categories.firstOrNull { it.name.equals(selectedCategoryName, ignoreCase = true) }
     }
-    val currentAccent = accessibleCategoryAccent(selectedMeta?.colorHex ?: "#2C4C70")
+    val currentAccent = accessibleCategoryAccent(selectedMeta?.colorHex ?: "#2563EB")
     val surfaceColor = MaterialTheme.colorScheme.surface
+    val cardTintBg = remember(surfaceColor, currentAccent, colors.isDark) {
+        lerp(surfaceColor, currentAccent, if (colors.isDark) 0.14f else 0.06f)
+    }
     val badgeBg = remember(surfaceColor, currentAccent, colors.isDark) {
-        lerp(surfaceColor, currentAccent, if (colors.isDark) 0.26f else 0.14f)
+        lerp(surfaceColor, currentAccent, if (colors.isDark) 0.30f else 0.16f)
+    }
+    val quickBarCategories = remember(categories, selectedCategoryName) {
+        val selected = categories.firstOrNull { it.name.equals(selectedCategoryName, ignoreCase = true) }
+        val ordered = if (selected != null) {
+            listOf(selected) + categories.filterNot { it.id == selected.id }
+        } else {
+            categories
+        }
+        ordered.take(14)
     }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2384,8 +2604,9 @@ fun CompactCategoryPickerField(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f, fill = false),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -2393,41 +2614,42 @@ fun CompactCategoryPickerField(
             if (onOpenCategoryManager != null) {
                 Surface(
                     onClick = onOpenCategoryManager,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, colors.cardBorder),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (colors.isDark) 0.85f else 0.92f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                     modifier = Modifier
-                        .height(30.dp)
+                        .heightIn(min = 38.dp)
                         .testTag(newCategoryButtonTestTag)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = tr(language, "+ Kundi Jipya", "+ New Category"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = tr(language, "Kundi Jipya", "New Category"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                 }
             }
         }
 
-        // Compact Pop-View Trigger Selector Card (no horizontal swipe clutter inside the form)
+        // Spacious Selected Category Showcase Card
         Surface(
             onClick = { showPopGrid = true },
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.2.dp, currentAccent.copy(alpha = 0.55f)),
+            shape = RoundedCornerShape(18.dp),
+            color = cardTintBg,
+            border = BorderStroke(1.5.dp, currentAccent.copy(alpha = 0.65f)),
+            shadowElevation = if (colors.isDark) 0.dp else 1.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(popGridButtonTestTag)
@@ -2435,78 +2657,172 @@ fun CompactCategoryPickerField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(badgeBg)
+                        .border(1.2.dp, currentAccent.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(badgeBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (selectedMeta != null) {
-                                categoryIconForKey(selectedMeta.iconKey)
-                            } else {
-                                categoryIconForName(selectedCategoryName)
-                            },
-                            contentDescription = null,
-                            tint = currentAccent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = FormatUtils.localizedCategory(selectedCategoryName, language),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = tr(
-                                language,
-                                "Pop-List ndogo (${categories.size} makundi)",
-                                "Small Pop-List (${categories.size} categories)"
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Icon(
+                        imageVector = if (selectedMeta != null) {
+                            categoryIconForKey(selectedMeta.iconKey)
+                        } else {
+                            categoryIconForName(selectedCategoryName)
+                        },
+                        contentDescription = null,
+                        tint = currentAccent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = FormatUtils.localizedCategory(selectedCategoryName, language),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = tr(
+                            language,
+                            "Gusa kuona makundi yote (${categories.size})",
+                            "Tap to browse all ${categories.size} categories"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.height(28.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    color = currentAccent,
+                    modifier = Modifier.heightIn(min = 36.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Category,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(13.dp)
-                        )
                         Text(
-                            text = tr(language, "Chagua ▾", "Select ▾"),
-                            style = MaterialTheme.typography.labelSmall,
+                            text = tr(language, "Badili", "Select"),
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = Color.White
                         )
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Spacious, High-Legibility Horizontal Category Bar for 1-Tap Switching
+        if (quickBarCategories.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                quickBarCategories.forEach { cat ->
+                    val selected = selectedCategoryName.equals(cat.name, ignoreCase = true)
+                    val accent = accessibleCategoryAccent(cat.colorHex)
+                    val pillBg = if (selected) {
+                        accent
+                    } else {
+                        lerp(surfaceColor, accent, if (colors.isDark) 0.12f else 0.05f)
+                    }
+                    val iconContainerBg = if (selected) {
+                        Color.White.copy(alpha = 0.22f)
+                    } else {
+                        lerp(surfaceColor, accent, if (colors.isDark) 0.28f else 0.14f)
+                    }
+                    Surface(
+                        onClick = { onSelectCategory(cat.name) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = pillBg,
+                        border = BorderStroke(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) accent else accent.copy(alpha = if (colors.isDark) 0.36f else 0.26f)
+                        ),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 7.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(iconContainerBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = categoryIconForKey(cat.iconKey),
+                                    contentDescription = null,
+                                    tint = if (selected) Color.White else accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Text(
+                                text = FormatUtils.localizedCategory(cat.name, language),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                if (categories.size > quickBarCategories.size) {
+                    Surface(
+                        onClick = { showPopGrid = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = tr(language, "Zote (${categories.size})", "All (${categories.size})"),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -2551,153 +2867,208 @@ fun CompactCategoryGridPopDialog(
     var compactViewMode by remember { mutableStateOf("list") } // "list" | "grid" | "horizontal"
     val rows = remember(categories) { categories.chunked(3) }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 8.dp,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 320.dp)
-                .heightIn(max = 365.dp)
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .widthIn(max = 430.dp)
+                .heightIn(max = 620.dp)
                 .testTag("compact_category_pop_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Small-size Pop-List / Pop-View Header
+                // Spacious Category Dialog Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
                             text = tr(language, "Chagua Kundi", "Select Category"),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = title,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "$title · ${tr(language, "${categories.size} makundi", "${categories.size} categories")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    // Cycle between Pop-List (Orodha), Small Grid (Gridi), and Horizontal Line (Mstari)
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                // Clear View Mode Switcher + New Category Action Bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val viewModes = listOf(
+                        Triple("list", tr(language, "Orodha", "List"), Icons.Rounded.ViewList),
+                        Triple("grid", tr(language, "Gridi", "Grid"), Icons.Rounded.GridView),
+                        Triple("horizontal", tr(language, "Mstari", "Bar"), Icons.Rounded.ViewStream)
+                    )
                     Surface(
-                        onClick = {
-                            compactViewMode = when (compactViewMode) {
-                                "list" -> "grid"
-                                "grid" -> "horizontal"
-                                else -> "list"
-                            }
-                        },
-                        shape = ReUiButtonShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.height(26.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            modifier = Modifier.padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = when (compactViewMode) {
-                                    "list" -> tr(language, "Orodha", "List")
-                                    "grid" -> tr(language, "Gridi", "Grid")
-                                    else -> tr(language, "Mstari", "Line")
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
+                            viewModes.forEach { (modeKey, modeLabel, modeIcon) ->
+                                val isActive = compactViewMode == modeKey
+                                Surface(
+                                    onClick = { compactViewMode = modeKey },
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = if (isActive) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 36.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = modeIcon,
+                                            contentDescription = null,
+                                            tint = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = modeLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                    Spacer(Modifier.width(4.dp))
+
                     if (onOpenCategoryManager != null) {
                         Surface(
                             onClick = onOpenCategoryManager,
-                            shape = ReUiButtonShape,
+                            shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.height(26.dp)
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.heightIn(min = 42.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                                 Text(
                                     text = tr(language, "Kundi", "New"),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
-                        Spacer(Modifier.width(2.dp))
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = tr(language, "Funga", "Close"),
-                            modifier = Modifier.size(16.dp)
-                        )
                     }
                 }
 
-                // Compact Horizontal Line Strip at top of Pop-View
+                // Upgraded Spacious Horizontal Category Bar at top of Dialog
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     categories.forEach { cat ->
                         val selected = selectedCategoryName.equals(cat.name, ignoreCase = true)
                         val accent = accessibleCategoryAccent(cat.colorHex)
+                        val chipBg = if (selected) {
+                            accent
+                        } else {
+                            lerp(surfaceColor, accent, if (colors.isDark) 0.13f else 0.06f)
+                        }
+                        val iconBadgeBg = if (selected) {
+                            Color.White.copy(alpha = 0.22f)
+                        } else {
+                            lerp(surfaceColor, accent, if (colors.isDark) 0.28f else 0.15f)
+                        }
                         Surface(
                             onClick = { onSelectCategory(cat.name) },
-                            shape = ReUiButtonShape,
-                            color = if (selected) MaterialTheme.colorScheme.primary else colors.subtleSurface,
+                            shape = RoundedCornerShape(14.dp),
+                            color = chipBg,
                             border = BorderStroke(
-                                width = 0.8.dp,
-                                color = if (selected) MaterialTheme.colorScheme.primary else colors.cardBorder
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) accent else accent.copy(alpha = if (colors.isDark) 0.38f else 0.28f)
                             ),
-                            modifier = Modifier.height(26.dp)
+                            modifier = Modifier.heightIn(min = 42.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(start = 7.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = categoryIconForKey(cat.iconKey),
-                                    contentDescription = null,
-                                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else accent,
-                                    modifier = Modifier.size(12.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(iconBadgeBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = categoryIconForKey(cat.iconKey),
+                                        contentDescription = null,
+                                        tint = if (selected) Color.White else accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                                 Text(
                                     text = FormatUtils.localizedCategory(cat.name, language),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1
                                 )
                             }
@@ -2705,82 +3076,110 @@ fun CompactCategoryGridPopDialog(
                     }
                 }
 
-                HorizontalDivider(color = colors.cardBorder, thickness = 0.7.dp)
+                HorizontalDivider(color = colors.cardBorder, thickness = 0.8.dp)
 
                 when (compactViewMode) {
                     "list" -> {
-                        // Small-Size Compact Vertical Pop-List
+                        // Spacious High-Legibility Category List
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             categories.forEach { cat ->
                                 val selected = selectedCategoryName.equals(cat.name, ignoreCase = true)
                                 val accent = accessibleCategoryAccent(cat.colorHex)
                                 val rowBg = if (selected) {
-                                    lerp(surfaceColor, accent, if (colors.isDark) 0.28f else 0.15f)
+                                    lerp(surfaceColor, accent, if (colors.isDark) 0.26f else 0.13f)
                                 } else {
                                     colors.subtleSurface
                                 }
+                                val iconTileBg = if (selected) {
+                                    accent
+                                } else {
+                                    lerp(surfaceColor, accent, if (colors.isDark) 0.28f else 0.15f)
+                                }
                                 Surface(
                                     onClick = { onSelectCategory(cat.name) },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                     color = rowBg,
                                     border = BorderStroke(
-                                        width = if (selected) 1.3.dp else 0.7.dp,
+                                        width = if (selected) 1.6.dp else 1.dp,
                                         color = if (selected) accent else colors.cardBorder
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(36.dp)
+                                        .heightIn(min = 58.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(22.dp)
-                                                    .clip(RoundedCornerShape(7.dp))
-                                                    .background(
-                                                        lerp(surfaceColor, accent, if (colors.isDark) 0.25f else 0.14f)
+                                                    .size(42.dp)
+                                                    .clip(RoundedCornerShape(13.dp))
+                                                    .background(iconTileBg)
+                                                    .border(
+                                                        width = 1.dp,
+                                                        color = accent.copy(alpha = 0.45f),
+                                                        shape = RoundedCornerShape(13.dp)
                                                     ),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
                                                     imageVector = categoryIconForKey(cat.iconKey),
                                                     contentDescription = null,
-                                                    tint = accent,
-                                                    modifier = Modifier.size(13.dp)
+                                                    tint = if (selected) Color.White else accent,
+                                                    modifier = Modifier.size(22.dp)
                                                 )
                                             }
-                                            Text(
-                                                text = FormatUtils.localizedCategory(cat.name, language),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = FormatUtils.localizedCategory(cat.name, language),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = categoryIconLabel(cat.iconKey, language),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                         if (selected) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = accent,
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .background(accent),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2789,55 +3188,69 @@ fun CompactCategoryGridPopDialog(
                     }
 
                     "horizontal" -> {
-                        // Multi-row horizontal scroll strips grouped by 6 items per line
-                        val horizontalLines = remember(categories) { categories.chunked(6) }
+                        // Spacious Multi-Row Horizontal Category Bars
+                        val horizontalLines = remember(categories) { categories.chunked(5) }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             horizontalLines.forEach { lineCats ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     lineCats.forEach { cat ->
                                         val selected = selectedCategoryName.equals(cat.name, ignoreCase = true)
                                         val accent = accessibleCategoryAccent(cat.colorHex)
+                                        val pillBg = if (selected) {
+                                            accent
+                                        } else {
+                                            lerp(surfaceColor, accent, if (colors.isDark) 0.14f else 0.06f)
+                                        }
+                                        val iconBg = if (selected) {
+                                            Color.White.copy(alpha = 0.22f)
+                                        } else {
+                                            lerp(surfaceColor, accent, if (colors.isDark) 0.28f else 0.15f)
+                                        }
                                         Surface(
                                             onClick = { onSelectCategory(cat.name) },
-                                            shape = ReUiButtonShape,
-                                            color = if (selected) {
-                                                lerp(surfaceColor, accent, if (colors.isDark) 0.30f else 0.16f)
-                                            } else {
-                                                colors.subtleSurface
-                                            },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = pillBg,
                                             border = BorderStroke(
-                                                width = if (selected) 1.4.dp else 0.8.dp,
-                                                color = if (selected) accent else colors.cardBorder
+                                                width = if (selected) 1.5.dp else 1.dp,
+                                                color = if (selected) accent else accent.copy(alpha = 0.36f)
                                             ),
-                                            modifier = Modifier.height(30.dp)
+                                            modifier = Modifier.heightIn(min = 46.dp)
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                modifier = Modifier.padding(start = 8.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                Icon(
-                                                    imageVector = categoryIconForKey(cat.iconKey),
-                                                    contentDescription = null,
-                                                    tint = accent,
-                                                    modifier = Modifier.size(13.dp)
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(30.dp)
+                                                        .clip(RoundedCornerShape(9.dp))
+                                                        .background(iconBg),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = categoryIconForKey(cat.iconKey),
+                                                        contentDescription = null,
+                                                        tint = if (selected) Color.White else accent,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                }
                                                 Text(
                                                     text = FormatUtils.localizedCategory(cat.name, language),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
+                                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1
                                                 )
                                             }
@@ -2849,66 +3262,76 @@ fun CompactCategoryGridPopDialog(
                     }
 
                     else -> {
-                        // Small-Size 3-Column Compact Grid
+                        // Spacious 3-Column Visual Category Grid
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             rows.forEach { rowItems ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                                 ) {
                                     rowItems.forEach { cat ->
                                         val selected = selectedCategoryName.equals(cat.name, ignoreCase = true)
                                         val accent = accessibleCategoryAccent(cat.colorHex)
                                         val tileBg = if (selected) {
-                                            lerp(surfaceColor, accent, if (colors.isDark) 0.30f else 0.16f)
+                                            lerp(surfaceColor, accent, if (colors.isDark) 0.28f else 0.14f)
                                         } else {
                                             colors.subtleSurface
                                         }
+                                        val badgeFill = if (selected) {
+                                            accent
+                                        } else {
+                                            lerp(surfaceColor, accent, if (colors.isDark) 0.28f else 0.15f)
+                                        }
                                         Surface(
                                             onClick = { onSelectCategory(cat.name) },
-                                            shape = RoundedCornerShape(12.dp),
+                                            shape = RoundedCornerShape(16.dp),
                                             color = tileBg,
                                             border = BorderStroke(
-                                                width = if (selected) 1.4.dp else 0.8.dp,
+                                                width = if (selected) 1.8.dp else 1.dp,
                                                 color = if (selected) accent else colors.cardBorder
                                             ),
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 96.dp)
                                         ) {
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                                    .padding(horizontal = 8.dp, vertical = 10.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                verticalArrangement = Arrangement.spacedBy(7.dp)
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(24.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(
-                                                            lerp(surfaceColor, accent, if (colors.isDark) 0.25f else 0.14f)
+                                                        .size(42.dp)
+                                                        .clip(RoundedCornerShape(13.dp))
+                                                        .background(badgeFill)
+                                                        .border(
+                                                            width = 1.dp,
+                                                            color = accent.copy(alpha = 0.45f),
+                                                            shape = RoundedCornerShape(13.dp)
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(
                                                         imageVector = categoryIconForKey(cat.iconKey),
                                                         contentDescription = null,
-                                                        tint = accent,
-                                                        modifier = Modifier.size(13.dp)
+                                                        tint = if (selected) Color.White else accent,
+                                                        modifier = Modifier.size(22.dp)
                                                     )
                                                 }
                                                 Text(
                                                     text = FormatUtils.localizedCategory(cat.name, language),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
+                                                    maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis,
                                                     textAlign = TextAlign.Center
                                                 )

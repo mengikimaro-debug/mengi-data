@@ -65,64 +65,93 @@ object CategoryAnalyticsEngine {
     )
 
     /**
-     * Expanded catalog of 48 distinct, rich color swatches covering every shade family
-     * (Navy, Royal Blue, Sapphire, Cyan, Indigo, Violet, Plum, Magenta, Rose, Crimson,
-     * Coral, Terracotta, Amber, Gold, Bronze, Caramel, Copper, Mocha, Graphite, Slate, Obsidian).
+     * Expanded catalog of 76 distinct, rich color swatches covering every shade family
+     * (Emerald, Teal, Turquoise, Cyan, Navy, Royal Blue, Sky, Indigo, Violet, Orchid, Plum,
+     * Magenta, Hot Pink, Rose, Crimson, Coral, Sunset Orange, Amber, Gold, Olive, Bronze,
+     * Caramel, Rose Gold, Mocha, Graphite, Slate, Obsidian).
      */
     val colorSwatchCatalog: List<ColorSwatchSpec> = listOf(
-        // Royal & Navy Blues
+        // Royal, Electric & Navy Blues
         ColorSwatchSpec("#2C4C70", "Bluu ya Kifalme", "Royal Slate Blue"),
         ColorSwatchSpec("#1E3A5F", "Bluu ya Bahari Kuu", "Deep Navy Blue"),
         ColorSwatchSpec("#1D4ED8", "Bluu Ng'avu", "Cobalt Blue"),
         ColorSwatchSpec("#2563EB", "Bluu ya Anga", "Sapphire Blue"),
+        ColorSwatchSpec("#3B82F6", "Bluu ya Kisasa", "Electric Blue"),
+        ColorSwatchSpec("#0EA5E9", "Bluu ya Mwanga", "Vivid Sky Blue"),
         ColorSwatchSpec("#334B63", "Bluu ya Kijivu", "Slate Navy"),
         ColorSwatchSpec("#3E5A7A", "Bluu ya Mawimbi", "Ocean Slate"),
         ColorSwatchSpec("#4C6378", "Bluu ya Chuma", "Steel Blue"),
         ColorSwatchSpec("#0369A1", "Bluu ya Samawati", "Cerulean Blue"),
-        // Cyan, Fjord & Lagoon
-        ColorSwatchSpec("#0E7490", "Samawati yaZiwa", "Deep Cyan"),
+        // Cyan, Turquoise, Teal, Emerald & Olive
+        ColorSwatchSpec("#06B6D4", "Samawati ya Anga", "Electric Cyan"),
+        ColorSwatchSpec("#0891B2", "Samawati Ng'avu", "Bright Cyan"),
+        ColorSwatchSpec("#0E7490", "Samawati ya Ziwa", "Deep Cyan"),
         ColorSwatchSpec("#0284C7", "Bluu ya Maji", "Azure Sky"),
         ColorSwatchSpec("#3F6570", "Bluu ya Fjord", "Fjord Slate"),
         ColorSwatchSpec("#155E75", "Bluu ya Lagoon", "Lagoon Blue"),
         ColorSwatchSpec("#1E6091", "Bluu ya Atlantiki", "Atlantic Blue"),
         ColorSwatchSpec("#2A6F97", "Bluu ya Marina", "Marina Blue"),
+        ColorSwatchSpec("#14B8A6", "Turquoise Ng'avu", "Turquoise Mint"),
+        ColorSwatchSpec("#0D9488", "Kijani cha Zumaridi", "Vibrant Teal"),
+        ColorSwatchSpec("#0F766E", "Kijani cha Bahari", "Deep Teal"),
+        ColorSwatchSpec("#115E59", "Kijani cha Msitu", "Pine Teal"),
+        ColorSwatchSpec("#046C4E", "Zumaridi Kuu", "Royal Emerald"),
+        ColorSwatchSpec("#2E7D32", "Kijani cha Majani", "Leaf Emerald"),
+        ColorSwatchSpec("#3F7D20", "Kijani cha Mizeituni", "Olive Grove"),
+        ColorSwatchSpec("#65A30D", "Kijani cha Limao", "Fresh Lime"),
+        ColorSwatchSpec("#4D7C0F", "Kijani cha Shamba", "Moss Olive"),
+        ColorSwatchSpec("#556B2F", "Mizeituni ya Giza", "Dark Olive"),
         // Indigo, Periwinkle & Iris
         ColorSwatchSpec("#3730A3", "Nili Kuu", "Deep Indigo"),
         ColorSwatchSpec("#4338CA", "Nili Ng'avu", "Royal Indigo"),
         ColorSwatchSpec("#4F46E5", "Nili ya Iris", "Iris Indigo"),
+        ColorSwatchSpec("#6366F1", "Nili ya Kisasa", "Vivid Indigo"),
         ColorSwatchSpec("#4E5975", "Nili ya Slate", "Slate Indigo"),
         ColorSwatchSpec("#312E81", "Nili ya Usiku", "Midnight Indigo"),
         ColorSwatchSpec("#5B5F97", "Nili ya Periwinkle", "Periwinkle"),
-        // Purple, Violet, Amethyst & Plum
+        // Purple, Violet, Amethyst, Orchid & Plum
         ColorSwatchSpec("#5D526E", "Zambarau ya Plum", "Indigo Plum"),
         ColorSwatchSpec("#6D28D9", "Zambarau Kuu", "Royal Purple"),
         ColorSwatchSpec("#7C3AED", "Zambarau ya Amethyst", "Amethyst Violet"),
+        ColorSwatchSpec("#8B5CF6", "Zambarau ya Lavender", "Bright Violet"),
+        ColorSwatchSpec("#A855F7", "Zambarau ya Maua", "Vibrant Orchid"),
         ColorSwatchSpec("#581C87", "Zambarau ya Giza", "Deep Mulberry"),
         ColorSwatchSpec("#7E22CE", "Zambarau ya Orchid", "Orchid Purple"),
         ColorSwatchSpec("#86198F", "Zambarau ya Fuchsia", "Fuchsia Plum"),
-        // Rose, Magenta, Berry & Crimson
+        ColorSwatchSpec("#C026D3", "Magenta Ng'avu", "Electric Fuchsia"),
+        ColorSwatchSpec("#D946EF", "Pink ya Maua", "Neon Orchid"),
+        // Rose, Hot Pink, Magenta, Berry & Crimson
+        ColorSwatchSpec("#EC4899", "Waridi Ng'avu", "Hot Pink"),
+        ColorSwatchSpec("#F43F5E", "Waridi ya Matumbawe", "Coral Rose"),
+        ColorSwatchSpec("#FB7185", "Pichi ya Waridi", "Blush Coral"),
+        ColorSwatchSpec("#B76E79", "Dhahabu ya Waridi", "Rose Gold"),
         ColorSwatchSpec("#9D174D", "Waridi Kuu", "Deep Magenta"),
         ColorSwatchSpec("#BE185D", "Waridi ya Berry", "Berry Rose"),
         ColorSwatchSpec("#E11D48", "Nyekundu ya Ruby", "Ruby Crimson"),
-        ColorSwatchSpec("#BE123C", "Nyekundu yaGarnet", "Garnet Red"),
+        ColorSwatchSpec("#BE123C", "Nyekundu ya Garnet", "Garnet Red"),
         ColorSwatchSpec("#9F1239", "Nyekundu ya Mvinyo", "Burgundy Wine"),
         ColorSwatchSpec("#6B4E57", "Waridi ya Mbao", "Matte Rosewood"),
-        // Coral, Rust, Terracotta & Vermilion
+        // Coral, Sunset, Rust, Terracotta & Vermilion
         ColorSwatchSpec("#991B1B", "Nyekundu ya Damu", "Deep Crimson"),
-        ColorSwatchSpec("#C2410C", "Chungwa ya Kutu", "Burnt Terracotta"),
         ColorSwatchSpec("#DC2626", "Nyekundu ya Moto", "Scarlet Red"),
+        ColorSwatchSpec("#C2410C", "Chungwa ya Kutu", "Burnt Terracotta"),
         ColorSwatchSpec("#EA580C", "Chungwa Ng'avu", "Tangerine Orange"),
+        ColorSwatchSpec("#F97316", "Chungwa ya Jua", "Sunset Orange"),
         ColorSwatchSpec("#B45309", "Chungwa ya Shaba", "Copper Rust"),
         ColorSwatchSpec("#9A3412", "Hudhurungi ya Udongo", "Sienna Clay"),
-        // Gold, Amber, Bronze & Ochre
+        // Gold, Saffron, Amber, Bronze & Ochre
+        ColorSwatchSpec("#EAB308", "Njano ya Dhahabu", "Saffron Gold"),
+        ColorSwatchSpec("#CA8A04", "Dhahabu ya Jua", "Marigold Gold"),
         ColorSwatchSpec("#D97706", "Dhahabu ya Kaharabu", "Warm Amber"),
         ColorSwatchSpec("#B8860B", "Dhahabu Kuu", "Antique Gold"),
-        ColorSwatchSpec("#A16207", "Dhahabu yaAsali", "Honey Ochre"),
+        ColorSwatchSpec("#A16207", "Dhahabu ya Asali", "Honey Ochre"),
+        ColorSwatchSpec("#8D5524", "Karameli Kuu", "Warm Caramel"),
         ColorSwatchSpec("#7D5D3B", "Shaba ya Mchanga", "Warm Bronze"),
         ColorSwatchSpec("#6E563B", "Hudhurungi ya Ochre", "Warm Ochre"),
-        ColorSwatchSpec("#854D0E", "Dhahabu yaMustard", "Mustard Bronze"),
-        // Coffee, Mocha, Charcoal, Graphite & Obsidian
+        ColorSwatchSpec("#854D0E", "Dhahabu ya Mustard", "Mustard Bronze"),
+        // Coffee, Mocha, Charcoal, Silver Slate, Graphite & Obsidian
         ColorSwatchSpec("#5C4033", "Kahawa Kuu", "Espresso Brown"),
+        ColorSwatchSpec("#64748B", "Chuma cha Fedha", "Silver Slate"),
         ColorSwatchSpec("#4A5563", "Kijivu cha Mkaa", "Charcoal Slate"),
         ColorSwatchSpec("#334155", "Kijivu cha Graphite", "Graphite"),
         ColorSwatchSpec("#253447", "Obsidian ya Usiku", "Midnight Obsidian")
@@ -145,15 +174,41 @@ object CategoryAnalyticsEngine {
         "#0D2818"
     )
 
+    /**
+     * Old muted/repeating hexes used by earlier app versions where multiple default categories
+     * shared the same color. Used by FinanceRepository to automatically migrate existing installs
+     * so every category gets its own distinct, non-repeating color.
+     */
+    val legacyRepeatingDefaultHexCodes: Set<String> = setOf(
+        "#2C4C70",
+        "#334B63",
+        "#3F6570",
+        "#4E5975",
+        "#5D526E",
+        "#7D5D3B",
+        "#4A5563",
+        "#6B4E57",
+        "#6E563B",
+        "#3E5A7A",
+        "#4C6378",
+        "#253447",
+        "#475569"
+    )
+
     val iconKeyOptions: List<String> = listOf(
         // Commerce, Sales & Retail
         "store",
+        "store_mall",
         "cart",
+        "shopping_basket",
         "shop_bag",
         "inventory",
+        "box_delivery",
         "qr",
         "sell",
+        "local_offer",
         "loyalty",
+        "card_membership",
         "pos",
         "barcode",
         "redeem",
@@ -163,12 +218,18 @@ object CategoryAnalyticsEngine {
         "discount",
         // Finance, Banking, Mobile Money & Tax
         "payments",
+        "dollar",
+        "paid",
+        "euro",
         "bank",
         "card",
         "wallet",
         "savings",
         "monetization",
         "receipt",
+        "request_quote",
+        "price_check",
+        "credit_score",
         "trend",
         "analytics",
         "percent",
@@ -180,13 +241,19 @@ object CategoryAnalyticsEngine {
         "safe",
         "tax",
         "mobile_money",
-        // Work, Services & Office
+        // Work, Services, Tech & Office
         "work",
+        "business_center",
         "handshake",
         "people",
         "person",
         "badge",
         "laptop",
+        "computer",
+        "devices",
+        "code",
+        "sim_card",
+        "router",
         "print",
         "calendar",
         "description",
@@ -199,6 +266,9 @@ object CategoryAnalyticsEngine {
         "cloud",
         // Home, Property & Utilities
         "home",
+        "villa",
+        "cottage",
+        "real_estate",
         "apartment",
         "bolt",
         "water",
@@ -206,11 +276,14 @@ object CategoryAnalyticsEngine {
         "phone",
         "solar",
         "fire",
+        "water_heater",
         "cleaning",
         "yard",
         "chair",
+        "weekend",
         "bed",
         "kitchen",
+        "bathtub",
         "laundry",
         "ac",
         "key",
@@ -219,10 +292,16 @@ object CategoryAnalyticsEngine {
         // Transport, Auto & Logistics
         "truck",
         "car",
+        "taxi",
+        "commute",
+        "car_repair",
+        "car_wash",
         "bike",
         "bus",
         "flight",
+        "airport",
         "fuel",
+        "ev_station",
         "route",
         "train",
         "boat",
@@ -233,6 +312,10 @@ object CategoryAnalyticsEngine {
         "map",
         // Food, Cafe & Hospitality
         "food",
+        "breakfast",
+        "lunch",
+        "dinner",
+        "ramen",
         "coffee",
         "bakery",
         "grocery",
@@ -242,28 +325,40 @@ object CategoryAnalyticsEngine {
         "fastfood",
         "icecream",
         "drink",
+        "local_bar",
         "cake",
         "soup",
-        // Health, Care & Fashion
+        // Health, Care, Family, Faith & Fashion
         "medical",
         "pharmacy",
+        "medication",
+        "vaccines",
         "fitness",
+        "self_care",
         "spa",
         "checkroom",
         "child",
+        "family",
         "hospital",
         "heart",
         "psychology",
         "watch",
         "cut",
         "baby",
+        "church",
+        "mosque",
         // Industry, Construction, Farming & Livestock
         "build",
         "handyman",
+        "construction",
+        "carpenter",
+        "architecture",
         "engineering",
         "factory",
         "agriculture",
         "eco",
+        "florist",
+        "park",
         "pets",
         "hardware",
         "plumbing",
@@ -274,9 +369,13 @@ object CategoryAnalyticsEngine {
         // Education, Media, Marketing & Security
         "school",
         "book",
+        "science",
+        "newspaper",
         "campaign",
         "camera",
         "music",
+        "headphones",
+        "podcasts",
         "tv",
         "sports",
         "shield",
@@ -284,6 +383,7 @@ object CategoryAnalyticsEngine {
         "gift",
         "charity",
         "star",
+        "auto_awesome",
         "tag",
         "gamepad",
         "movie",
@@ -293,57 +393,136 @@ object CategoryAnalyticsEngine {
         "fingerprint"
     )
 
-    fun defaultCategories(today: String = FormatUtils.todayIso()): List<TransactionCategoryEntity> = listOf(
-        // Income categories (complete restored business, service, salary, rental & investment catalog)
-        TransactionCategoryEntity("cat_inc_sales", "Mauzo ya bidhaa", "income", "store", "#2C4C70", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_services", "Huduma", "income", "work", "#334B63", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_invoices", "Malipo ya ankara", "income", "receipt", "#3F6570", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_consulting", "Ushauri", "income", "handshake", "#4E5975", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_commission", "Kamisheni", "income", "trend", "#7D5D3B", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_rent_in", "Pango & kodi", "income", "home", "#5D526E", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_salary", "Mshahara & posho", "income", "payments", "#2C4C70", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_dividend", "Riba & gawio", "income", "analytics", "#3E5A7A", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_agri", "Mazao & mifugo", "income", "agriculture", "#6E563B", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_transport_in", "Usafirishaji & mizigo", "income", "truck", "#4C6378", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_grants", "Ruzuku & michango", "income", "charity", "#5D526E", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_refunds", "Marejesho", "income", "payments", "#3F6570", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_gifts", "Zawadi & bonasi", "income", "gift", "#6B4E57", 0.0, true, today),
-        TransactionCategoryEntity("cat_inc_other", "Mapato mengine", "income", "tag", "#4C6378", 0.0, true, today),
+    /**
+     * 100% unique, vibrant, high-contrast color hex mapped 1-to-1 to every icon in [iconKeyOptions].
+     * Guarantees zero duplicate colors across all 185 icons.
+     */
+    val uniqueIconColorMap: Map<String, String> by lazy {
+        val map = LinkedHashMap<String, String>(iconKeyOptions.size * 2)
+        val used = HashSet<String>(iconKeyOptions.size * 2)
+        // Prefer curated vivid swatches first (excluding dark muted slate/obsidian for icons)
+        val vividCurated = colorSwatchCatalog.map { it.hex.uppercase(Locale.ROOT) }.filter { hex ->
+            hex !in legacyGreenHexCodes && hex !in setOf("#253447", "#334155", "#4A5563")
+        }
+        var curatedIdx = 0
+        iconKeyOptions.forEachIndexed { idx, key ->
+            var assigned: String? = null
+            if (curatedIdx < vividCurated.size) {
+                // Step through curated swatches with stride 7 (coprime to 73) so adjacent icons never share a hue family
+                val candidate = vividCurated[(curatedIdx * 7) % vividCurated.size]
+                curatedIdx++
+                if (candidate !in used && candidate !in legacyGreenHexCodes) {
+                    assigned = candidate
+                }
+            }
+            if (assigned == null) {
+                var attempt = 0
+                while (assigned == null) {
+                    val hue = ((idx * 137.507764 + attempt * 23.0) % 360.0).toFloat()
+                    val band = (idx + attempt) % 4
+                    val sat = when (band) {
+                        0 -> 0.76f
+                        1 -> 0.68f
+                        2 -> 0.82f
+                        else -> 0.62f
+                    }
+                    val light = when (band) {
+                        0 -> 0.41f
+                        1 -> 0.47f
+                        2 -> 0.36f
+                        else -> 0.50f
+                    }
+                    val hex = hslToHex(hue, sat, light)
+                    if (hex !in used && hex !in legacyGreenHexCodes) {
+                        assigned = hex
+                    }
+                    attempt++
+                }
+            }
+            used += assigned
+            map[key] = assigned
+        }
+        map
+    }
 
-        // Expense & Bill categories (complete restored business, legacy, bill, household & personal catalog)
-        TransactionCategoryEntity("cat_exp_stock", "Manunuzi ya bidhaa", "expense", "inventory", "#334B63", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_stock_legacy", "Manunuzi / stock", "expense", "cart", "#2C4C70", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_rent", "Kodi ya pango", "expense", "home", "#5D526E", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_utilities", "Umeme & maji", "expense", "bolt", "#7D5D3B", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_water", "Maji", "expense", "water", "#3F6570", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_internet", "Mtandao & simu", "expense", "wifi", "#3F6570", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_internet_legacy", "Internet & simu", "expense", "phone", "#3E5A7A", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_payroll", "Mishahara", "expense", "people", "#4E5975", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_transport", "Usafiri", "expense", "truck", "#4C6378", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_fuel", "Mafuta & usafiri", "expense", "fuel", "#6E563B", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_food", "Chakula", "expense", "food", "#7D5D3B", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_maintenance", "Matengenezo", "expense", "build", "#4A5563", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_repairs_legacy", "Ukarabati & vifaa", "expense", "handyman", "#4A5563", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_marketing", "Masoko & matangazo", "expense", "campaign", "#4E5975", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_tax", "Kodi & vibali", "expense", "bank", "#5D526E", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_licenses_legacy", "Kodi & leseni", "expense", "gavel", "#5D526E", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_security", "Ulinzi & usafi", "expense", "shield", "#253447", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_cleaning", "Usafi & mazingira", "expense", "cleaning", "#3F6570", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_health", "Afya & bima", "expense", "medical", "#3F6570", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_loans", "Mkopo & marejesho", "expense", "payments", "#5D526E", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_office", "Vifaa vya ofisi", "expense", "laptop", "#334B63", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_education", "Elimu & mafunzo", "expense", "school", "#3E5A7A", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_construction", "Ujenzi & vifaa", "expense", "engineering", "#6E563B", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_agriculture", "Kilimo & mifugo", "expense", "agriculture", "#7D5D3B", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_fashion", "Mavazi & saluni", "expense", "checkroom", "#6B4E57", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_travel", "Safari & malazi", "expense", "flight", "#3E5A7A", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_charity", "Michango & sadaka", "expense", "charity", "#6B4E57", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_bank_fees", "Makato ya benki & simu", "expense", "card", "#4A5563", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_bills", "Bili Zangu", "expense", "receipt", "#7D5D3B", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_household", "Bili ya Nyumbani", "expense", "home", "#3F6570", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_savings", "Akiba", "expense", "savings", "#4E5975", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_other_legacy", "Matumizi mengine", "expense", "tag", "#4A5563", 0.0, true, today),
-        TransactionCategoryEntity("cat_exp_other", "Mengineyo", "expense", "tag", "#4A5563", 0.0, true, today)
+    fun uniqueColorHexForIcon(iconKey: String): String {
+        val cleanKey = iconKey.trim().lowercase(Locale.ROOT)
+        uniqueIconColorMap[cleanKey]?.let { return it }
+        val hash = cleanKey.hashCode() and 0x7FFFFFFF
+        val hue = ((hash * 137.507764) % 360.0).toFloat()
+        return hslToHex(hue, 0.72f, 0.43f)
+    }
+
+    private fun hslToHex(hueDeg: Float, saturation: Float, lightness: Float): String {
+        val h = ((hueDeg % 360f) + 360f) % 360f
+        val c = (1f - kotlin.math.abs(2f * lightness - 1f)) * saturation
+        val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
+        val m = lightness - c / 2f
+        val (r1, g1, b1) = when {
+            h < 60f -> Triple(c, x, 0f)
+            h < 120f -> Triple(x, c, 0f)
+            h < 180f -> Triple(0f, c, x)
+            h < 240f -> Triple(0f, x, c)
+            h < 300f -> Triple(x, 0f, c)
+            else -> Triple(c, 0f, x)
+        }
+        val r = ((r1 + m) * 255f).toInt().coerceIn(0, 255)
+        val g = ((g1 + m) * 255f).toInt().coerceIn(0, 255)
+        val b = ((b1 + m) * 255f).toInt().coerceIn(0, 255)
+        return String.format(Locale.ROOT, "#%02X%02X%02X", r, g, b)
+    }
+
+    fun defaultCategories(today: String = FormatUtils.todayIso()): List<TransactionCategoryEntity> = listOf(
+        // Income categories (14 strictly unique non-repeating colors)
+        TransactionCategoryEntity("cat_inc_sales", "Mauzo ya bidhaa", "income", "store", "#0D9488", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_services", "Huduma", "income", "work", "#2563EB", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_invoices", "Malipo ya ankara", "income", "receipt", "#0891B2", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_consulting", "Ushauri", "income", "handshake", "#4F46E5", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_commission", "Kamisheni", "income", "trend", "#D97706", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_rent_in", "Pango & kodi", "income", "villa", "#7C3AED", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_salary", "Mshahara & posho", "income", "payments", "#046C4E", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_dividend", "Riba & gawio", "income", "analytics", "#0369A1", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_agri", "Mazao & mifugo", "income", "eco", "#3F7D20", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_transport_in", "Usafirishaji & mizigo", "income", "box_delivery", "#1D4ED8", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_grants", "Ruzuku & michango", "income", "redeem", "#A855F7", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_refunds", "Marejesho", "income", "paid", "#0E7490", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_gifts", "Zawadi & bonasi", "income", "gift", "#EC4899", 0.0, true, today),
+        TransactionCategoryEntity("cat_inc_other", "Mapato mengine", "income", "auto_awesome", "#4C6378", 0.0, true, today),
+
+        // Expense & Bill categories (33 strictly unique non-repeating colors — zero duplicates across all 47)
+        TransactionCategoryEntity("cat_exp_stock", "Manunuzi ya bidhaa", "expense", "inventory", "#1E6091", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_stock_legacy", "Manunuzi / stock", "expense", "cart", "#2A6F97", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_rent", "Kodi ya pango", "expense", "apartment", "#6D28D9", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_utilities", "Umeme & maji", "expense", "bolt", "#EA580C", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_water", "Maji", "expense", "water", "#0EA5E9", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_internet", "Mtandao & simu", "expense", "wifi", "#06B6D4", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_internet_legacy", "Internet & simu", "expense", "phone", "#0284C7", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_payroll", "Mishahara", "expense", "people", "#4338CA", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_transport", "Usafiri", "expense", "truck", "#1E3A5F", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_fuel", "Mafuta & usafiri", "expense", "fuel", "#C2410C", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_food", "Chakula", "expense", "food", "#F97316", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_maintenance", "Matengenezo", "expense", "build", "#5B5F97", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_repairs_legacy", "Ukarabati & vifaa", "expense", "handyman", "#7D5D3B", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_marketing", "Masoko & matangazo", "expense", "campaign", "#D946EF", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_tax", "Kodi & vibali", "expense", "bank", "#BE185D", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_licenses_legacy", "Kodi & leseni", "expense", "gavel", "#9D174D", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_security", "Ulinzi & usafi", "expense", "shield", "#334155", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_cleaning", "Usafi & mazingira", "expense", "cleaning", "#14B8A6", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_health", "Afya & bima", "expense", "medical", "#E11D48", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_loans", "Mkopo & marejesho", "expense", "credit_score", "#9F1239", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_office", "Vifaa vya ofisi", "expense", "laptop", "#3B82F6", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_education", "Elimu & mafunzo", "expense", "school", "#6366F1", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_construction", "Ujenzi & vifaa", "expense", "construction", "#B45309", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_agriculture", "Kilimo & mifugo", "expense", "agriculture", "#4D7C0F", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_fashion", "Mavazi & saluni", "expense", "checkroom", "#C026D3", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_travel", "Safari & malazi", "expense", "flight", "#155E75", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_charity", "Michango & sadaka", "expense", "charity", "#F43F5E", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_bank_fees", "Makato ya benki & simu", "expense", "card", "#8D5524", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_bills", "Bili Zangu", "expense", "request_quote", "#CA8A04", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_household", "Bili ya Nyumbani", "expense", "home", "#0F766E", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_savings", "Akiba", "expense", "savings", "#2E7D32", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_other_legacy", "Matumizi mengine", "expense", "sell", "#64748B", 0.0, true, today),
+        TransactionCategoryEntity("cat_exp_other", "Mengineyo", "expense", "tag", "#5C4033", 0.0, true, today)
     )
 
     private val cachedDefaultsBase: List<TransactionCategoryEntity> by lazy {
@@ -496,10 +675,14 @@ object CategoryAnalyticsEngine {
 
     fun resolveDistinctColorHex(categoryName: String, storedColorHex: String?, index: Int): String {
         val clean = storedColorHex?.trim().orEmpty()
-        if (clean.isNotEmpty() && clean.uppercase() !in legacyGreenHexCodes) {
+        if (clean.isNotEmpty() && clean.uppercase(Locale.ROOT) !in legacyGreenHexCodes) {
             return clean
         }
-        val hashIdx = ((categoryName.trim().lowercase().hashCode() and 0x7FFFFFFF) + index) % paletteHexOptions.size
+        val smartIcon = resolveSmartIconKey(categoryName, null)
+        if (smartIcon != "tag") {
+            return uniqueColorHexForIcon(smartIcon)
+        }
+        val hashIdx = ((categoryName.trim().lowercase(Locale.ROOT).hashCode() and 0x7FFFFFFF) + index) % paletteHexOptions.size
         return paletteHexOptions[hashIdx]
     }
 
@@ -735,6 +918,7 @@ object CategoryAnalyticsEngine {
         }
 
         val items = ArrayList<CategoryBreakdownItem>(accumulators.size)
+        val usedBreakdownColors = HashSet<String>(accumulators.size * 2)
         var idx = 0
         for ((catName, acc) in accumulators) {
             val isHousehold = catName.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true)
@@ -748,11 +932,23 @@ object CategoryAnalyticsEngine {
                 isSavings -> "savings"
                 else -> resolveSmartIconKey(catName, meta?.iconKey)
             }
-            val resolvedColor = when {
-                isHousehold -> "#0E7490"
-                isSavings -> "#4338CA"
+            var resolvedColor = when {
+                isHousehold -> meta?.colorHex?.takeIf { it.isNotBlank() && it.uppercase(Locale.ROOT) !in legacyGreenHexCodes } ?: "#0F766E"
+                isSavings -> meta?.colorHex?.takeIf { it.isNotBlank() && it.uppercase(Locale.ROOT) !in legacyGreenHexCodes } ?: "#2E7D32"
                 else -> resolveDistinctColorHex(catName, meta?.colorHex, idx)
+            }.uppercase(Locale.ROOT)
+            if (resolvedColor in usedBreakdownColors) {
+                val iconHex = uniqueColorHexForIcon(resolvedIcon).uppercase(Locale.ROOT)
+                resolvedColor = if (iconHex !in usedBreakdownColors) {
+                    iconHex
+                } else {
+                    paletteHexOptions.firstOrNull {
+                        val upper = it.uppercase(Locale.ROOT)
+                        upper !in usedBreakdownColors && upper !in legacyGreenHexCodes
+                    } ?: uniqueColorHexForIcon("${resolvedIcon}_$idx")
+                }
             }
+            usedBreakdownColors += resolvedColor
             items += CategoryBreakdownItem(
                 categoryName = catName,
                 type = type,

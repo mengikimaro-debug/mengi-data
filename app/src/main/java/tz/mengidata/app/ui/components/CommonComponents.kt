@@ -124,9 +124,9 @@ fun oneUiTextFieldColors(): TextFieldColors {
     val colors = LocalMengiColors.current
     return OutlinedTextFieldDefaults.colors(
         focusedContainerColor = MaterialTheme.colorScheme.surface,
-        unfocusedContainerColor = if (colors.isDark) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFFFFFFFF),
+        unfocusedContainerColor = if (colors.isDark) Color(0xFF151C2B) else Color(0xFFFFFFFF),
         focusedBorderColor = MaterialTheme.colorScheme.primary,
-        unfocusedBorderColor = if (colors.isDark) colors.cardBorder else Color(0xFFBFC8D8),
+        unfocusedBorderColor = if (colors.isDark) Color(0xFF313F5B) else Color(0xFFBFC8D8),
         focusedTextColor = MaterialTheme.colorScheme.onSurface,
         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
         focusedLabelColor = MaterialTheme.colorScheme.primary,
@@ -362,7 +362,7 @@ fun OneUiSegmentedTabs(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = trackShape,
-        color = if (colors.isDark) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFFE5EAF2),
+        color = if (colors.isDark) Color(0xFF0A0E17) else Color(0xFFE5EAF2),
         border = BorderStroke(1.dp, colors.cardBorder)
     ) {
         var rowHeightPx by remember { mutableIntStateOf(0) }
@@ -387,12 +387,12 @@ fun OneUiSegmentedTabs(
 
             Surface(
                 shape = thumbShape,
-                color = if (colors.isDark) MaterialTheme.colorScheme.primaryContainer else Color(0xFFFFFFFF),
+                color = if (colors.isDark) Color(0xFF1D273B) else Color(0xFFFFFFFF),
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (colors.isDark) Color(0xFF3E424E) else Color(0xFFD0D8E5)
+                    color = if (colors.isDark) Color(0xFF394968) else Color(0xFFD0D8E5)
                 ),
-                shadowElevation = if (colors.isDark) 0.dp else 3.dp,
+                shadowElevation = if (colors.isDark) 2.dp else 3.dp,
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(itemWidth)
@@ -417,7 +417,7 @@ fun OneUiSegmentedTabs(
                     )
                     val textColor by animateColorAsState(
                         targetValue = if (selected) {
-                            if (colors.isDark) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFF0A0F1A)
+                            if (colors.isDark) Color(0xFFF8FAFC) else Color(0xFF0A0F1A)
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -507,7 +507,7 @@ fun OneUiFloatingNavBar(
             color = colors.dockSurface,
             tonalElevation = 0.dp,
             border = BorderStroke(1.dp, colors.dockBorder),
-            shadowElevation = if (colors.isDark) 4.dp else 10.dp,
+            shadowElevation = if (colors.isDark) 8.dp else 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
@@ -534,16 +534,7 @@ fun OneUiFloatingNavBar(
 
                 Surface(
                     shape = itemShape,
-                    color = if (colors.isDark) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    border = if (colors.isDark) {
-                        BorderStroke(1.dp, Color(0xFF3E424E))
-                    } else {
-                        null
-                    },
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .offset(x = indicatorOffset)
                         .width(slotWidth)
@@ -561,7 +552,7 @@ fun OneUiFloatingNavBar(
                         val isPressed by interactionSource.collectIsPressedAsState()
                         val contentColor by animateColorAsState(
                             targetValue = if (tab.selected) {
-                                if (colors.isDark) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary
+                                MaterialTheme.colorScheme.onPrimary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
@@ -798,7 +789,7 @@ fun PeriodSelectorRow(
                 targetValue = if (isSelected) {
                     MaterialTheme.colorScheme.onPrimary
                 } else {
-                    if (colors.isDark) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.colorScheme.onSurface
                 },
                 animationSpec = if (!animationsActive) snap() else tween(170, easing = MengiMotion.StandardEasing),
                 label = "oneui_period_fg"
@@ -886,7 +877,7 @@ fun PastMonthSelectorRow(
                 targetValue = if (isSelected) {
                     MaterialTheme.colorScheme.onPrimary
                 } else {
-                    if (colors.isDark) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.colorScheme.onSurface
                 },
                 animationSpec = if (!animationsActive) snap() else tween(170, easing = MengiMotion.StandardEasing),
                 label = "oneui_past_month_fg"

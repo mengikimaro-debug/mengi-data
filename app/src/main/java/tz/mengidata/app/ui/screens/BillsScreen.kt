@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -242,6 +244,7 @@ fun BillsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "header", contentType = "header") {
+                val headerColors = LocalMengiColors.current
                 OneUiScreenHeader(
                     title = tr(language, "Bili", "Bills"),
                     trailing = {
@@ -251,102 +254,131 @@ fun BillsScreen(
                         ) {
                             Surface(
                                 onClick = { showCategoryManager = true },
-                                shape = CircleShape,
+                                shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, headerColors.cardBorder),
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .testTag("bills_manage_categories_btn")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         Icons.Rounded.Category,
                                         contentDescription = tr(language, "Simamia Makundi", "Manage Categories"),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(20.dp)
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(21.dp)
                                     )
                                 }
                             }
                             FilledTonalButton(
                                 onClick = onExportBillsCsv,
-                                shape = CircleShape,
-                                modifier = Modifier.testTag("bills_screen_export_csv_btn")
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("bills_screen_export_csv_btn")
                             ) {
-                                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.size(6.dp))
-                                Text(tr(language, "Hamisha CSV", "Export CSV"), maxLines = 1)
+                                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text(
+                                    text = tr(language, "Hamisha CSV", "Export CSV"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
                 )
             }
 
-            // Independent Monthly Switcher: Every month stands strictly on its own (no mixing with previous months)
+            // Independent Monthly Switcher Bar: Crisp, elevated horizontal month pills with clear fonts
             if (comparison.availableMonths.isNotEmpty()) {
                 item(key = "bill_month_switcher", contentType = "bill_month_switcher") {
                     val billColors = LocalMengiColors.current
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .testTag("bills_month_switcher_row"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, billColors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        comparison.availableMonths.forEach { monthSummary ->
-                            val isSelected = monthSummary.monthKey == activeMonthKey
-                            val isCurrent = monthSummary.monthKey == currentMonthKey
-                            val monthName = FormatUtils.monthYearLabel(monthSummary.monthKey, language)
-                            val pillLabel = buildString {
-                                append(monthName)
-                                if (isCurrent) {
-                                    append(" · ")
-                                    append(tr(language, "Mwezi Huu", "This Month"))
-                                }
-                                if (monthSummary.totalCount > 0) {
-                                    append(" (${monthSummary.totalCount})")
-                                }
-                            }
-                            val bg = when {
-                                isSelected && billColors.isDark -> Color(0xFF333845)
-                                isSelected -> Color(0xFF282C36)
-                                billColors.isDark -> Color(0xFF121419)
-                                else -> Color(0xFFFFFFFF)
-                            }
-                            val border = if (isSelected) Color(0xFF5A6072) else billColors.cardBorder
-                            val fg = if (isSelected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
-                            Surface(
-                                onClick = {
-                                    if (!isSelected) {
-                                        onSelectMonth(monthSummary.monthKey)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .testTag("bills_month_switcher_row"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            comparison.availableMonths.forEach { monthSummary ->
+                                val isSelected = monthSummary.monthKey == activeMonthKey
+                                val isCurrent = monthSummary.monthKey == currentMonthKey
+                                val monthName = FormatUtils.monthYearLabel(monthSummary.monthKey, language)
+                                val pillLabel = buildString {
+                                    append(monthName)
+                                    if (isCurrent) {
+                                        append(" · ")
+                                        append(tr(language, "Mwezi Huu", "This Month"))
                                     }
-                                },
-                                shape = CircleShape,
-                                color = bg,
-                                border = BorderStroke(1.dp, border),
-                                modifier = Modifier
-                                    .heightIn(min = 40.dp)
-                                    .testTag("bill_month_pill_${monthSummary.monthKey}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                }
+                                val bg = when {
+                                    isSelected -> MaterialTheme.colorScheme.primary
+                                    billColors.isDark -> Color(0xFF171D2B)
+                                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                }
+                                val border = if (isSelected) MaterialTheme.colorScheme.primary else billColors.cardBorder
+                                val fg = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                Surface(
+                                    onClick = {
+                                        if (!isSelected) {
+                                            onSelectMonth(monthSummary.monthKey)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(13.dp),
+                                    color = bg,
+                                    border = BorderStroke(if (isSelected) 1.4.dp else 1.dp, border),
+                                    modifier = Modifier
+                                        .heightIn(min = 42.dp)
+                                        .testTag("bill_month_pill_${monthSummary.monthKey}")
                                 ) {
-                                    if (isSelected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(if (billColors.isDark) Color(0xFFFB7185) else Color(0xFFF43F5E))
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CalendarMonth,
+                                            contentDescription = null,
+                                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
                                         )
+                                        Text(
+                                            text = pillLabel,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                                            color = fg,
+                                            maxLines = 1
+                                        )
+                                        if (monthSummary.totalCount > 0) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.20f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = if (billColors.isDark) 0.22f else 0.12f)
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = "${monthSummary.totalCount}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
                                     }
-                                    Text(
-                                        text = pillLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = fg,
-                                        maxLines = 1
-                                    )
                                 }
                             }
                         }
@@ -396,136 +428,251 @@ fun BillsScreen(
             }
 
             item(key = "search_and_filters", contentType = "search_and_filters") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        placeholder = {
-                            Text(
-                                if (selectedCategoryTab == BillCategoryTab.HOUSEHOLD) {
-                                    tr(language, "Tafuta bili ya nyumbani au tarehe...", "Search household bill or date...")
-                                } else {
-                                    tr(language, "Tafuta bili binafsi au matumizi...", "Search personal bill or expense...")
-                                }
-                            )
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        trailingIcon = if (search.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { search = "" }) {
-                                    Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = tr(language, "Futa utafutaji", "Clear search")
-                                    )
-                                }
-                            }
-                        } else null,
-                        singleLine = true,
-                        shape = CircleShape,
-                        colors = oneUiTextFieldColors(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("bills_search_input")
-                    )
+                val billColors = LocalMengiColors.current
+                val catPillActive = showBillCategoryPop || billCategoryFilter != null
+                val activeBillCatMeta = remember(billFilterCategories, billCategoryFilter) {
+                    billCategoryFilter?.let { cf ->
+                        billFilterCategories.firstOrNull { it.name.equals(cf, ignoreCase = true) }
+                    }
+                }
+                val activeBillCatAccent = if (activeBillCatMeta != null) {
+                    tz.mengidata.app.ui.components.accessibleCategoryAccent(activeBillCatMeta.colorHex)
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
 
-                    Row(
+                // Structured Executive Bill Control Bar (Search + Status Tabs + Category Filter Bar)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, billColors.cardBorder),
+                    shadowElevation = if (billColors.isDark) 0.dp else 1.5.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        listOf(
-                            "all" to tr(language, "Zote ($activeTotalCount)", "All ($activeTotalCount)"),
-                            "unpaid" to tr(language, "Hazijalipwa ($activeUnpaidCount)", "Unpaid ($activeUnpaidCount)"),
-                            "overdue" to tr(language, "Zimechelewa ($activeOverdueCount)", "Overdue ($activeOverdueCount)"),
-                            "paid" to tr(language, "Zimelipwa ($activePaidCount)", "Paid ($activePaidCount)"),
-                            "auto" to tr(language, "Auto Miamala ($activeAutoCount)", "Auto Ledger ($activeAutoCount)")
-                        ).forEach { (key, label) ->
-                            BillsSolidFilterPill(
-                                label = label,
-                                selected = filter == key,
-                                onClick = { filter = key },
-                                modifier = Modifier.testTag("bill_filter_$key")
-                            )
-                        }
-
-                        // Pop-List Category Filter Pill on Bills Screen (Jet Black · Smoke Grey · restrained Cherry Red)
-                        val billColors = LocalMengiColors.current
-                        val catPillActive = showBillCategoryPop || billCategoryFilter != null
-                        val catPillBg = when {
-                            catPillActive && billColors.isDark -> Color(0xFF333845)
-                            catPillActive -> Color(0xFF454A56)
-                            billColors.isDark -> Color(0xFF14161B)
-                            else -> Color(0xFFFFFFFF)
-                        }
-                        val catPillBorder = if (catPillActive) Color(0xFF5A6072) else billColors.cardBorder
-                        val catPillFg = if (catPillActive) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
-                        Surface(
-                            onClick = { showBillCategoryPop = true },
-                            shape = CircleShape,
-                            color = catPillBg,
-                            border = BorderStroke(1.dp, catPillBorder),
-                            modifier = Modifier
-                                .heightIn(min = 36.dp)
-                                .testTag("bill_category_pop_filter_btn")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Category,
-                                    contentDescription = null,
-                                    tint = catPillFg,
-                                    modifier = Modifier.size(15.dp)
-                                )
+                        OutlinedTextField(
+                            value = search,
+                            onValueChange = { search = it },
+                            placeholder = {
                                 Text(
-                                    text = if (billCategoryFilter != null) {
-                                        FormatUtils.localizedCategory(billCategoryFilter!!, language) + " ▾"
+                                    text = if (selectedCategoryTab == BillCategoryTab.HOUSEHOLD) {
+                                        tr(language, "Tafuta bili ya nyumbani au tarehe...", "Search household bill or date...")
                                     } else {
-                                        tr(language, "Makundi (${billFilterCategories.size}) ▾", "Categories (${billFilterCategories.size}) ▾")
+                                        tr(language, "Tafuta bili binafsi au matumizi...", "Search personal bill or expense...")
                                     },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (catPillActive) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = catPillFg,
-                                    maxLines = 1
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            trailingIcon = if (search.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { search = "" }) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = tr(language, "Futa utafutaji", "Clear search")
+                                        )
+                                    }
+                                }
+                            } else null,
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("bills_search_input")
+                        )
+
+                        // Unified Status Filter Bar (matching rounded shape, clear icons, bold fonts, count badges)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            data class BillStatusTab(
+                                val key: String,
+                                val label: String,
+                                val count: Int,
+                                val icon: androidx.compose.ui.graphics.vector.ImageVector,
+                                val tint: Color
+                            )
+                            val statusTabs = listOf(
+                                BillStatusTab(
+                                    key = "all",
+                                    label = tr(language, "Zote", "All"),
+                                    count = activeTotalCount,
+                                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                                    tint = MaterialTheme.colorScheme.primary
+                                ),
+                                BillStatusTab(
+                                    key = "unpaid",
+                                    label = tr(language, "Hazijalipwa", "Unpaid"),
+                                    count = activeUnpaidCount,
+                                    icon = Icons.Rounded.Schedule,
+                                    tint = billColors.warning
+                                ),
+                                BillStatusTab(
+                                    key = "overdue",
+                                    label = tr(language, "Zimechelewa", "Overdue"),
+                                    count = activeOverdueCount,
+                                    icon = Icons.Rounded.WarningAmber,
+                                    tint = billColors.expense
+                                ),
+                                BillStatusTab(
+                                    key = "paid",
+                                    label = tr(language, "Zimelipwa", "Paid"),
+                                    count = activePaidCount,
+                                    icon = Icons.Rounded.CheckCircle,
+                                    tint = billColors.income
+                                ),
+                                BillStatusTab(
+                                    key = "auto",
+                                    label = tr(language, "Auto Miamala", "Auto Ledger"),
+                                    count = activeAutoCount,
+                                    icon = Icons.Rounded.Autorenew,
+                                    tint = Color(0xFF0891B2)
+                                )
+                            )
+                            statusTabs.forEach { tab ->
+                                BillsSolidFilterPill(
+                                    label = tab.label,
+                                    count = tab.count,
+                                    icon = tab.icon,
+                                    accentColor = tab.tint,
+                                    selected = filter == tab.key,
+                                    onClick = { filter = tab.key },
+                                    modifier = Modifier.testTag("bill_filter_${tab.key}")
                                 )
                             }
                         }
 
-                        if (billCategoryFilter != null) {
+                        HorizontalDivider(color = billColors.cardBorder.copy(alpha = 0.7f))
+
+                        // Dedicated Category Filter Bar Row (clean alignment, vivid unique category badge, clear font)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val catPillBg = when {
+                                catPillActive -> activeBillCatAccent
+                                billColors.isDark -> Color(0xFF171D2B)
+                                else -> MaterialTheme.colorScheme.surfaceContainerLow
+                            }
+                            val catPillBorder = if (catPillActive) activeBillCatAccent else billColors.cardBorder
+                            val catPillFg = if (catPillActive) Color.White else MaterialTheme.colorScheme.onSurface
                             Surface(
-                                onClick = { billCategoryFilter = null },
-                                shape = CircleShape,
-                                color = if (billColors.isDark) Color(0xFF22252E) else Color(0xFFE7EAF0),
-                                border = BorderStroke(1.dp, billColors.cardBorder),
+                                onClick = { showBillCategoryPop = true },
+                                shape = RoundedCornerShape(14.dp),
+                                color = catPillBg,
+                                border = BorderStroke(if (catPillActive) 1.5.dp else 1.dp, catPillBorder),
                                 modifier = Modifier
-                                    .heightIn(min = 36.dp)
-                                    .testTag("clear_bill_category_filter_chip")
+                                    .weight(1f)
+                                    .heightIn(min = 46.dp)
+                                    .testTag("bill_category_pop_filter_btn")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(
+                                                if (catPillActive) Color.White.copy(alpha = 0.22f)
+                                                else activeBillCatAccent.copy(alpha = if (billColors.isDark) 0.24f else 0.14f)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (activeBillCatMeta != null) {
+                                                tz.mengidata.app.ui.components.categoryIconForKey(activeBillCatMeta.iconKey)
+                                            } else {
+                                                Icons.Rounded.Category
+                                            },
+                                            contentDescription = null,
+                                            tint = if (catPillActive) Color.White else activeBillCatAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                     Text(
-                                        text = FormatUtils.localizedCategory(billCategoryFilter!!, language),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = if (billCategoryFilter != null) {
+                                            FormatUtils.localizedCategory(billCategoryFilter!!, language)
+                                        } else {
+                                            tr(
+                                                language,
+                                                "Chuja kwa Kundi (${billFilterCategories.size})",
+                                                "Filter by Category (${billFilterCategories.size})"
+                                            )
+                                        },
+                                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
+                                        color = catPillFg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
-                                        tint = billColors.expense,
-                                        modifier = Modifier.size(14.dp)
+                                    Text(
+                                        text = "▾",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = catPillFg
                                     )
+                                }
+                            }
+
+                            if (billCategoryFilter != null) {
+                                Surface(
+                                    onClick = { billCategoryFilter = null },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = billColors.expenseSoft,
+                                    border = BorderStroke(1.dp, billColors.expense.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .heightIn(min = 46.dp)
+                                        .testTag("clear_bill_category_filter_chip")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
+                                            tint = billColors.expense,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                        Text(
+                                            text = tr(language, "Futa", "Clear"),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = billColors.expense,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+                }
 
                     if (showBillCategoryPop) {
                         tz.mengidata.app.ui.components.CompactCategoryGridPopDialog(
@@ -548,7 +695,6 @@ fun BillsScreen(
                             onDismiss = { showBillCategoryPop = false }
                         )
                     }
-                }
             }
 
             if (activeDailyGroups.isEmpty()) {
@@ -818,8 +964,8 @@ internal fun BillScopeSegmentedSwitcher(
     val personalColors = bucketVisualColors(AutoBucket.BILL)
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = if (colors.isDark) Color(0xFF121419) else Color(0xFFE5EAF2),
+        shape = RoundedCornerShape(20.dp),
+        color = if (colors.isDark) Color(0xFF0E1320) else Color(0xFFEAF0F8),
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -827,8 +973,8 @@ internal fun BillScopeSegmentedSwitcher(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Max)
-                .padding(5.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (householdFirst) {
@@ -921,7 +1067,7 @@ private fun BillScopeOptionPill(
     )
     val bgColor by animateColorAsState(
         targetValue = when {
-            selected && colors.isDark -> Color(0xFF252934)
+            selected && colors.isDark -> Color(0xFF1A2336)
             selected -> Color(0xFFFFFFFF)
             else -> Color.Transparent
         },
@@ -930,7 +1076,7 @@ private fun BillScopeOptionPill(
     )
     val borderColor by animateColorAsState(
         targetValue = when {
-            selected -> accentDot.copy(alpha = if (colors.isDark) 0.78f else 0.85f)
+            selected -> accentDot.copy(alpha = if (colors.isDark) 0.85f else 0.90f)
             else -> Color.Transparent
         },
         animationSpec = if (!animationsActive) snap() else tween(200, easing = MengiMotion.StandardEasing),
@@ -940,12 +1086,12 @@ private fun BillScopeOptionPill(
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(17.dp),
+        shape = RoundedCornerShape(15.dp),
         color = bgColor,
-        border = if (selected) BorderStroke(1.2.dp, borderColor) else null,
+        border = if (selected) BorderStroke(1.5.dp, borderColor) else null,
         shadowElevation = if (selected && !colors.isDark) 3.dp else 0.dp,
         modifier = modifier
-            .heightIn(min = 52.dp)
+            .heightIn(min = 64.dp)
             .graphicsLayer {
                 scaleX = pillScale
                 scaleY = pillScale
@@ -954,63 +1100,66 @@ private fun BillScopeOptionPill(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 11.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(
-                        if (selected) accentSoftBg else accentDot.copy(alpha = if (colors.isDark) 0.14f else 0.12f)
+                        if (selected) accentDot
+                        else accentDot.copy(alpha = if (colors.isDark) 0.20f else 0.14f)
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (selected) {
-                        if (colors.isDark) accentDot else accentInk
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(17.dp)
+                    tint = if (selected) Color.White else if (colors.isDark) accentDot else accentInk,
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 13.5.sp,
-                        lineHeight = 17.sp,
+                        fontSize = 14.5.sp,
+                        lineHeight = 18.sp,
                         letterSpacing = 0.sp
                     ),
-                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
                     color = if (selected) {
                         MaterialTheme.colorScheme.onSurface
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
                     },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.5.sp,
-                            lineHeight = 14.sp
-                        ),
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) accentInk else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) accentSoftBg else colors.cardBorder.copy(alpha = if (colors.isDark) 0.35f else 0.45f)
+                    ) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp
+                            ),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (selected) accentInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1038,19 +1187,20 @@ internal fun buildAllBillCategories(
             clean.equals("Bili ya Nyumbani", ignoreCase = true)
     }
 
-    fun addByName(name: String, fallbackColor: String) {
+    fun addByName(name: String) {
         val clean = name.trim()
         if (clean.isBlank()) return
         if (!prioritizeHousehold && isHouseholdOnlyCategory(clean)) return
         val key = clean.lowercase(Locale.ROOT)
         if (key !in seen) {
             seen += key
+            val smartIcon = CategoryAnalyticsEngine.resolveSmartIconKey(clean, null)
             result += byName[key] ?: TransactionCategoryEntity(
                 id = "bill_all_$key",
                 name = clean,
                 type = "expense",
-                colorHex = fallbackColor,
-                iconKey = CategoryAnalyticsEngine.resolveSmartIconKey(clean, null)
+                colorHex = CategoryAnalyticsEngine.uniqueColorHexForIcon(smartIcon),
+                iconKey = smartIcon
             )
         }
     }
@@ -1058,10 +1208,10 @@ internal fun buildAllBillCategories(
     val primaryNames = if (prioritizeHousehold) FormatUtils.householdBillCategories else FormatUtils.personalBillCategories
     val secondaryNames = if (prioritizeHousehold) FormatUtils.personalBillCategories else FormatUtils.householdBillCategories
 
-    primaryNames.forEach { addByName(it, if (prioritizeHousehold) "#0F766E" else "#334B63") }
-    secondaryNames.forEach { addByName(it, if (prioritizeHousehold) "#334B63" else "#0F766E") }
-    FormatUtils.billCategories.forEach { addByName(it, "#475569") }
-    FormatUtils.expenseCategories.forEach { addByName(it, "#64748B") }
+    primaryNames.forEach { addByName(it) }
+    secondaryNames.forEach { addByName(it) }
+    FormatUtils.billCategories.forEach { addByName(it) }
+    FormatUtils.expenseCategories.forEach { addByName(it) }
 
     // Include ALL user-created and default categories (excluding Household-only category when editing Personal Bill)
     dbAll.forEach { cat ->
@@ -1084,6 +1234,9 @@ internal fun buildAllBillCategories(
 @Composable
 private fun BillsSolidFilterPill(
     label: String,
+    count: Int,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accentColor: Color,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1095,65 +1248,80 @@ private fun BillsSolidFilterPill(
     val isPressed by interactionSource.collectIsPressedAsState()
     val pillScale by animateFloatAsState(
         targetValue = when {
-            isPressed && animationsActive -> 0.94f
-            selected && animationsActive -> 1.02f
+            isPressed && animationsActive -> 0.95f
             else -> 1f
         },
         animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
         label = "bill_filter_pill_scale"
     )
     val bg by animateColorAsState(
-        targetValue = when {
-            selected && colors.isDark -> Color(0xFF333845)
-            selected -> MaterialTheme.colorScheme.primary
-            colors.isDark -> Color(0xFF14161B)
-            else -> Color(0xFFFFFFFF)
+        targetValue = if (selected) {
+            accentColor
+        } else if (colors.isDark) {
+            Color(0xFF171D2B)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
         },
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "bill_filter_pill_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = when {
-            selected && colors.isDark -> Color(0xFF5A6072)
-            selected -> MaterialTheme.colorScheme.primary
-            else -> colors.cardBorder
-        },
+        targetValue = if (selected) accentColor else colors.cardBorder,
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "bill_filter_pill_border"
     )
     val fg by animateColorAsState(
-        targetValue = when {
-            selected -> Color(0xFFFFFFFF)
-            colors.isDark -> MaterialTheme.colorScheme.onSurfaceVariant
-            else -> MaterialTheme.colorScheme.onSurface
-        },
+        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "bill_filter_pill_fg"
     )
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        shape = CircleShape,
+        shape = RoundedCornerShape(13.dp),
         color = bg,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(if (selected) 1.4.dp else 1.dp, borderColor),
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 42.dp)
             .graphicsLayer {
                 scaleX = pillScale
                 scaleY = pillScale
             }
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
         ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) Color.White else accentColor,
+                modifier = Modifier.size(16.dp)
+            )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
                 color = fg,
                 maxLines = 1
             )
+            Surface(
+                shape = CircleShape,
+                color = if (selected) {
+                    Color.White.copy(alpha = 0.22f)
+                } else {
+                    accentColor.copy(alpha = if (colors.isDark) 0.22f else 0.13f)
+                }
+            ) {
+                Text(
+                    text = "$count",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (selected) Color.White else accentColor,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
         }
     }
 }
@@ -1200,17 +1368,23 @@ private fun BillCard(
         else -> Triple(tr(language, "Inasubiri", "Upcoming"), colors.warningSoft, colors.warning)
     }
 
+    val resolvedCatAccent = tz.mengidata.app.ui.components.accessibleCategoryAccent(
+        categoryMeta?.colorHex
+            ?: CategoryAnalyticsEngine.uniqueColorHexForIcon(
+                CategoryAnalyticsEngine.resolveSmartIconKey(bill.category, categoryMeta?.iconKey)
+            )
+    )
     val badgeBg = when {
-        isHousehold -> householdColors.softBg
         bill.paid -> colors.incomeSoft
         isHighToday || isOverdue -> highColors.softBg
-        else -> billColors.softBg
+        isHousehold -> householdColors.softBg
+        else -> resolvedCatAccent.copy(alpha = if (colors.isDark) 0.22f else 0.13f)
     }
     val badgeFg = when {
-        isHousehold -> householdColors.dot
         bill.paid -> colors.income
         isHighToday || isOverdue -> highColors.ink
-        else -> billColors.dot
+        isHousehold -> householdColors.dot
+        else -> resolvedCatAccent
     }
 
     MengiCard(

@@ -308,16 +308,57 @@ class FinanceRepository(
             }
         }
 
+        val defaults = CategoryAnalyticsEngine.defaultCategories()
+        val defaultsById = defaults.associateBy { it.id }
+        val defaultsByNameKey = defaults.associateBy { "${it.type}:${it.name.trim().lowercase()}" }
         val existingIds = deduplicated.map { it.id }.toSet()
-        val missingDefaults = CategoryAnalyticsEngine.defaultCategories().filter { def ->
+        val missingDefaults = defaults.filter { def ->
             def.id !in existingIds && deduplicatedIndex.find(def.name) == null
         }
-        val migratedLegacyGreen = deduplicated.filter {
-            it.colorHex.trim().uppercase() in CategoryAnalyticsEngine.legacyGreenHexCodes
-        }.map {
-            it.copy(colorHex = "#2C4C70")
+
+        // Ensure EVERY category (both default & custom) has a unique, non-repeating color
+        // and upgrade old repeating/muted/legacy-green category colors cleanly.
+        val usedColors = HashSet<String>((deduplicated.size + missingDefaults.size) * 2)
+        missingDefaults.forEach { usedColors += it.colorHex.trim().uppercase() }
+
+        val migratedUniqueColors = mutableListOf<TransactionCategoryEntity>()
+        deduplicated.forEach { cat ->
+            val currentHex = cat.colorHex.trim().uppercase()
+            val defMatch = defaultsById[cat.id]
+                ?: defaultsByNameKey["${cat.type}:${cat.name.trim().lowercase()}"]
+            val needsColorUpgrade = currentHex.isBlank() ||
+                currentHex in CategoryAnalyticsEngine.legacyGreenHexCodes ||
+                (cat.isDefault && currentHex in CategoryAnalyticsEngine.legacyRepeatingDefaultHexCodes && defMatch != null && !currentHex.equals(defMatch.colorHex, ignoreCase = true)) ||
+                currentHex in usedColors
+
+            val nextIconKey = if (cat.isDefault && defMatch != null && cat.iconKey in setOf("tag", "home", "truck", "receipt", "charity", "agriculture") && defMatch.iconKey != cat.iconKey) {
+                defMatch.iconKey
+            } else {
+                cat.iconKey
+            }
+
+            if (needsColorUpgrade || nextIconKey != cat.iconKey) {
+                val candidatePreferred = defMatch?.colorHex?.trim()?.uppercase()
+                val iconUnique = CategoryAnalyticsEngine.uniqueColorHexForIcon(nextIconKey).uppercase()
+                val chosenHex = when {
+                    !needsColorUpgrade && currentHex.isNotBlank() -> currentHex
+                    candidatePreferred != null && candidatePreferred !in usedColors -> candidatePreferred
+                    iconUnique !in usedColors -> iconUnique
+                    else -> CategoryAnalyticsEngine.paletteHexOptions
+                        .map { it.uppercase() }
+                        .firstOrNull { it !in usedColors && it !in CategoryAnalyticsEngine.legacyGreenHexCodes }
+                        ?: CategoryAnalyticsEngine.uniqueColorHexForIcon("${nextIconKey}_${cat.id}").uppercase()
+                }
+                usedColors += chosenHex
+                if (!chosenHex.equals(currentHex, ignoreCase = true) || nextIconKey != cat.iconKey) {
+                    migratedUniqueColors += cat.copy(iconKey = nextIconKey, colorHex = chosenHex)
+                }
+            } else {
+                usedColors += currentHex
+            }
         }
-        val toUpsert = (renamedSurviving + missingDefaults + migratedLegacyGreen)
+
+        val toUpsert = (renamedSurviving + missingDefaults + migratedUniqueColors)
             .associateBy { it.id }
             .values
             .toList()

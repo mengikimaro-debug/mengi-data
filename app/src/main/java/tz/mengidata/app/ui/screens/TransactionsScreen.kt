@@ -117,7 +117,6 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
-import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.CategoryManagerSheet
 import tz.mengidata.app.ui.components.CompactCategoryPickerField
@@ -140,7 +139,6 @@ import tz.mengidata.app.ui.components.PendingConversationListCard
 import tz.mengidata.app.ui.components.PendingTransactionDetailPopup
 import tz.mengidata.app.ui.components.PendingTransactionsSummaryCard
 import tz.mengidata.app.ui.components.PeriodSelectorRow
-import tz.mengidata.app.ui.components.PulsingStatusDot
 import tz.mengidata.app.ui.components.QuickCategoryIconColorPickerDialog
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
@@ -149,7 +147,6 @@ import tz.mengidata.app.ui.components.bucketVisualColors
 import tz.mengidata.app.ui.components.categoryAnalyticsLazyItems
 import tz.mengidata.app.ui.components.categoryIconForKey
 import tz.mengidata.app.ui.components.categoryIconForName
-import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.viewmodel.PastMonthSummary
@@ -784,12 +781,6 @@ fun TransactionsScreen(
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .cherryRedPartialNeonEdge(
-                                cornerRadius = 34.dp,
-                                isDark = colors.isDark,
-                                startFraction = 0.08f,
-                                endFraction = 0.40f
-                            )
                             .testTag("ledger_summary_hero_card")
                     ) {
                         Box(
@@ -811,21 +802,12 @@ fun TransactionsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        AnimatedCherryPulseDot(
-                                            size = 7.dp,
-                                            isDark = true
-                                        )
-                                        Text(
-                                            text = tr(language, "KIMEBAKI (SALIO)", "REMAINING BALANCE"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
-                                        )
-                                    }
+                                    Text(
+                                        text = tr(language, "KIMEBAKI (SALIO)", "REMAINING BALANCE"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                                    )
                                     StatusPill(
                                         text = tr(language, "${filtered.size} miamala", "${filtered.size} entries"),
                                         containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
@@ -1073,44 +1055,57 @@ fun TransactionsScreen(
                                 )
                             }
 
-                            // Compact Smoke Grey Pop-View toggle pill for Category filtering
+                            // Spacious Category Filter Pill with vivid icon & active category color
+                            val activeCatMeta = remember(categories, categoryFilter) {
+                                categoryFilter?.let { cf ->
+                                    categories.firstOrNull { it.name.equals(cf, ignoreCase = true) }
+                                }
+                            }
                             val catPillActive = showCategoryStrip || categoryFilter != null
+                            val activeCatAccent = if (activeCatMeta != null) {
+                                tz.mengidata.app.ui.components.accessibleCategoryAccent(activeCatMeta.colorHex)
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
                             val catPillBg = when {
-                                catPillActive && colors.isDark -> Color(0xFF333845)
-                                catPillActive -> Color(0xFF454A56)
-                                colors.isDark -> Color(0xFF14161B)
+                                catPillActive -> activeCatAccent
+                                colors.isDark -> Color(0xFF161A24)
                                 else -> Color(0xFFFFFFFF)
                             }
-                            val catPillBorder = if (catPillActive) Color(0xFF5A6072) else colors.cardBorder
-                            val catPillFg = if (catPillActive) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
+                            val catPillBorder = if (catPillActive) activeCatAccent else colors.cardBorder
+                            val catPillFg = if (catPillActive) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface
                             Surface(
                                 onClick = { showCategoryStrip = true },
-                                shape = CircleShape,
+                                shape = RoundedCornerShape(14.dp),
                                 color = catPillBg,
-                                border = BorderStroke(1.dp, catPillBorder),
+                                border = BorderStroke(if (catPillActive) 1.4.dp else 1.dp, catPillBorder),
                                 modifier = Modifier
-                                    .heightIn(min = 36.dp)
+                                    .heightIn(min = 40.dp)
                                     .testTag("txn_category_pop_filter_btn")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Category,
+                                        imageVector = if (activeCatMeta != null) {
+                                            tz.mengidata.app.ui.components.categoryIconForKey(activeCatMeta.iconKey)
+                                        } else {
+                                            Icons.Rounded.Category
+                                        },
                                         contentDescription = null,
                                         tint = catPillFg,
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(17.dp)
                                     )
                                     Text(
                                         text = if (categoryFilter != null) {
                                             FormatUtils.localizedCategory(categoryFilter!!, language) + " ▾"
                                         } else {
-                                            tr(language, "Kundi ▾", "Category ▾")
+                                            tr(language, "Makundi ▾", "Categories ▾")
                                         },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (catPillActive) FontWeight.Bold else FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
                                         color = catPillFg,
                                         maxLines = 1
                                     )
@@ -1120,21 +1115,21 @@ fun TransactionsScreen(
                             if (categoryFilter != null) {
                                 Surface(
                                     onClick = { categoryFilter = null },
-                                    shape = CircleShape,
+                                    shape = RoundedCornerShape(14.dp),
                                     color = if (colors.isDark) Color(0xFF22252E) else Color(0xFFE7EAF0),
                                     border = BorderStroke(1.dp, colors.cardBorder),
                                     modifier = Modifier
-                                        .heightIn(min = 36.dp)
+                                        .heightIn(min = 40.dp)
                                         .testTag("clear_category_filter_chip")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Text(
                                             text = FormatUtils.localizedCategory(categoryFilter!!, language),
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1
@@ -1143,7 +1138,7 @@ fun TransactionsScreen(
                                             Icons.Rounded.Close,
                                             contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
                                             tint = colors.expense,
-                                            modifier = Modifier.size(14.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }
@@ -1200,13 +1195,14 @@ fun TransactionsScreen(
                                     (FormatUtils.householdBillCategories + FormatUtils.personalBillCategories + FormatUtils.billCategories + FormatUtils.expenseCategories).forEach { name ->
                                         val key = name.trim().lowercase()
                                         if (key.isNotBlank() && seen.add(key)) {
+                                            val smartIcon = CategoryAnalyticsEngine.resolveSmartIconKey(name, null)
                                             add(
                                                 defaultMap[key] ?: TransactionCategoryEntity(
                                                     id = "txn_filter_$key",
                                                     name = name,
                                                     type = "expense",
-                                                    iconKey = CategoryAnalyticsEngine.resolveSmartIconKey(name, null),
-                                                    colorHex = "#475569"
+                                                    iconKey = smartIcon,
+                                                    colorHex = CategoryAnalyticsEngine.uniqueColorHexForIcon(smartIcon)
                                                 )
                                             )
                                         }
@@ -1637,30 +1633,21 @@ private fun LedgerSolidFilterPill(
         label = "ledger_filter_pill_scale"
     )
     val bg by animateColorAsState(
-        targetValue = when {
-            selected && colors.isDark -> Color(0xFF333845)
-            selected -> MaterialTheme.colorScheme.primary
-            colors.isDark -> Color(0xFF14161B)
-            else -> Color(0xFFFFFFFF)
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surface
         },
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "ledger_filter_pill_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = when {
-            selected && colors.isDark -> Color(0xFF5A6072)
-            selected -> MaterialTheme.colorScheme.primary
-            else -> colors.cardBorder
-        },
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else colors.cardBorder,
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "ledger_filter_pill_border"
     )
     val fg by animateColorAsState(
-        targetValue = when {
-            selected -> Color(0xFFFFFFFF)
-            colors.isDark -> MaterialTheme.colorScheme.onSurfaceVariant
-            else -> MaterialTheme.colorScheme.onSurface
-        },
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         animationSpec = if (!animationsActive) snap() else tween(180, easing = MengiMotion.StandardEasing),
         label = "ledger_filter_pill_fg"
     )

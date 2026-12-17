@@ -77,7 +77,6 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
-import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
@@ -88,12 +87,12 @@ import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiSheetShape
 import tz.mengidata.app.ui.components.PastMonthSelectorRow
+import tz.mengidata.app.ui.components.PaymentBrandBadge
 import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.ReUiButtonShape
 import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.StatusPill
-import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.viewmodel.PastMonthSummary
@@ -210,12 +209,6 @@ fun NetworkFeesScreen(
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .cherryRedPartialNeonEdge(
-                                cornerRadius = 34.dp,
-                                isDark = colors.isDark,
-                                startFraction = 0.08f,
-                                endFraction = 0.40f
-                            )
                             .testTag("network_fees_hero_card")
                     ) {
                         Box(
@@ -237,25 +230,16 @@ fun NetworkFeesScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        AnimatedCherryPulseDot(
-                                            size = 7.5.dp,
-                                            isDark = true
-                                        )
-                                        Text(
-                                            text = if (selectedPeriod == PeriodFilter.ALL) {
-                                                tr(language, "MAKATO HADI SASA", "FEES DEDUCTED SO FAR")
-                                            } else {
-                                                tr(language, "MAKATO KWA KIPINDI", "PERIOD FEES")
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
-                                        )
-                                    }
+                                    Text(
+                                        text = if (selectedPeriod == PeriodFilter.ALL) {
+                                            tr(language, "MAKATO HADI SASA", "FEES DEDUCTED SO FAR")
+                                        } else {
+                                            tr(language, "MAKATO KWA KIPINDI", "PERIOD FEES")
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                                    )
                                     StatusPill(
                                         text = tr(
                                             language,
@@ -666,20 +650,11 @@ private fun ProviderFeeRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = accentSoft,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isBank) Icons.Rounded.AccountBalance else Icons.Rounded.PhoneAndroid,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
+                    PaymentBrandBadge(
+                        channelKey = provider.channelKey,
+                        size = 36.dp,
+                        contentDescription = FormatUtils.localizedMethod(provider.channelKey, language)
+                    )
                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             text = FormatUtils.localizedMethod(provider.channelKey, language),
@@ -740,20 +715,11 @@ private fun FeeHistoryRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = accentSoft,
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isBank) Icons.Rounded.AccountBalance else Icons.Rounded.PhoneAndroid,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+                PaymentBrandBadge(
+                    channelKey = txn.method,
+                    size = 38.dp,
+                    contentDescription = FormatUtils.localizedMethod(txn.method, language)
+                )
                 Column(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier.weight(1f)

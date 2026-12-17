@@ -313,14 +313,12 @@ fun UpdateScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                PulsingStatusDot(
-                                    color = when {
-                                        isNewReady -> colors.income
-                                        isErrorOrPerm -> colors.warning
-                                        else -> MaterialTheme.colorScheme.primary
-                                    },
-                                    size = 7.dp
-                                )
+                                if (isNewReady || updateState is UpdateUiState.Checking || updateState is UpdateUiState.Verifying || updateState is UpdateUiState.Installing) {
+                                    PulsingStatusDot(
+                                        color = if (isNewReady) colors.income else MaterialTheme.colorScheme.primary,
+                                        size = 7.dp
+                                    )
+                                }
                                 Text(
                                     text = when (updateState) {
                                         is UpdateUiState.Available -> tr(language, "TOLEO JIPYA LINAPATIKANA", "NEW UPDATE AVAILABLE")

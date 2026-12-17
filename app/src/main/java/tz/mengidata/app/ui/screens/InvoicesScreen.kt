@@ -104,7 +104,6 @@ import tz.mengidata.app.data.db.SavedPublicPdf
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
-import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
@@ -123,7 +122,6 @@ import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
-import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import java.util.Locale
@@ -232,12 +230,6 @@ fun InvoicesScreen(
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .cherryRedPartialNeonEdge(
-                                cornerRadius = 34.dp,
-                                isDark = colors.isDark,
-                                startFraction = 0.08f,
-                                endFraction = 0.40f
-                            )
                             .testTag("invoices_hero_card")
                     ) {
                         Box(
@@ -259,18 +251,12 @@ fun InvoicesScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        AnimatedCherryPulseDot(size = 7.5.dp, isDark = true)
-                                        Text(
-                                            text = tr(language, "ANKARA & UKUSANYAJI", "INVOICES & COLLECTION"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
-                                        )
-                                    }
+                                    Text(
+                                        text = tr(language, "ANKARA & UKUSANYAJI", "INVOICES & COLLECTION"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                                    )
                                     StatusPill(
                                         text = if (overdueCount > 0) {
                                             tr(language, "$overdueCount zimechelewa", "$overdueCount overdue")
@@ -552,7 +538,7 @@ fun InvoicesScreen(
                                     text = label,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else if (colors.isDark) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
                                 )
                             }

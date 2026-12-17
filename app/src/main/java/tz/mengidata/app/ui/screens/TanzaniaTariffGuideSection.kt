@@ -48,6 +48,7 @@ import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiFieldShape
+import tz.mengidata.app.ui.components.PaymentBrandBadge
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
@@ -110,14 +111,9 @@ fun LazyListScope.tanzaniaTariffGuideItems(
                         onClick = { onSelectProfile(profile) },
                         shape = CircleShape,
                         leadingIcon = {
-                            Icon(
-                                imageVector = if (profile.channelType == FeeChannelType.BANK) {
-                                    Icons.Rounded.AccountBalance
-                                } else {
-                                    Icons.Rounded.PhoneAndroid
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                            PaymentBrandBadge(
+                                channelKey = profile.channelKey,
+                                size = 20.dp
                             )
                         },
                         label = {
@@ -232,20 +228,11 @@ private fun ProviderLimitsCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = accentSoft,
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isBank) Icons.Rounded.AccountBalance else Icons.Rounded.PhoneAndroid,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
+                    PaymentBrandBadge(
+                        channelKey = profile.channelKey,
+                        size = 40.dp,
+                        contentDescription = profile.displayName
+                    )
                     Column {
                         Text(
                             text = profile.displayName,

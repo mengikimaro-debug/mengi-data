@@ -61,70 +61,70 @@ private val M3LightContainerHighest = Color(0xFFCCD4E3)// Emphasized Container
 private val M3LightOutline = Color(0xFF646E82)         // Sharp Slate Outline
 private val M3LightOutlineVariant = Color(0xFFD8DFE9)  // Crisp Card Hairline Border
 
-// Dark Mode -> True Jet Black Matte + Calm Smoke Grey + Serene Cherry Red Edge Backlight
-private val M3DarkCanvas = Color(0xFF060608)           // True Jet Black Matte Canvas
-private val M3DarkSurface = Color(0xFF101116)          // Matte Dark Elevated Card
-private val M3DarkContainerLow = Color(0xFF15171D)     // Jet Black Container Low
-private val M3DarkContainer = Color(0xFF1D2028)        // Calm Smoke Grey Container
-private val M3DarkContainerHigh = Color(0xFF252832)    // Smoke Grey Mid
-private val M3DarkContainerHighest = Color(0xFF2F3340) // Smoke Grey High
-private val M3DarkOutline = Color(0xFF6E7382)          // Calm Smoke Grey Outline
-private val M3DarkOutlineVariant = Color(0xFF282C36)   // Crisp Dark Smoke Hairline
+// Dark Mode -> Crisp Midnight Obsidian Canvas + Elevated Midnight Slate Cards + Luminous Pearl Primary + Cherry Red Edge
+private val M3DarkCanvas = Color(0xFF070A10)           // Deep Midnight Obsidian Canvas
+private val M3DarkSurface = Color(0xFF111622)          // Crisp Elevated Midnight Card
+private val M3DarkContainerLow = Color(0xFF171E2E)     // Recessed Cool Slate Surface
+private val M3DarkContainer = Color(0xFF1E273B)        // Defined Interactive Slate Container
+private val M3DarkContainerHigh = Color(0xFF26314A)    // Elevated Interactive Container
+private val M3DarkContainerHighest = Color(0xFF313F5E) // Emphasized Slate Container
+private val M3DarkOutline = Color(0xFF7A869F)          // Sharp Cool Slate Outline
+private val M3DarkOutlineVariant = Color(0xFF273147)   // Crisp Card Hairline Border
 
 private val InkDark = Color(0xFF0A0F1A)                // Ultra-Crisp Midnight Ink (18.5:1 on white)
 private val InkMutedLight = Color(0xFF424B5E)          // High-Contrast Slate Muted (8.1:1 WCAG AAA)
-private val InkSnow = Color(0xFFF2F3F7)                // Clean High-Readability Snow Ink
-private val InkMutedDark = Color(0xFFA0A6B4)           // Soft Smoke Grey Muted
+private val InkSnow = Color(0xFFF8FAFC)                // Ultra-Crisp Ice White Ink (17.5:1 on card)
+private val InkMutedDark = Color(0xFFA7B3C9)           // High-Contrast Cool Slate Muted (8.4:1 WCAG AAA)
 
 // Primary UI Chrome (Buttons, Active Tabs, Floating Dock)
 private val PinePrimaryLight = Color(0xFF161C2B)       // Deep Executive Obsidian Slate (16.5:1 on white)
 private val PineContainerLight = Color(0xFFE6ECF6)     // Crisp Ice-Slate Active Container
 private val PineOnContainerLight = Color(0xFF0D1321)   // Deep Midnight Ink
 
-private val PinePrimaryDark = Color(0xFFB4B8C4)        // Calm Smoke Grey Primary
-private val PineOnPrimaryDark = Color(0xFF08090C)      // Jet Black on Smoke Grey
-private val PineContainerDark = Color(0xFF242730)      // Matte Smoke Grey Container
-private val PineOnContainerDark = Color(0xFFECEEF3)    // Crisp Smoke Foreground
+private val PinePrimaryDark = Color(0xFFF1F5FB)        // Luminous Pearl White Primary (16.2:1 on dark card)
+private val PineOnPrimaryDark = Color(0xFF0A0F1A)      // Ultra-Crisp Midnight Ink on Pearl White
+private val PineContainerDark = Color(0xFF1D273B)      // Crisp Midnight Slate Active Container
+private val PineOnContainerDark = Color(0xFFF4F7FC)    // Crisp Ice White Foreground
 
 // Complementary Secondary Chrome
 private val SlateSecondaryLight = Color(0xFF3E485C)
 private val SlateContainerLight = Color(0xFFE8EDF5)
 private val SlateOnContainerLight = Color(0xFF121826)
-private val SlateSecondaryDark = Color(0xFF969BA8)
-private val SlateOnSecondaryDark = Color(0xFF08090C)
-private val SlateContainerDark = Color(0xFF1E2129)
-private val SlateOnContainerDark = Color(0xFFE6E8ED)
+private val SlateSecondaryDark = Color(0xFF94A3BC)
+private val SlateOnSecondaryDark = Color(0xFF0A0F1A)
+private val SlateContainerDark = Color(0xFF192233)
+private val SlateOnContainerDark = Color(0xFFEAF0FA)
 
 // Cherry Red Accent (Tertiary & Edge Backlight)
 private val ClayTertiaryLight = Color(0xFFC81D3E)      // Signature Cherry Red
 private val ClayContainerLight = Color(0xFFFDECEF)
 private val ClayOnContainerLight = Color(0xFF841028)
 
-private val ClayTertiaryDark = Color(0xFFE84863)       // Luminous Cherry Red Dark
-private val ClayOnTertiaryDark = Color(0xFF08090C)
-private val ClayContainerDark = Color(0xFF2D1219)
-private val ClayOnContainerDark = Color(0xFFF8CBD3)
+private val ClayTertiaryDark = Color(0xFFFF4D6D)       // Luminous Cherry Red Dark
+private val ClayOnTertiaryDark = Color(0xFF140408)
+private val ClayContainerDark = Color(0xFF35121D)
+private val ClayOnContainerDark = Color(0xFFFFCCD6)
 
 // Semantic Ledger Tokens (Clear, Vivid, WCAG AA+/AAA)
 private val OchreWarningLight = Color(0xFF9A5B13)
 private val OchreWarningSoftLight = Color(0xFFFEF3E2)
-private val OchreWarningDark = Color(0xFFD4AE72)
-private val OchreWarningSoftDark = Color(0xFF251E14)
+private val OchreWarningDark = Color(0xFFF5B74F)
+private val OchreWarningSoftDark = Color(0xFF2D210E)
 
 private val SageIncomeLight = Color(0xFF0E7450)
 private val SageIncomeSoftLight = Color(0xFFE6F6EF)
-private val SageIncomeDark = Color(0xFF6EC4A3)
-private val SageIncomeSoftDark = Color(0xFF13241D)
+private val SageIncomeDark = Color(0xFF34D399)
+private val SageIncomeSoftDark = Color(0xFF0E2920)
 
 private val TerraExpenseLight = Color(0xFFC21B3A)      // Crisp Cherry Red Expense/Alert
 private val TerraExpenseSoftLight = Color(0xFFFDECEF)
-private val TerraExpenseDark = Color(0xFFE8526B)
-private val TerraExpenseSoftDark = Color(0xFF2C1218)
+private val TerraExpenseDark = Color(0xFFFB5370)
+private val TerraExpenseSoftDark = Color(0xFF33121C)
 
 private val MatteSavingsLight = Color(0xFF2B4C7E)
 private val MatteSavingsSoftLight = Color(0xFFEAF0FA)
-private val MatteSavingsDark = Color(0xFF9FA6B5)
-private val MatteSavingsSoftDark = Color(0xFF1C2029)
+private val MatteSavingsDark = Color(0xFF6BA6FF)
+private val MatteSavingsSoftDark = Color(0xFF11223D)
 
 @Stable
 data class MengiThemeState(
@@ -193,12 +193,12 @@ private val LightExtendedColors = MengiExtendedColors(
 
 private val DarkExtendedColors = MengiExtendedColors(
     isDark = true,
-    heroStart = Color(0xFF08090C),           // Jet Black Matte Hero Surface
-    heroMid = Color(0xFF101218),
-    heroEnd = Color(0xFF181B24),
+    heroStart = Color(0xFF0D121D),           // Executive Midnight Slate Hero Surface
+    heroMid = Color(0xFF151E30),
+    heroEnd = Color(0xFF1F2B42),
     heroAccentGlow = Color(0xFFE11D48).copy(alpha = 0.28f), // Serene Cherry Red Ambient Edge
-    heroGoldGlow = Color(0xFF7D8496).copy(alpha = 0.14f),
-    lime = Color(0xFFB4B8C4),
+    heroGoldGlow = Color(0xFF8C96AD).copy(alpha = 0.16f),
+    lime = Color(0xFFE2E8F4),
     limeSoft = PineContainerDark,
     limeInk = PineOnContainerDark,
     income = SageIncomeDark,
@@ -212,8 +212,8 @@ private val DarkExtendedColors = MengiExtendedColors(
     cardBorder = M3DarkOutlineVariant,
     subtleSurface = M3DarkContainerLow,
     glassHighlight = M3DarkContainerHigh,
-    dockSurface = Color(0xFF111318),         // Solid Opaque One UI Floating Capsule Dock
-    dockBorder = M3DarkOutlineVariant
+    dockSurface = Color(0xFF121826),         // Solid Elevated Midnight Capsule Dock
+    dockBorder = Color(0xFF2B3750)
 )
 
 val LocalMengiColors = staticCompositionLocalOf { DarkExtendedColors }
@@ -267,9 +267,9 @@ internal val MengiDarkColorScheme = darkColorScheme(
     onBackground = InkSnow,
     surface = M3DarkSurface,
     onSurface = InkSnow,
-    surfaceVariant = M3DarkContainer,
+    surfaceVariant = M3DarkContainerLow,
     onSurfaceVariant = InkMutedDark,
-    surfaceContainerLowest = Color(0xFF060608),
+    surfaceContainerLowest = Color(0xFF070A10),
     surfaceContainerLow = M3DarkContainerLow,
     surfaceContainer = M3DarkContainer,
     surfaceContainerHigh = M3DarkContainerHigh,
@@ -277,9 +277,9 @@ internal val MengiDarkColorScheme = darkColorScheme(
     outline = M3DarkOutline,
     outlineVariant = M3DarkOutlineVariant,
     error = TerraExpenseDark,
-    onError = Color(0xFF08090C),
-    errorContainer = Color(0xFF2C1218),
-    onErrorContainer = Color(0xFFF8CBD3)
+    onError = Color(0xFF0A0F1A),
+    errorContainer = TerraExpenseSoftDark,
+    onErrorContainer = Color(0xFFFFD6DF)
 )
 
 // Samsung One UI 8.5 / Android 17 Expressive Typography Scale (Crisp & High-Readability)

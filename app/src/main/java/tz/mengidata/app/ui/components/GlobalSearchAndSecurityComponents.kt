@@ -234,17 +234,11 @@ fun GlobalSearchSheet(
                 .padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AnimatedCherryPulseDot(size = 8.dp, isDark = colors.isDark)
-                Text(
-                    text = tr(language, "Utafutaji & Amri za Haraka", "Search & Quick Commands"),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
+            Text(
+                text = tr(language, "Utafutaji & Amri za Haraka", "Search & Quick Commands"),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold
+            )
 
             OutlinedTextField(
                 value = query,
@@ -481,12 +475,6 @@ fun PinLockScreen(
                 shadowElevation = 4.dp,
                 modifier = Modifier
                     .size(78.dp)
-                    .cherryRedPartialNeonEdge(
-                        cornerRadius = 24.dp,
-                        isDark = true,
-                        startFraction = 0.1f,
-                        endFraction = 0.42f
-                    )
             ) {
                 Image(
                     painter = painterResource(R.drawable.mengidata_oneui_icon_1795525888393),

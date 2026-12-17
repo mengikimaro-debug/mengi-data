@@ -143,12 +143,6 @@ fun SpendingTrendsChartCard(
 
     MengiCard(
         modifier = modifier
-            .cherryRedPartialNeonEdge(
-                cornerRadius = 28.dp,
-                isDark = colors.isDark,
-                startFraction = 0.10f,
-                endFraction = 0.42f
-            )
             .testTag("dashboard_spending_trends_card"),
         contentPadding = 18.dp
     ) {
@@ -158,21 +152,15 @@ fun SpendingTrendsChartCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Text(
+                text = tr(language, "Mwenendo wa Matumizi na Akiba", "Monthly Spending & Savings"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
-            ) {
-                AnimatedCherryPulseDot(size = 7.dp, isDark = colors.isDark)
-                Text(
-                    text = tr(language, "Mwenendo wa Matumizi na Akiba", "Monthly Spending & Savings"),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            )
 
             Spacer(Modifier.width(8.dp))
 

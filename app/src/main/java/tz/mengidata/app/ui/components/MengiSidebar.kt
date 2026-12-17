@@ -168,12 +168,6 @@ fun MengiSidebarSheet(
                 shadowElevation = if (colors.isDark) 0.dp else 3.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .cherryRedPartialNeonEdge(
-                        cornerRadius = 24.dp,
-                        isDark = colors.isDark,
-                        startFraction = 0.08f,
-                        endFraction = 0.38f
-                    )
             ) {
                 Box(
                     modifier = Modifier
@@ -297,18 +291,12 @@ fun MengiSidebarSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        AnimatedCherryPulseDot(size = 6.5.dp, isDark = true)
-                                        Text(
-                                            text = tr(language, "SALIO HALISI", "NET BALANCE"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFFA8ADB8)
-                                        )
-                                    }
+                                    Text(
+                                        text = tr(language, "SALIO HALISI", "NET BALANCE"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFFA8ADB8)
+                                    )
                                     Text(
                                         text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(zeroLossLedger.verifiedCashBalance, currency),
                                         style = MaterialTheme.typography.titleMedium,
@@ -316,19 +304,6 @@ fun MengiSidebarSheet(
                                         color = Color(0xFFF3F4F6),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Surface(
-                                    color = Color(0xFF242730),
-                                    border = BorderStroke(1.dp, Color(0xFF3B3F4C)),
-                                    shape = CircleShape
-                                ) {
-                                    Text(
-                                        text = "v${BuildConfig.VERSION_NAME}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFE5E7EE),
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                     )
                                 }
                             }
@@ -643,13 +618,6 @@ fun MengiSidebarSheet(
                                                     )
                                                 }
                                             }
-                                        } else {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(18.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                            )
                                         }
                                     }
                                 }
@@ -682,23 +650,21 @@ fun MengiSidebarSheet(
                             contentDescription = tr(language, "Uchambuzi wa Kiotomatiki", "Auto-Accounting")
                         )
                     },
-                    badge = {
-                        Surface(
-                            color = if (zeroLossLedger.integrityVerified) colors.incomeSoft else colors.warningSoft,
-                            shape = badgeShape
-                        ) {
-                            Text(
-                                text = if (zeroLossLedger.integrityVerified) {
-                                    "0%"
-                                } else {
-                                    tr(language, "Kagua", "Sync")
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (zeroLossLedger.integrityVerified) colors.income else colors.warning,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
+                    badge = if (!zeroLossLedger.integrityVerified) {
+                        {
+                            Surface(
+                                color = colors.warningSoft,
+                                shape = badgeShape
+                            ) {
+                                Text(
+                                    text = tr(language, "Kagua", "Sync"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.warning,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
                         }
-                    },
+                    } else null,
                     shape = navItemShape,
                     colors = itemColors,
                     modifier = Modifier

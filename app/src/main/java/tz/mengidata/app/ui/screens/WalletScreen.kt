@@ -87,7 +87,6 @@ import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
-import tz.mengidata.app.ui.components.AnimatedCherryPulseDot
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.EmptyStateCard
@@ -95,9 +94,10 @@ import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
+import tz.mengidata.app.ui.components.PaymentBrandBadge
 import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.StatusPill
-import tz.mengidata.app.ui.components.cherryRedPartialNeonEdge
+import tz.mengidata.app.ui.components.paymentBrandAccent
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
 @Composable
@@ -184,12 +184,6 @@ fun WalletScreen(
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .cherryRedPartialNeonEdge(
-                                cornerRadius = 34.dp,
-                                isDark = colors.isDark,
-                                startFraction = 0.08f,
-                                endFraction = 0.40f
-                            )
                             .testTag("wallet_hero_card")
                     ) {
                         Box(
@@ -211,21 +205,12 @@ fun WalletScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        AnimatedCherryPulseDot(
-                                            size = 7.5.dp,
-                                            isDark = true
-                                        )
-                                        Text(
-                                            text = tr(language, "SALIO LA WALLET", "WALLET BALANCE"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
-                                        )
-                                    }
+                                    Text(
+                                        text = tr(language, "SALIO LA WALLET", "WALLET BALANCE"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                                    )
                                     StatusPill(
                                         text = if (privacyMaskEnabled) {
                                             tr(language, "Jumla •••", "Net •••")
@@ -890,6 +875,12 @@ fun WalletScreen(
                                 selected = true,
                                 onClick = { selectedChannel = null },
                                 shape = CircleShape,
+                                leadingIcon = {
+                                    PaymentBrandBadge(
+                                        channelKey = selectedChannel!!,
+                                        size = 20.dp
+                                    )
+                                },
                                 label = {
                                     Text(
                                         FormatUtils.localizedMethod(selectedChannel!!, language),
@@ -1113,16 +1104,16 @@ private fun WalletChannelCard(
     onReconcileClick: () -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
+    val brandAccent = paymentBrandAccent(channel.channelKey)
     val bg = when {
-        selected && colors.isDark -> Color(0xFF191B22)
-        selected -> Color(0xFF111216)
+        selected && colors.isDark -> Color(0xFF172033)
+        selected -> Color(0xFF121826)
         else -> MaterialTheme.colorScheme.surface
     }
     val titleColor = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface
-    val subColor = if (selected) Color(0xFFB4B9C4) else MaterialTheme.colorScheme.onSurfaceVariant
+    val subColor = if (selected) Color(0xFFC2CCDF) else MaterialTheme.colorScheme.onSurfaceVariant
     val border = when {
-        selected && colors.isDark -> BorderStroke(1.3.dp, Color(0xFF6A7080))
-        selected -> BorderStroke(1.3.dp, Color(0xFF454A56))
+        selected -> BorderStroke(1.5.dp, brandAccent)
         else -> BorderStroke(1.dp, colors.cardBorder)
     }
 
@@ -1132,8 +1123,9 @@ private fun WalletChannelCard(
         color = bg,
         border = border,
         tonalElevation = 0.dp,
+        shadowElevation = if (colors.isDark) 0.dp else 3.dp,
         modifier = Modifier
-            .width(176.dp)
+            .width(178.dp)
             .testTag("wallet_channel_${channel.channelKey.lowercase().replace(" ", "_")}")
     ) {
         Column(
@@ -1145,26 +1137,27 @@ private fun WalletChannelCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                PaymentBrandBadge(
+                    channelKey = channel.channelKey,
+                    size = 38.dp,
+                    contentDescription = FormatUtils.localizedMethod(channel.channelKey, language)
+                )
                 Surface(
                     shape = CircleShape,
-                    color = if (selected) Color(0xFF2C303A) else colors.subtleSurface,
-                    modifier = Modifier.size(32.dp)
+                    color = if (selected) brandAccent.copy(alpha = 0.24f) else colors.subtleSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) brandAccent.copy(alpha = 0.55f) else colors.cardBorder
+                    )
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = walletChannelIcon(channel.channelKey),
-                            contentDescription = null,
-                            tint = if (selected) Color(0xFFECECEF) else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
+                    Text(
+                        text = "${channel.transactionCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) Color(0xFFFFFFFF) else subColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
                 }
-                Text(
-                    text = "${channel.transactionCount}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = subColor
-                )
             }
             Text(
                 text = FormatUtils.localizedMethod(channel.channelKey, language),
@@ -1599,6 +1592,10 @@ private fun WalletActivityRow(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
+                PaymentBrandBadge(
+                    channelKey = txn.method,
+                    size = 18.dp
+                )
                 Text(
                     text = "${FormatUtils.localizedMethod(txn.method, language)} · ${txn.date}",
                     style = MaterialTheme.typography.labelMedium,

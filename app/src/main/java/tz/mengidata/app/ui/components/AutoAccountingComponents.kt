@@ -87,40 +87,40 @@ fun bucketVisualColors(bucket: AutoBucket): BucketVisualColors {
     return if (isDark) {
         when (bucket) {
             AutoBucket.MONEY_IN -> BucketVisualColors(
-                dot = Color(0xFF82AEE0),
-                softBg = Color(0xFF1B293B),
-                border = Color(0xFF304866),
-                ink = Color(0xFFDCE8F7)
+                dot = Color(0xFF34D399),
+                softBg = Color(0xFF0E2920),
+                border = Color(0xFF1F5442),
+                ink = Color(0xFFD2FAEA)
             )
             AutoBucket.SAVINGS -> BucketVisualColors(
-                dot = Color(0xFFA89CC8),
-                softBg = Color(0xFF232033),
-                border = Color(0xFF3D3859),
-                ink = Color(0xFFE6E1F5)
+                dot = Color(0xFF6BA6FF),
+                softBg = Color(0xFF11223D),
+                border = Color(0xFF244375),
+                ink = Color(0xFFDBEAFE)
             )
             AutoBucket.BILL -> BucketVisualColors(
-                dot = Color(0xFFD6A26D),
-                softBg = Color(0xFF2E241A),
-                border = Color(0xFF523F2E),
-                ink = Color(0xFFF2E2D2)
+                dot = Color(0xFFF5B74F),
+                softBg = Color(0xFF2D210E),
+                border = Color(0xFF5C421C),
+                ink = Color(0xFFFEF0D1)
             )
             AutoBucket.HIGH_BILL_TODAY -> BucketVisualColors(
-                dot = Color(0xFFD48A88),
-                softBg = Color(0xFF302022),
-                border = Color(0xFF59383B),
-                ink = Color(0xFFF5DFDD)
+                dot = Color(0xFFFB5370),
+                softBg = Color(0xFF33121C),
+                border = Color(0xFF6B2439),
+                ink = Color(0xFFFFD6DF)
             )
             AutoBucket.HOUSEHOLD_BILL -> BucketVisualColors(
-                dot = Color(0xFF88A4C4),
-                softBg = Color(0xFF1C2633),
-                border = Color(0xFF314459),
-                ink = Color(0xFFE0EBF5)
+                dot = Color(0xFF56B4F9),
+                softBg = Color(0xFF10253A),
+                border = Color(0xFF234B72),
+                ink = Color(0xFFD8EFFE)
             )
             AutoBucket.EXPENSE -> BucketVisualColors(
-                dot = Color(0xFFCA8D78),
-                softBg = Color(0xFF2E211D),
-                border = Color(0xFF523A33),
-                ink = Color(0xFFF2DFD8)
+                dot = Color(0xFFFF866B),
+                softBg = Color(0xFF311914),
+                border = Color(0xFF633228),
+                ink = Color(0xFFFFDDD4)
             )
         }
     } else {
@@ -402,21 +402,12 @@ fun ZeroLossAutoBreakdownCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    PulsingStatusDot(
-                        color = if (ledger.integrityVerified) green.dot else billColor.dot,
-                        size = 8.dp
-                    )
-                    Icon(
-                        imageVector = if (ledger.integrityVerified) Icons.Rounded.VerifiedUser else Icons.Rounded.WarningAmber,
-                        contentDescription = null,
-                        tint = if (ledger.integrityVerified) green.dot else billColor.dot,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                Icon(
+                    imageVector = if (ledger.integrityVerified) Icons.Rounded.VerifiedUser else Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = if (ledger.integrityVerified) green.dot else billColor.dot,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
 

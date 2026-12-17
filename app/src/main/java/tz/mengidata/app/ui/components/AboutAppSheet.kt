@@ -133,12 +133,6 @@ fun AboutAppSheet(
                 border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .cherryRedPartialNeonEdge(
-                        cornerRadius = 26.dp,
-                        isDark = colors.isDark,
-                        startFraction = 0.08f,
-                        endFraction = 0.36f
-                    )
             ) {
                 Box(
                     modifier = Modifier
@@ -262,8 +256,13 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo Jipya v9.4 Light Mode Mpya & Fonti Kali Zinazoonekana Vizuri: Marekebisho kamili ya fonti kwenye app yote ili vichwa, salio, lebo na vitufe vionekane kwa unene na uwazi halisi (Bold/SemiBold), pamoja na muonekano mpya wa Light Mode (Porcelain & Snow White) wenye kadi nyeupe safi, mipaka yenye utofauti wa juu, rangi ang'avu za mapato/matumizi na dock ya chini inayosomeka kwa urahisi",
-                            "New Version v9.4 Redesigned Light Mode & Razor-Sharp Typography: Fixed app-wide bold/semibold font rendering so headings, balances, labels, and buttons stand out crisply, paired with a fresh Porcelain & Snow White Light Mode featuring pure white elevated cards, high-contrast borders, vivid semantic colors, and a high-contrast floating navigation dock"
+                            "Toleo Jipya v9.5 Rangi ya Kipekee kwa Kila Aikoni & Mpangilio Mpya wa Bili: Kila kundi na kila aikoni kati ya 185 sasa ina rangi yake binafsi isiyojirudia, bar ya makundi iliyopanuliwa yenye rangi 76, pamoja na muundo mpya nadhifu wa Bill Bar (miezi, vichupo vya Nyumbani vs Binafsi, utafutaji, hali za bili na vichujio vya makundi) wenye fonti kali zinazoonekana wazi",
+                            "New Version v9.5 Unique Color per Icon & Redesigned Bill Bar: Every category and all 185 icons now have their own distinct non-repeating color alongside an expanded 76-color Category Bar, plus a completely redesigned Bill Bar (month pills, Household vs Personal switcher, comparison overview, and unified search/status/category control bar) with crisp bold typography"
+                        ),
+                        tr(
+                            language,
+                            "Toleo la v9.4 Light Mode Mpya & Fonti Kali Zinazoonekana Vizuri: Marekebisho kamili ya fonti kwenye app yote ili vichwa, salio, lebo na vitufe vionekane kwa unene na uwazi halisi (Bold/SemiBold), pamoja na muonekano mpya wa Light Mode (Porcelain & Snow White) wenye kadi nyeupe safi, mipaka yenye utofauti wa juu, rangi ang'avu za mapato/matumizi na dock ya chini inayosomeka kwa urahisi",
+                            "v9.4 Redesigned Light Mode & Razor-Sharp Typography: Fixed app-wide bold/semibold font rendering so headings, balances, labels, and buttons stand out crisply, paired with a fresh Porcelain & Snow White Light Mode featuring pure white elevated cards, high-contrast borders, vivid semantic colors, and a high-contrast floating navigation dock"
                         ),
                         tr(
                             language,

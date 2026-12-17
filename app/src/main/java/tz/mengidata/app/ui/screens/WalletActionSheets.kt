@@ -61,6 +61,7 @@ import tz.mengidata.app.ui.components.AutoCategoryMatchPill
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiSheetShape
+import tz.mengidata.app.ui.components.PaymentBrandBadge
 import tz.mengidata.app.ui.components.ReUiButtonShape
 import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.StatusPill
@@ -128,6 +129,7 @@ fun WalletDepositSheet(
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                         onClick = { selectedChannel = ch },
                         shape = ReUiButtonShape,
+                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -373,15 +375,9 @@ fun NetworkBankFeeInputSection(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = if (channelType == FeeChannelType.BANK) {
-                            Icons.Rounded.AccountBalance
-                        } else {
-                            Icons.Rounded.PhoneAndroid
-                        },
-                        contentDescription = null,
-                        tint = colors.expense,
-                        modifier = Modifier.size(if (compact) 15.dp else 17.dp)
+                    PaymentBrandBadge(
+                        channelKey = channel,
+                        size = if (compact) 20.dp else 24.dp
                     )
                     Text(
                         text = if (channelType == FeeChannelType.BANK) {
@@ -891,6 +887,7 @@ fun WalletWithdrawSheet(
                             }
                         },
                         shape = ReUiButtonShape,
+                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -1308,6 +1305,7 @@ fun ReturnDependsToWalletSheet(
                         selected = FormatUtils.samePaymentMethod(toChannel, ch),
                         onClick = { toChannel = ch },
                         shape = ReUiButtonShape,
+                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -1426,6 +1424,7 @@ fun WalletTransferSheet(
                             }
                         },
                         shape = ReUiButtonShape,
+                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -1448,6 +1447,7 @@ fun WalletTransferSheet(
                         selected = FormatUtils.samePaymentMethod(toChannel, ch),
                         onClick = { toChannel = ch },
                         shape = ReUiButtonShape,
+                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -1605,6 +1605,7 @@ fun WalletReconcileBalanceSheet(
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                         onClick = { selectedChannel = ch },
                         shape = ReUiButtonShape,
+                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) },
                         modifier = Modifier.testTag("wallet_reconcile_ch_${ch.lowercase().replace(" ", "_")}")
                     )
