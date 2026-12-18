@@ -369,35 +369,140 @@ class SavingsRecordEngineTest {
     }
 
     @Test
-    fun savingsRecordsRemainVisibleAcrossMonthRolloverUnlessExplicitPastMonthSelected() {
-        val lastMonthDate = "2026-11-18"
+    fun savingsRecordsStrictlyRespectSelectedLedgerPeriodWithoutMixingMonths() {
+        val today = tz.mengidata.app.i18n.FormatUtils.todayIso()
+        val prevMonthKey = tz.mengidata.app.i18n.FormatUtils.previousMonthKey()
+        val prevMonthDate = "$prevMonthKey-15"
+
+        // Current month filter includes ONLY this month, NEVER last month
         assertTrue(
             SavingsRecordEngine.isSavingsVisibleForLedgerPeriod(
-                txnDate = lastMonthDate,
+                txnDate = today,
                 selectedPeriod = tz.mengidata.app.i18n.PeriodFilter.MONTH,
                 selectedPastMonthKey = ""
             )
         )
-        assertTrue(
+        assertFalse(
             SavingsRecordEngine.isSavingsVisibleForLedgerPeriod(
-                txnDate = lastMonthDate,
-                selectedPeriod = tz.mengidata.app.i18n.PeriodFilter.DAY,
+                txnDate = prevMonthDate,
+                selectedPeriod = tz.mengidata.app.i18n.PeriodFilter.MONTH,
                 selectedPastMonthKey = ""
             )
         )
+        // Last month filter includes ONLY that past month, NEVER this month
         assertTrue(
             SavingsRecordEngine.isSavingsVisibleForLedgerPeriod(
-                txnDate = lastMonthDate,
+                txnDate = prevMonthDate,
                 selectedPeriod = tz.mengidata.app.i18n.PeriodFilter.LAST_MONTHS,
-                selectedPastMonthKey = "2026-11"
+                selectedPastMonthKey = prevMonthKey
             )
         )
         assertFalse(
             SavingsRecordEngine.isSavingsVisibleForLedgerPeriod(
-                txnDate = lastMonthDate,
+                txnDate = today,
                 selectedPeriod = tz.mengidata.app.i18n.PeriodFilter.LAST_MONTHS,
-                selectedPastMonthKey = "2026-10"
+                selectedPastMonthKey = prevMonthKey
             )
         )
+        // ALL filter includes both months
+        assertTrue(
+            SavingsRecordEngine.isSavingsVisibleForLedgerPeriod(
+                txnDate = prevMonthDate,
+                selectedPeriod = tz.mengidata.app.i18n.PeriodFilter.ALL,
+                selectedPastMonthKey = ""
+            )
+        )
+    }
+
+    @Test
+    fun separatesThisMonthAndPreviousMonthsWithoutMixing() {
+        val goal = SavingsGoalEntity(
+            id = "svg_duka",
+            title = "Akiba ya Duka",
+            targetAmount = 1_000_000.0,
+            currentAmount = 320_000.0
+        )
+        val logs = listOf(
+            SavingsLogEntity(
+                id = "slog_ext_oct",
+                savingsId = "svg_duka",
+                type = "deposit",
+                amount = 100_000.0,
+                date = "2026-10-20",
+                note = "Oktoba"
+            ),
+            SavingsLogEntity(
+                id = "slog_ext_nov",
+                savingsId = "svg_duka",
+                type = "deposit",
+                amount = 150_000.0,
+                date = "2026-11-15",
+                note = "Novemba"
+            ),
+            SavingsLogEntity(
+                id = "slog_ext_dec_dep",
+                savingsId = "svg_duka",
+                type = "deposit",
+                amount = 90_000.0,
+                date = "2026-12-05",
+                note = "Desemba weka"
+            ),
+            SavingsLogEntity(
+                id = "slog_ext_dec_wdr",
+                savingsId = "svg_duka",
+                type = "withdraw",
+                amount = 20_000.0,
+                date = "2026-12-12",
+                note = "Desemba toa"
+            )
+        )
+
+        val summary = SavingsRecordEngine.summarizeGoalHistory(goal, logs, referenceDateIso = "2026-12-18")
+        assertEquals(90_000.0, summary.thisMonthDeposited, 0.001)
+        assertEquals(20_000.0, summary.thisMonthWithdrawn, 0.001)
+        assertEquals(70_000.0, summary.thisMonthNet, 0.001)
+        assertEquals(2, summary.thisMonthCount)
+
+        assertEquals(250_000.0, summary.previousMonthsDeposited, 0.001)
+        assertEquals(0.0, summary.previousMonthsWithdrawn, 0.001)
+        assertEquals(250_000.0, summary.previousMonthsNet, 0.001)
+        assertEquals(2, summary.previousMonthsCount)
+        assertEquals(listOf("2026-12", "2026-11", "2026-10"), summary.monthlyGroups.map { it.monthKey })
+
+        val thisMonthVault = SavingsRecordEngine.summarizeVaultByPeriod(
+            goals = listOf(goal),
+            allLogs = logs,
+            periodMode = "this_month",
+            referenceDateIso = "2026-12-18"
+        )
+        assertEquals(70_000.0, thisMonthVault.selectedNet, 0.001)
+        assertEquals(250_000.0, thisMonthVault.previousMonthsNet, 0.001)
+        assertEquals(320_000.0, thisMonthVault.allTimeTotalSaved, 0.001)
+
+        val novOnlyVault = SavingsRecordEngine.summarizeVaultByPeriod(
+            goals = listOf(goal),
+            allLogs = logs,
+            periodMode = "past_months",
+            selectedPastMonthKey = "2026-11",
+            referenceDateIso = "2026-12-18"
+        )
+        assertEquals(150_000.0, novOnlyVault.selectedNet, 0.001)
+        assertEquals(1, novOnlyVault.selectedCount)
+
+        val thisMonthOnlyLogs = SavingsRecordEngine.filterLogsForPeriodView(
+            logs = logs,
+            periodMode = "this_month",
+            selectedPastMonthKey = "",
+            referenceDateIso = "2026-12-18"
+        )
+        assertEquals(2, thisMonthOnlyLogs.size)
+        assertTrue(thisMonthOnlyLogs.all { it.date.startsWith("2026-12") })
+    }
+
+    @Test
+    fun recognizesExternalAndCarryOverLogsAsNonWalletSavings() {
+        assertTrue(SavingsRecordEngine.isExternalSavingsLogId("${SavingsRecordEngine.EXTERNAL_LOG_PREFIX}123"))
+        assertTrue(SavingsRecordEngine.isExternalSavingsLogId("${SavingsRecordEngine.CARRY_OVER_LOG_PREFIX}svg_1"))
+        assertFalse(SavingsRecordEngine.isExternalSavingsLogId("slog_wallet_linked_1"))
     }
 }

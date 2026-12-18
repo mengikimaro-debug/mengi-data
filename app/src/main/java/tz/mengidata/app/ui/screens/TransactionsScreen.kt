@@ -308,10 +308,16 @@ fun TransactionsScreen(
         }
     }
 
-    val savingsTotalCount = remember(transactions) {
+    val savingsTotalCount = remember(transactions, selectedPeriod, selectedPastMonthKey) {
         transactions.count {
-            AutoAccountingEngine.isSavingsTransaction(it) ||
-                AutoAccountingEngine.classifyTransaction(it) == AutoBucket.SAVINGS
+            SavingsRecordEngine.isSavingsVisibleForLedgerPeriod(
+                txnDate = it.date,
+                selectedPeriod = selectedPeriod,
+                selectedPastMonthKey = selectedPastMonthKey
+            ) && (
+                AutoAccountingEngine.isSavingsTransaction(it) ||
+                    AutoAccountingEngine.classifyTransaction(it) == AutoBucket.SAVINGS
+                )
         }
     }
 
@@ -388,31 +394,41 @@ fun TransactionsScreen(
         for (t in filtered) {
             val amtDec = tz.mengidata.app.data.accounting.FinancialMathEngine.toSafeDecimal(t.amount)
             if (amtDec.signum() <= 0) continue
-            if (AutoAccountingEngine.isWalletTransfer(t)) {
-                if (!t.isIncome) transferVolDec = transferVolDec.add(amtDec)
-                continue
-            }
-            if (AutoAccountingEngine.isWalletBalanceSync(t)) {
-                syncNetDec = if (t.isIncome) syncNetDec.add(amtDec) else syncNetDec.subtract(amtDec)
-                continue
-            }
-            val isHouse = AutoAccountingEngine.isHouseholdTransaction(t)
-            val isSav = !isHouse && (t.source == "savings" || AutoAccountingEngine.isSavingsTransaction(t))
-            if (t.isIncome) {
-                if (isSav) savingsInDec = savingsInDec.add(amtDec)
-                else realInDec = realInDec.add(amtDec)
-            } else {
-                if (isSav) {
+            when (AutoAccountingEngine.classifyLedgerFlow(t)) {
+                tz.mengidata.app.data.accounting.LedgerFlowKind.WALLET_TRANSFER -> {
+                    if (!t.isIncome) transferVolDec = transferVolDec.add(amtDec)
+                }
+                tz.mengidata.app.data.accounting.LedgerFlowKind.BALANCE_SYNC -> {
+                    syncNetDec = if (t.isIncome) syncNetDec.add(amtDec) else syncNetDec.subtract(amtDec)
+                }
+                tz.mengidata.app.data.accounting.LedgerFlowKind.OPERATING_INCOME -> {
+                    realInDec = realInDec.add(amtDec)
+                }
+                tz.mengidata.app.data.accounting.LedgerFlowKind.SAVINGS_WITHDRAWAL_IN -> {
+                    savingsInDec = savingsInDec.add(amtDec)
+                }
+                tz.mengidata.app.data.accounting.LedgerFlowKind.SAVINGS_DEPOSIT_OUT -> {
                     savingsOutDec = savingsOutDec.add(amtDec)
-                } else {
+                }
+                tz.mengidata.app.data.accounting.LedgerFlowKind.HOUSEHOLD_OUT -> {
                     realOutDec = realOutDec.add(amtDec)
-                    when {
-                        isHouse -> householdOutDec = householdOutDec.add(amtDec)
-                        AutoAccountingEngine.isNetworkFeeTransaction(t) -> feesOutDec = feesOutDec.add(amtDec)
-                        AutoAccountingEngine.isDependsSpend(t) -> dependsOutDec = dependsOutDec.add(amtDec)
-                        t.source == "bill" -> billsOutDec = billsOutDec.add(amtDec)
-                        else -> directOutDec = directOutDec.add(amtDec)
-                    }
+                    householdOutDec = householdOutDec.add(amtDec)
+                }
+                tz.mengidata.app.data.accounting.LedgerFlowKind.NETWORK_FEE_OUT -> {
+                    realOutDec = realOutDec.add(amtDec)
+                    feesOutDec = feesOutDec.add(amtDec)
+                }
+                tz.mengidata.app.data.accounting.LedgerFlowKind.DEPENDS_SPEND_OUT -> {
+                    realOutDec = realOutDec.add(amtDec)
+                    dependsOutDec = dependsOutDec.add(amtDec)
+                }
+                tz.mengidata.app.data.accounting.LedgerFlowKind.BILL_OUT -> {
+                    realOutDec = realOutDec.add(amtDec)
+                    billsOutDec = billsOutDec.add(amtDec)
+                }
+                tz.mengidata.app.data.accounting.LedgerFlowKind.DIRECT_EXPENSE_OUT -> {
+                    realOutDec = realOutDec.add(amtDec)
+                    directOutDec = directOutDec.add(amtDec)
                 }
             }
         }

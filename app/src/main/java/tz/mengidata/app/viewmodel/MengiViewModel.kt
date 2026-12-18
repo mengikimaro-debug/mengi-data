@@ -535,11 +535,15 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
         for (t in txns) {
             val amtDec = FinancialMathEngine.toSafeDecimal(t.amount)
-            val isTransfer = AutoAccountingEngine.isWalletTransfer(t)
-            val isBalanceSync = AutoAccountingEngine.isWalletBalanceSync(t)
-            if (isTransfer || isBalanceSync) {
-                if (amtDec.signum() > 0 && FormatUtils.isDateInPeriod(t.date, period, pastMonthKey)) {
-                    if (isTransfer) {
+            if (amtDec.signum() <= 0) continue
+
+            val inPeriod = FormatUtils.isDateInPeriod(t.date, period, pastMonthKey)
+            val flowKind = AutoAccountingEngine.classifyLedgerFlow(t)
+            if (flowKind == tz.mengidata.app.data.accounting.LedgerFlowKind.WALLET_TRANSFER ||
+                flowKind == tz.mengidata.app.data.accounting.LedgerFlowKind.BALANCE_SYNC
+            ) {
+                if (inPeriod) {
+                    if (flowKind == tz.mengidata.app.data.accounting.LedgerFlowKind.WALLET_TRANSFER) {
                         if (!t.isIncome) {
                             periodTransfersCount++
                             periodTransfersVolDec = periodTransfersVolDec.add(amtDec)
@@ -555,63 +559,71 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 continue
             }
 
-            val isHouse = AutoAccountingEngine.isHouseholdTransaction(t)
-            val isSav = !isHouse && AutoAccountingEngine.isSavingsTransaction(t)
             val mKey = FormatUtils.monthKey(t.date)
-
-            if (mKey.isNotEmpty() && amtDec.signum() > 0) {
+            if (mKey.isNotEmpty()) {
                 monthTxnCount[mKey] = (monthTxnCount[mKey] ?: 0) + 1
-                if (t.isIncome) {
-                    monthIncome[mKey] = (monthIncome[mKey] ?: BigDecimal.ZERO).add(amtDec)
-                    if (isSav || t.source == "savings") {
-                        monthSavingsWdr[mKey] = (monthSavingsWdr[mKey] ?: BigDecimal.ZERO).add(amtDec)
-                    } else {
+                when (flowKind) {
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.OPERATING_INCOME -> {
+                        monthIncome[mKey] = (monthIncome[mKey] ?: BigDecimal.ZERO).add(amtDec)
                         monthOperatingIncome[mKey] = (monthOperatingIncome[mKey] ?: BigDecimal.ZERO).add(amtDec)
                     }
-                } else {
-                    monthExpense[mKey] = (monthExpense[mKey] ?: BigDecimal.ZERO).add(amtDec)
-                    when {
-                        isHouse -> monthHousehold[mKey] = (monthHousehold[mKey] ?: BigDecimal.ZERO).add(amtDec)
-                        isSav -> monthSavingsDep[mKey] = (monthSavingsDep[mKey] ?: BigDecimal.ZERO).add(amtDec)
-                        else -> monthPersonal[mKey] = (monthPersonal[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.SAVINGS_WITHDRAWAL_IN -> {
+                        monthIncome[mKey] = (monthIncome[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                        monthSavingsWdr[mKey] = (monthSavingsWdr[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                    }
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.HOUSEHOLD_OUT -> {
+                        monthExpense[mKey] = (monthExpense[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                        monthHousehold[mKey] = (monthHousehold[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                    }
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.SAVINGS_DEPOSIT_OUT -> {
+                        monthExpense[mKey] = (monthExpense[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                        monthSavingsDep[mKey] = (monthSavingsDep[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                    }
+                    else -> {
+                        monthExpense[mKey] = (monthExpense[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                        monthPersonal[mKey] = (monthPersonal[mKey] ?: BigDecimal.ZERO).add(amtDec)
                     }
                 }
             }
 
-            if (t.date == today && isHouse && amtDec.signum() > 0) {
+            if (t.date == today && flowKind == tz.mengidata.app.data.accounting.LedgerFlowKind.HOUSEHOLD_OUT) {
                 todayHouseholdDec = todayHouseholdDec.add(amtDec)
             }
 
-            if (FormatUtils.isDateInPeriod(t.date, period, pastMonthKey) && amtDec.signum() > 0) {
-                if (t.isIncome) {
-                    incomeDec = incomeDec.add(amtDec)
-                    if (isSav || t.source == "savings") {
-                        periodSavingsWithdrawalsDec = periodSavingsWithdrawalsDec.add(amtDec)
-                    } else {
+            if (inPeriod) {
+                when (flowKind) {
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.OPERATING_INCOME -> {
+                        incomeDec = incomeDec.add(amtDec)
                         operatingIncomeDec = operatingIncomeDec.add(amtDec)
                     }
-                } else {
-                    when {
-                        isHouse -> periodHouseholdDec = periodHouseholdDec.add(amtDec)
-                        isSav -> periodSavingsOutflowDec = periodSavingsOutflowDec.add(amtDec)
-                        else -> {
-                            personalExpenseDec = personalExpenseDec.add(amtDec)
-                            when {
-                                AutoAccountingEngine.isNetworkFeeTransaction(t) -> {
-                                    periodNetworkFeesDec = periodNetworkFeesDec.add(amtDec)
-                                }
-                                AutoAccountingEngine.isDependsSpend(t) -> {
-                                    periodDependsSpentDec = periodDependsSpentDec.add(amtDec)
-                                }
-                                t.source == "bill" -> {
-                                    periodBillsPaidDec = periodBillsPaidDec.add(amtDec)
-                                }
-                                else -> {
-                                    periodDirectExpensesDec = periodDirectExpensesDec.add(amtDec)
-                                }
-                            }
-                        }
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.SAVINGS_WITHDRAWAL_IN -> {
+                        incomeDec = incomeDec.add(amtDec)
+                        periodSavingsWithdrawalsDec = periodSavingsWithdrawalsDec.add(amtDec)
                     }
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.HOUSEHOLD_OUT -> {
+                        periodHouseholdDec = periodHouseholdDec.add(amtDec)
+                    }
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.SAVINGS_DEPOSIT_OUT -> {
+                        periodSavingsOutflowDec = periodSavingsOutflowDec.add(amtDec)
+                    }
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.NETWORK_FEE_OUT -> {
+                        personalExpenseDec = personalExpenseDec.add(amtDec)
+                        periodNetworkFeesDec = periodNetworkFeesDec.add(amtDec)
+                    }
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.DEPENDS_SPEND_OUT -> {
+                        personalExpenseDec = personalExpenseDec.add(amtDec)
+                        periodDependsSpentDec = periodDependsSpentDec.add(amtDec)
+                    }
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.BILL_OUT -> {
+                        personalExpenseDec = personalExpenseDec.add(amtDec)
+                        periodBillsPaidDec = periodBillsPaidDec.add(amtDec)
+                    }
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.DIRECT_EXPENSE_OUT -> {
+                        personalExpenseDec = personalExpenseDec.add(amtDec)
+                        periodDirectExpensesDec = periodDirectExpensesDec.add(amtDec)
+                    }
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.WALLET_TRANSFER,
+                    tz.mengidata.app.data.accounting.LedgerFlowKind.BALANCE_SYNC -> Unit
                 }
             }
         }
@@ -771,11 +783,33 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     val walletSnapshot: StateFlow<WalletSnapshot> = combine(
         transactions,
-        savingsGoals
-    ) { txns, goals ->
+        savingsGoals,
+        bills,
+        invoices,
+        pendingTransactions,
+        selectedPeriod,
+        selectedPastMonthKey
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val txns = values[0] as List<TransactionEntity>
+        @Suppress("UNCHECKED_CAST")
+        val goals = values[1] as List<SavingsGoalEntity>
+        @Suppress("UNCHECKED_CAST")
+        val bls = values[2] as List<BillEntity>
+        @Suppress("UNCHECKED_CAST")
+        val invs = values[3] as List<InvoiceWithItems>
+        @Suppress("UNCHECKED_CAST")
+        val pendings = values[4] as List<PendingTransactionEntity>
+        val period = values[5] as PeriodFilter
+        val pastMonthKey = FormatUtils.resolvePastMonthKey(values[6] as String)
         WalletEngine.computeSnapshot(
             transactions = txns,
-            savingsGoals = goals
+            savingsGoals = goals,
+            bills = bls,
+            invoices = invs,
+            pendingTransactions = pendings,
+            period = period,
+            pastMonthKey = pastMonthKey
         )
     }
         .catch { emit(WalletSnapshot()) }
@@ -2900,7 +2934,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Savings (Akiba) ---
 
-    fun saveSavingsGoal(goal: SavingsGoalEntity) {
+    fun saveSavingsGoal(
+        goal: SavingsGoalEntity,
+        syncWithWallet: Boolean = false,
+        walletMethod: String = "M-Pesa",
+        initialDateIso: String = FormatUtils.todayIso()
+    ) {
         launchSafe {
             val check = UniqueIdentityGuard.checkSavingsGoalTitleAvailability(
                 candidateTitle = goal.title,
@@ -2919,7 +2958,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 return@launchSafe
             }
-            repository.saveSavingsGoal(goal)
+            repository.saveSavingsGoal(
+                goal = goal,
+                syncWithWallet = syncWithWallet,
+                walletMethod = walletMethod,
+                initialDateIso = initialDateIso
+            )
             refreshStorageStatus()
             emitNotice(tr(language.value, "Lengo la akiba limehifadhiwa.", "Savings goal saved."))
         }
@@ -2954,10 +2998,22 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         type: String,
         amount: Double,
         note: String,
-        partyName: String = ""
+        partyName: String = "",
+        syncWithWallet: Boolean = false,
+        walletMethod: String = "M-Pesa",
+        dateIso: String = FormatUtils.todayIso()
     ) {
         launchSafe {
-            repository.recordSavingsTransaction(goalId, type, amount, note, partyName)
+            repository.recordSavingsTransaction(
+                goalId = goalId,
+                type = type,
+                amount = amount,
+                note = note,
+                partyName = partyName,
+                method = walletMethod,
+                syncWithWallet = syncWithWallet,
+                dateIso = dateIso
+            )
             refreshStorageStatus()
             val goal = savingsGoals.value.firstOrNull { it.id == goalId }
             if (goal != null) {
@@ -2973,9 +3029,17 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             val msg = if (type == "deposit") {
-                tr(language.value, "Fedha zimeongezwa kwenye akiba.", "Deposit recorded.")
+                if (syncWithWallet) {
+                    tr(language.value, "Akiba imeongezwa na kukatwa kutoka $walletMethod.", "Deposit recorded & deducted from $walletMethod.")
+                } else {
+                    tr(language.value, "Akiba imeongezwa bila kukata Wallet.", "Savings deposit recorded without touching Wallet.")
+                }
             } else {
-                tr(language.value, "Fedha zimetolewa kwenye akiba.", "Withdrawal recorded.")
+                if (syncWithWallet) {
+                    tr(language.value, "Akiba imetolewa na kuingizwa $walletMethod.", "Withdrawal recorded & credited to $walletMethod.")
+                } else {
+                    tr(language.value, "Akiba imetolewa bila kubadili Wallet.", "Savings withdrawal recorded without touching Wallet.")
+                }
             }
             emitNotice(msg)
         }

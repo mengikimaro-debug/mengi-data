@@ -1429,6 +1429,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val walletSnapshot by viewModel.walletSnapshot.collectAsStateWithLifecycle()
                                         val allBills by viewModel.bills.collectAsStateWithLifecycle()
                                         val categories by viewModel.categories.collectAsStateWithLifecycle()
+                                        val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
+                                        val selectedPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
+                                        val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
                                         val unpaidHouseholdBills = remember(allBills) {
                                             allBills.filter { !it.paid && AutoAccountingEngine.isHouseholdBill(it) }
                                         }
@@ -1436,9 +1439,14 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             snapshot = walletSnapshot,
                                             unpaidHouseholdBills = unpaidHouseholdBills,
                                             categories = categories,
+                                            selectedPeriod = selectedPeriod,
+                                            selectedPastMonthKey = selectedPastMonthKey,
+                                            completedPastMonths = metrics.completedPastMonths,
                                             currency = settings.currency.ifBlank { "TZS" },
                                             language = language,
                                             privacyMaskEnabled = privacyMaskEnabled,
+                                            onSelectPeriod = viewModel::setSelectedPeriod,
+                                            onSelectPastMonth = viewModel::setSelectedPastMonthKey,
                                             onDepositToWallet = { amt, ch, desc, party ->
                                                 viewModel.depositToWallet(amt, ch, desc, party)
                                             },
@@ -1477,6 +1485,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onDeleteTransaction = viewModel::deleteTransaction,
                                             onOpenNetworkFees = { openNetworkFees() },
                                             onOpenTransactions = { navigateTopLevel(TransactionsRoute) },
+                                            onOpenPendingTransactions = {
+                                                requestedTxnTab = "pending"
+                                                requestedPendingFilter = "all"
+                                                requestedTxnTabTrigger++
+                                                navigateTopLevel(TransactionsRoute)
+                                            },
                                             onOpenInvoices = { navigateTopLevel(InvoicesRoute) },
                                             onOpenBills = { navigateTopLevel(BillsRoute) },
                                             onOpenSavings = { navigateTopLevel(HubRoute) }
@@ -1650,9 +1664,22 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             knownParties = partyDirectory,
                                             currency = settings.currency.ifBlank { "TZS" },
                                             language = language,
-                                            onSaveGoal = viewModel::saveSavingsGoal,
+                                            onSaveGoal = { goal, syncWithWallet, walletMethod, initialDateIso ->
+                                                viewModel.saveSavingsGoal(goal, syncWithWallet, walletMethod, initialDateIso)
+                                            },
                                             onDeleteGoal = viewModel::deleteSavingsGoal,
-                                            onRecordSavingsTxn = viewModel::recordSavingsTransaction,
+                                            onRecordSavingsTxn = { goalId, type, amount, note, partyName, syncWithWallet, walletMethod, dateIso ->
+                                                viewModel.recordSavingsTransaction(
+                                                    goalId = goalId,
+                                                    type = type,
+                                                    amount = amount,
+                                                    note = note,
+                                                    partyName = partyName,
+                                                    syncWithWallet = syncWithWallet,
+                                                    walletMethod = walletMethod,
+                                                    dateIso = dateIso
+                                                )
+                                            },
                                             onExportSavingsCsv = viewModel::exportSavingsCsv
                                         )
                                     }

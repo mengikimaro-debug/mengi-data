@@ -127,6 +127,24 @@ data class AutoClassificationResult(
  * Invoices, Savings, and Pending Transactions. Guarantees no money entering or leaving is silently dropped,
  * while clearly separating Household Bills from Personal Expenses and tracking partial/unreceived Pending items.
  */
+/**
+ * Single canonical classification for EVERY ledger transaction across Dashboard, Wallet,
+ * Zero-Loss Ledger, Transactions, and Category Analytics so no two screens can ever
+ * classify the same shilling differently.
+ */
+enum class LedgerFlowKind {
+    WALLET_TRANSFER,
+    BALANCE_SYNC,
+    OPERATING_INCOME,
+    SAVINGS_WITHDRAWAL_IN,
+    NETWORK_FEE_OUT,
+    DEPENDS_SPEND_OUT,
+    HOUSEHOLD_OUT,
+    SAVINGS_DEPOSIT_OUT,
+    BILL_OUT,
+    DIRECT_EXPENSE_OUT
+}
+
 data class ZeroLossLedgerSummary(
     val totalMoneyIn: Double = 0.0,
     val operatingIncome: Double = 0.0,
@@ -146,6 +164,8 @@ data class ZeroLossLedgerSummary(
     val realNetOperatingBalance: Double = 0.0,
     val totalMoneyOut: Double = 0.0,
     val verifiedCashBalance: Double = 0.0,
+    val balanceSyncNetAdjustment: Double = 0.0,
+    val actualWalletCashTotal: Double = 0.0,
     val totalNetWorthWithSavings: Double = 0.0,
     val todayMoneyIn: Double = 0.0,
     val todayExpensesTotal: Double = 0.0,
@@ -224,6 +244,30 @@ object AutoAccountingEngine {
         if (normCat == "bank & mobile fees" || normCat == "transaction fees") return true
         val normDesc = txn.description.trim().lowercase(Locale.ROOT)
         return networkFeeKeywords.any { normDesc.contains(it) }
+    }
+
+    /**
+     * Single canonical classifier used by Dashboard, Wallet, Zero-Loss Ledger, and Transactions
+     * so every screen assigns every transaction to the exact same flow bucket.
+     */
+    fun classifyLedgerFlow(txn: TransactionEntity): LedgerFlowKind {
+        if (isWalletTransfer(txn)) return LedgerFlowKind.WALLET_TRANSFER
+        if (isWalletBalanceSync(txn)) return LedgerFlowKind.BALANCE_SYNC
+        if (txn.isIncome) {
+            return if (txn.source == "savings" || isSavingsTransaction(txn)) {
+                LedgerFlowKind.SAVINGS_WITHDRAWAL_IN
+            } else {
+                LedgerFlowKind.OPERATING_INCOME
+            }
+        }
+        return when {
+            isNetworkFeeTransaction(txn) -> LedgerFlowKind.NETWORK_FEE_OUT
+            isDependsSpend(txn) -> LedgerFlowKind.DEPENDS_SPEND_OUT
+            isHouseholdTransaction(txn) -> LedgerFlowKind.HOUSEHOLD_OUT
+            isSavingsTransaction(txn) -> LedgerFlowKind.SAVINGS_DEPOSIT_OUT
+            txn.source == "bill" -> LedgerFlowKind.BILL_OUT
+            else -> LedgerFlowKind.DIRECT_EXPENSE_OUT
+        }
     }
 
     fun isPersonalExpenseCandidate(txn: TransactionEntity): Boolean =
@@ -953,74 +997,101 @@ object AutoAccountingEngine {
         val pendingRemainingReceivable = FinancialMathEngine.sumMoneyOf(pendingIncomingItems.filter { !it.isFullyPaid }) { it.remainingAmount }
         val pendingRemainingPayable = FinancialMathEngine.sumMoneyOf(pendingOutgoingItems.filter { !it.isFullyPaid }) { it.remainingAmount }
 
-        val operatingIncome = FinancialMathEngine.sumMoneyOf(
-            transactions.filter { it.isIncome && it.source != "savings" && !isWalletTransfer(it) && !isWalletBalanceSync(it) }
-        ) { it.amount }
+        var operatingIncomeDec = java.math.BigDecimal.ZERO
+        var savingsWithdrawalsDec = java.math.BigDecimal.ZERO
+        var householdTxnDec = java.math.BigDecimal.ZERO
+        var todayHouseholdTxnDec = java.math.BigDecimal.ZERO
+        var householdTxnCount = 0
+        var totalNetworkFeesDec = java.math.BigDecimal.ZERO
+        var totalDependsSpentDec = java.math.BigDecimal.ZERO
+        var totalCoreExpensesDec = java.math.BigDecimal.ZERO
+        var billsPaidViaTxnsDec = java.math.BigDecimal.ZERO
+        var totalSavingsDepositedDec = java.math.BigDecimal.ZERO
+        var balanceSyncNetDec = java.math.BigDecimal.ZERO
+        var todayMoneyInDec = java.math.BigDecimal.ZERO
+        var todayExpensesTotalDec = java.math.BigDecimal.ZERO
 
-        val savingsWithdrawalsTxn = FinancialMathEngine.sumMoneyOf(
-            transactions.filter { it.isIncome && it.source == "savings" && !isWalletTransfer(it) && !isWalletBalanceSync(it) }
-        ) { it.amount }
+        for (t in transactions) {
+            val amtDec = FinancialMathEngine.toSafeDecimal(t.amount)
+            if (amtDec.signum() <= 0) continue
+            val isToday = t.date == today
+            when (classifyLedgerFlow(t)) {
+                LedgerFlowKind.WALLET_TRANSFER -> Unit
+                LedgerFlowKind.BALANCE_SYNC -> {
+                    balanceSyncNetDec = if (t.isIncome) {
+                        balanceSyncNetDec.add(amtDec)
+                    } else {
+                        balanceSyncNetDec.subtract(amtDec)
+                    }
+                }
+                LedgerFlowKind.OPERATING_INCOME -> {
+                    operatingIncomeDec = operatingIncomeDec.add(amtDec)
+                    if (isToday) todayMoneyInDec = todayMoneyInDec.add(amtDec)
+                }
+                LedgerFlowKind.SAVINGS_WITHDRAWAL_IN -> {
+                    savingsWithdrawalsDec = savingsWithdrawalsDec.add(amtDec)
+                    if (isToday) todayMoneyInDec = todayMoneyInDec.add(amtDec)
+                }
+                LedgerFlowKind.HOUSEHOLD_OUT -> {
+                    householdTxnDec = householdTxnDec.add(amtDec)
+                    householdTxnCount++
+                    if (isToday) todayHouseholdTxnDec = todayHouseholdTxnDec.add(amtDec)
+                }
+                LedgerFlowKind.NETWORK_FEE_OUT -> {
+                    totalNetworkFeesDec = totalNetworkFeesDec.add(amtDec)
+                    if (isToday) todayExpensesTotalDec = todayExpensesTotalDec.add(amtDec)
+                }
+                LedgerFlowKind.DEPENDS_SPEND_OUT -> {
+                    totalDependsSpentDec = totalDependsSpentDec.add(amtDec)
+                    if (isToday) todayExpensesTotalDec = todayExpensesTotalDec.add(amtDec)
+                }
+                LedgerFlowKind.DIRECT_EXPENSE_OUT -> {
+                    totalCoreExpensesDec = totalCoreExpensesDec.add(amtDec)
+                    if (isToday) todayExpensesTotalDec = todayExpensesTotalDec.add(amtDec)
+                }
+                LedgerFlowKind.BILL_OUT -> {
+                    billsPaidViaTxnsDec = billsPaidViaTxnsDec.add(amtDec)
+                }
+                LedgerFlowKind.SAVINGS_DEPOSIT_OUT -> {
+                    totalSavingsDepositedDec = totalSavingsDepositedDec.add(amtDec)
+                }
+            }
+        }
 
+        val operatingIncome = FinancialMathEngine.roundNonNegativeMoney(operatingIncomeDec)
+        val savingsWithdrawalsTxn = FinancialMathEngine.roundNonNegativeMoney(savingsWithdrawalsDec)
         val totalMoneyIn = FinancialMathEngine.addMoney(operatingIncome, savingsWithdrawalsTxn)
 
-        // Household Bills — clearly tagged and tracked
-        val householdTxns = transactions.filter { isHouseholdTransaction(it) && !isWalletTransfer(it) && !isWalletBalanceSync(it) }
+        // Household Bills — clearly tagged and tracked (including any unsynced paid household bill)
         val unsyncedPaidHouseholdBills = bills.filter {
             it.paid && isHouseholdBill(it) && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds)
         }
         val totalHouseholdBills = FinancialMathEngine.addMoney(
-            FinancialMathEngine.sumMoneyOf(householdTxns) { it.amount },
+            FinancialMathEngine.roundNonNegativeMoney(householdTxnDec),
             FinancialMathEngine.sumMoneyOf(unsyncedPaidHouseholdBills) { it.amount }
         )
         val todayHouseholdBills = FinancialMathEngine.addMoney(
-            FinancialMathEngine.sumMoneyOf(householdTxns.filter { it.date == today }) { it.amount },
+            FinancialMathEngine.roundNonNegativeMoney(todayHouseholdTxnDec),
             FinancialMathEngine.sumMoneyOf(
                 unsyncedPaidHouseholdBills.filter { it.paidDate == today || it.dueDate == today }
             ) { it.amount }
         )
-        val householdBillsCount = householdTxns.size + unsyncedPaidHouseholdBills.size
+        val householdBillsCount = householdTxnCount + unsyncedPaidHouseholdBills.size
 
-        // Personal / System Direct Expenses (EXCLUDING household, bills, savings, internal wallet transfers, balance syncs)
-        val directExpenseTxns = transactions.filter {
-            !it.isIncome &&
-                it.source != "bill" &&
-                !isSavingsTransaction(it) &&
-                !isHouseholdTransaction(it) &&
-                !isWalletTransfer(it) &&
-                !isWalletBalanceSync(it)
-        }
-        val directExpenses = FinancialMathEngine.sumMoneyOf(directExpenseTxns) { it.amount }
-        val totalNetworkFees = FinancialMathEngine.sumMoneyOf(
-            directExpenseTxns.filter { isNetworkFeeTransaction(it) }
-        ) { it.amount }
-        val totalDependsSpent = FinancialMathEngine.sumMoneyOf(
-            directExpenseTxns.filter { !isNetworkFeeTransaction(it) && isDependsSpend(it) }
-        ) { it.amount }
-        val totalCoreExpenses = FinancialMathEngine.sumMoneyOf(
-            directExpenseTxns.filter { !isNetworkFeeTransaction(it) && !isDependsSpend(it) }
-        ) { it.amount }
+        val totalNetworkFees = FinancialMathEngine.roundNonNegativeMoney(totalNetworkFeesDec)
+        val totalDependsSpent = FinancialMathEngine.roundNonNegativeMoney(totalDependsSpentDec)
+        val totalCoreExpenses = FinancialMathEngine.roundNonNegativeMoney(totalCoreExpensesDec)
+        val directExpenses = FinancialMathEngine.addAllMoney(totalCoreExpenses, totalNetworkFees, totalDependsSpent)
 
         // Personal / Business Bills Paid (EXCLUDING household bills)
-        val billsPaidViaTxns = FinancialMathEngine.sumMoneyOf(
-            transactions.filter {
-                !it.isIncome &&
-                    it.source == "bill" &&
-                    !isHouseholdTransaction(it) &&
-                    !isSavingsTransaction(it) &&
-                    !isWalletTransfer(it) &&
-                    !isWalletBalanceSync(it)
-            }
-        ) { it.amount }
-
+        val billsPaidViaTxns = FinancialMathEngine.roundNonNegativeMoney(billsPaidViaTxnsDec)
         val unsyncedPaidBills = FinancialMathEngine.sumMoneyOf(
             bills.filter { it.paid && !isHouseholdBill(it) && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds) }
         ) { it.amount }
         val totalBillsPaid = FinancialMathEngine.addMoney(billsPaidViaTxns, unsyncedPaidBills)
         val totalBillsUnpaid = FinancialMathEngine.sumMoneyOf(bills.filter { !it.paid }) { it.amount }
 
-        val totalSavingsDeposited = FinancialMathEngine.sumMoneyOf(
-            transactions.filter { !it.isIncome && isSavingsTransaction(it) && !isWalletTransfer(it) && !isWalletBalanceSync(it) }
-        ) { it.amount }
+        val totalSavingsDeposited = FinancialMathEngine.roundNonNegativeMoney(totalSavingsDepositedDec)
         val netSavingsBalance = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
 
         // Real money out strictly excludes Savings deposits (internal vault reserve)
@@ -1039,22 +1110,12 @@ object AutoAccountingEngine {
             totalSavingsDeposited
         )
         val verifiedCashBalance = FinancialMathEngine.subtractMoney(totalMoneyIn, totalMoneyOut)
-        val totalNetWorthWithSavings = FinancialMathEngine.addSigned(verifiedCashBalance, netSavingsBalance)
+        val balanceSyncNetAdjustment = FinancialMathEngine.roundMoney(balanceSyncNetDec)
+        val actualWalletCashTotal = FinancialMathEngine.addSigned(verifiedCashBalance, balanceSyncNetAdjustment)
+        val totalNetWorthWithSavings = FinancialMathEngine.addSigned(actualWalletCashTotal, netSavingsBalance)
 
-        val todayMoneyIn = FinancialMathEngine.sumMoneyOf(
-            transactions.filter { it.isIncome && !isWalletTransfer(it) && !isWalletBalanceSync(it) && it.date == today }
-        ) { it.amount }
-        val todayExpensesTotal = FinancialMathEngine.sumMoneyOf(
-            transactions.filter {
-                !it.isIncome &&
-                    it.source != "bill" &&
-                    !isSavingsTransaction(it) &&
-                    !isHouseholdTransaction(it) &&
-                    !isWalletTransfer(it) &&
-                    !isWalletBalanceSync(it) &&
-                    it.date == today
-            }
-        ) { it.amount }
+        val todayMoneyIn = FinancialMathEngine.roundNonNegativeMoney(todayMoneyInDec)
+        val todayExpensesTotal = FinancialMathEngine.roundNonNegativeMoney(todayExpensesTotalDec)
 
         // High Bill Today detection (for personal/business bills — excluding household bills)
         val nonHouseholdBills = bills.filter { !isHouseholdBill(it) }
@@ -1118,6 +1179,8 @@ object AutoAccountingEngine {
             realNetOperatingBalance = realNetOperatingBalance,
             totalMoneyOut = totalMoneyOut,
             verifiedCashBalance = verifiedCashBalance,
+            balanceSyncNetAdjustment = balanceSyncNetAdjustment,
+            actualWalletCashTotal = actualWalletCashTotal,
             totalNetWorthWithSavings = totalNetWorthWithSavings,
             todayMoneyIn = todayMoneyIn,
             todayExpensesTotal = todayExpensesTotal,

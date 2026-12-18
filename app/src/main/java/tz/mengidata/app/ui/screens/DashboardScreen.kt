@@ -223,9 +223,8 @@ fun DashboardScreen(
                         contentSpacing = 14.dp,
                         modifier = Modifier.testTag("dashboard_hero_card")
                     ) {
-                                // Top Hero Status Header
+                                // Top Hero Status Header — Primary balance ALWAYS synced 1:1 with System Wallet
                                 val isAllTimeView = selectedPeriod == PeriodFilter.ALL
-                                val heroDisplayAmount = if (isAllTimeView) walletSnapshot.totalBalance else metrics.periodRealNet
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -233,11 +232,7 @@ fun DashboardScreen(
                                 ) {
                                     HeroDashboardEyebrow(
                                         icon = Icons.Rounded.AccountBalanceWallet,
-                                        text = if (isAllTimeView) {
-                                            tr(language, "SALIO LA WALLET (MFUMO)", "SYSTEM WALLET BALANCE")
-                                        } else {
-                                            tr(language, "BAKI HALISI LA KIPINDI", "PERIOD REAL NET")
-                                        },
+                                        text = tr(language, "SALIO LA WALLET (MFUMO)", "SYSTEM WALLET BALANCE"),
                                         modifier = Modifier.weight(1f)
                                     )
                                     HeroStatusCapsule(
@@ -247,7 +242,7 @@ fun DashboardScreen(
                                     )
                                 }
 
-                                // Calm Matte Balance Display — synchronized 1:1 with Wallet
+                                // Calm Matte Balance Display — ALWAYS 1:1 identical with WalletScreen
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (privacyMaskEnabled) {
                                         Text(
@@ -257,7 +252,7 @@ fun DashboardScreen(
                                         )
                                     } else {
                                         AnimatedMoneyText(
-                                            amount = heroDisplayAmount,
+                                            amount = walletSnapshot.totalBalance,
                                             currency = currency,
                                             style = MaterialTheme.typography.displayLarge,
                                             color = Color(0xFFFFFFFF)
@@ -265,7 +260,47 @@ fun DashboardScreen(
                                     }
 
                                     if (!privacyMaskEnabled) {
-                                        if (!isAllTimeView) {
+                                        val reconciliationParts = buildList {
+                                            if (!isAllTimeView) {
+                                                add(
+                                                    tr(language, "Baki la Kipindi (In − Out): ", "Period Net (In − Out): ") +
+                                                        FormatUtils.formatCompactMoney(metrics.periodRealNet, currency)
+                                                )
+                                            } else if (walletSnapshot.realMoneyIn > 0.005 || walletSnapshot.realMoneyOut > 0.005) {
+                                                add(
+                                                    tr(language, "Baki Halisi (In − Out): ", "Real Net (In − Out): ") +
+                                                        FormatUtils.formatCompactMoney(walletSnapshot.realNetOperatingBalance, currency)
+                                                )
+                                            }
+                                            if (kotlin.math.abs(walletSnapshot.savingsNetReserved) > 0.005) {
+                                                val sign = if (walletSnapshot.savingsNetReserved > 0.0) "-" else "+"
+                                                add(
+                                                    tr(language, "Akiba: ", "Savings: ") +
+                                                        "$sign${FormatUtils.formatCompactMoney(kotlin.math.abs(walletSnapshot.savingsNetReserved), currency)}"
+                                                )
+                                            }
+                                            if (kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005) {
+                                                add(
+                                                    tr(language, "Depends: ", "Depends: ") +
+                                                        FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency) +
+                                                        " (${tr(language, "Jumla", "Total")}: ${FormatUtils.formatCompactMoney(walletSnapshot.totalCashWithDepends, currency)})"
+                                                )
+                                            }
+                                            if (kotlin.math.abs(walletSnapshot.balanceSyncNetAdjustment) > 0.005) {
+                                                val sign = if (walletSnapshot.balanceSyncNetAdjustment >= 0.0) "+" else ""
+                                                add(
+                                                    tr(language, "Salio Halisi: ", "Sync: ") +
+                                                        "$sign${FormatUtils.formatCompactMoney(walletSnapshot.balanceSyncNetAdjustment, currency)}"
+                                                )
+                                            }
+                                            if (!isAllTimeView && metrics.periodTransfersCount > 0) {
+                                                add(
+                                                    tr(language, "Uhamisho: ", "Transfers: ") +
+                                                        FormatUtils.formatCompactMoney(metrics.periodTransfersVolume, currency)
+                                                )
+                                            }
+                                        }
+                                        if (reconciliationParts.isNotEmpty()) {
                                             Surface(
                                                 onClick = onOpenWallet,
                                                 shape = RoundedCornerShape(14.dp),
@@ -275,118 +310,14 @@ fun DashboardScreen(
                                                     .fillMaxWidth()
                                                     .testTag("dashboard_hero_wallet_sync_pill")
                                             ) {
-                                                Column(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Rounded.AccountBalanceWallet,
-                                                                contentDescription = null,
-                                                                tint = Color(0xFFD4D4DC),
-                                                                modifier = Modifier.size(15.dp)
-                                                            )
-                                                            Text(
-                                                                text = tr(language, "Salio la Wallet (Jumla)", "Wallet Balance (Total)"),
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = Color(0xFFDCDCE4)
-                                                            )
-                                                        }
-                                                        Text(
-                                                            text = FormatUtils.formatMoney(walletSnapshot.totalBalance, currency),
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.ExtraBold,
-                                                            color = if (walletSnapshot.totalBalance < 0.0) Color(0xFFF49AA8) else Color(0xFFFFFFFF),
-                                                            maxLines = 1
-                                                        )
-                                                    }
-                                                    val periodNotes = buildList {
-                                                        if (kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005) {
-                                                            add(
-                                                                tr(language, "Na Depends: ", "Incl. Depends: ") +
-                                                                    FormatUtils.formatCompactMoney(walletSnapshot.totalCashWithDepends, currency)
-                                                            )
-                                                        }
-                                                        if (metrics.periodSavingsOutflow > 0.005 || metrics.periodSavingsWithdrawals > 0.005) {
-                                                            add(
-                                                                tr(language, "Baada ya Akiba: ", "After Savings: ") +
-                                                                    FormatUtils.formatCompactMoney(metrics.netProfit, currency)
-                                                            )
-                                                        }
-                                                        if (metrics.periodTransfersCount > 0) {
-                                                            add(
-                                                                tr(language, "Uhamisho: ", "Transfers: ") +
-                                                                    FormatUtils.formatCompactMoney(metrics.periodTransfersVolume, currency)
-                                                            )
-                                                        }
-                                                        if (kotlin.math.abs(metrics.periodBalanceSyncNet) > 0.005) {
-                                                            val sign = if (metrics.periodBalanceSyncNet >= 0.0) "+" else ""
-                                                            add("Sync: $sign${FormatUtils.formatCompactMoney(metrics.periodBalanceSyncNet, currency)}")
-                                                        }
-                                                    }
-                                                    if (periodNotes.isNotEmpty()) {
-                                                        Text(
-                                                            text = periodNotes.joinToString("  ·  "),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = Color(0xFFC8C8D4),
-                                                            maxLines = 2,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        } else if (
-                                            walletSnapshot.realMoneyIn > 0.005 ||
-                                            walletSnapshot.realMoneyOut > 0.005 ||
-                                            kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005 ||
-                                            kotlin.math.abs(walletSnapshot.balanceSyncNetAdjustment) > 0.005 ||
-                                            kotlin.math.abs(walletSnapshot.unpairedTransferDelta) > 0.005
-                                        ) {
-                                            val syncParts = buildList {
-                                                add(
-                                                    tr(language, "Baki Halisi (In − Out): ", "Real Net (In − Out): ") +
-                                                        FormatUtils.formatCompactMoney(walletSnapshot.realNetOperatingBalance, currency)
-                                                )
-                                                if (kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005) {
-                                                    add(
-                                                        tr(language, "Na Depends: ", "Incl. Depends: ") +
-                                                            FormatUtils.formatCompactMoney(walletSnapshot.totalCashWithDepends, currency)
-                                                    )
-                                                }
-                                                if (kotlin.math.abs(walletSnapshot.balanceSyncNetAdjustment) > 0.005) {
-                                                    val sign = if (walletSnapshot.balanceSyncNetAdjustment >= 0.0) "+" else ""
-                                                    add(
-                                                        tr(language, "Salio Halisi: ", "Sync Adj: ") +
-                                                            "$sign${FormatUtils.formatCompactMoney(walletSnapshot.balanceSyncNetAdjustment, currency)}"
-                                                    )
-                                                }
-                                            }
-                                            Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = colors.heroTileBg,
-                                                border = BorderStroke(1.dp, colors.heroTileBorder),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
                                                 Text(
-                                                    text = syncParts.joinToString("  ·  "),
+                                                    text = reconciliationParts.joinToString("  ·  "),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = Color(0xFFDCDCE4),
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                                 )
                                             }
                                         }

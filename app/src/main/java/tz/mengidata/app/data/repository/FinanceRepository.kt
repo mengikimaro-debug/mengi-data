@@ -848,7 +848,8 @@ class FinanceRepository(
             }
         }
 
-        // 3. Guarantee every real non-carry-over SavingsLog has its mirrored ledger transaction
+        // 3. Keep existing Wallet-linked Savings mirror transactions consistent WITHOUT EVER
+        //    auto-fabricating new Wallet deductions for standalone/historical Savings logs.
         val existingTxnByLinkedLogId = HashMap<String, TransactionEntity>()
         existingTxnsById.values.forEach { t ->
             if (t.source == "savings" && !t.linkedId.isNullOrBlank()) {
@@ -857,35 +858,15 @@ class FinanceRepository(
         }
         activeLogsById.values.forEach { cleanLog ->
             if (!cleanLog.id.startsWith("demo_") &&
-                !SavingsRecordEngine.isCarryOverLogId(cleanLog.id) &&
+                !SavingsRecordEngine.isExternalSavingsLogId(cleanLog.id) &&
                 cleanLog.amount > 0.005
             ) {
                 val mirrorId = "txn_${cleanLog.id}"
                 val expectedType = if (cleanLog.type == "withdraw") "income" else "expense"
                 val existingMirror = existingTxnsById[mirrorId] ?: existingTxnByLinkedLogId[cleanLog.id]
-                if (existingMirror == null) {
-                    val goalTitle = goalsById[cleanLog.savingsId]?.title ?: "Akiba"
-                    val mirrored = TransactionEntity(
-                        id = mirrorId,
-                        type = expectedType,
-                        date = cleanLog.date,
-                        description = if (cleanLog.type == "withdraw") "Kutoa Akiba: $goalTitle" else "Akiba: $goalTitle",
-                        party = goalTitle,
-                        category = "Akiba",
-                        amount = cleanLog.amount,
-                        method = "M-Pesa",
-                        reference = cleanLog.id.takeLast(6).uppercase(Locale.US),
-                        notes = cleanLog.note.ifBlank { "Muamala wa Akiba." },
-                        source = "savings",
-                        linkedId = cleanLog.id,
-                        createdAt = cleanLog.createdAt.ifBlank { FormatUtils.nowIsoTimestamp() }
-                    )
-                    txnDao.upsert(mirrored)
-                    existingTxnsById[mirrorId] = mirrored
-                    existingTxnByLinkedLogId[cleanLog.id] = mirrored
-                    repaired++
-                } else if (abs(FinancialMathEngine.safeMoney(existingMirror.amount) - cleanLog.amount) > 0.005 ||
-                    existingMirror.type != expectedType
+                if (existingMirror != null &&
+                    (abs(FinancialMathEngine.safeMoney(existingMirror.amount) - cleanLog.amount) > 0.005 ||
+                        existingMirror.type != expectedType)
                 ) {
                     val updatedMirror = existingMirror.copy(
                         type = expectedType,
@@ -1041,8 +1022,33 @@ class FinanceRepository(
                     }
                 }
                 AutoAccountingEngine.WALLET_TRANSFER_SOURCE -> {
-                    if (link !in currentTxnIds && (explicitlyDeleted || isDemoTxn)) {
-                        orphanIds += txn.id
+                    if (link !in currentTxnIds) {
+                        if (explicitlyDeleted || isDemoTxn) {
+                            orphanIds += txn.id
+                        } else {
+                            // Try to relink to a surviving sibling with matching reference & opposite direction
+                            val sibling = if (txn.reference.isNotBlank()) {
+                                currentTxnsAfterSync.firstOrNull { candidate ->
+                                    candidate.id != txn.id &&
+                                        candidate.source == AutoAccountingEngine.WALLET_TRANSFER_SOURCE &&
+                                        candidate.reference == txn.reference &&
+                                        candidate.isIncome != txn.isIncome &&
+                                        abs(FinancialMathEngine.safeMoney(candidate.amount) - FinancialMathEngine.safeMoney(txn.amount)) <= 0.005
+                                }
+                            } else {
+                                null
+                            }
+                            if (sibling != null) {
+                                detachedTxns += txn.copy(linkedId = sibling.id)
+                            } else if (!AutoAccountingEngine.isDependsMethod(txn.method)) {
+                                // Unpaired single-sided transfer on a liquid channel: convert to real Wallet movement
+                                // so Wallet balance and Dashboard Income/Out agree 100% with zero phantom delta.
+                                detachedTxns += txn.copy(
+                                    source = AutoAccountingEngine.WALLET_SOURCE,
+                                    linkedId = null
+                                )
+                            }
+                        }
                     } else if (!txn.isIncome && link in currentTxnIds) {
                         val paired = txnDao.getById(link)
                         if (paired != null &&
@@ -1236,7 +1242,8 @@ class FinanceRepository(
                         note = cleanDesc.ifBlank { requestedGoalTitle ?: "Akiba" },
                         date = cleanDate,
                         method = method,
-                        partyName = cleanParty
+                        partyName = cleanParty,
+                        syncWithWallet = true
                     )
                 }
             }
@@ -3089,8 +3096,14 @@ class FinanceRepository(
 
     // --- Savings Goals (Akiba) ---
 
-    suspend fun saveSavingsGoal(goal: SavingsGoalEntity) {
-        val today = FormatUtils.todayIso()
+    suspend fun saveSavingsGoal(
+        goal: SavingsGoalEntity,
+        syncWithWallet: Boolean = false,
+        walletMethod: String = "M-Pesa",
+        initialDateIso: String = FormatUtils.todayIso()
+    ) {
+        val cleanInitialDate = SystemStabilityEngine.sanitizeIsoDate(initialDateIso)
+        val normalizedMethod = FormatUtils.normalizePaymentMethod(walletMethod.ifBlank { "M-Pesa" })
         val nowTs = FormatUtils.nowIsoTimestamp()
         val isNewGoal = goal.id.isBlank()
         val safeTarget = SystemStabilityEngine.safeMoney(goal.targetAmount)
@@ -3117,10 +3130,15 @@ class FinanceRepository(
                     goal = clean,
                     type = "deposit",
                     amount = delta,
-                    note = if (isNewGoal) "Akiba ya awali — imekatwa kwenye mfumo" else "Marekebisho ya kuongeza akiba",
-                    date = today,
-                    method = "M-Pesa",
-                    partyName = clean.title
+                    note = when {
+                        isNewGoal && syncWithWallet -> "Akiba ya awali ($normalizedMethod)"
+                        isNewGoal -> "Akiba ya awali (Nje ya Wallet)"
+                        else -> "Marekebisho ya kuongeza akiba"
+                    },
+                    date = cleanInitialDate,
+                    method = normalizedMethod,
+                    partyName = clean.title,
+                    syncWithWallet = syncWithWallet
                 )
             } else if (delta < -0.005 && !existingLockedForDownwardEdit) {
                 recordSavingsTransactionLocked(
@@ -3128,9 +3146,10 @@ class FinanceRepository(
                     type = "withdraw",
                     amount = abs(delta),
                     note = "Marekebisho ya kutoa akiba",
-                    date = today,
-                    method = "M-Pesa",
-                    partyName = clean.title
+                    date = cleanInitialDate,
+                    method = normalizedMethod,
+                    partyName = clean.title,
+                    syncWithWallet = syncWithWallet
                 )
             }
         }
@@ -3164,11 +3183,14 @@ class FinanceRepository(
         amount: Double,
         note: String,
         partyName: String = "",
-        method: String = "M-Pesa"
+        method: String = "M-Pesa",
+        syncWithWallet: Boolean = false,
+        dateIso: String = FormatUtils.todayIso()
     ) {
         val safeAmount = SystemStabilityEngine.safeMoney(amount)
         if (safeAmount <= 0.0) return
         val normalizedMethod = FormatUtils.normalizePaymentMethod(method.ifBlank { "M-Pesa" })
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(dateIso)
         db.withTransaction {
             val goal = savingsDao.getGoalById(goalId) ?: return@withTransaction
             recordSavingsTransactionLocked(
@@ -3176,9 +3198,10 @@ class FinanceRepository(
                 type = if (type == "withdraw") "withdraw" else "deposit",
                 amount = safeAmount,
                 note = note.trim(),
-                date = FormatUtils.todayIso(),
+                date = cleanDate,
                 method = normalizedMethod,
-                partyName = partyName.trim()
+                partyName = partyName.trim(),
+                syncWithWallet = syncWithWallet
             )
         }
         scheduleAutoBackup()
@@ -3191,7 +3214,8 @@ class FinanceRepository(
         note: String,
         date: String,
         method: String,
-        partyName: String = ""
+        partyName: String = "",
+        syncWithWallet: Boolean = false
     ) {
         val safeRequested = FinancialMathEngine.safeMoney(amount)
         if (safeRequested <= 0.005) return
@@ -3216,7 +3240,11 @@ class FinanceRepository(
             cleanParty.isNotBlank() -> cleanParty
             else -> note
         }
-        val logId = "slog_${UUID.randomUUID()}"
+        val logId = if (syncWithWallet) {
+            "slog_${UUID.randomUUID()}"
+        } else {
+            "${SavingsRecordEngine.EXTERNAL_LOG_PREFIX}${UUID.randomUUID()}"
+        }
         val nowTs = FormatUtils.nowIsoTimestamp()
         savingsDao.upsertGoal(goal.copy(currentAmount = updatedAmount, updatedAt = nowTs))
         savingsDao.upsertLog(
@@ -3230,24 +3258,27 @@ class FinanceRepository(
                 createdAt = nowTs
             )
         )
-        // Zero-loss ledger mirror tagged with source = "savings" so cashflow never loses a shilling
-        txnDao.upsert(
-            TransactionEntity(
-                id = "txn_$logId",
-                type = if (type == "deposit") "expense" else "income",
-                date = cleanDate,
-                description = if (type == "deposit") "Akiba: ${goal.title}" else "Kutoa Akiba: ${goal.title}",
-                party = cleanParty.ifBlank { goal.title },
-                category = "Akiba",
-                amount = effectiveAmount,
-                method = method.ifBlank { "M-Pesa" },
-                reference = logId.takeLast(6).uppercase(Locale.US),
-                notes = combinedNote.ifBlank { "Muamala wa Akiba." },
-                source = "savings",
-                linkedId = logId,
-                createdAt = nowTs
+        // Only deduct from / credit to Wallet when the user explicitly opted to link with Wallet.
+        if (syncWithWallet) {
+            val normalizedMethod = FormatUtils.normalizePaymentMethod(method.ifBlank { "M-Pesa" })
+            txnDao.upsert(
+                TransactionEntity(
+                    id = "txn_$logId",
+                    type = if (type == "deposit") "expense" else "income",
+                    date = cleanDate,
+                    description = if (type == "deposit") "Akiba: ${goal.title}" else "Kutoa Akiba: ${goal.title}",
+                    party = cleanParty.ifBlank { goal.title },
+                    category = "Akiba",
+                    amount = effectiveAmount,
+                    method = normalizedMethod,
+                    reference = logId.takeLast(6).uppercase(Locale.US),
+                    notes = combinedNote.ifBlank { "Muamala wa Akiba." },
+                    source = "savings",
+                    linkedId = logId,
+                    createdAt = nowTs
+                )
             )
-        )
+        }
     }
 
     // --- Recovery Vault (Soft-Delete Protection & 1-Tap Restore) ---

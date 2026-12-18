@@ -15,6 +15,15 @@ import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import kotlin.math.abs
 
+data class SavingsMonthGroup(
+    val monthKey: String,
+    val totalDeposited: Double,
+    val totalWithdrawn: Double,
+    val netSaved: Double,
+    val recordCount: Int,
+    val logs: List<SavingsLogEntity>
+)
+
 data class SavingsGoalHistorySummary(
     val goalId: String,
     val orderedLogs: List<SavingsLogEntity>,
@@ -25,7 +34,35 @@ data class SavingsGoalHistorySummary(
     val totalWithdrawn: Double,
     val remainingAmount: Double,
     val isCompleted: Boolean,
-    val canDelete: Boolean
+    val canDelete: Boolean,
+    val thisMonthDeposited: Double = 0.0,
+    val thisMonthWithdrawn: Double = 0.0,
+    val thisMonthNet: Double = 0.0,
+    val thisMonthCount: Int = 0,
+    val previousMonthsDeposited: Double = 0.0,
+    val previousMonthsWithdrawn: Double = 0.0,
+    val previousMonthsNet: Double = 0.0,
+    val previousMonthsCount: Int = 0,
+    val monthlyGroups: List<SavingsMonthGroup> = emptyList()
+)
+
+data class SavingsVaultPeriodBreakdown(
+    val currentMonthKey: String,
+    val thisMonthDeposited: Double,
+    val thisMonthWithdrawn: Double,
+    val thisMonthNet: Double,
+    val thisMonthCount: Int,
+    val previousMonthsDeposited: Double,
+    val previousMonthsWithdrawn: Double,
+    val previousMonthsNet: Double,
+    val previousMonthsCount: Int,
+    val selectedDeposited: Double,
+    val selectedWithdrawn: Double,
+    val selectedNet: Double,
+    val selectedCount: Int,
+    val allTimeTotalSaved: Double,
+    val availablePastMonthKeys: List<String>,
+    val monthlyGroups: List<SavingsMonthGroup>
 )
 
 data class SavingsBackupSnapshot(
@@ -53,17 +90,19 @@ data class GoalBalanceReconciliationResult(
 /**
  * Pure accounting and lifecycle engine for Savings (Akiba) history preservation.
  * Guarantees that:
- * 1. Savings goals and past deposit/withdrawal records NEVER reset or disappear on month rollover;
- *    a goal only transitions to completed once currentAmount >= targetAmount.
- * 2. Lost savings goals/logs from previous months are automatically recovered from historical
+ * 1. Savings goals and past deposit/withdrawal records NEVER reset or disappear on month rollover,
+ *    while strictly separating This Month vs Previous Months so monthly numbers are never mixed.
+ * 2. Standalone / external savings logs (`slog_ext_`, `slog_carry_`) NEVER auto-deduct money from Wallet.
+ * 3. Lost savings goals/logs from previous months are automatically recovered from historical
  *    device backup snapshots and surviving ledger mirror transactions (respecting user deletions).
- * 3. Reconciling a goal's balance NEVER slashes currentAmount downward when historical logs are missing.
+ * 4. Reconciling a goal's balance NEVER slashes currentAmount downward when historical logs are missing.
  */
 object SavingsRecordEngine {
 
     const val FALLBACK_MAIN_GOAL_ID = "svg_akiba_kuu"
     const val FALLBACK_MAIN_GOAL_TITLE = "Akiba Kuu"
     const val CARRY_OVER_LOG_PREFIX = "slog_carry_"
+    const val EXTERNAL_LOG_PREFIX = "slog_ext_"
 
     private val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -81,21 +120,23 @@ object SavingsRecordEngine {
     fun isCarryOverLogId(logId: String): Boolean = logId.startsWith(CARRY_OVER_LOG_PREFIX)
 
     /**
-     * Determines whether a savings transaction should be visible in Ledger when the user
-     * filters by Savings (Akiba). Savings records persist across every month boundary until
-     * a goal is completed, so they stay visible regardless of the active month rollover unless
-     * the user explicitly narrows to a single archived month under PeriodFilter.LAST_MONTHS.
+     * Returns true when a savings log was recorded independently of Wallet (external/existing
+     * savings or carry-over opening balance) and therefore must NEVER deduct from or credit Wallet.
+     */
+    fun isExternalSavingsLogId(logId: String): Boolean =
+        logId.startsWith(EXTERNAL_LOG_PREFIX) || isCarryOverLogId(logId)
+
+    /**
+     * Determines whether a savings transaction should be visible in Ledger for the active period.
+     * Strictly respects the selected period filter (DAY, WEEK, MONTH, LAST_MONTHS, ALL) so that
+     * This Month's savings are NEVER mixed with Previous Months' savings.
      */
     fun isSavingsVisibleForLedgerPeriod(
         txnDate: String,
         selectedPeriod: PeriodFilter,
         selectedPastMonthKey: String
     ): Boolean {
-        return if (selectedPeriod == PeriodFilter.LAST_MONTHS && selectedPastMonthKey.isNotBlank()) {
-            FormatUtils.isDateInPeriod(txnDate, selectedPeriod, selectedPastMonthKey)
-        } else {
-            true
-        }
+        return FormatUtils.isDateInPeriod(txnDate, selectedPeriod, selectedPastMonthKey)
     }
 
     fun sortLogsNewestFirst(logs: List<SavingsLogEntity>): List<SavingsLogEntity> =
@@ -105,14 +146,50 @@ object SavingsRecordEngine {
                 .thenByDescending { it.id }
         )
 
+    fun groupLogsByMonth(logs: List<SavingsLogEntity>): List<SavingsMonthGroup> {
+        if (logs.isEmpty()) return emptyList()
+        val ordered = sortLogsNewestFirst(logs)
+        return ordered
+            .groupBy { FormatUtils.monthKey(SystemStabilityEngine.sanitizeIsoDate(it.date)) }
+            .entries
+            .sortedByDescending { it.key }
+            .map { (monthKey, monthLogs) ->
+                val deposited = FinancialMathEngine.sumMoneyOf(monthLogs.filter { it.type != "withdraw" }) { it.amount }
+                val withdrawn = FinancialMathEngine.sumMoneyOf(monthLogs.filter { it.type == "withdraw" }) { it.amount }
+                SavingsMonthGroup(
+                    monthKey = monthKey,
+                    totalDeposited = deposited,
+                    totalWithdrawn = withdrawn,
+                    netSaved = FinancialMathEngine.subtractMoney(deposited, withdrawn),
+                    recordCount = monthLogs.size,
+                    logs = monthLogs
+                )
+            }
+    }
+
     fun summarizeGoalHistory(
         goal: SavingsGoalEntity,
-        allLogs: List<SavingsLogEntity>
+        allLogs: List<SavingsLogEntity>,
+        referenceDateIso: String = FormatUtils.todayIso()
     ): SavingsGoalHistorySummary {
+        val currentMonthKey = FormatUtils.monthKey(SystemStabilityEngine.sanitizeIsoDate(referenceDateIso))
         val goalLogs = sortLogsNewestFirst(allLogs.filter { it.savingsId == goal.id })
         val deposits = goalLogs.filter { it.type != "withdraw" }
         val withdrawals = goalLogs.filter { it.type == "withdraw" }
         val isCompleted = isGoalCompleted(goal)
+
+        val thisMonthLogs = goalLogs.filter {
+            FormatUtils.monthKey(SystemStabilityEngine.sanitizeIsoDate(it.date)) == currentMonthKey
+        }
+        val previousMonthLogs = goalLogs.filter {
+            FormatUtils.monthKey(SystemStabilityEngine.sanitizeIsoDate(it.date)) < currentMonthKey
+        }
+
+        val thisMonthDep = FinancialMathEngine.sumMoneyOf(thisMonthLogs.filter { it.type != "withdraw" }) { it.amount }
+        val thisMonthWdr = FinancialMathEngine.sumMoneyOf(thisMonthLogs.filter { it.type == "withdraw" }) { it.amount }
+        val prevMonthDep = FinancialMathEngine.sumMoneyOf(previousMonthLogs.filter { it.type != "withdraw" }) { it.amount }
+        val prevMonthWdr = FinancialMathEngine.sumMoneyOf(previousMonthLogs.filter { it.type == "withdraw" }) { it.amount }
+
         return SavingsGoalHistorySummary(
             goalId = goal.id,
             orderedLogs = goalLogs,
@@ -123,8 +200,113 @@ object SavingsRecordEngine {
             totalWithdrawn = FinancialMathEngine.sumMoneyOf(withdrawals) { it.amount },
             remainingAmount = FinancialMathEngine.subtractNonNegative(goal.targetAmount, goal.currentAmount),
             isCompleted = isCompleted,
-            canDelete = canDeleteGoal(goal, goalLogs)
+            canDelete = canDeleteGoal(goal, goalLogs),
+            thisMonthDeposited = thisMonthDep,
+            thisMonthWithdrawn = thisMonthWdr,
+            thisMonthNet = FinancialMathEngine.subtractMoney(thisMonthDep, thisMonthWdr),
+            thisMonthCount = thisMonthLogs.size,
+            previousMonthsDeposited = prevMonthDep,
+            previousMonthsWithdrawn = prevMonthWdr,
+            previousMonthsNet = FinancialMathEngine.subtractMoney(prevMonthDep, prevMonthWdr),
+            previousMonthsCount = previousMonthLogs.size,
+            monthlyGroups = groupLogsByMonth(goalLogs)
         )
+    }
+
+    /**
+     * Computes a strict month-separated summary across the entire Savings vault so This Month
+     * (`Mwezi Huu`), Previous Months (`Miezi Iliyopita`), and All Time (`Jumla Yote`) are never mixed.
+     *
+     * [periodMode]: `"all"` | `"this_month"` | `"past_months"`
+     * [selectedPastMonthKey]: `""` (all past months) or `"YYYY-MM"` (specific archived month)
+     */
+    fun summarizeVaultByPeriod(
+        goals: List<SavingsGoalEntity>,
+        allLogs: List<SavingsLogEntity>,
+        periodMode: String = "all",
+        selectedPastMonthKey: String = "",
+        referenceDateIso: String = FormatUtils.todayIso()
+    ): SavingsVaultPeriodBreakdown {
+        val currentMonthKey = FormatUtils.monthKey(SystemStabilityEngine.sanitizeIsoDate(referenceDateIso))
+        val activeGoalIds = goals.mapTo(HashSet()) { it.id }
+        val relevantLogs = sortLogsNewestFirst(allLogs.filter { it.savingsId in activeGoalIds })
+        val monthlyGroups = groupLogsByMonth(relevantLogs)
+
+        val thisMonthLogs = relevantLogs.filter {
+            FormatUtils.monthKey(SystemStabilityEngine.sanitizeIsoDate(it.date)) == currentMonthKey
+        }
+        val previousMonthLogs = relevantLogs.filter {
+            FormatUtils.monthKey(SystemStabilityEngine.sanitizeIsoDate(it.date)) < currentMonthKey
+        }
+
+        val thisMonthDep = FinancialMathEngine.sumMoneyOf(thisMonthLogs.filter { it.type != "withdraw" }) { it.amount }
+        val thisMonthWdr = FinancialMathEngine.sumMoneyOf(thisMonthLogs.filter { it.type == "withdraw" }) { it.amount }
+        val prevMonthDep = FinancialMathEngine.sumMoneyOf(previousMonthLogs.filter { it.type != "withdraw" }) { it.amount }
+        val prevMonthWdr = FinancialMathEngine.sumMoneyOf(previousMonthLogs.filter { it.type == "withdraw" }) { it.amount }
+
+        val selectedLogs = when (periodMode) {
+            "this_month" -> thisMonthLogs
+            "past_months" -> if (selectedPastMonthKey.isNotBlank()) {
+                previousMonthLogs.filter {
+                    FormatUtils.monthKey(SystemStabilityEngine.sanitizeIsoDate(it.date)) == selectedPastMonthKey
+                }
+            } else {
+                previousMonthLogs
+            }
+            else -> relevantLogs
+        }
+
+        val selDep = FinancialMathEngine.sumMoneyOf(selectedLogs.filter { it.type != "withdraw" }) { it.amount }
+        val selWdr = FinancialMathEngine.sumMoneyOf(selectedLogs.filter { it.type == "withdraw" }) { it.amount }
+        val allTimeSaved = FinancialMathEngine.sumMoneyOf(goals) { it.currentAmount }
+
+        val pastMonthKeys = monthlyGroups
+            .map { it.monthKey }
+            .filter { it < currentMonthKey }
+            .distinct()
+            .sortedDescending()
+
+        return SavingsVaultPeriodBreakdown(
+            currentMonthKey = currentMonthKey,
+            thisMonthDeposited = thisMonthDep,
+            thisMonthWithdrawn = thisMonthWdr,
+            thisMonthNet = FinancialMathEngine.subtractMoney(thisMonthDep, thisMonthWdr),
+            thisMonthCount = thisMonthLogs.size,
+            previousMonthsDeposited = prevMonthDep,
+            previousMonthsWithdrawn = prevMonthWdr,
+            previousMonthsNet = FinancialMathEngine.subtractMoney(prevMonthDep, prevMonthWdr),
+            previousMonthsCount = previousMonthLogs.size,
+            selectedDeposited = selDep,
+            selectedWithdrawn = selWdr,
+            selectedNet = if (periodMode == "all") allTimeSaved else FinancialMathEngine.subtractMoney(selDep, selWdr),
+            selectedCount = selectedLogs.size,
+            allTimeTotalSaved = allTimeSaved,
+            availablePastMonthKeys = pastMonthKeys,
+            monthlyGroups = monthlyGroups
+        )
+    }
+
+    /**
+     * Filters a single goal's logs to match the active Savings period view so This Month and
+     * Previous Months are strictly separated inside each goal card.
+     */
+    fun filterLogsForPeriodView(
+        logs: List<SavingsLogEntity>,
+        periodMode: String,
+        selectedPastMonthKey: String,
+        referenceDateIso: String = FormatUtils.todayIso()
+    ): List<SavingsLogEntity> {
+        val currentMonthKey = FormatUtils.monthKey(SystemStabilityEngine.sanitizeIsoDate(referenceDateIso))
+        return when (periodMode) {
+            "this_month" -> logs.filter {
+                FormatUtils.monthKey(SystemStabilityEngine.sanitizeIsoDate(it.date)) == currentMonthKey
+            }
+            "past_months" -> logs.filter {
+                val mk = FormatUtils.monthKey(SystemStabilityEngine.sanitizeIsoDate(it.date))
+                if (selectedPastMonthKey.isNotBlank()) mk == selectedPastMonthKey else mk < currentMonthKey
+            }
+            else -> logs
+        }
     }
 
     /**
