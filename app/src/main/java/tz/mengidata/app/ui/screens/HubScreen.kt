@@ -86,6 +86,7 @@ import tz.mengidata.app.data.db.SavingsGoalEntity
 import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
+import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
@@ -128,6 +129,10 @@ fun HubScreen(
     savingsGoals: List<SavingsGoalEntity>,
     savingsLogs: List<SavingsLogEntity>,
     knownParties: List<PartySummary> = emptyList(),
+    selectedPeriod: PeriodFilter = PeriodFilter.MONTH,
+    selectedPastMonthKey: String = FormatUtils.previousMonthKey(),
+    onSelectPeriod: (PeriodFilter) -> Unit = {},
+    onSelectPastMonth: (String) -> Unit = {},
     currency: String,
     language: AppLanguage,
     onSaveGoal: (goal: SavingsGoalEntity, syncWithWallet: Boolean, walletMethod: String, initialDateIso: String) -> Unit,
@@ -151,8 +156,18 @@ fun HubScreen(
     var deleteGoalId by remember { mutableStateOf<String?>(null) }
     var blockedDeleteGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
     var goalFilter by rememberSaveable { mutableStateOf("all") }
-    var periodMode by rememberSaveable { mutableStateOf("all") } // "all" | "this_month" | "past_months"
-    var selectedPastMonthKey by rememberSaveable { mutableStateOf("") } // "" = all past months, or "YYYY-MM"
+    var showAllPastMonthsTogether by rememberSaveable(selectedPastMonthKey) { mutableStateOf(false) }
+
+    val periodMode = when (selectedPeriod) {
+        PeriodFilter.ALL -> "all"
+        PeriodFilter.LAST_MONTHS -> "past_months"
+        else -> "this_month"
+    }
+    val effectivePastMonthKey = if (showAllPastMonthsTogether) {
+        ""
+    } else {
+        FormatUtils.resolvePastMonthKey(selectedPastMonthKey)
+    }
 
     val colors = LocalMengiColors.current
     val todayIso = remember { FormatUtils.todayIso() }
@@ -161,12 +176,12 @@ fun HubScreen(
         FormatUtils.monthYearLabel(currentMonthKey, language)
     }
 
-    val vaultBreakdown = remember(savingsGoals, savingsLogs, periodMode, selectedPastMonthKey, todayIso) {
+    val vaultBreakdown = remember(savingsGoals, savingsLogs, periodMode, effectivePastMonthKey, todayIso) {
         SavingsRecordEngine.summarizeVaultByPeriod(
             goals = savingsGoals,
             allLogs = savingsLogs,
             periodMode = periodMode,
-            selectedPastMonthKey = selectedPastMonthKey,
+            selectedPastMonthKey = effectivePastMonthKey,
             referenceDateIso = todayIso
         )
     }
@@ -230,13 +245,28 @@ fun HubScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(
-                            "all" to tr(language, "Jumla Yote", "All Time"),
                             "this_month" to tr(language, "Mwezi Huu ($currentMonthLabel)", "This Month ($currentMonthLabel)"),
-                            "past_months" to tr(language, "Miezi Iliyopita", "Previous Months")
+                            "past_months" to tr(language, "Miezi Iliyopita", "Previous Months"),
+                            "all" to tr(language, "Jumla Yote", "All Time")
                         ).forEach { (mode, label) ->
                             val selected = periodMode == mode
                             Surface(
-                                onClick = { periodMode = mode },
+                                onClick = {
+                                    when (mode) {
+                                        "this_month" -> {
+                                            showAllPastMonthsTogether = false
+                                            onSelectPeriod(PeriodFilter.MONTH)
+                                        }
+                                        "past_months" -> {
+                                            showAllPastMonthsTogether = false
+                                            onSelectPeriod(PeriodFilter.LAST_MONTHS)
+                                        }
+                                        else -> {
+                                            showAllPastMonthsTogether = false
+                                            onSelectPeriod(PeriodFilter.ALL)
+                                        }
+                                    }
+                                },
                                 shape = CircleShape,
                                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
@@ -267,31 +297,13 @@ fun HubScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val allPastSelected = selectedPastMonthKey.isBlank()
-                            Surface(
-                                onClick = { selectedPastMonthKey = "" },
-                                shape = CircleShape,
-                                color = if (allPastSelected) colors.savingsSoft else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (allPastSelected) colors.savings else colors.cardBorder
-                                ),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("savings_past_month_all")
-                            ) {
-                                Text(
-                                    text = tr(language, "Miezi Yote Iliyopita", "All Past Months"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (allPastSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (allPastSelected) colors.savings else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-                                )
-                            }
                             pastMonthChoices.forEach { monthKey ->
-                                val isSelected = selectedPastMonthKey == monthKey
+                                val isSelected = !showAllPastMonthsTogether && effectivePastMonthKey == monthKey
                                 Surface(
-                                    onClick = { selectedPastMonthKey = monthKey },
+                                    onClick = {
+                                        showAllPastMonthsTogether = false
+                                        onSelectPastMonth(monthKey)
+                                    },
                                     shape = CircleShape,
                                     color = if (isSelected) colors.savingsSoft else MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(
@@ -311,6 +323,27 @@ fun HubScreen(
                                     )
                                 }
                             }
+                            val allPastSelected = showAllPastMonthsTogether
+                            Surface(
+                                onClick = { showAllPastMonthsTogether = true },
+                                shape = CircleShape,
+                                color = if (allPastSelected) colors.savingsSoft else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (allPastSelected) colors.savings else colors.cardBorder
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("savings_past_month_all")
+                            ) {
+                                Text(
+                                    text = tr(language, "Miezi Yote Iliyopita", "All Past Months"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (allPastSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (allPastSelected) colors.savings else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -322,7 +355,7 @@ fun HubScreen(
                         goals = savingsGoals,
                         vaultBreakdown = vaultBreakdown,
                         periodMode = periodMode,
-                        selectedPastMonthKey = selectedPastMonthKey,
+                        selectedPastMonthKey = effectivePastMonthKey,
                         activeGoalsCount = activeGoalsCount,
                         completedGoalsCount = completedGoalsCount,
                         currency = currency,
@@ -395,7 +428,7 @@ fun HubScreen(
                         goal = goal,
                         historySummary = goalSummary,
                         periodMode = periodMode,
-                        selectedPastMonthKey = selectedPastMonthKey,
+                        selectedPastMonthKey = effectivePastMonthKey,
                         todayIso = todayIso,
                         currency = currency,
                         language = language,
@@ -954,6 +987,22 @@ private fun OneUiSavingsGoalCard(
             referenceDateIso = todayIso
         )
     }
+    val periodNetAmount = remember(periodFilteredLogs) {
+        val dep = periodFilteredLogs.filter { it.type != "withdraw" }.sumOf { it.amount }
+        val wdr = periodFilteredLogs.filter { it.type == "withdraw" }.sumOf { it.amount }
+        (dep - wdr).coerceAtLeast(0.0)
+    }
+    val formattedPrimaryAmount = remember(periodMode, periodNetAmount, goal.currentAmount, currency) {
+        val amountToShow = if (periodMode == "all") goal.currentAmount else periodNetAmount
+        FormatUtils.formatMoney(amountToShow, currency)
+    }
+    val secondaryTargetText = remember(periodMode, goal.currentAmount, goal.targetAmount, currency, language) {
+        if (periodMode == "all") {
+            "/ ${FormatUtils.formatCompactMoney(goal.targetAmount, currency)}"
+        } else {
+            "${tr(language, "Jumla", "Total")}: ${FormatUtils.formatCompactMoney(goal.currentAmount, currency)} / ${FormatUtils.formatCompactMoney(goal.targetAmount, currency)}"
+        }
+    }
     val recentLogs = remember(periodFilteredLogs) {
         periodFilteredLogs.take(3)
     }
@@ -1018,13 +1067,13 @@ private fun OneUiSavingsGoalCard(
             verticalAlignment = Alignment.Bottom
         ) {
             Text(
-                text = formattedCurrent,
+                text = formattedPrimaryAmount,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = formattedTarget,
+                text = secondaryTargetText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

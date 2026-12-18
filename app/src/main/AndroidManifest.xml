@@ -51,6 +51,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <!-- Android System Fingerprint Gate triggered immediately on uninstall / tamper attempts -->
@@ -116,6 +121,17 @@
             android:name=".backup.VaultAutoBackupJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Live on-device Notification Listener for Bank & Mobile Money balance alerts (zero SMS permission) -->
+        <service
+            android:name=".system.BankMobileMoneyNotificationService"
+            android:exported="true"
+            android:label="@string/bank_mobile_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

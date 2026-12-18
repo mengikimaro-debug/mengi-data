@@ -224,10 +224,22 @@ fun TransactionsScreen(
     var analyticsLocalIconOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var analyticsLocalColorOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
-    val filteredPending = remember(activeTab, pendingTransactions, pendingSearch, pendingFilter, pendingCategoryFilter, language) {
+    val periodPendingTransactions = remember(pendingTransactions, selectedPeriod, selectedPastMonthKey) {
+        if (selectedPeriod == PeriodFilter.ALL) {
+            pendingTransactions
+        } else {
+            val resolvedPast = FormatUtils.resolvePastMonthKey(selectedPastMonthKey)
+            pendingTransactions.filter { item ->
+                val pDate = item.expectedDate.ifBlank { item.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(pDate, selectedPeriod, resolvedPast)
+            }
+        }
+    }
+
+    val filteredPending = remember(activeTab, periodPendingTransactions, pendingSearch, pendingFilter, pendingCategoryFilter, language) {
         if (activeTab != "pending") return@remember emptyList()
         val q = pendingSearch.trim().lowercase()
-        pendingTransactions.filter { item ->
+        periodPendingTransactions.filter { item ->
             val filterOk = when (pendingFilter) {
                 "income" -> item.isIncome
                 "expense" -> !item.isIncome
@@ -458,9 +470,9 @@ fun TransactionsScreen(
     val transferVol = flowBreakdown[9]
     val balanceSyncNet = flowBreakdown[10]
     val netFiltered = tz.mengidata.app.data.accounting.FinancialMathEngine.subtractMoney(realIn, realOut)
-    val openPendingIncoming = remember(activeTab, pendingTransactions) {
+    val openPendingIncoming = remember(activeTab, periodPendingTransactions) {
         if (activeTab != "list") return@remember emptyList()
-        pendingTransactions.filter { it.isIncome && !it.isFullyPaid }.sortedBy { it.expectedDate }
+        periodPendingTransactions.filter { it.isIncome && !it.isFullyPaid }.sortedBy { it.expectedDate }
     }
     val colors = LocalMengiColors.current
 
@@ -571,7 +583,7 @@ fun TransactionsScreen(
                 OneUiSegmentedTabs(
                     options = listOf(
                         tr(language, "Ledger (${filtered.size})", "Ledger (${filtered.size})"),
-                        tr(language, "Inayosubiri (${pendingTransactions.size})", "Pending (${pendingTransactions.size})"),
+                        tr(language, "Inayosubiri (${periodPendingTransactions.size})", "Pending (${periodPendingTransactions.size})"),
                         tr(language, "Makundi", "Analytics")
                     ),
                     selectedIndex = when (activeTab) {
@@ -590,21 +602,19 @@ fun TransactionsScreen(
                 )
             }
 
-            if (activeTab != "pending") {
-                item(key = "ledger_period_selector") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PeriodSelectorRow(
-                            selected = selectedPeriod,
-                            language = language,
-                            onSelect = onSelectPeriod
+            item(key = "ledger_period_selector") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PeriodSelectorRow(
+                        selected = selectedPeriod,
+                        language = language,
+                        onSelect = onSelectPeriod
+                    )
+                    AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
+                        PastMonthSelectorRow(
+                            months = effectivePastMonths,
+                            selectedMonthKey = selectedPastMonthKey,
+                            onSelectMonth = onSelectPastMonth
                         )
-                        AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
-                            PastMonthSelectorRow(
-                                months = effectivePastMonths,
-                                selectedMonthKey = selectedPastMonthKey,
-                                onSelectMonth = onSelectPastMonth
-                            )
-                        }
                     }
                 }
             }
@@ -612,7 +622,7 @@ fun TransactionsScreen(
             if (activeTab == "pending") {
                 item(key = "pending_summary", contentType = "pending_summary") {
                     PendingTransactionsSummaryCard(
-                        pendingItems = pendingTransactions,
+                        pendingItems = periodPendingTransactions,
                         currency = currency,
                         language = language
                     )
@@ -633,12 +643,12 @@ fun TransactionsScreen(
                             matchCount = filteredPending.size
                         )
 
-                        val pIncomeCount = remember(pendingTransactions) { pendingTransactions.count { it.isIncome } }
-                        val pExpenseCount = remember(pendingTransactions) { pendingTransactions.count { !it.isIncome } }
-                        val pUnpaidCount = remember(pendingTransactions) { pendingTransactions.count { it.isUnpaid } }
-                        val pPartialCount = remember(pendingTransactions) { pendingTransactions.count { it.isPartiallyPaid } }
-                        val pFullCount = remember(pendingTransactions) { pendingTransactions.count { it.isFullyPaid } }
-                        val pOverdueCount = remember(pendingTransactions) { pendingTransactions.count { it.isOverdue } }
+                        val pIncomeCount = remember(periodPendingTransactions) { periodPendingTransactions.count { it.isIncome } }
+                        val pExpenseCount = remember(periodPendingTransactions) { periodPendingTransactions.count { !it.isIncome } }
+                        val pUnpaidCount = remember(periodPendingTransactions) { periodPendingTransactions.count { it.isUnpaid } }
+                        val pPartialCount = remember(periodPendingTransactions) { periodPendingTransactions.count { it.isPartiallyPaid } }
+                        val pFullCount = remember(periodPendingTransactions) { periodPendingTransactions.count { it.isFullyPaid } }
+                        val pOverdueCount = remember(periodPendingTransactions) { periodPendingTransactions.count { it.isOverdue } }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -647,7 +657,7 @@ fun TransactionsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             listOf(
-                                "all" to tr(language, "Zote (${pendingTransactions.size})", "All (${pendingTransactions.size})"),
+                                "all" to tr(language, "Zote (${periodPendingTransactions.size})", "All (${periodPendingTransactions.size})"),
                                 "income" to tr(language, "Kuingia ($pIncomeCount)", "Incoming ($pIncomeCount)"),
                                 "expense" to tr(language, "Kulipa ($pExpenseCount)", "Outgoing ($pExpenseCount)"),
                                 "unpaid" to tr(language, "Hajalipa ($pUnpaidCount)", "Unpaid ($pUnpaidCount)"),
@@ -1047,8 +1057,8 @@ fun TransactionsScreen(
                         val pendingInRemaining = remember(openPendingIncoming) {
                             openPendingIncoming.sumOf { it.remainingAmount }
                         }
-                        val pendingInReceived = remember(pendingTransactions) {
-                            pendingTransactions.filter { it.isIncome }.sumOf { it.effectivePaidAmount }
+                        val pendingInReceived = remember(periodPendingTransactions) {
+                            periodPendingTransactions.filter { it.isIncome }.sumOf { it.effectivePaidAmount }
                         }
                         MengiCard(
                             modifier = Modifier
@@ -1285,39 +1295,6 @@ fun TransactionsScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
-                                }
-                            }
-                        }
-
-                        if (typeFilter == "savings" && selectedPeriod != PeriodFilter.LAST_MONTHS) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.savingsSoft,
-                                border = BorderStroke(1.dp, colors.cardBorder),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("savings_continuous_period_banner")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Savings,
-                                        contentDescription = null,
-                                        tint = colors.savings,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = tr(
-                                            language,
-                                            "Rekodi zote za Akiba za miezi yote zinaonekana — hazibadiliki mwezi unapoisha hadi lengo litimie.",
-                                            "All Savings records across all months remain visible — they stay intact across month rollovers until goal completion."
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.savings
-                                    )
                                 }
                             }
                         }

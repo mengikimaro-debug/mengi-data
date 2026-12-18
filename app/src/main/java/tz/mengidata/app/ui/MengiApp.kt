@@ -132,6 +132,7 @@ import tz.mengidata.app.ui.components.OneUiNavTab
 import tz.mengidata.app.ui.components.PartyDirectorySheet
 import tz.mengidata.app.ui.components.PinLockScreen
 import tz.mengidata.app.ui.components.RecoveryVaultSheet
+import tz.mengidata.app.ui.components.ScanAccountAlertSheet
 import tz.mengidata.app.ui.components.StatementPdfPreviewDialog
 import tz.mengidata.app.ui.components.UpdateScreen
 import tz.mengidata.app.ui.navigation.BillsRoute
@@ -859,7 +860,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                     isConvertingCurrency = isConvertingCurrency,
                     partyCount = drawerParties.size,
                     invoicesCount = drawerInvoices.size,
-                    networkFeesTotal = drawerNetworkFees.totalAllTime,
+                    networkFeesTotal = drawerNetworkFees.totalInPeriod,
                     selectedRouteMatch = { route -> currentDestination?.hasRoute(route::class) == true },
                     isNetworkFeesSelected = isNetworkFeesScreen,
                     isUpdateSelected = isUpdateScreen,
@@ -1371,6 +1372,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     composable<DashboardRoute> {
                                         val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
                                         val walletSnapshot by viewModel.walletSnapshot.collectAsStateWithLifecycle()
+                                        val detectedAccountsSummary by viewModel.detectedAccountsSummary.collectAsStateWithLifecycle()
+                                        val notificationListenerEnabled by viewModel.notificationListenerEnabled.collectAsStateWithLifecycle()
                                         val zeroLossLedger by viewModel.zeroLossLedger.collectAsStateWithLifecycle()
                                         val businessHealth by viewModel.businessHealth.collectAsStateWithLifecycle()
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
@@ -1380,6 +1383,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         DashboardScreen(
                                             metrics = metrics,
                                             walletSnapshot = walletSnapshot,
+                                            detectedAccountsSummary = detectedAccountsSummary,
+                                            notificationListenerEnabled = notificationListenerEnabled,
                                             zeroLossLedger = zeroLossLedger,
                                             businessHealth = businessHealth,
                                             knownParties = partyDirectory,
@@ -1427,6 +1432,9 @@ fun MengiApp(viewModel: MengiViewModel) {
 
                                     composable<WalletRoute> {
                                         val walletSnapshot by viewModel.walletSnapshot.collectAsStateWithLifecycle()
+                                        val detectedAccountsSummary by viewModel.detectedAccountsSummary.collectAsStateWithLifecycle()
+                                        val notificationListenerEnabled by viewModel.notificationListenerEnabled.collectAsStateWithLifecycle()
+                                        val autoSyncDetectedBalances by viewModel.autoSyncDetectedBalances.collectAsStateWithLifecycle()
                                         val allBills by viewModel.bills.collectAsStateWithLifecycle()
                                         val categories by viewModel.categories.collectAsStateWithLifecycle()
                                         val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
@@ -1493,7 +1501,22 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             },
                                             onOpenInvoices = { navigateTopLevel(InvoicesRoute) },
                                             onOpenBills = { navigateTopLevel(BillsRoute) },
-                                            onOpenSavings = { navigateTopLevel(HubRoute) }
+                                            onOpenSavings = { navigateTopLevel(HubRoute) },
+                                            detectedAccountsSummary = detectedAccountsSummary,
+                                            notificationListenerEnabled = notificationListenerEnabled,
+                                            autoSyncDetectedBalances = autoSyncDetectedBalances,
+                                            onOpenNotificationListenerSettings = {
+                                                viewModel.suppressAutoLockTemporarily(45_000L)
+                                                runCatching {
+                                                    context.startActivity(viewModel.openNotificationListenerSettings())
+                                                }
+                                            },
+                                            onToggleAutoSyncDetectedBalances = viewModel::setAutoSyncDetectedBalances,
+                                            onScanAccountAlerts = viewModel::scanAndSaveAccountAlerts,
+                                            onSaveManualDetectedAccount = viewModel::saveManualDetectedAccount,
+                                            onSyncDetectedChannelToWallet = viewModel::syncDetectedChannelToWallet,
+                                            onSyncAllDetectedAccountsToWallet = viewModel::syncAllDetectedAccountsToWallet,
+                                            onDeleteDetectedAccount = viewModel::deleteDetectedAccount
                                         )
                                     }
 
@@ -1551,6 +1574,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
                                         val savedPublicPdfs by viewModel.savedPublicPdfs.collectAsStateWithLifecycle()
                                         val phonePermissions by viewModel.phonePermissions.collectAsStateWithLifecycle()
+                                        val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
+                                        val selectedPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
+                                        val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
                                         val invoiceWalletMethods = remember(transactions) {
                                             transactions
                                                 .filter { it.source == "invoice" && !it.linkedId.isNullOrBlank() }
@@ -1559,6 +1585,11 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         InvoicesScreen(
                                             invoices = invoices,
                                             knownParties = partyDirectory,
+                                            selectedPeriod = selectedPeriod,
+                                            selectedPastMonthKey = selectedPastMonthKey,
+                                            completedPastMonths = metrics.completedPastMonths,
+                                            onSelectPeriod = viewModel::setSelectedPeriod,
+                                            onSelectPastMonth = viewModel::setSelectedPastMonthKey,
                                             settings = settings,
                                             language = language,
                                             generateNextNumber = viewModel::generateNextInvoiceNumber,
@@ -1658,10 +1689,16 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val savingsGoals by viewModel.savingsGoals.collectAsStateWithLifecycle()
                                         val savingsLogs by viewModel.savingsLogs.collectAsStateWithLifecycle()
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
+                                        val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
+                                        val selectedPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
                                         HubScreen(
                                             savingsGoals = savingsGoals,
                                             savingsLogs = savingsLogs,
                                             knownParties = partyDirectory,
+                                            selectedPeriod = selectedPeriod,
+                                            selectedPastMonthKey = selectedPastMonthKey,
+                                            onSelectPeriod = viewModel::setSelectedPeriod,
+                                            onSelectPastMonth = viewModel::setSelectedPastMonthKey,
                                             currency = settings.currency.ifBlank { "TZS" },
                                             language = language,
                                             onSaveGoal = { goal, syncWithWallet, walletMethod, initialDateIso ->
@@ -1692,9 +1729,15 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     ) {
                                         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
                                         val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
+                                        val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
+                                        val selectedPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
                                         NetworkFeesScreen(
                                             transactions = transactions,
                                             completedPastMonths = metrics.completedPastMonths,
+                                            selectedPeriod = selectedPeriod,
+                                            selectedPastMonthKey = selectedPastMonthKey,
+                                            onSelectPeriod = viewModel::setSelectedPeriod,
+                                            onSelectPastMonth = viewModel::setSelectedPastMonthKey,
                                             currency = settings.currency.ifBlank { "TZS" },
                                             language = language,
                                             privacyMaskEnabled = privacyMaskEnabled,
@@ -2051,6 +2094,20 @@ fun MengiApp(viewModel: MengiViewModel) {
                     }
                 },
                 onDismiss = viewModel::dismissExcelReportPreview
+            )
+        }
+
+        val pendingSharedAlertText by viewModel.pendingSharedAlertText.collectAsStateWithLifecycle()
+        pendingSharedAlertText?.let { sharedText ->
+            ScanAccountAlertSheet(
+                initialText = sharedText,
+                currency = settings.currency.ifBlank { "TZS" },
+                language = language,
+                onDismiss = viewModel::clearPendingSharedAlertText,
+                onSaveAlerts = { rawText, alsoSync ->
+                    viewModel.scanAndSaveAccountAlerts(rawText, alsoSync)
+                    viewModel.clearPendingSharedAlertText()
+                }
             )
         }
         }

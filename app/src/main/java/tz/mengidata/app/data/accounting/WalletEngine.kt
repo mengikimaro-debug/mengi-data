@@ -4,12 +4,14 @@ import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
 import tz.mengidata.app.data.db.PendingTransactionEntity
 import tz.mengidata.app.data.db.SavingsGoalEntity
+import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
 import java.math.BigDecimal
+import java.time.LocalDate
 import kotlin.math.abs
 
 /**
@@ -139,7 +141,10 @@ data class WalletSnapshot(
     val pendingReceivablesTotal: Double = 0.0,
     val pendingPayablesTotal: Double = 0.0,
     val pendingOpenCount: Int = 0,
-    val unsyncedRecordsCount: Int = 0
+    val unsyncedRecordsCount: Int = 0,
+    // Cumulative all-time reference balances (always computed across all months for reference)
+    val allTimeTotalBalance: Double = 0.0,
+    val allTimeCashWithDepends: Double = 0.0
 )
 
 object WalletEngine {
@@ -180,15 +185,72 @@ object WalletEngine {
         invoices: List<InvoiceWithItems> = emptyList(),
         pendingTransactions: List<PendingTransactionEntity> = emptyList(),
         period: PeriodFilter = PeriodFilter.ALL,
-        pastMonthKey: String = ""
+        pastMonthKey: String = "",
+        savingsLogs: List<SavingsLogEntity>? = null
     ): WalletSnapshot {
+        val referenceDate = runCatching {
+            LocalDate.parse(todayIso.trim().take(10))
+        }.getOrElse { LocalDate.now() }
         val resolvedPastMonthKey = if (pastMonthKey.isBlank()) {
-            FormatUtils.resolvePastMonthKey("")
+            FormatUtils.resolvePastMonthKey("", referenceDate)
         } else {
-            pastMonthKey
+            FormatUtils.resolvePastMonthKey(pastMonthKey, referenceDate)
+        }
+        val isAllTime = period == PeriodFilter.ALL
+
+        // Compute lightweight all-time liquid & total-cash reference before period isolation
+        var allTimeLiquidDec = BigDecimal.ZERO
+        var allTimeDependsDec = BigDecimal.ZERO
+        for (t in transactions) {
+            val amtDec = FinancialMathEngine.toSafeDecimal(t.amount)
+            if (amtDec.signum() <= 0) continue
+            val ch = FormatUtils.normalizePaymentMethod(t.method)
+            if (AutoAccountingEngine.isDependsMethod(ch)) {
+                allTimeDependsDec = if (t.isIncome) allTimeDependsDec.add(amtDec) else allTimeDependsDec.subtract(amtDec)
+            } else {
+                allTimeLiquidDec = if (t.isIncome) allTimeLiquidDec.add(amtDec) else allTimeLiquidDec.subtract(amtDec)
+            }
+        }
+        val allTimeTotalBalanceVal = FinancialMathEngine.roundMoney(allTimeLiquidDec)
+        val allTimeCashWithDependsVal = FinancialMathEngine.roundMoney(allTimeLiquidDec.add(allTimeDependsDec))
+
+        // Strict independent month/period isolation across every ledger & module record
+        val scopedTransactions = if (isAllTime) {
+            transactions
+        } else {
+            transactions.filter { FormatUtils.isDateInPeriod(it.date, period, resolvedPastMonthKey, referenceDate) }
+        }
+        val scopedBills = if (isAllTime) {
+            bills
+        } else {
+            bills.filter { b ->
+                val rawDate = when {
+                    b.paid && b.paidDate.isNotBlank() -> b.paidDate
+                    b.dueDate.isNotBlank() -> b.dueDate
+                    else -> b.createdAt
+                }
+                val billDate = BillsComparisonEngine.normalizeDayIso(rawDate, todayIso)
+                FormatUtils.isDateInPeriod(billDate, period, resolvedPastMonthKey, referenceDate)
+            }
+        }
+        val scopedInvoices = if (isAllTime) {
+            invoices
+        } else {
+            invoices.filter { inv ->
+                val invDate = inv.invoice.issueDate.ifBlank { inv.invoice.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(invDate, period, resolvedPastMonthKey, referenceDate)
+            }
+        }
+        val scopedPending = if (isAllTime) {
+            pendingTransactions
+        } else {
+            pendingTransactions.filter { p ->
+                val pDate = p.expectedDate.ifBlank { p.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(pDate, period, resolvedPastMonthKey, referenceDate)
+            }
         }
 
-        // All-time exact BigDecimal accumulators
+        // Scoped exact BigDecimal accumulators (100% independent for active period/month!)
         var totalInDec = BigDecimal.ZERO
         var totalOutDec = BigDecimal.ZERO
         var realInDec = BigDecimal.ZERO
@@ -260,17 +322,18 @@ object WalletEngine {
             outflowCnt[key] = (outflowCnt[key] ?: 0) + 1
         }
 
-        val txnsById = HashMap<String, TransactionEntity>(transactions.size)
-
+        val allTxnsById = HashMap<String, TransactionEntity>(transactions.size)
         for (t in transactions) {
-            txnsById[t.id] = t
+            allTxnsById[t.id] = t
+        }
+
+        for (t in scopedTransactions) {
             val amtDec = FinancialMathEngine.toSafeDecimal(t.amount)
             if (amtDec.signum() <= 0) continue
 
             val ch = FormatUtils.normalizePaymentMethod(t.method)
             val isToday = t.date == todayIso
-            val inPeriod = period == PeriodFilter.ALL ||
-                FormatUtils.isDateInPeriod(t.date, period, resolvedPastMonthKey)
+            val inPeriod = true
             val flowKind = AutoAccountingEngine.classifyLedgerFlow(t)
             val isDependsCh = AutoAccountingEngine.isDependsMethod(ch)
 
@@ -443,18 +506,18 @@ object WalletEngine {
             }
         }
 
-        // 3. Full-system awareness: Bills, Invoices & Pending obligations/receivables + sync check
+        // 3. Period-independent system awareness: Bills, Invoices & Pending obligations/receivables + sync check
         var unpaidBillsDec = BigDecimal.ZERO
         var unpaidBillsCount = 0
         var overdueBillsCount = 0
         var unsyncedCount = 0
-        for (b in bills) {
+        for (b in scopedBills) {
             if (!b.paid) {
                 unpaidBillsDec = unpaidBillsDec.add(FinancialMathEngine.toSafeDecimal(b.amount))
                 unpaidBillsCount++
                 if (b.isOverdue) overdueBillsCount++
             } else {
-                val linked = b.linkedTxnId?.let { txnsById[it] }
+                val linked = b.linkedTxnId?.let { allTxnsById[it] }
                 if (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - FinancialMathEngine.safeMoney(b.amount)) > 0.005) {
                     unsyncedCount++
                 }
@@ -463,7 +526,7 @@ object WalletEngine {
 
         var invoiceReceivablesDec = BigDecimal.ZERO
         var unpaidInvoicesCount = 0
-        for (inv in invoices) {
+        for (inv in scopedInvoices) {
             if (!inv.isDraft) {
                 val balDec = FinancialMathEngine.toSafeDecimal(inv.balance)
                 if (balDec.signum() > 0) {
@@ -472,7 +535,7 @@ object WalletEngine {
                 }
                 val expectedIncomePaid = FinancialMathEngine.safeMoney(inv.effectiveLedgerIncomePaid)
                 if (expectedIncomePaid > 0.005) {
-                    val linked = inv.invoice.linkedTxnId?.let { txnsById[it] }
+                    val linked = inv.invoice.linkedTxnId?.let { allTxnsById[it] }
                     if (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - expectedIncomePaid) > 0.005) {
                         unsyncedCount++
                     }
@@ -483,7 +546,7 @@ object WalletEngine {
         var pendingRecDec = BigDecimal.ZERO
         var pendingPayDec = BigDecimal.ZERO
         var pendingOpenCount = 0
-        for (p in pendingTransactions) {
+        for (p in scopedPending) {
             if (!p.isFullyPaid) {
                 pendingOpenCount++
                 val remDec = FinancialMathEngine.toSafeDecimal(p.remainingAmount)
@@ -494,7 +557,7 @@ object WalletEngine {
                 }
             }
             val paid = p.effectivePaidAmount
-            val linked = p.linkedTxnId?.let { txnsById[it] }
+            val linked = p.linkedTxnId?.let { allTxnsById[it] }
             if ((paid > 0.005 && (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - paid) > 0.005 || linked.type != p.type)) ||
                 (paid <= 0.005 && linked != null && linked.source == "pending")
             ) {
@@ -558,11 +621,24 @@ object WalletEngine {
         val todayIn = FinancialMathEngine.roundNonNegativeMoney(todayInDec)
         val todayOut = FinancialMathEngine.roundNonNegativeMoney(todayOutDec)
         val todayNet = FinancialMathEngine.roundMoney(todayInDec.subtract(todayOutDec))
-        val savingsTotal = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
-        val netWorth = FinancialMathEngine.addSigned(totalCashWithDepends, savingsTotal)
         val savingsInflowVal = FinancialMathEngine.roundNonNegativeMoney(inflowAmt["savings"] ?: BigDecimal.ZERO)
         val savingsOutflowVal = FinancialMathEngine.roundNonNegativeMoney(outflowAmt["savings"] ?: BigDecimal.ZERO)
         val savingsNetReservedVal = FinancialMathEngine.subtractMoney(savingsOutflowVal, savingsInflowVal)
+        val savingsTotal = when {
+            isAllTime -> FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
+            savingsLogs != null -> {
+                val activeGoalIds = savingsGoals.mapTo(HashSet()) { it.id }
+                val periodLogs = savingsLogs.filter { log ->
+                    log.savingsId in activeGoalIds &&
+                        FormatUtils.isDateInPeriod(log.date, period, resolvedPastMonthKey, referenceDate)
+                }
+                val dep = FinancialMathEngine.sumMoneyOf(periodLogs.filter { it.type != "withdraw" }) { it.amount }
+                val wdr = FinancialMathEngine.sumMoneyOf(periodLogs.filter { it.type == "withdraw" }) { it.amount }
+                FinancialMathEngine.subtractNonNegative(dep, wdr)
+            }
+            else -> FinancialMathEngine.subtractNonNegative(savingsOutflowVal, savingsInflowVal)
+        }
+        val netWorth = FinancialMathEngine.addSigned(totalCashWithDepends, savingsTotal)
 
         val periodOpIn = FinancialMathEngine.roundNonNegativeMoney(periodOpInDec)
         val periodSavIn = FinancialMathEngine.roundNonNegativeMoney(periodSavInDec)
@@ -694,7 +770,7 @@ object WalletEngine {
             )
         )
 
-        val sortedTxns = transactions.sortedWith(
+        val sortedTxns = scopedTransactions.sortedWith(
             compareByDescending<TransactionEntity> { it.date }
                 .thenByDescending { it.createdAt }
         )
@@ -775,7 +851,9 @@ object WalletEngine {
             pendingReceivablesTotal = FinancialMathEngine.roundNonNegativeMoney(pendingRecDec),
             pendingPayablesTotal = FinancialMathEngine.roundNonNegativeMoney(pendingPayDec),
             pendingOpenCount = pendingOpenCount,
-            unsyncedRecordsCount = unsyncedCount
+            unsyncedRecordsCount = unsyncedCount,
+            allTimeTotalBalance = allTimeTotalBalanceVal,
+            allTimeCashWithDepends = allTimeCashWithDependsVal
         )
     }
 

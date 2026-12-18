@@ -105,6 +105,10 @@ import java.util.Locale
 fun NetworkFeesScreen(
     transactions: List<TransactionEntity>,
     completedPastMonths: List<PastMonthSummary> = emptyList(),
+    selectedPeriod: PeriodFilter = PeriodFilter.MONTH,
+    selectedPastMonthKey: String = FormatUtils.previousMonthKey(),
+    onSelectPeriod: (PeriodFilter) -> Unit = {},
+    onSelectPastMonth: (String) -> Unit = {},
     currency: String,
     language: AppLanguage,
     privacyMaskEnabled: Boolean,
@@ -113,22 +117,24 @@ fun NetworkFeesScreen(
 ) {
     val colors = LocalMengiColors.current
     var activeTabIndex by remember { mutableIntStateOf(0) } // 0 = My Fees, 1 = TZ Tariff Guide
-    var selectedPeriod by remember { mutableStateOf(PeriodFilter.ALL) }
-    var selectedPastMonthKey by remember { mutableStateOf(FormatUtils.previousMonthKey()) }
     var typeFilter by remember { mutableStateOf("all") } // "all" | "mobile" | "bank"
     var selectedProvider by remember { mutableStateOf<String?>(null) }
     var showRecordSheet by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
+    val resolvedPastMonthKey = remember(selectedPastMonthKey) {
+        FormatUtils.resolvePastMonthKey(selectedPastMonthKey)
+    }
+
     val allTariffProfiles = remember { TanzaniaTariffSchedule.allProfiles() }
     var selectedTariffProfile by remember { mutableStateOf(allTariffProfiles.first()) }
     var calcAmountText by remember { mutableStateOf("50000") }
 
-    val summary = remember(transactions, selectedPeriod, selectedPastMonthKey) {
+    val summary = remember(transactions, selectedPeriod, resolvedPastMonthKey) {
         NetworkFeeEngine.computeSummary(
             transactions = transactions,
             period = selectedPeriod,
-            pastMonthKey = selectedPastMonthKey
+            pastMonthKey = resolvedPastMonthKey
         )
     }
 
@@ -341,13 +347,13 @@ fun NetworkFeesScreen(
                     PeriodSelectorRow(
                         selected = selectedPeriod,
                         language = language,
-                        onSelect = { selectedPeriod = it }
+                        onSelect = onSelectPeriod
                     )
                     AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
                         PastMonthSelectorRow(
                             months = effectivePastMonths,
-                            selectedMonthKey = selectedPastMonthKey,
-                            onSelectMonth = { selectedPastMonthKey = it }
+                            selectedMonthKey = resolvedPastMonthKey,
+                            onSelectMonth = onSelectPastMonth
                         )
                     }
                 }

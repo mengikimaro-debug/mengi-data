@@ -3,6 +3,8 @@ package tz.mengidata.app
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
+import tz.mengidata.app.data.accounting.BusinessHealthEngine
+import tz.mengidata.app.data.accounting.CategoryAnalyticsReport
 import tz.mengidata.app.data.accounting.LedgerFlowKind
 import tz.mengidata.app.data.accounting.WalletEngine
 import tz.mengidata.app.data.db.BillEntity
@@ -11,6 +13,7 @@ import tz.mengidata.app.data.db.InvoiceItemEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
 import tz.mengidata.app.data.db.PendingTransactionEntity
 import tz.mengidata.app.data.db.SavingsGoalEntity
+import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.PeriodFilter
 
@@ -241,6 +244,7 @@ class WalletDashboardTruthSyncTest {
                 description = "Malipo ya mteja",
                 amount = 280_000.0,
                 paidAmount = 200_000.0,
+                expectedDate = today,
                 linkedTxnId = "inc_pend"
             ),
             PendingTransactionEntity(
@@ -248,7 +252,8 @@ class WalletDashboardTruthSyncTest {
                 type = "expense",
                 description = "Deni la msambazaji",
                 amount = 75_000.0,
-                paidAmount = 0.0
+                paidAmount = 0.0,
+                expectedDate = today
             )
         )
 
@@ -318,10 +323,15 @@ class WalletDashboardTruthSyncTest {
         assertEquals(2, walletAll.pendingOpenCount)
         assertEquals(0, walletAll.unsyncedRecordsCount)
 
-        // 2. LAST_MONTHS Period Snapshot (2026-11) — Period totals match Nov only, while Wallet Balance stays live 561,000!
+        // 2. LAST_MONTHS Period Snapshot (2026-11) — Strictly independent! Nov only, zero Dec leakage!
+        val savingsLogs = listOf(
+            SavingsLogEntity(id = "sl_nov", savingsId = "g1", amount = 40_000.0, type = "deposit", date = lastMonth, note = "Akiba Nov"),
+            SavingsLogEntity(id = "sl_dec", savingsId = "g1", amount = 110_000.0, type = "deposit", date = today, note = "Akiba Dec")
+        )
         val walletNov = WalletEngine.computeSnapshot(
             transactions = txns,
             savingsGoals = goals,
+            savingsLogs = savingsLogs,
             todayIso = today,
             bills = bills,
             invoices = invoices,
@@ -329,9 +339,80 @@ class WalletDashboardTruthSyncTest {
             period = PeriodFilter.LAST_MONTHS,
             pastMonthKey = "2026-11"
         )
-        assertEquals(561_000.0, walletNov.totalBalance, 0.001)
+        // Nov has only 500k in - 50k out = 450,000 balance (independent of Dec!)
+        assertEquals(450_000.0, walletNov.totalBalance, 0.001)
+        assertEquals(561_000.0, walletNov.allTimeTotalBalance, 0.001)
+        assertEquals(450_000.0, walletNov.channels.sumOf { it.balance }, 0.001)
+        assertEquals(500_000.0, walletNov.realMoneyIn, 0.001)
+        assertEquals(50_000.0, walletNov.realMoneyOut, 0.001)
         assertEquals(500_000.0, walletNov.periodOperatingIncome, 0.001)
         assertEquals(50_000.0, walletNov.periodRealOut, 0.001)
         assertEquals(450_000.0, walletNov.periodRealNet, 0.001)
+        assertEquals(40_000.0, walletNov.savingsVaultTotal, 0.001)
+        // Dec's unpaid bill, invoice, and pending items MUST NOT leak into Nov!
+        assertEquals(0.0, walletNov.unpaidBillsTotal, 0.001)
+        assertEquals(0, walletNov.unpaidBillsCount)
+        assertEquals(0.0, walletNov.invoiceReceivablesTotal, 0.001)
+        assertEquals(0, walletNov.unpaidInvoicesCount)
+        assertEquals(0.0, walletNov.pendingReceivablesTotal, 0.001)
+        assertEquals(0.0, walletNov.pendingPayablesTotal, 0.001)
+        assertEquals(0, walletNov.pendingOpenCount)
+
+        // 3. MONTH Period Snapshot (2026-12) — Strictly independent! Dec only, zero Nov leakage!
+        val walletDec = WalletEngine.computeSnapshot(
+            transactions = txns,
+            savingsGoals = goals,
+            savingsLogs = savingsLogs,
+            todayIso = today,
+            bills = bills,
+            invoices = invoices,
+            pendingTransactions = pendings,
+            period = PeriodFilter.MONTH
+        )
+        assertEquals(500_000.0, walletDec.realMoneyIn, 0.001)
+        assertEquals(184_000.0, walletDec.realMoneyOut, 0.001)
+        assertEquals(316_000.0, walletDec.realNetOperatingBalance, 0.001)
+        assertEquals(111_000.0, walletDec.totalBalance, 0.001)
+        assertEquals(70_000.0, walletDec.dependsBalance, 0.001)
+        assertEquals(181_000.0, walletDec.totalCashWithDepends, 0.001)
+        assertEquals(110_000.0, walletDec.savingsVaultTotal, 0.001)
+        assertEquals(120_000.0, walletDec.unpaidBillsTotal, 0.001)
+        assertEquals(150_000.0, walletDec.invoiceReceivablesTotal, 0.001)
+        assertEquals(2, walletDec.pendingOpenCount)
+        // Exact additive conservation across independent months: Nov + Dec == All-Time!
+        assertEquals(walletAll.totalBalance, walletNov.totalBalance + walletDec.totalBalance, 0.001)
+        assertEquals(walletAll.realMoneyIn, walletNov.realMoneyIn + walletDec.realMoneyIn, 0.001)
+        assertEquals(walletAll.realMoneyOut, walletNov.realMoneyOut + walletDec.realMoneyOut, 0.001)
+
+        // 4. BusinessHealthEngine strict month independence (Nov vs Dec)
+        val healthNov = BusinessHealthEngine.evaluate(
+            transactions = txns,
+            invoices = invoices,
+            bills = bills,
+            savingsGoals = goals,
+            categoryAnalytics = CategoryAnalyticsReport(),
+            pendingTransactions = pendings,
+            todayIso = today,
+            period = PeriodFilter.LAST_MONTHS,
+            pastMonthKey = "2026-11"
+        )
+        val healthDec = BusinessHealthEngine.evaluate(
+            transactions = txns,
+            invoices = invoices,
+            bills = bills,
+            savingsGoals = goals,
+            categoryAnalytics = CategoryAnalyticsReport(),
+            pendingTransactions = pendings,
+            todayIso = today,
+            period = PeriodFilter.MONTH
+        )
+        // Nov profit margin = (500k - 50k) / 500k = 90%; Dec profit margin = (550k - 384k) / 550k = 30.18%
+        assertEquals(90.0, healthNov.profitMarginPct, 0.2)
+        assertEquals(30.18, healthDec.profitMarginPct, 0.2)
+        assertEquals(0, healthNov.overdueBillsCount)
+        assertEquals(0, healthNov.overdueInvoicesCount)
+        // Nov has no invoices/pendings -> collectionRatePct = 100%, Dec has (300k+200k)/(450k+280k) = 500k/730k -> 68.49%
+        assertEquals(100.0, healthNov.collectionRatePct, 0.2)
+        assertEquals(68.49, healthDec.collectionRatePct, 0.2)
     }
 }

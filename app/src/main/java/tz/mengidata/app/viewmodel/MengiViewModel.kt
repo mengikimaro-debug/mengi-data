@@ -36,6 +36,7 @@ import tz.mengidata.app.MengiApplication
 import tz.mengidata.app.backup.AndroidSystemBackupScheduler
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import tz.mengidata.app.system.BankMobileMoneyNotificationService
 import tz.mengidata.app.system.DeviceHardwareSnapshot
 import tz.mengidata.app.system.DevicePerformanceEngine
 import tz.mengidata.app.system.DevicePerformanceProfile
@@ -43,6 +44,8 @@ import tz.mengidata.app.system.OptimizationReport
 import tz.mengidata.app.system.PerformanceModePreference
 import tz.mengidata.app.system.SystemHealthSnapshot
 import tz.mengidata.app.system.SystemStabilityEngine
+import tz.mengidata.app.data.accounting.AccountAlertParser
+import tz.mengidata.app.data.accounting.AccountBalanceVault
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.data.accounting.AutoBucket
 import tz.mengidata.app.data.accounting.BillsComparisonEngine
@@ -51,6 +54,9 @@ import tz.mengidata.app.data.accounting.BusinessHealthEngine
 import tz.mengidata.app.data.accounting.BusinessHealthReport
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.CategoryAnalyticsReport
+import tz.mengidata.app.data.accounting.DetectedAccountBalance
+import tz.mengidata.app.data.accounting.DetectedAccountKind
+import tz.mengidata.app.data.accounting.DetectedAccountsSummary
 import tz.mengidata.app.data.accounting.FinancialMathEngine
 import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.NetworkFeeSummary
@@ -396,7 +402,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             emptyList()
         )
 
-    private val _selectedPeriod = MutableStateFlow(PeriodFilter.ALL)
+    private val _selectedPeriod = MutableStateFlow(PeriodFilter.MONTH)
     val selectedPeriod: StateFlow<PeriodFilter> = _selectedPeriod.asStateFlow()
 
     private val _selectedPastMonthKey = MutableStateFlow(FormatUtils.previousMonthKey())
@@ -423,6 +429,15 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val clean = FormatUtils.monthKey(monthKey)
         if (clean.isNotBlank()) {
             _selectedBillMonthKey.value = clean
+            val currentMonth = FormatUtils.currentMonthKey()
+            if (clean == currentMonth) {
+                if (_selectedPeriod.value == PeriodFilter.LAST_MONTHS) {
+                    _selectedPeriod.value = PeriodFilter.MONTH
+                }
+            } else if (clean < currentMonth) {
+                _selectedPastMonthKey.value = clean
+                _selectedPeriod.value = PeriodFilter.LAST_MONTHS
+            }
         }
     }
 
@@ -487,6 +502,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         invoices,
         bills,
         savingsGoals,
+        savingsLogs,
         pendingTransactions,
         selectedPeriod,
         selectedPastMonthKey,
@@ -501,10 +517,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         @Suppress("UNCHECKED_CAST")
         val goals = values[3] as List<SavingsGoalEntity>
         @Suppress("UNCHECKED_CAST")
-        val pendings = values[4] as List<PendingTransactionEntity>
-        val period = values[5] as PeriodFilter
-        val pastMonthKey = FormatUtils.resolvePastMonthKey(values[6] as String)
-        val lang = values[7] as AppLanguage
+        val logs = values[4] as List<SavingsLogEntity>
+        @Suppress("UNCHECKED_CAST")
+        val pendings = values[5] as List<PendingTransactionEntity>
+        val period = values[6] as PeriodFilter
+        val pastMonthKey = FormatUtils.resolvePastMonthKey(values[7] as String)
+        val lang = values[8] as AppLanguage
         val recentLimit = devicePerformance.value.recentItemsLimit
 
         val today = FormatUtils.todayIso()
@@ -642,10 +660,33 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val realOutflow = FinancialMathEngine.addMoney(personalExpense, periodHousehold)
         val totalOutflow = FinancialMathEngine.addAllMoney(personalExpense, periodHousehold, periodSavingsOutflow)
 
-        val receivables = FinancialMathEngine.sumMoneyOf(invs) { if (!it.isDraft) it.balance else 0.0 }
+        val isAllTimePeriod = period == PeriodFilter.ALL
+        val scopedInvs = if (isAllTimePeriod) {
+            invs
+        } else {
+            invs.filter { inv ->
+                val invDate = inv.invoice.issueDate.ifBlank { inv.invoice.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(invDate, period, pastMonthKey)
+            }
+        }
+        val scopedBls = if (isAllTimePeriod) {
+            bls
+        } else {
+            bls.filter { b ->
+                val rawDate = when {
+                    b.paid && b.paidDate.isNotBlank() -> b.paidDate
+                    b.dueDate.isNotBlank() -> b.dueDate
+                    else -> b.createdAt
+                }
+                val billDate = BillsComparisonEngine.normalizeDayIso(rawDate, today)
+                FormatUtils.isDateInPeriod(billDate, period, pastMonthKey)
+            }
+        }
+
+        val receivables = FinancialMathEngine.sumMoneyOf(scopedInvs) { if (!it.isDraft) it.balance else 0.0 }
         var unpaidBillsDec = BigDecimal.ZERO
         var overdueBillsCount = 0
-        for (b in bls) {
+        for (b in scopedBls) {
             if (!b.paid) {
                 unpaidBillsDec = unpaidBillsDec.add(FinancialMathEngine.toSafeDecimal(b.amount))
                 if (b.isOverdue) overdueBillsCount++
@@ -664,10 +705,22 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        val totalVaultSavings = FinancialMathEngine.sumMoneyOf(goals) { it.currentAmount }
+        val allTimeVaultSavings = FinancialMathEngine.sumMoneyOf(goals) { it.currentAmount }
+        val totalVaultSavings = if (isAllTimePeriod) {
+            allTimeVaultSavings
+        } else {
+            val activeGoalIds = goals.mapTo(HashSet()) { it.id }
+            val periodLogs = logs.filter { log ->
+                log.savingsId in activeGoalIds &&
+                    FormatUtils.isDateInPeriod(log.date, period, pastMonthKey)
+            }
+            val dep = FinancialMathEngine.sumMoneyOf(periodLogs.filter { it.type != "withdraw" }) { it.amount }
+            val wdr = FinancialMathEngine.sumMoneyOf(periodLogs.filter { it.type == "withdraw" }) { it.amount }
+            FinancialMathEngine.subtractNonNegative(dep, wdr)
+        }
         val totalSavingsTarget = FinancialMathEngine.sumMoneyOf(goals) { it.targetAmount }
         val runningCumulative = DoubleArray(monthKeys.size)
-        var cursorSavings = totalVaultSavings
+        var cursorSavings = allTimeVaultSavings
         for (i in monthKeys.indices.reversed()) {
             val key = monthKeys[i]
             runningCumulative[i] = FinancialMathEngine.safeMoney(cursorSavings)
@@ -717,14 +770,22 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val activePeriodLabel = FormatUtils.periodDisplayLabel(period, lang, pastMonthKey)
-        val displayedRecent = if (period == PeriodFilter.LAST_MONTHS) {
-            txns.filter { FormatUtils.isDateInPeriod(it.date, period, pastMonthKey) }.take(recentLimit)
-        } else {
+        val displayedRecent = if (isAllTimePeriod) {
             txns.take(recentLimit)
+        } else {
+            txns.filter { FormatUtils.isDateInPeriod(it.date, period, pastMonthKey) }.take(recentLimit)
         }
 
-        val pendingInList = pendings.filter { it.isIncome }
-        val pendingOutList = pendings.filter { !it.isIncome }
+        val scopedPendings = if (isAllTimePeriod) {
+            pendings
+        } else {
+            pendings.filter { p ->
+                val pDate = p.expectedDate.ifBlank { p.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(pDate, period, pastMonthKey)
+            }
+        }
+        val pendingInList = scopedPendings.filter { it.isIncome }
+        val pendingOutList = scopedPendings.filter { !it.isIncome }
         val openPendingInItems = pendingInList
             .filter { !it.isFullyPaid }
             .sortedBy { it.expectedDate }
@@ -784,6 +845,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     val walletSnapshot: StateFlow<WalletSnapshot> = combine(
         transactions,
         savingsGoals,
+        savingsLogs,
         bills,
         invoices,
         pendingTransactions,
@@ -795,16 +857,19 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         @Suppress("UNCHECKED_CAST")
         val goals = values[1] as List<SavingsGoalEntity>
         @Suppress("UNCHECKED_CAST")
-        val bls = values[2] as List<BillEntity>
+        val logs = values[2] as List<SavingsLogEntity>
         @Suppress("UNCHECKED_CAST")
-        val invs = values[3] as List<InvoiceWithItems>
+        val bls = values[3] as List<BillEntity>
         @Suppress("UNCHECKED_CAST")
-        val pendings = values[4] as List<PendingTransactionEntity>
-        val period = values[5] as PeriodFilter
-        val pastMonthKey = FormatUtils.resolvePastMonthKey(values[6] as String)
+        val invs = values[4] as List<InvoiceWithItems>
+        @Suppress("UNCHECKED_CAST")
+        val pendings = values[5] as List<PendingTransactionEntity>
+        val period = values[6] as PeriodFilter
+        val pastMonthKey = FormatUtils.resolvePastMonthKey(values[7] as String)
         WalletEngine.computeSnapshot(
             transactions = txns,
             savingsGoals = goals,
+            savingsLogs = logs,
             bills = bls,
             invoices = invs,
             pendingTransactions = pendings,
@@ -818,13 +883,31 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .distinctUntilChanged()
         .stateIn(viewModelScope, warmSharing, WalletSnapshot())
 
-    val networkFeeSummary: StateFlow<NetworkFeeSummary> = transactions
-        .map { txns ->
-            NetworkFeeEngine.computeSummary(
-                transactions = txns,
-                period = PeriodFilter.ALL
-            )
-        }
+    val detectedAccountsSummary: StateFlow<DetectedAccountsSummary> = AccountBalanceVault.accounts
+        .map { list -> AccountAlertParser.summarize(list) }
+        .catch { emit(DetectedAccountsSummary()) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, warmSharing, DetectedAccountsSummary())
+
+    val autoSyncDetectedBalances: StateFlow<Boolean> = AccountBalanceVault.autoSyncToWallet
+
+    private val _notificationListenerEnabled = MutableStateFlow(false)
+    val notificationListenerEnabled: StateFlow<Boolean> = _notificationListenerEnabled.asStateFlow()
+
+    private val _pendingSharedAlertText = MutableStateFlow<String?>(null)
+    val pendingSharedAlertText: StateFlow<String?> = _pendingSharedAlertText.asStateFlow()
+
+    val networkFeeSummary: StateFlow<NetworkFeeSummary> = combine(
+        transactions,
+        selectedPeriod,
+        selectedPastMonthKey
+    ) { txns, period, pastMonthKey ->
+        NetworkFeeEngine.computeSummary(
+            transactions = txns,
+            period = period,
+            pastMonthKey = FormatUtils.resolvePastMonthKey(pastMonthKey)
+        )
+    }
         .catch { emit(NetworkFeeSummary()) }
         .conflate()
         .flowOn(Dispatchers.Default)
@@ -876,7 +959,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         savingsGoals,
         categoryAnalytics,
         pendingTransactions,
-        settings
+        settings,
+        selectedPeriod,
+        selectedPastMonthKey
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val txns = values[0] as List<TransactionEntity>
@@ -890,6 +975,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         @Suppress("UNCHECKED_CAST")
         val pendings = values[5] as List<PendingTransactionEntity>
         val s = values[6] as BusinessSettingsEntity
+        val period = values[7] as PeriodFilter
+        val pastMonthKey = FormatUtils.resolvePastMonthKey(values[8] as String)
         BusinessHealthEngine.evaluate(
             transactions = txns,
             invoices = invs,
@@ -897,7 +984,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             savingsGoals = goals,
             categoryAnalytics = catReport,
             currency = s.currency.ifBlank { "TZS" },
-            pendingTransactions = pendings
+            pendingTransactions = pendings,
+            period = period,
+            pastMonthKey = pastMonthKey
         )
     }
         .catch { emit(BusinessHealthReport()) }
@@ -1041,6 +1130,32 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     }.getOrDefault(CopyrightIntegrityReport())
                     runCatching { notificationManager.ensureNotificationChannels() }
                     runCatching { EveningReminderScheduler.scheduleDailyEveningReminder(app) }
+                    runCatching {
+                        AccountBalanceVault.ensureInitialized(app)
+                        _notificationListenerEnabled.value = BankMobileMoneyNotificationService.isListenerEnabled(app)
+                    }
+                }
+                // Live auto-reconciliation when Bank/Mobile Money notifications arrive and auto-sync is enabled
+                launchSafe(Dispatchers.IO) {
+                    var lastHandledTimestamp = 0L
+                    AccountBalanceVault.lastDetectedAlert.collect { alert ->
+                        if (alert != null && alert.updatedAtMillis > lastHandledTimestamp && AccountBalanceVault.autoSyncToWallet.value) {
+                            lastHandledTimestamp = alert.updatedAtMillis
+                            val channelNorm = FormatUtils.normalizePaymentMethod(alert.walletChannel)
+                            val allForChannel = AccountBalanceVault.accounts.value.filter {
+                                FormatUtils.samePaymentMethod(it.walletChannel, channelNorm)
+                            }
+                            val channelTotal = FinancialMathEngine.sumMoneyOf(allForChannel) { it.balance }
+                            runCatching {
+                                repository.reconcileWalletChannelBalance(
+                                    channel = channelNorm,
+                                    actualBalance = channelTotal,
+                                    note = "Auto-Sync: ${alert.displayName}",
+                                    date = FormatUtils.todayIso()
+                                )
+                            }
+                        }
+                    }
                 }
                 // Continuously re-tune SQLite PRAGMAs whenever Android OS shifts device tier
                 // (e.g., Battery Saver toggled, thermal throttle triggered/cleared, or RAM state changed)
@@ -1205,13 +1320,19 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSelectedPeriod(period: PeriodFilter) {
         if (period == PeriodFilter.LAST_MONTHS) {
-            _selectedPastMonthKey.value = FormatUtils.resolvePastMonthKey(_selectedPastMonthKey.value)
+            val resolved = FormatUtils.resolvePastMonthKey(_selectedPastMonthKey.value)
+            _selectedPastMonthKey.value = resolved
+            _selectedBillMonthKey.value = resolved
+        } else {
+            _selectedBillMonthKey.value = FormatUtils.currentMonthKey()
         }
         _selectedPeriod.value = period
     }
 
     fun setSelectedPastMonthKey(monthKey: String) {
-        _selectedPastMonthKey.value = FormatUtils.resolvePastMonthKey(monthKey)
+        val resolved = FormatUtils.resolvePastMonthKey(monthKey)
+        _selectedPastMonthKey.value = resolved
+        _selectedBillMonthKey.value = resolved
         _selectedPeriod.value = PeriodFilter.LAST_MONTHS
     }
 
@@ -2314,6 +2435,220 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             }
             emitNotice(msg)
         }
+    }
+
+    fun refreshNotificationListenerStatus() {
+        val app = getApplication<Application>()
+        AccountBalanceVault.ensureInitialized(app)
+        _notificationListenerEnabled.value = BankMobileMoneyNotificationService.isListenerEnabled(app)
+    }
+
+    fun openNotificationListenerSettings(): Intent =
+        BankMobileMoneyNotificationService.buildSettingsIntent()
+
+    fun onIncomingSharedAlertText(text: String?) {
+        val clean = text?.trim().orEmpty()
+        if (clean.isNotEmpty()) {
+            _pendingSharedAlertText.value = clean
+        }
+    }
+
+    fun clearPendingSharedAlertText() {
+        _pendingSharedAlertText.value = null
+    }
+
+    fun setAutoSyncDetectedBalances(enabled: Boolean) {
+        val app = getApplication<Application>()
+        AccountBalanceVault.setAutoSyncToWallet(app, enabled)
+        emitNotice(
+            if (enabled) {
+                tr(
+                    language.value,
+                    "Usawazishaji wa moja kwa moja wa salio la Benki & Mitandao umewashwa.",
+                    "Auto-sync for detected Bank & Mobile Money balances enabled."
+                )
+            } else {
+                tr(
+                    language.value,
+                    "Usawazishaji wa moja kwa moja umezimwa. Bado utaona salio halisi na kusawazisha kwa mkono.",
+                    "Auto-sync turned off. You will still see live balances and sync manually."
+                )
+            }
+        )
+    }
+
+    fun scanAndSaveAccountAlerts(rawText: String, alsoSyncWallet: Boolean = true) {
+        launchSafe {
+            val app = getApplication<Application>()
+            val parsedList = AccountAlertParser.parseBatch(rawText)
+            if (parsedList.isEmpty()) {
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Hakuna salio la Benki au Mtandao wa Simu lililotambuliwa kwenye ujumbe huo. Nakili SMS kamili yenye neno 'Salio' au 'Balance'.",
+                        "No Bank or Mobile Money balance found in that text. Paste the full alert containing 'Salio' or 'Balance'."
+                    )
+                )
+                return@launchSafe
+            }
+            val savedRecords = parsedList.map { parsed ->
+                AccountBalanceVault.upsertFromAlert(
+                    context = app,
+                    parsed = parsed,
+                    sourceLabel = "sms_scan"
+                )
+            }
+            if (alsoSyncWallet) {
+                val touchedChannels = savedRecords
+                    .map { FormatUtils.normalizePaymentMethod(it.walletChannel) }
+                    .distinct()
+                val allCurrent = AccountBalanceVault.accounts.value
+                touchedChannels.forEach { ch ->
+                    val chTotal = FinancialMathEngine.sumMoneyOf(
+                        allCurrent.filter { FormatUtils.samePaymentMethod(it.walletChannel, ch) }
+                    ) { it.balance }
+                    repository.reconcileWalletChannelBalance(
+                        channel = ch,
+                        actualBalance = chTotal,
+                        note = "Utambuzi wa SMS ($ch)",
+                        date = FormatUtils.todayIso()
+                    )
+                }
+                refreshStorageStatus()
+            }
+            val cur = settings.value.currency.ifBlank { "TZS" }
+            val namesSummary = savedRecords.joinToString(", ") {
+                "${it.displayName} (${FormatUtils.formatCompactMoney(it.balance, cur)})"
+            }
+            emitNotice(
+                if (alsoSyncWallet) {
+                    tr(
+                        language.value,
+                        "Imetambuliwa na kusawazishwa na Wallet: $namesSummary",
+                        "Detected & synced with Wallet: $namesSummary"
+                    )
+                } else {
+                    tr(
+                        language.value,
+                        "Salio limetambuliwa: $namesSummary",
+                        "Balances detected: $namesSummary"
+                    )
+                }
+            )
+        }
+    }
+
+    fun saveManualDetectedAccount(
+        providerKey: String,
+        displayName: String,
+        kind: DetectedAccountKind,
+        walletChannel: String,
+        balance: Double,
+        accountHint: String = "",
+        alsoSyncWallet: Boolean = true
+    ) {
+        launchSafe {
+            val app = getApplication<Application>()
+            val cur = settings.value.currency.ifBlank { "TZS" }
+            val saved = AccountBalanceVault.upsertManual(
+                context = app,
+                providerKey = providerKey,
+                displayName = displayName,
+                kind = kind,
+                walletChannel = walletChannel,
+                balance = balance,
+                currency = cur,
+                accountHint = accountHint
+            )
+            if (alsoSyncWallet) {
+                val ch = FormatUtils.normalizePaymentMethod(saved.walletChannel)
+                val chTotal = FinancialMathEngine.sumMoneyOf(
+                    AccountBalanceVault.accounts.value.filter { FormatUtils.samePaymentMethod(it.walletChannel, ch) }
+                ) { it.balance }
+                repository.reconcileWalletChannelBalance(
+                    channel = ch,
+                    actualBalance = chTotal,
+                    note = "Akaunti: ${saved.displayName}",
+                    date = FormatUtils.todayIso()
+                )
+                refreshStorageStatus()
+            }
+            emitNotice(
+                tr(
+                    language.value,
+                    "${saved.displayName} imehifadhiwa: ${FormatUtils.formatMoney(saved.balance, cur)}",
+                    "${saved.displayName} saved: ${FormatUtils.formatMoney(saved.balance, cur)}"
+                )
+            )
+        }
+    }
+
+    fun syncDetectedChannelToWallet(walletChannel: String) {
+        launchSafe {
+            val ch = FormatUtils.normalizePaymentMethod(walletChannel)
+            val matching = AccountBalanceVault.accounts.value.filter {
+                FormatUtils.samePaymentMethod(it.walletChannel, ch)
+            }
+            if (matching.isEmpty()) return@launchSafe
+            val chTotal = FinancialMathEngine.sumMoneyOf(matching) { it.balance }
+            val labelNames = matching.joinToString(" + ") { it.displayName }
+            val res = repository.reconcileWalletChannelBalance(
+                channel = ch,
+                actualBalance = chTotal,
+                note = "Sawazisha: $labelNames",
+                date = FormatUtils.todayIso()
+            )
+            refreshStorageStatus()
+            val cur = settings.value.currency.ifBlank { "TZS" }
+            val chLabel = FormatUtils.localizedMethod(res.channel, language.value)
+            emitNotice(
+                tr(
+                    language.value,
+                    "$chLabel imesawazishwa na salio halisi (${FormatUtils.formatMoney(res.actualBalance, cur)}).",
+                    "$chLabel synced to detected balance (${FormatUtils.formatMoney(res.actualBalance, cur)})."
+                )
+            )
+        }
+    }
+
+    fun syncAllDetectedAccountsToWallet() {
+        launchSafe {
+            val all = AccountBalanceVault.accounts.value
+            if (all.isEmpty()) return@launchSafe
+            val byChannel = all.groupBy { FormatUtils.normalizePaymentMethod(it.walletChannel) }
+            byChannel.forEach { (ch, items) ->
+                val chTotal = FinancialMathEngine.sumMoneyOf(items) { it.balance }
+                val names = items.joinToString(" + ") { it.displayName }
+                repository.reconcileWalletChannelBalance(
+                    channel = ch,
+                    actualBalance = chTotal,
+                    note = "Sawazisha: $names",
+                    date = FormatUtils.todayIso()
+                )
+            }
+            refreshStorageStatus()
+            val cur = settings.value.currency.ifBlank { "TZS" }
+            val total = FinancialMathEngine.sumMoneyOf(all) { it.balance }
+            emitNotice(
+                tr(
+                    language.value,
+                    "Akaunti zote (${all.size}) zimesawazishwa na Wallet: ${FormatUtils.formatMoney(total, cur)}",
+                    "All ${all.size} accounts synced to Wallet: ${FormatUtils.formatMoney(total, cur)}"
+                )
+            )
+        }
+    }
+
+    fun deleteDetectedAccount(accountId: String) {
+        val app = getApplication<Application>()
+        AccountBalanceVault.deleteAccount(app, accountId)
+        emitNotice(
+            tr(
+                language.value,
+                "Akaunti imeondolewa kwenye orodha ya utambuzi.",
+                "Account removed from detected balances."
+            )
+        )
     }
 
     fun recordNetworkFee(

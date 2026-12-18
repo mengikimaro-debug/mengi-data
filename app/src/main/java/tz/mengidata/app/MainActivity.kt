@@ -160,6 +160,8 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        handleSharedAlertIntent(intent)
+
         setContent {
             MengiApp(viewModel = viewModel)
         }
@@ -275,6 +277,21 @@ class MainActivity : FragmentActivity() {
         runCatching { viewModel.onAppForegrounded() }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSharedAlertIntent(intent)
+    }
+
+    private fun handleSharedAlertIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!shared.isNullOrBlank()) {
+                runCatching { viewModel.onIncomingSharedAlertText(shared) }
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         startLiveFrameMonitor()
@@ -283,6 +300,7 @@ class MainActivity : FragmentActivity() {
         runCatching { viewModel.refreshCopyrightIntegrity() }
         runCatching { viewModel.refreshAppBiometricStatus() }
         runCatching { viewModel.refreshSystemHealth() }
+        runCatching { viewModel.refreshNotificationListenerStatus() }
     }
 
     override fun onPause() {

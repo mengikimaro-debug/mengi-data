@@ -71,8 +71,10 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.data.accounting.DetectedAccountsSummary
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.BusinessHealthScoreCard
+import tz.mengidata.app.ui.components.DashboardDetectedAccountsStrip
 import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.HeroDashboardCard
 import tz.mengidata.app.ui.components.HeroDashboardEyebrow
@@ -100,6 +102,8 @@ import tz.mengidata.app.viewmodel.DashboardMetrics
 fun DashboardScreen(
     metrics: DashboardMetrics,
     walletSnapshot: WalletSnapshot = WalletSnapshot(),
+    detectedAccountsSummary: DetectedAccountsSummary = DetectedAccountsSummary(),
+    notificationListenerEnabled: Boolean = false,
     zeroLossLedger: ZeroLossLedgerSummary,
     businessHealth: BusinessHealthReport,
     knownParties: List<PartySummary> = emptyList(),
@@ -232,7 +236,11 @@ fun DashboardScreen(
                                 ) {
                                     HeroDashboardEyebrow(
                                         icon = Icons.Rounded.AccountBalanceWallet,
-                                        text = tr(language, "SALIO LA WALLET (MFUMO)", "SYSTEM WALLET BALANCE"),
+                                        text = if (isAllTimeView) {
+                                            tr(language, "SALIO LA WALLET (JUMLA YOTE)", "SYSTEM WALLET (ALL TIME)")
+                                        } else {
+                                            tr(language, "SALIO LA WALLET · MWEZI HURU", "WALLET BALANCE · INDEPENDENT MONTH")
+                                        },
                                         modifier = Modifier.weight(1f)
                                     )
                                     HeroStatusCapsule(
@@ -600,6 +608,20 @@ fun DashboardScreen(
                                     }
                                 }
                     }
+                }
+            }
+
+            // Live Bank & Mobile Money Detected Accounts Strip (1-Tap to Wallet)
+            item(key = "dashboard_detected_accounts") {
+                PremiumReveal(delayMillis = 10) {
+                    DashboardDetectedAccountsStrip(
+                        summary = detectedAccountsSummary,
+                        listenerEnabled = notificationListenerEnabled,
+                        currency = currency,
+                        language = language,
+                        masked = privacyMaskEnabled,
+                        onOpenWallet = onOpenWallet
+                    )
                 }
             }
 

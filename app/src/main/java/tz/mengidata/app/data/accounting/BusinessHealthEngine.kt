@@ -8,7 +8,9 @@ import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
+import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -127,17 +129,62 @@ object BusinessHealthEngine {
         categoryAnalytics: CategoryAnalyticsReport,
         currency: String = "TZS",
         todayIso: String = FormatUtils.todayIso(),
-        pendingTransactions: List<PendingTransactionEntity> = emptyList()
+        pendingTransactions: List<PendingTransactionEntity> = emptyList(),
+        period: PeriodFilter = PeriodFilter.ALL,
+        pastMonthKey: String = ""
     ): BusinessHealthReport {
-        val currentMonthKey = FormatUtils.monthKey(todayIso)
-        val prevMonthKey = FormatUtils.monthKey(FormatUtils.addMonthsIso(todayIso, -1))
+        val referenceDate = runCatching { LocalDate.parse(todayIso.trim().take(10)) }.getOrElse { LocalDate.now() }
+        val resolvedPastMonthKey = FormatUtils.resolvePastMonthKey(pastMonthKey, referenceDate)
+        val isAllTime = period == PeriodFilter.ALL
+
+        val activeMonthKey = if (period == PeriodFilter.LAST_MONTHS) {
+            resolvedPastMonthKey
+        } else {
+            FormatUtils.monthKey(todayIso)
+        }
+        val prevMonthKey = FormatUtils.monthKey(FormatUtils.addMonthsIso("${activeMonthKey}-01", -1))
 
         // Exclude internal wallet transfers and balance calibrations so transfers/reconciliations never fabricate revenue or expense
-        val operationalTxns = transactions.filter {
+        val allOperationalTxns = transactions.filter {
             !AutoAccountingEngine.isWalletTransfer(it) && !AutoAccountingEngine.isWalletBalanceSync(it)
         }
-        val issuedInvoicesCheck = invoices.filter { !it.isDraft }
-        if (operationalTxns.isEmpty() && issuedInvoicesCheck.isEmpty() && bills.isEmpty() && savingsGoals.isEmpty() && pendingTransactions.isEmpty()) {
+        val operationalTxns = if (isAllTime) {
+            allOperationalTxns
+        } else {
+            allOperationalTxns.filter { FormatUtils.isDateInPeriod(it.date, period, resolvedPastMonthKey, referenceDate) }
+        }
+        val scopedInvoices = if (isAllTime) {
+            invoices
+        } else {
+            invoices.filter { inv ->
+                val invDate = inv.invoice.issueDate.ifBlank { inv.invoice.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(invDate, period, resolvedPastMonthKey, referenceDate)
+            }
+        }
+        val scopedBills = if (isAllTime) {
+            bills
+        } else {
+            bills.filter { b ->
+                val rawDate = when {
+                    b.paid && b.paidDate.isNotBlank() -> b.paidDate
+                    b.dueDate.isNotBlank() -> b.dueDate
+                    else -> b.createdAt
+                }
+                val billDate = BillsComparisonEngine.normalizeDayIso(rawDate, todayIso)
+                FormatUtils.isDateInPeriod(billDate, period, resolvedPastMonthKey, referenceDate)
+            }
+        }
+        val scopedPending = if (isAllTime) {
+            pendingTransactions
+        } else {
+            pendingTransactions.filter { p ->
+                val pDate = p.expectedDate.ifBlank { p.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(pDate, period, resolvedPastMonthKey, referenceDate)
+            }
+        }
+
+        val issuedInvoicesCheck = scopedInvoices.filter { !it.isDraft }
+        if (operationalTxns.isEmpty() && issuedInvoicesCheck.isEmpty() && scopedBills.isEmpty() && scopedPending.isEmpty() && (isAllTime && savingsGoals.isEmpty() || !isAllTime)) {
             return BusinessHealthReport(
                 score = 0,
                 grade = HealthGrade.CRITICAL,
@@ -152,10 +199,10 @@ object BusinessHealthEngine {
                 insights = listOf(
                     BusinessInsight(
                         id = "empty_ledger",
-                        titleSw = "Hakuna miamala bado",
-                        titleEn = "No entries recorded yet",
-                        detailSw = "Ongeza muamala wa kwanza (pesa iliyoingia au iliyotumika) ili hesabu zifanyike kiotomatiki kulingana na taarifa zako.",
-                        detailEn = "Add your first transaction (money in or money spent) so calculations update automatically from your real records.",
+                        titleSw = "Hakuna miamala kwenye kipindi hiki",
+                        titleEn = "No entries recorded in this period",
+                        detailSw = "Ongeza muamala (pesa iliyoingia au iliyotumika) ili hesabu za mwezi huu zifanyike kiotomatiki.",
+                        detailEn = "Add a transaction (money in or spent) so this month's health updates automatically.",
                         severity = InsightSeverity.INFO
                     )
                 )
@@ -165,8 +212,8 @@ object BusinessHealthEngine {
         val totalExpense = FinancialMathEngine.sumMoneyOf(operationalTxns.filter { !it.isIncome }) { it.amount }
         val netCash = FinancialMathEngine.subtractMoney(totalIncome, totalExpense)
 
-        val currentMonthTxns = operationalTxns.filter { FormatUtils.monthKey(it.date) == currentMonthKey }
-        val prevMonthTxns = operationalTxns.filter { FormatUtils.monthKey(it.date) == prevMonthKey }
+        val currentMonthTxns = allOperationalTxns.filter { FormatUtils.monthKey(it.date) == activeMonthKey }
+        val prevMonthTxns = allOperationalTxns.filter { FormatUtils.monthKey(it.date) == prevMonthKey }
 
         val curIncome = FinancialMathEngine.sumMoneyOf(currentMonthTxns.filter { it.isIncome }) { it.amount }
         val prevIncome = FinancialMathEngine.sumMoneyOf(prevMonthTxns.filter { it.isIncome }) { it.amount }
@@ -188,18 +235,18 @@ object BusinessHealthEngine {
             0.0
         }
 
-        // Invoice & Pending Incoming collection rate
-        val issuedInvoices = invoices.filter { !it.isDraft }
+        // Invoice & Pending Incoming collection rate (scoped to active independent period)
+        val issuedInvoices = scopedInvoices.filter { !it.isDraft }
         val totalInvoiced = FinancialMathEngine.sumMoneyOf(issuedInvoices) { it.total }
         val totalCollected = FinancialMathEngine.sumMoneyOf(issuedInvoices) { it.invoice.amountPaid }
 
-        val pendingIncoming = pendingTransactions.filter { it.isIncome }
+        val pendingIncoming = scopedPending.filter { it.isIncome }
         val pendingIncomingTotal = FinancialMathEngine.sumMoneyOf(pendingIncoming) { it.amount }
         val pendingIncomingReceived = FinancialMathEngine.sumMoneyOf(pendingIncoming) { it.effectivePaidAmount }
         val pendingIncomingRemaining = FinancialMathEngine.sumMoneyOf(pendingIncoming.filter { !it.isFullyPaid }) { it.remainingAmount }
         val overduePendingIn = pendingIncoming.filter { it.isOverdue }
 
-        val pendingOutgoing = pendingTransactions.filter { !it.isIncome }
+        val pendingOutgoing = scopedPending.filter { !it.isIncome }
         val pendingOutgoingRemaining = FinancialMathEngine.sumMoneyOf(pendingOutgoing.filter { !it.isFullyPaid }) { it.remainingAmount }
         val pendingOutgoingPaid = FinancialMathEngine.sumMoneyOf(pendingOutgoing) { it.effectivePaidAmount }
         val overduePendingOut = pendingOutgoing.filter { it.isOverdue }
@@ -213,8 +260,8 @@ object BusinessHealthEngine {
         }
         val overdueInvoices = issuedInvoices.filter { it.isOverdue }
 
-        // Bills punctuality
-        val unpaidBills = bills.filter { !it.paid }
+        // Bills punctuality (scoped to active independent period)
+        val unpaidBills = scopedBills.filter { !it.paid }
         val overdueBills = unpaidBills.filter { it.isOverdue }
 
         // Savings progress

@@ -84,6 +84,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
+import tz.mengidata.app.data.accounting.DetectedAccountKind
+import tz.mengidata.app.data.accounting.DetectedAccountsSummary
 import tz.mengidata.app.data.accounting.WalletChannelBalance
 import tz.mengidata.app.data.accounting.WalletEngine
 import tz.mengidata.app.data.accounting.WalletSnapshot
@@ -98,11 +100,13 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
+import tz.mengidata.app.ui.components.DetectedBankAndMobileAccountsCard
 import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.HeroDashboardCard
 import tz.mengidata.app.ui.components.HeroDashboardEyebrow
 import tz.mengidata.app.ui.components.HeroStatusCapsule
+import tz.mengidata.app.ui.components.ManualAccountBalanceSheet
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
@@ -110,6 +114,7 @@ import tz.mengidata.app.ui.components.PastMonthSelectorRow
 import tz.mengidata.app.ui.components.PaymentBrandBadge
 import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
+import tz.mengidata.app.ui.components.ScanAccountAlertSheet
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.paymentBrandAccent
 import tz.mengidata.app.ui.theme.LocalMengiColors
@@ -121,7 +126,7 @@ fun WalletScreen(
     snapshot: WalletSnapshot,
     unpaidHouseholdBills: List<BillEntity> = emptyList(),
     categories: List<tz.mengidata.app.data.db.TransactionCategoryEntity> = emptyList(),
-    selectedPeriod: PeriodFilter = PeriodFilter.ALL,
+    selectedPeriod: PeriodFilter = PeriodFilter.MONTH,
     selectedPastMonthKey: String = "",
     completedPastMonths: List<PastMonthSummary> = emptyList(),
     currency: String,
@@ -144,7 +149,17 @@ fun WalletScreen(
     onOpenPendingTransactions: () -> Unit = onOpenTransactions,
     onOpenInvoices: () -> Unit,
     onOpenBills: () -> Unit,
-    onOpenSavings: () -> Unit
+    onOpenSavings: () -> Unit,
+    detectedAccountsSummary: DetectedAccountsSummary = DetectedAccountsSummary(),
+    notificationListenerEnabled: Boolean = false,
+    autoSyncDetectedBalances: Boolean = false,
+    onOpenNotificationListenerSettings: () -> Unit = {},
+    onToggleAutoSyncDetectedBalances: (Boolean) -> Unit = {},
+    onScanAccountAlerts: (rawText: String, alsoSyncWallet: Boolean) -> Unit = { _, _ -> },
+    onSaveManualDetectedAccount: (providerKey: String, displayName: String, kind: DetectedAccountKind, walletChannel: String, balance: Double, accountHint: String, alsoSyncWallet: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onSyncDetectedChannelToWallet: (walletChannel: String) -> Unit = {},
+    onSyncAllDetectedAccountsToWallet: () -> Unit = {},
+    onDeleteDetectedAccount: (accountId: String) -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
     var selectedChannel by remember { mutableStateOf<String?>(null) }
@@ -159,6 +174,8 @@ fun WalletScreen(
     var showTransferSheet by remember { mutableStateOf(false) }
     var reconcileChannelTarget by remember { mutableStateOf<String?>(null) }
     var pendingDeleteTxn by remember { mutableStateOf<TransactionEntity?>(null) }
+    var showScanAlertSheet by remember { mutableStateOf(false) }
+    var showManualAccountSheet by remember { mutableStateOf(false) }
 
     val resolvedPastMonthKey = remember(selectedPastMonthKey) {
         FormatUtils.resolvePastMonthKey(selectedPastMonthKey)
@@ -252,8 +269,10 @@ fun WalletScreen(
                                                 "SALIO LA ${FormatUtils.localizedMethod(activeChannelBal.channelKey, language).uppercase()}",
                                                 "${FormatUtils.localizedMethod(activeChannelBal.channelKey, language).uppercase()} BALANCE"
                                             )
+                                        } else if (selectedPeriod == PeriodFilter.ALL) {
+                                            tr(language, "SALIO LA WALLET (JUMLA YOTE)", "SYSTEM WALLET (ALL TIME)")
                                         } else {
-                                            tr(language, "SALIO LA WALLET (MFUMO)", "SYSTEM WALLET BALANCE")
+                                            tr(language, "SALIO LA WALLET · MWEZI HURU", "WALLET BALANCE · INDEPENDENT MONTH")
                                         },
                                         modifier = Modifier.weight(1f)
                                     )
@@ -969,6 +988,26 @@ fun WalletScreen(
                 }
             }
 
+            // Live Bank & Mobile Money Account Detection Card
+            item(key = "wallet_detected_accounts") {
+                DetectedBankAndMobileAccountsCard(
+                    summary = detectedAccountsSummary,
+                    walletChannels = snapshot.channels,
+                    listenerEnabled = notificationListenerEnabled,
+                    autoSyncEnabled = autoSyncDetectedBalances,
+                    currency = currency,
+                    language = language,
+                    masked = privacyMaskEnabled,
+                    onOpenListenerSettings = onOpenNotificationListenerSettings,
+                    onToggleAutoSync = onToggleAutoSyncDetectedBalances,
+                    onOpenScanSms = { showScanAlertSheet = true },
+                    onOpenAddManualAccount = { showManualAccountSheet = true },
+                    onSyncChannelToWallet = onSyncDetectedChannelToWallet,
+                    onSyncAllToWallet = onSyncAllDetectedAccountsToWallet,
+                    onDeleteAccount = onDeleteDetectedAccount
+                )
+            }
+
             // Wallet Channels Strip
             item(key = "wallet_channels") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1443,6 +1482,30 @@ fun WalletScreen(
                 pendingDeleteTxn = null
             },
             onDismiss = { pendingDeleteTxn = null }
+        )
+    }
+
+    if (showScanAlertSheet) {
+        ScanAccountAlertSheet(
+            currency = currency,
+            language = language,
+            onDismiss = { showScanAlertSheet = false },
+            onSaveAlerts = { rawText, alsoSync ->
+                onScanAccountAlerts(rawText, alsoSync)
+                showScanAlertSheet = false
+            }
+        )
+    }
+
+    if (showManualAccountSheet) {
+        ManualAccountBalanceSheet(
+            currency = currency,
+            language = language,
+            onDismiss = { showManualAccountSheet = false },
+            onSave = { providerKey, displayName, kind, walletChannel, balance, accountHint, alsoSync ->
+                onSaveManualDetectedAccount(providerKey, displayName, kind, walletChannel, balance, accountHint, alsoSync)
+                showManualAccountSheet = false
+            }
         )
     }
 }

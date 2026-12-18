@@ -1,5 +1,6 @@
 package tz.mengidata.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import tz.mengidata.app.system.LocalDevicePerformance
@@ -103,6 +104,7 @@ import tz.mengidata.app.data.db.InvoiceWithItems
 import tz.mengidata.app.data.db.SavedPublicPdf
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
+import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
@@ -119,6 +121,8 @@ import tz.mengidata.app.ui.components.OneUiFloatingFab
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiSheetShape
+import tz.mengidata.app.ui.components.PastMonthSelectorRow
+import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.ReUiButtonShape
 import tz.mengidata.app.ui.components.ReUiSheetDragHandle
@@ -128,6 +132,7 @@ import tz.mengidata.app.ui.components.UniqueHandleStatusBar
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.heroDashboardBrush
+import tz.mengidata.app.viewmodel.PastMonthSummary
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -135,6 +140,11 @@ import java.util.Locale
 fun InvoicesScreen(
     invoices: List<InvoiceWithItems>,
     knownParties: List<PartySummary> = emptyList(),
+    selectedPeriod: PeriodFilter = PeriodFilter.MONTH,
+    selectedPastMonthKey: String = FormatUtils.previousMonthKey(),
+    completedPastMonths: List<PastMonthSummary> = emptyList(),
+    onSelectPeriod: (PeriodFilter) -> Unit = {},
+    onSelectPastMonth: (String) -> Unit = {},
     settings: BusinessSettingsEntity,
     language: AppLanguage,
     generateNextNumber: suspend () -> String,
@@ -171,14 +181,43 @@ fun InvoicesScreen(
     var showSavedPdfsSheet by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
-    val overdueCount = remember(invoices) { invoices.count { it.isOverdue } }
-    val dueCount = remember(invoices) { invoices.count { !it.isDraft && !it.isPaid } }
-    val paidCount = remember(invoices) { invoices.count { it.isPaid } }
-    val draftCount = remember(invoices) { invoices.count { it.isDraft } }
+    val resolvedPastMonthKey = remember(selectedPastMonthKey) {
+        FormatUtils.resolvePastMonthKey(selectedPastMonthKey)
+    }
+    val effectivePastMonths = remember(completedPastMonths, invoices, language, selectedPeriod) {
+        if (completedPastMonths.isNotEmpty()) {
+            completedPastMonths
+        } else {
+            val invDates = invoices.map { it.invoice.issueDate.ifBlank { it.invoice.createdAt.take(10) } }
+            val counts = invDates.groupingBy { FormatUtils.monthKey(it) }.eachCount()
+            FormatUtils.completedPastMonthKeys(invDates, minMonths = 12).map { key ->
+                PastMonthSummary(
+                    monthKey = key,
+                    label = FormatUtils.monthYearLabel(key, language),
+                    transactionCount = counts[key] ?: 0
+                )
+            }
+        }
+    }
+    val periodInvoices = remember(invoices, selectedPeriod, resolvedPastMonthKey) {
+        if (selectedPeriod == PeriodFilter.ALL) {
+            invoices
+        } else {
+            invoices.filter { inv ->
+                val invDate = inv.invoice.issueDate.ifBlank { inv.invoice.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(invDate, selectedPeriod, resolvedPastMonthKey)
+            }
+        }
+    }
 
-    val filtered = remember(invoices, filter, search) {
+    val overdueCount = remember(periodInvoices) { periodInvoices.count { it.isOverdue } }
+    val dueCount = remember(periodInvoices) { periodInvoices.count { !it.isDraft && !it.isPaid } }
+    val paidCount = remember(periodInvoices) { periodInvoices.count { it.isPaid } }
+    val draftCount = remember(periodInvoices) { periodInvoices.count { it.isDraft } }
+
+    val filtered = remember(periodInvoices, filter, search) {
         val q = search.trim().lowercase(Locale.ROOT)
-        invoices.filter { inv ->
+        periodInvoices.filter { inv ->
             val filterOk = when (filter) {
                 "due" -> !inv.isDraft && !inv.isPaid
                 "overdue" -> inv.isOverdue
@@ -194,12 +233,12 @@ fun InvoicesScreen(
         }
     }
 
-    val totalReceived = remember(invoices) { invoices.filter { !it.isDraft }.sumOf { it.invoice.amountPaid } }
-    val totalReceivables = remember(invoices) { invoices.filter { !it.isDraft }.sumOf { it.balance } }
-    val totalLabourBilled = remember(invoices) { invoices.filter { !it.isDraft }.sumOf { it.labourSplit.netLabourTotal } }
-    val totalMaterialBilled = remember(invoices) { invoices.filter { !it.isDraft }.sumOf { it.labourSplit.netMaterialTotal } }
-    val totalLabourCollected = remember(invoices) {
-        invoices.filter { !it.isDraft && it.labourSplit.hasLabourItems }.sumOf {
+    val totalReceived = remember(periodInvoices) { periodInvoices.filter { !it.isDraft }.sumOf { it.invoice.amountPaid } }
+    val totalReceivables = remember(periodInvoices) { periodInvoices.filter { !it.isDraft }.sumOf { it.balance } }
+    val totalLabourBilled = remember(periodInvoices) { periodInvoices.filter { !it.isDraft }.sumOf { it.labourSplit.netLabourTotal } }
+    val totalMaterialBilled = remember(periodInvoices) { periodInvoices.filter { !it.isDraft }.sumOf { it.labourSplit.netMaterialTotal } }
+    val totalLabourCollected = remember(periodInvoices) {
+        periodInvoices.filter { !it.isDraft && it.labourSplit.hasLabourItems }.sumOf {
             val sp = it.labourSplit
             if (sp.hasBothMaterialAndLabour) sp.recognizedIncomeAmountPaid else it.invoice.amountPaid.coerceAtMost(sp.netLabourTotal)
         }
@@ -220,6 +259,22 @@ fun InvoicesScreen(
                 OneUiScreenHeader(
                     title = tr(language, "Ankara", "Invoices")
                 )
+                Spacer(Modifier.height(10.dp))
+                PeriodSelectorRow(
+                    selected = selectedPeriod,
+                    language = language,
+                    onSelect = onSelectPeriod
+                )
+                AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
+                    Column {
+                        Spacer(Modifier.height(8.dp))
+                        PastMonthSelectorRow(
+                            months = effectivePastMonths,
+                            selectedMonthKey = resolvedPastMonthKey,
+                            onSelectMonth = onSelectPastMonth
+                        )
+                    }
+                }
             }
 
             item(key = "summary") {
