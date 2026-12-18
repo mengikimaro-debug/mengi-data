@@ -1714,6 +1714,7 @@ class FinanceRepository(
             val linkedId = found.linkedId?.takeIf { it.isNotBlank() }
 
             // Collect all paired legs for WALLET_TRANSFER_SOURCE (Cash-Out, Wallet Transfer, Depends Transfer)
+            // or system-wallet shortfall cover transfers created alongside a WDR- wallet withdrawal
             if (found.source == AutoAccountingEngine.WALLET_TRANSFER_SOURCE) {
                 if (linkedId != null) {
                     txnDao.getById(linkedId)?.let { pairedLeg ->
@@ -1731,6 +1732,14 @@ class FinanceRepository(
                             )
                 }.forEach { sibling ->
                     toDelete[sibling.id] = sibling
+                }
+            } else if (found.source == AutoAccountingEngine.WALLET_SOURCE && found.reference.startsWith("WDR-")) {
+                allTxns.filter { candidate ->
+                    candidate.id != found.id &&
+                        candidate.source == AutoAccountingEngine.WALLET_TRANSFER_SOURCE &&
+                        candidate.reference == found.reference
+                }.forEach { coverLeg ->
+                    toDelete[coverLeg.id] = coverLeg
                 }
             }
 
@@ -1931,6 +1940,196 @@ class FinanceRepository(
                 linkedTxnId = null
             )
         } ?: return null
+        scheduleAutoBackup()
+        return saved
+    }
+
+    data class WalletWithdrawalResult(
+        val expenseTxn: TransactionEntity,
+        val appliedFee: Double,
+        val coveredFromSystemAmount: Double = 0.0,
+        val coveredFromChannels: List<String> = emptyList()
+    )
+
+    /**
+     * When a user withdraws from a specific channel whose balance is below [neededTotal],
+     * pulls the shortfall from other positive liquid channels in the System Wallet via
+     * paired WALLET_TRANSFER_SOURCE legs (zero inflation of real Money In / Money Out).
+     */
+    private suspend fun coverChannelShortfallLocked(
+        targetChannel: String,
+        neededTotal: Double,
+        cleanDate: String,
+        sharedRef: String,
+        nowTs: String
+    ): Pair<Double, List<String>> {
+        val allTxns = txnDao.getAll()
+        val snapshot = tz.mengidata.app.data.accounting.WalletEngine.computeSnapshot(allTxns, emptyList())
+        val currentChannelBal = snapshot.channels
+            .firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, targetChannel) }
+            ?.balance ?: 0.0
+        var remaining = FinancialMathEngine.subtractMoney(neededTotal, currentChannelBal.coerceAtLeast(0.0))
+        if (remaining <= 0.005) return 0.0 to emptyList()
+
+        val donors = snapshot.channels
+            .filter { !FormatUtils.samePaymentMethod(it.channelKey, targetChannel) && it.balance > 0.005 }
+            .sortedByDescending { it.balance }
+
+        var totalCovered = 0.0
+        val coveredChannels = mutableListOf<String>()
+        for (donor in donors) {
+            if (remaining <= 0.005) break
+            val pull = FinancialMathEngine.safeMoney(minOf(remaining, donor.balance))
+            if (pull <= 0.005) continue
+            val outId = "txn_cov_out_${UUID.randomUUID()}"
+            val inId = "txn_cov_in_${UUID.randomUUID()}"
+            val desc = "Jaliza kutoka Wallet ya Mfumo (${donor.channelKey} → $targetChannel)"
+            txnDao.upsert(
+                TransactionEntity(
+                    id = outId,
+                    type = "expense",
+                    date = cleanDate,
+                    description = desc,
+                    party = targetChannel,
+                    category = "Uhamisho wa Wallet",
+                    amount = pull,
+                    method = donor.channelKey,
+                    reference = sharedRef,
+                    notes = "Ujumuishaji wa salio la Wallet ya Mfumo kukamilisha utoaji kwenye $targetChannel.",
+                    source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                    linkedId = inId,
+                    createdAt = nowTs
+                )
+            )
+            txnDao.upsert(
+                TransactionEntity(
+                    id = inId,
+                    type = "income",
+                    date = cleanDate,
+                    description = desc,
+                    party = donor.channelKey,
+                    category = "Uhamisho wa Wallet",
+                    amount = pull,
+                    method = targetChannel,
+                    reference = sharedRef,
+                    notes = "Salio limejumuishwa kutoka ${donor.channelKey} (Wallet ya Mfumo).",
+                    source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                    linkedId = outId,
+                    createdAt = nowTs
+                )
+            )
+            totalCovered = FinancialMathEngine.addMoney(totalCovered, pull)
+            coveredChannels += donor.channelKey
+            remaining = FinancialMathEngine.subtractMoney(remaining, pull)
+        }
+        return totalCovered to coveredChannels
+    }
+
+    /**
+     * Direct Real Money-Out Withdrawal from Wallet ("Toa Pesa Wallet"):
+     * Deducts real money from ANY chosen Wallet channel (including Taslimu, M-Pesa, Tigo Pesa,
+     * Airtel Money, Halopesa, Benki) AND reduces the System Wallet total, counting accurately in
+     * Real Money Out ("Kilichotoka Halisi") across Wallet, Dashboard, Ledger, Analytics, and Bills.
+     *
+     * When [coverFromSystemWallet] is true and the chosen channel does not hold enough balance on
+     * its own, automatically draws the remaining shortfall from other positive liquid accounts in
+     * the System Wallet via paired internal transfers (without inflating real Money In or Out).
+     */
+    suspend fun withdrawOutOfWallet(
+        amount: Double,
+        channel: String,
+        description: String,
+        party: String = "",
+        category: String = "Matumizi mengine",
+        date: String = FormatUtils.todayIso(),
+        feeAmount: Double? = null,
+        coverFromSystemWallet: Boolean = true
+    ): WalletWithdrawalResult? {
+        val safeAmount = SystemStabilityEngine.safeMoney(amount)
+        if (safeAmount <= 0.005) return null
+        val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
+        if (AutoAccountingEngine.isDependsMethod(normalizedChannel)) return null
+
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
+        val explicitFee = feeAmount?.let { SystemStabilityEngine.safeMoney(it) } ?: 0.0
+        val totalNeeded = FinancialMathEngine.addMoney(safeAmount, explicitFee)
+        val ref = "WDR-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}"
+        val nowTs = FormatUtils.nowIsoTimestamp()
+        var result: WalletWithdrawalResult? = null
+
+        db.withTransaction {
+            val (coveredAmt, coveredChannels) = if (coverFromSystemWallet) {
+                coverChannelShortfallLocked(
+                    targetChannel = normalizedChannel,
+                    neededTotal = totalNeeded,
+                    cleanDate = cleanDate,
+                    sharedRef = ref,
+                    nowTs = nowTs
+                )
+            } else {
+                0.0 to emptyList()
+            }
+
+            val allCategories = UniqueIdentityGuard.deduplicateCategories(categoryDao.getAll())
+            val rawDesc = description.trim().ifBlank { "Kutoa Pesa ($normalizedChannel)" }
+            val rawCat = category.trim()
+            val matchedOrRawCat = if (rawCat.isBlank() || rawCat.equals("Matumizi mengine", ignoreCase = true)) {
+                CategoryAnalyticsEngine.autoMatchCategoryForText(
+                    inputText = "$rawDesc ${party.trim()}".trim(),
+                    categories = allCategories,
+                    preferredType = "expense"
+                )?.category?.name ?: "Matumizi mengine"
+            } else {
+                rawCat
+            }
+            val finalCat = UniqueIdentityGuard.findCanonicalCategoryFor(
+                rawCategoryName = matchedOrRawCat,
+                canonicalCategories = allCategories,
+                preferredType = "expense"
+            )?.name ?: UniqueIdentityGuard.stripTrailingCloneNumber(matchedOrRawCat).ifBlank { "Matumizi mengine" }
+
+            val coverNote = if (coveredAmt > 0.005 && coveredChannels.isNotEmpty()) {
+                " · Imejumuisha ${FormatUtils.formatMoney(coveredAmt, "TZS")} kutoka Wallet ya Mfumo (${coveredChannels.joinToString(", ")})"
+            } else {
+                ""
+            }
+            val expenseTxn = TransactionEntity(
+                id = "txn_${UUID.randomUUID()}",
+                type = "expense",
+                date = cleanDate,
+                description = rawDesc,
+                party = party.trim(),
+                category = finalCat,
+                amount = safeAmount,
+                method = normalizedChannel,
+                reference = ref,
+                notes = "Pesa imetolewa moja kwa moja kwenye Wallet ($normalizedChannel).$coverNote",
+                source = AutoAccountingEngine.WALLET_SOURCE,
+                linkedId = null,
+                createdAt = nowTs
+            )
+            txnDao.upsert(expenseTxn)
+
+            var appliedFee = 0.0
+            if (explicitFee > 0.005) {
+                appliedFee = explicitFee
+                insertNetworkFeeLocked(
+                    feeAmount = explicitFee,
+                    channel = normalizedChannel,
+                    contextLabel = expenseTxn.description,
+                    date = cleanDate,
+                    linkedTxnId = expenseTxn.id
+                )
+            }
+
+            result = WalletWithdrawalResult(
+                expenseTxn = expenseTxn,
+                appliedFee = appliedFee,
+                coveredFromSystemAmount = coveredAmt,
+                coveredFromChannels = coveredChannels
+            )
+        }
+        val saved = result ?: return null
         scheduleAutoBackup()
         return saved
     }

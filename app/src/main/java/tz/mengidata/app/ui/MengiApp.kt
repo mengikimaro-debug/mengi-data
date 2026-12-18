@@ -849,6 +849,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                     settings = settings,
                     zeroLossLedger = drawerLedger,
                     walletBalance = drawerWallet.totalBalance,
+                    walletRealIn = drawerWallet.realMoneyIn,
+                    walletRealOut = drawerWallet.realMoneyOut,
+                    dependsBalance = drawerWallet.dependsBalance,
+                    totalCashWithDepends = drawerWallet.totalCashWithDepends,
                     language = language,
                     updateState = drawerUpdateState,
                     privacyMaskEnabled = privacyMaskEnabled,
@@ -1437,6 +1441,17 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             privacyMaskEnabled = privacyMaskEnabled,
                                             onDepositToWallet = { amt, ch, desc, party ->
                                                 viewModel.depositToWallet(amt, ch, desc, party)
+                                            },
+                                            onWithdrawOutOfWallet = { amt, ch, desc, party, cat, fee, coverFromSystem ->
+                                                viewModel.withdrawOutOfWallet(
+                                                    amount = amt,
+                                                    channel = ch,
+                                                    description = desc,
+                                                    party = party,
+                                                    category = cat,
+                                                    feeAmount = fee,
+                                                    coverFromSystemWallet = coverFromSystem
+                                                )
                                             },
                                             onWithdrawFromWallet = { amt, ch, desc, party, cat, fee ->
                                                 viewModel.withdrawFromWallet(amt, ch, desc, party, category = cat, feeAmount = fee)

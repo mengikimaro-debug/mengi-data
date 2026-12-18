@@ -137,97 +137,43 @@ fun PendingTransactionsSummaryCard(
     val incomingAccent = Color(0xFF7FD9B3)
     val outgoingAccent = Color(0xFFF49AA8)
 
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = colors.heroStart,
-        border = BorderStroke(1.dp, colors.heroBorder),
-        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("pending_txns_summary_card")
+    HeroDashboardCard(
+        contentPadding = 18.dp,
+        contentSpacing = 14.dp,
+        modifier = modifier.testTag("pending_txns_summary_card")
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(heroDashboardBrush(colors))
-        ) {
-            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Header Row
+                // Header Row: Unified Executive Eyebrow + Status Capsule
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    HeroDashboardEyebrow(
+                        icon = Icons.Rounded.Schedule,
+                        text = tr(language, "MIAMALA INAYOSUBIRI", "PENDING TRANSACTIONS"),
+                        subtitle = tr(
+                            language,
+                            "Salio Linalosubiri Kukamilika",
+                            "Total Remaining Balance"
+                        ),
+                        iconTint = if (overdueCount > 0) Color(0xFFFF96A8) else Color(0xFFFFA8B8),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(heroTileBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Schedule,
-                                contentDescription = null,
-                                tint = if (overdueCount > 0) Color(0xFFC88484) else heroInkPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = tr(language, "Miamala Inayosubiri", "Pending Transactions"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = heroInkPrimary
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Salio Linalosubiri Kukamilika",
-                                    "Total Remaining Balance"
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = heroInkSecondary
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = if (overdueCount > 0) Color(0xFF2B1C1D) else Color.White.copy(alpha = 0.10f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (overdueCount > 0) Color(0xFFC88484).copy(alpha = 0.45f) else heroTileBorder
-                        )
-                    ) {
-                        Text(
-                            text = if (overdueCount > 0) {
-                                tr(language, "$overdueCount Zimechelewa", "$overdueCount Overdue")
-                            } else {
-                                tr(language, "$openCount Wazi", "$openCount Open")
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = heroInkPrimary,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
-                        )
-                    }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    HeroStatusCapsule(
+                        text = if (overdueCount > 0) {
+                            tr(language, "$overdueCount Zimechelewa", "$overdueCount Overdue")
+                        } else {
+                            tr(language, "$openCount Wazi", "$openCount Open")
+                        },
+                        highlighted = overdueCount > 0
+                    )
                 }
 
                 // Big Crisp Total Remaining Headline
                 Text(
                     text = FormatUtils.formatMoney(totalRemainingAll, currency),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = heroInkPrimary,
                     maxLines = 1,
@@ -440,8 +386,6 @@ fun PendingTransactionsSummaryCard(
                         }
                     }
                 }
-            }
-        }
     }
 }
 

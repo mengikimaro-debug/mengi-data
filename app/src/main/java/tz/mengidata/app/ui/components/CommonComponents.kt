@@ -54,6 +54,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -96,6 +97,8 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.LocalMengiThemeState
+import tz.mengidata.app.ui.theme.heroDashboardBorderBrush
+import tz.mengidata.app.ui.theme.heroDashboardBrush
 import tz.mengidata.app.viewmodel.PastMonthSummary
 import kotlin.math.PI
 import kotlin.math.sin
@@ -1149,28 +1152,231 @@ fun ConfirmActionDialog(
 }
 
 /**
- * Matte Architectural Hero Backdrop (ultra-subtle flat hairline rings, zero radial glow).
+ * Sculpted Executive Hero Backdrop (70% Smoke Grey + 30% Cherry Red architectural depth):
+ * Soft ambient corner sheen, subtle brushed-metal top edge highlight, and precision geometric arcs.
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
 fun HeroArchitecturalBackdrop(
     modifier: Modifier = Modifier,
-    ringColor: Color = Color.White.copy(alpha = 0.04f),
-    accentTint: Color = Color.Transparent
+    ringColor: Color = Color.White.copy(alpha = 0.055f),
+    accentTint: Color = Color(0xFFD62249)
 ) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         if (!w.isFinite() || !h.isFinite() || w <= 2f || h <= 2f) return@Canvas
-        val topRight = Offset(w * 0.92f, h * 0.16f)
-        val baseRadius = minOf(w, h) * 0.45f
-        listOf(0.60f, 0.95f, 1.32f).forEach { factor ->
+
+        // 1. Subtle brushed cool-smoke sheen in top-left for physical card dimension
+        val topLeftRadius = maxOf(w, h) * 0.72f
+        drawRect(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.00f to Color.White.copy(alpha = 0.065f),
+                    0.55f to Color.White.copy(alpha = 0.015f),
+                    1.00f to Color.Transparent
+                ),
+                center = Offset(w * 0.10f, h * 0.06f),
+                radius = topLeftRadius
+            )
+        )
+
+        // 2. Sculpted 30% Cherry Red satin ambient sweep anchored in bottom-right corner
+        val cherryRadius = maxOf(w, h) * 0.78f
+        drawRect(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.00f to accentTint.copy(alpha = 0.26f),
+                    0.48f to accentTint.copy(alpha = 0.09f),
+                    1.00f to Color.Transparent
+                ),
+                center = Offset(w * 0.96f, h * 0.90f),
+                radius = cherryRadius
+            )
+        )
+
+        // 3. Precision architectural concentric rings in upper-right corner
+        val topRight = Offset(w * 0.94f, h * 0.12f)
+        val baseRadius = minOf(w, h) * 0.44f
+        listOf(0.56f, 0.92f, 1.30f).forEachIndexed { idx, factor ->
             drawCircle(
-                color = ringColor,
+                color = ringColor.copy(alpha = ringColor.alpha * (1f - idx * 0.22f)),
                 radius = baseRadius * factor,
                 center = topRight,
                 style = Stroke(width = 1.dp.toPx())
             )
+        }
+
+        // 4. Subtle diagonal architectural rib accentuating the 70/30 Smoke-Cherry composition
+        drawLine(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.06f),
+                    Color.Transparent
+                ),
+                start = Offset(w * 0.56f, 0f),
+                end = Offset(w * 0.96f, h)
+            ),
+            start = Offset(w * 0.56f, 0f),
+            end = Offset(w * 0.96f, h),
+            strokeWidth = 1.dp.toPx()
+        )
+
+        // 5. Crisp top-edge metallic specular hairline
+        drawLine(
+            brush = Brush.horizontalGradient(
+                colorStops = arrayOf(
+                    0.00f to Color.Transparent,
+                    0.22f to Color.White.copy(alpha = 0.16f),
+                    0.72f to Color.White.copy(alpha = 0.08f),
+                    1.00f to Color.Transparent
+                )
+            ),
+            start = Offset(0f, 1.dp.toPx()),
+            end = Offset(w, 1.dp.toPx()),
+            strokeWidth = 1.dp.toPx()
+        )
+    }
+}
+
+/**
+ * Unified Executive Dashboard Card Shell (70% Smoke Grey + 30% Cherry Red with metallic bevel border).
+ */
+@Composable
+fun HeroDashboardCard(
+    modifier: Modifier = Modifier,
+    contentPadding: Dp = 20.dp,
+    contentSpacing: Dp = 14.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = LocalMengiColors.current
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = colors.heroStart,
+        border = BorderStroke(1.2.dp, heroDashboardBorderBrush(colors)),
+        shadowElevation = if (colors.isDark) 4.dp else 8.dp,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(heroDashboardBrush(colors))
+        ) {
+            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(contentSpacing),
+                content = content
+            )
+        }
+    }
+}
+
+/**
+ * Unified Executive Eyebrow Badge for all Dashboards (crisp smoked icon badge + tracked label).
+ */
+@Composable
+fun HeroDashboardEyebrow(
+    icon: ImageVector,
+    text: String,
+    modifier: Modifier = Modifier,
+    iconTint: Color = Color(0xFFFFA8B8),
+    subtitle: String? = null
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = Color.White.copy(alpha = 0.10f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+            modifier = Modifier.size(30.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 0.75.sp
+                ),
+                fontWeight = FontWeight.ExtraBold,
+                color = Color(0xFFF0ECF2),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFD2CED8),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Unified Frosted-Smoke / Cherry Status Capsule for all Dashboard Hero Headers (consistent in Light & Dark mode).
+ */
+@Composable
+fun HeroStatusCapsule(
+    text: String,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    onClick: (() -> Unit)? = null
+) {
+    val bg = if (highlighted) Color(0xFFB51F42) else Color.White.copy(alpha = 0.12f)
+    val borderColor = if (highlighted) Color(0xFFFF9EB2).copy(alpha = 0.45f) else Color.White.copy(alpha = 0.22f)
+    val content: @Composable () -> Unit = {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+        )
+    }
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = bg,
+            border = BorderStroke(1.dp, borderColor),
+            modifier = modifier
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 32.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                content()
+            }
+        }
+    } else {
+        Surface(
+            shape = CircleShape,
+            color = bg,
+            border = BorderStroke(1.dp, borderColor),
+            modifier = modifier
+        ) {
+            content()
         }
     }
 }

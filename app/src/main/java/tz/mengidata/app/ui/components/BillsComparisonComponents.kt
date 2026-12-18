@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -85,9 +86,8 @@ fun BillsComparisonOverviewCard(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalMengiColors.current
-    val cherryAccent = Color(0xFFD93B58)
-    val cherryPillBg = Color(0xFF8C1D35)
-    val smokeSilver = Color(0xFFC8C8D2)
+    val cherryAccent = Color(0xFFEF5370)
+    val smokeSilver = Color(0xFFD0D2DC)
 
     val householdPct = (summary.householdShare * 100f).roundToInt().coerceIn(0, 100)
     val personalPct = (100 - householdPct).coerceIn(0, 100)
@@ -148,57 +148,26 @@ fun BillsComparisonOverviewCard(
     val perf = LocalDevicePerformance.current
     val animationsActive = perf.animationScale > 0.01f
 
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = colors.heroStart,
-        border = BorderStroke(1.dp, colors.heroBorder),
-        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("bills_comparison_card")
+    HeroDashboardCard(
+        contentPadding = 18.dp,
+        contentSpacing = 12.dp,
+        modifier = modifier.testTag("bills_comparison_card")
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(heroDashboardBrush(colors))
-        ) {
-            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Row 1: Clean Eyebrow + Compact Verdict Pill
+                // Row 1: Unified Executive Eyebrow + Frosted/Cherry Verdict Capsule
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    HeroDashboardEyebrow(
+                        icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                         text = tr(language, "BILI$monthSuffix", "BILLS$monthSuffix"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFFE6E0E4),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
-                    StatusPill(
+                    HeroStatusCapsule(
                         text = verdictChipText,
-                        containerColor = if (summary.higherOverall == HigherBillCategory.HOUSEHOLD) {
-                            cherryPillBg
-                        } else if (colors.isDark) {
-                            Color(0xFF2B1C22)
-                        } else {
-                            Color(0xFFFFFFFF)
-                        },
-                        contentColor = if (summary.higherOverall == HigherBillCategory.HOUSEHOLD || colors.isDark) {
-                            Color.White
-                        } else {
-                            Color(0xFF101216)
-                        },
+                        highlighted = summary.higherOverall == HigherBillCategory.HOUSEHOLD,
                         modifier = Modifier.testTag("bills_higher_verdict")
                     )
                 }
@@ -239,6 +208,40 @@ fun BillsComparisonOverviewCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    if (summary.combinedTotal > 0.005) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.heroTileBg,
+                            border = BorderStroke(1.dp, colors.heroTileBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${tr(language, "Zimetoka Wallet", "Paid (Out)")}: ${FormatUtils.formatCompactMoney(summary.paidTotal, currency)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFFFFFFF),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${tr(language, "Bado Kulipa", "Unpaid")}: ${FormatUtils.formatCompactMoney(summary.unpaidTotal, currency)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (summary.unpaidTotal > 0.005) Color(0xFFF49AA8) else Color(0xFFC8C8D4),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -308,7 +311,7 @@ fun BillsComparisonOverviewCard(
                                 .fillMaxWidth()
                                 .height(8.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF0E0E12)),
+                                .background(Color.Black.copy(alpha = 0.36f)),
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             if (animHouseholdShare > 0.005f) {
@@ -401,8 +404,6 @@ fun BillsComparisonOverviewCard(
                         )
                     }
                 }
-            }
-        }
     }
 }
 

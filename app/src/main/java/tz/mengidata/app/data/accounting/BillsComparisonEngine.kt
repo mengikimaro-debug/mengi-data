@@ -125,9 +125,15 @@ data class BillsComparisonSummary(
     val todayDifference: Double = 0.0,
     val householdDailyGroups: List<DailyBillGroup> = emptyList(),
     val personalDailyGroups: List<DailyBillGroup> = emptyList(),
-    val dueNowCount: Int = 0
+    val dueNowCount: Int = 0,
+    val householdPaidTotal: Double = 0.0,
+    val personalPaidTotal: Double = 0.0,
+    val householdUnpaidTotal: Double = 0.0,
+    val personalUnpaidTotal: Double = 0.0
 ) {
     val combinedTotal: Double get() = FinancialMathEngine.addMoney(householdTotal, personalTotal)
+    val paidTotal: Double get() = FinancialMathEngine.addMoney(householdPaidTotal, personalPaidTotal)
+    val unpaidTotal: Double get() = FinancialMathEngine.addMoney(householdUnpaidTotal, personalUnpaidTotal)
 
     fun dailyGroupsFor(tab: BillCategoryTab): List<DailyBillGroup> =
         if (tab == BillCategoryTab.HOUSEHOLD) householdDailyGroups else personalDailyGroups
@@ -288,6 +294,10 @@ object BillsComparisonEngine {
 
         val householdTotal = FinancialMathEngine.sumMoneyOf(householdEntries) { it.amount }
         val personalTotal = FinancialMathEngine.sumMoneyOf(personalEntries) { it.amount }
+        val householdPaidTotal = FinancialMathEngine.sumMoneyOf(householdEntries.filter { it.isPaid }) { it.amount }
+        val personalPaidTotal = FinancialMathEngine.sumMoneyOf(personalEntries.filter { it.isPaid }) { it.amount }
+        val householdUnpaidTotal = FinancialMathEngine.sumMoneyOf(householdEntries.filter { !it.isPaid }) { it.amount }
+        val personalUnpaidTotal = FinancialMathEngine.sumMoneyOf(personalEntries.filter { !it.isPaid }) { it.amount }
         val householdTodayTotal = householdDayTotals[todayIso] ?: 0.0
         val personalTodayTotal = personalDayTotals[todayIso] ?: 0.0
 
@@ -339,7 +349,11 @@ object BillsComparisonEngine {
             todayDifference = abs(FinancialMathEngine.subtractMoney(householdTodayTotal, personalTodayTotal)),
             householdDailyGroups = householdDailyGroups,
             personalDailyGroups = personalDailyGroups,
-            dueNowCount = dueNowCount
+            dueNowCount = dueNowCount,
+            householdPaidTotal = householdPaidTotal,
+            personalPaidTotal = personalPaidTotal,
+            householdUnpaidTotal = householdUnpaidTotal,
+            personalUnpaidTotal = personalUnpaidTotal
         )
     }
 

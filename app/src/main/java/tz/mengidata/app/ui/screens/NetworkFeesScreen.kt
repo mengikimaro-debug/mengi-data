@@ -81,7 +81,9 @@ import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
-import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
+import tz.mengidata.app.ui.components.HeroDashboardCard
+import tz.mengidata.app.ui.components.HeroDashboardEyebrow
+import tz.mengidata.app.ui.components.HeroStatusCapsule
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
@@ -200,67 +202,31 @@ fun NetworkFeesScreen(
             // Matte Hero Summary Card
             item(key = "fees_hero") {
                 PremiumReveal(delayMillis = 0) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = colors.heroStart,
-                        border = BorderStroke(1.dp, colors.heroBorder),
-                        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("network_fees_hero_card")
+                    HeroDashboardCard(
+                        contentPadding = 20.dp,
+                        contentSpacing = 14.dp,
+                        modifier = Modifier.testTag("network_fees_hero_card")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(heroDashboardBrush(colors))
-                        ) {
-                            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = Color(0xFF3A1B23),
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Percent,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFFFFD6DF),
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = if (selectedPeriod == PeriodFilter.ALL) {
-                                                tr(language, "MAKATO HADI SASA", "FEES DEDUCTED SO FAR")
-                                            } else {
-                                                tr(language, "MAKATO KWA KIPINDI", "PERIOD FEES")
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFFE6E0E4)
-                                        )
-                                    }
-                                    StatusPill(
+                                    HeroDashboardEyebrow(
+                                        icon = Icons.Rounded.Percent,
+                                        text = if (selectedPeriod == PeriodFilter.ALL) {
+                                            tr(language, "MAKATO HADI SASA", "FEES DEDUCTED SO FAR")
+                                        } else {
+                                            tr(language, "MAKATO KWA KIPINDI", "PERIOD FEES")
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    HeroStatusCapsule(
                                         text = tr(
                                             language,
                                             "${summary.totalCount} makato",
                                             "${summary.totalCount} fees"
-                                        ),
-                                        containerColor = if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
+                                        )
                                     )
                                 }
 
@@ -280,15 +246,38 @@ fun NetworkFeesScreen(
                                 }
 
                                 if (!privacyMaskEnabled) {
-                                    Text(
-                                        text = tr(
-                                            language,
-                                            "Mwezi Huu: ${FormatUtils.formatCompactMoney(summary.thisMonthTotal, currency)} · Leo: ${FormatUtils.formatCompactMoney(summary.todayTotal, currency)}",
-                                            "This Month: ${FormatUtils.formatCompactMoney(summary.thisMonthTotal, currency)} · Today: ${FormatUtils.formatCompactMoney(summary.todayTotal, currency)}"
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color(0xFFDCD6DC)
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = colors.heroTileBg,
+                                        border = BorderStroke(1.dp, colors.heroTileBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${tr(language, "Mwezi Huu", "This Month")}: ${FormatUtils.formatCompactMoney(summary.thisMonthTotal, currency)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFFFFFFF),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = "${tr(language, "Leo", "Today")}: ${FormatUtils.formatCompactMoney(summary.todayTotal, currency)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFFFB2C0),
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
                                 }
 
                                 Row(
@@ -342,8 +331,6 @@ fun NetworkFeesScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            }
-                        }
                     }
                 }
             }

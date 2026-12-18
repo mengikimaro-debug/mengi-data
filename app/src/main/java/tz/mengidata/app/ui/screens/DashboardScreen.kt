@@ -74,6 +74,9 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.BusinessHealthScoreCard
 import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
+import tz.mengidata.app.ui.components.HeroDashboardCard
+import tz.mengidata.app.ui.components.HeroDashboardEyebrow
+import tz.mengidata.app.ui.components.HeroStatusCapsule
 import tz.mengidata.app.ui.components.HighBillTodayAlertBanner
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiScreenHeader
@@ -212,52 +215,35 @@ fun DashboardScreen(
                 }
             }
 
-            // Matte Android 17 Bento Hero Balance Card (Zero Green / Zero Glow / Zero Glare)
+            // Executive 70% Smoke Grey + 30% Cherry Red Dashboard Hero Card
             item(key = "hero_balance") {
                 PremiumReveal(delayMillis = 0) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = colors.heroStart,
-                        border = BorderStroke(1.dp, colors.heroBorder),
-                        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("dashboard_hero_card")
+                    HeroDashboardCard(
+                        contentPadding = 20.dp,
+                        contentSpacing = 14.dp,
+                        modifier = Modifier.testTag("dashboard_hero_card")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(heroDashboardBrush(colors))
-                        ) {
-                            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-                            Column(
-                                modifier = Modifier.padding(22.dp),
-                                verticalArrangement = Arrangement.spacedBy(15.dp)
-                            ) {
                                 // Top Hero Status Header
                                 val isAllTimeView = selectedPeriod == PeriodFilter.ALL
-                                val heroDisplayAmount = if (isAllTimeView) walletSnapshot.totalBalance else metrics.netProfit
+                                val heroDisplayAmount = if (isAllTimeView) walletSnapshot.totalBalance else metrics.periodRealNet
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
+                                    HeroDashboardEyebrow(
+                                        icon = Icons.Rounded.AccountBalanceWallet,
                                         text = if (isAllTimeView) {
-                                            tr(language, "SALIO LA WALLET (KIMEBAKI)", "WALLET BALANCE (REMAINING)")
+                                            tr(language, "SALIO LA WALLET (MFUMO)", "SYSTEM WALLET BALANCE")
                                         } else {
-                                            tr(language, "BAKI LA KIPINDI", "PERIOD NET")
+                                            tr(language, "BAKI HALISI LA KIPINDI", "PERIOD REAL NET")
                                         },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFFDCDCE4)
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    StatusPill(
+                                    HeroStatusCapsule(
                                         text = metrics.activePeriodLabel.ifBlank {
                                             FormatUtils.periodDisplayLabel(selectedPeriod, language, selectedPastMonthKey)
-                                        },
-                                        containerColor = if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
+                                        }
                                     )
                                 }
 
@@ -289,50 +275,95 @@ fun DashboardScreen(
                                                     .fillMaxWidth()
                                                     .testTag("dashboard_hero_wallet_sync_pill")
                                             ) {
-                                                Row(
+                                                Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
                                                     Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.AccountBalanceWallet,
-                                                            contentDescription = null,
-                                                            tint = Color(0xFFD4D4DC),
-                                                            modifier = Modifier.size(15.dp)
-                                                        )
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.AccountBalanceWallet,
+                                                                contentDescription = null,
+                                                                tint = Color(0xFFD4D4DC),
+                                                                modifier = Modifier.size(15.dp)
+                                                            )
+                                                            Text(
+                                                                text = tr(language, "Salio la Wallet (Jumla)", "Wallet Balance (Total)"),
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color(0xFFDCDCE4)
+                                                            )
+                                                        }
                                                         Text(
-                                                            text = tr(language, "Salio la Wallet (Jumla)", "Wallet Balance (Total)"),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFFDCDCE4)
+                                                            text = FormatUtils.formatMoney(walletSnapshot.totalBalance, currency),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = if (walletSnapshot.totalBalance < 0.0) Color(0xFFF49AA8) else Color(0xFFFFFFFF),
+                                                            maxLines = 1
                                                         )
                                                     }
-                                                    Text(
-                                                        text = FormatUtils.formatMoney(walletSnapshot.totalBalance, currency),
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = if (walletSnapshot.totalBalance < 0.0) Color(0xFFF49AA8) else Color(0xFFFFFFFF),
-                                                        maxLines = 1
-                                                    )
+                                                    val periodNotes = buildList {
+                                                        if (kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005) {
+                                                            add(
+                                                                tr(language, "Na Depends: ", "Incl. Depends: ") +
+                                                                    FormatUtils.formatCompactMoney(walletSnapshot.totalCashWithDepends, currency)
+                                                            )
+                                                        }
+                                                        if (metrics.periodSavingsOutflow > 0.005 || metrics.periodSavingsWithdrawals > 0.005) {
+                                                            add(
+                                                                tr(language, "Baada ya Akiba: ", "After Savings: ") +
+                                                                    FormatUtils.formatCompactMoney(metrics.netProfit, currency)
+                                                            )
+                                                        }
+                                                        if (metrics.periodTransfersCount > 0) {
+                                                            add(
+                                                                tr(language, "Uhamisho: ", "Transfers: ") +
+                                                                    FormatUtils.formatCompactMoney(metrics.periodTransfersVolume, currency)
+                                                            )
+                                                        }
+                                                        if (kotlin.math.abs(metrics.periodBalanceSyncNet) > 0.005) {
+                                                            val sign = if (metrics.periodBalanceSyncNet >= 0.0) "+" else ""
+                                                            add("Sync: $sign${FormatUtils.formatCompactMoney(metrics.periodBalanceSyncNet, currency)}")
+                                                        }
+                                                    }
+                                                    if (periodNotes.isNotEmpty()) {
+                                                        Text(
+                                                            text = periodNotes.joinToString("  ·  "),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = Color(0xFFC8C8D4),
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
                                                 }
                                             }
                                         } else if (
+                                            walletSnapshot.realMoneyIn > 0.005 ||
+                                            walletSnapshot.realMoneyOut > 0.005 ||
                                             kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005 ||
                                             kotlin.math.abs(walletSnapshot.balanceSyncNetAdjustment) > 0.005 ||
                                             kotlin.math.abs(walletSnapshot.unpairedTransferDelta) > 0.005
                                         ) {
                                             val syncParts = buildList {
                                                 add(
-                                                    "In − Out: " + FormatUtils.formatCompactMoney(walletSnapshot.operatingNetBalance, currency)
+                                                    tr(language, "Baki Halisi (In − Out): ", "Real Net (In − Out): ") +
+                                                        FormatUtils.formatCompactMoney(walletSnapshot.realNetOperatingBalance, currency)
                                                 )
                                                 if (kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005) {
-                                                    add("Depends: ${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}")
+                                                    add(
+                                                        tr(language, "Na Depends: ", "Incl. Depends: ") +
+                                                            FormatUtils.formatCompactMoney(walletSnapshot.totalCashWithDepends, currency)
+                                                    )
                                                 }
                                                 if (kotlin.math.abs(walletSnapshot.balanceSyncNetAdjustment) > 0.005) {
                                                     val sign = if (walletSnapshot.balanceSyncNetAdjustment >= 0.0) "+" else ""
@@ -362,9 +393,16 @@ fun DashboardScreen(
                                     }
                                 }
 
-                                // Animated Matte 4-Segment Cashflow Proportion Track
-                                val flowBase = (metrics.periodIncome.coerceAtLeast(metrics.periodTotalOutflow)).coerceAtLeast(1.0)
-                                val personalTarget = ((metrics.periodExpense / flowBase).toFloat()).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f }
+                                // Animated Matte 4-Segment Cashflow Proportion Track (aligned with Real Operating Flow)
+                                val combinedTrackedOut = tz.mengidata.app.data.accounting.FinancialMathEngine.addMoney(
+                                    metrics.periodRealOutflow,
+                                    metrics.periodSavingsOutflow
+                                )
+                                val flowBase = (metrics.periodOperatingIncome.coerceAtLeast(combinedTrackedOut)).coerceAtLeast(1.0)
+                                val nonHouseholdRealOut = tz.mengidata.app.data.accounting.FinancialMathEngine
+                                    .subtractMoney(metrics.periodRealOutflow, metrics.periodHouseholdBills)
+                                    .coerceAtLeast(0.0)
+                                val personalTarget = ((nonHouseholdRealOut / flowBase).toFloat()).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f }
                                 val householdMax = (1f - personalTarget).coerceAtLeast(0f)
                                 val householdTarget = ((metrics.periodHouseholdBills / flowBase).toFloat()).let { if (it.isFinite()) it.coerceIn(0f, householdMax) else 0f }
                                 val savingsMax = (1f - personalTarget - householdTarget).coerceAtLeast(0f)
@@ -392,7 +430,7 @@ fun DashboardScreen(
                                 )
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color(0xFF1C1C20),
+                                    color = Color.Black.copy(alpha = 0.36f),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(8.dp)
@@ -407,7 +445,7 @@ fun DashboardScreen(
                                                     .weight(keptShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(colors.income)
+                                                    .background(Color(0xFF7FD9B3))
                                             )
                                         }
                                         if (personalShare > 0.01f) {
@@ -416,7 +454,7 @@ fun DashboardScreen(
                                                     .weight(personalShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(colors.expense)
+                                                    .background(Color(0xFFEF5370))
                                             )
                                         }
                                         if (householdShare > 0.01f) {
@@ -425,7 +463,7 @@ fun DashboardScreen(
                                                     .weight(householdShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFF8E8E96))
+                                                    .background(Color(0xFFA2A6B4))
                                             )
                                         }
                                         if (savingsShare > 0.01f) {
@@ -434,13 +472,13 @@ fun DashboardScreen(
                                                     .weight(savingsShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFFB5B5BE))
+                                                    .background(Color(0xFFE0E2EC))
                                             )
                                         }
                                     }
                                 }
 
-                                // Primary Exact Cashflow Pair: Kiliingia (In) vs Kimetumika (Total Spent) -> Kimebaki = In - Spent
+                                // Primary Real Cashflow Pair: Kiliingia Halisi vs Kimetumika Halisi (Savings shown separately)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -448,73 +486,126 @@ fun DashboardScreen(
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowDownward,
-                                        iconTint = colors.income,
-                                        iconBg = colors.incomeSoft,
+                                        iconTint = Color(0xFF7FD9B3),
+                                        iconBg = Color(0xFF112920),
                                         containerColor = colors.heroTileBg,
                                         borderColor = colors.heroTileBorder,
-                                        label = tr(language, "Kiliingia", "Money In"),
-                                        amount = metrics.periodIncome,
+                                        label = tr(language, "Kiliingia Halisi", "Real Money In"),
+                                        amount = metrics.periodOperatingIncome,
                                         currency = currency,
                                         masked = privacyMaskEnabled,
-                                        compact = false
+                                        compact = false,
+                                        subtitle = if (!privacyMaskEnabled && metrics.periodSavingsWithdrawals > 0.005) {
+                                            "${tr(language, "Toa Akiba", "From Savings")}: +${FormatUtils.formatCompactMoney(metrics.periodSavingsWithdrawals, currency)}"
+                                        } else null
                                     )
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowUpward,
-                                        iconTint = colors.expense,
-                                        iconBg = colors.expenseSoft,
+                                        iconTint = Color(0xFFFF96A8),
+                                        iconBg = Color(0xFF34141D),
                                         containerColor = colors.heroTileBg,
                                         borderColor = colors.heroTileBorder,
-                                        label = tr(language, "Kimetumika", "Total Spent"),
-                                        amount = metrics.periodTotalOutflow,
+                                        label = tr(language, "Kimetumika Halisi", "Real Money Out"),
+                                        amount = metrics.periodRealOutflow,
                                         currency = currency,
                                         masked = privacyMaskEnabled,
-                                        compact = false
+                                        compact = false,
+                                        subtitle = if (!privacyMaskEnabled && metrics.periodSavingsOutflow > 0.005) {
+                                            "${tr(language, "Weka Akiba", "To Savings")}: ${FormatUtils.formatCompactMoney(metrics.periodSavingsOutflow, currency)}"
+                                        } else null
                                     )
                                 }
 
-                                // Exact Breakdown of Total Spent: Personal + Household + Savings == Total Spent
+                                // Exact Breakdown of Real Outflows + Savings & Real Net
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
                                     color = colors.heroTileBg,
                                     border = BorderStroke(1.dp, colors.heroTileBorder),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        HeroBreakdownCell(
-                                            modifier = Modifier.weight(1f),
-                                            label = tr(language, "Matumizi", "Personal"),
-                                            amount = metrics.periodExpense,
-                                            currency = currency,
-                                            masked = privacyMaskEnabled
-                                        )
-                                        HeroBreakdownCell(
-                                            modifier = Modifier.weight(1f),
-                                            label = tr(language, "Nyumbani", "Household"),
-                                            amount = metrics.periodHouseholdBills,
-                                            currency = currency,
-                                            masked = privacyMaskEnabled
-                                        )
-                                        HeroBreakdownCell(
-                                            modifier = Modifier.weight(1f),
-                                            label = tr(language, "Akiba", "Savings"),
-                                            amount = metrics.periodSavingsOutflow,
-                                            currency = currency,
-                                            masked = privacyMaskEnabled,
-                                            subtitle = if (!privacyMaskEnabled &&
-                                                metrics.totalSavings > 0.005 &&
-                                                kotlin.math.abs(metrics.totalSavings - metrics.periodSavingsOutflow) > 0.005
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            HeroBreakdownCell(
+                                                modifier = Modifier.weight(1f),
+                                                label = tr(language, "Matumizi", "Expenses"),
+                                                amount = tz.mengidata.app.data.accounting.FinancialMathEngine.addMoney(
+                                                    metrics.periodDirectExpenses,
+                                                    metrics.periodDependsSpent
+                                                ),
+                                                currency = currency,
+                                                masked = privacyMaskEnabled,
+                                                subtitle = if (!privacyMaskEnabled && metrics.periodDependsSpent > 0.005) {
+                                                    "Depends: ${FormatUtils.formatCompactMoney(metrics.periodDependsSpent, currency)}"
+                                                } else null
+                                            )
+                                            HeroBreakdownCell(
+                                                modifier = Modifier.weight(1f),
+                                                label = tr(language, "Bili Zangu", "My Bills"),
+                                                amount = metrics.periodBillsPaid,
+                                                currency = currency,
+                                                masked = privacyMaskEnabled
+                                            )
+                                            HeroBreakdownCell(
+                                                modifier = Modifier.weight(1f),
+                                                label = tr(language, "Nyumbani", "Household"),
+                                                amount = metrics.periodHouseholdBills,
+                                                currency = currency,
+                                                masked = privacyMaskEnabled
+                                            )
+                                        }
+                                        if (
+                                            metrics.periodNetworkFees > 0.005 ||
+                                            metrics.periodSavingsOutflow > 0.005 ||
+                                            metrics.totalSavings > 0.005 ||
+                                            metrics.periodOperatingIncome > 0.005 ||
+                                            metrics.periodRealOutflow > 0.005
+                                        ) {
+                                            HorizontalDivider(
+                                                thickness = 0.6.dp,
+                                                color = Color(0xFF2B2B33)
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                "${tr(language, "Jumla", "Vault")}: ${FormatUtils.formatCompactMoney(metrics.totalSavings, currency)}"
-                                            } else {
-                                                null
+                                                HeroBreakdownCell(
+                                                    modifier = Modifier.weight(1f),
+                                                    label = tr(language, "Makato", "Fees"),
+                                                    amount = metrics.periodNetworkFees,
+                                                    currency = currency,
+                                                    masked = privacyMaskEnabled
+                                                )
+                                                HeroBreakdownCell(
+                                                    modifier = Modifier.weight(1f),
+                                                    label = tr(language, "Akiba", "Savings"),
+                                                    amount = metrics.periodSavingsOutflow,
+                                                    currency = currency,
+                                                    masked = privacyMaskEnabled,
+                                                    subtitle = if (!privacyMaskEnabled &&
+                                                        metrics.totalSavings > 0.005 &&
+                                                        kotlin.math.abs(metrics.totalSavings - metrics.periodSavingsOutflow) > 0.005
+                                                    ) {
+                                                        "${tr(language, "Jumla", "Vault")}: ${FormatUtils.formatCompactMoney(metrics.totalSavings, currency)}"
+                                                    } else null
+                                                )
+                                                HeroBreakdownCell(
+                                                    modifier = Modifier.weight(1f),
+                                                    label = tr(language, "Baki Halisi", "Real Net"),
+                                                    amount = metrics.periodRealNet,
+                                                    currency = currency,
+                                                    masked = privacyMaskEnabled
+                                                )
                                             }
-                                        )
+                                        }
                                     }
                                 }
 
@@ -544,10 +635,10 @@ fun DashboardScreen(
                                         onClick = { showSmartEntry = true },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = Color(0xFF1A1A1E),
+                                            containerColor = Color(0xB8111216),
                                             contentColor = Color(0xFFFFFFFF)
                                         ),
-                                        border = BorderStroke(1.dp, Color(0xFF2E2E35)),
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                                         contentPadding = PaddingValues(horizontal = 12.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -562,10 +653,10 @@ fun DashboardScreen(
                                         onClick = onOpenInvoices,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = Color(0xFF141418),
+                                            containerColor = Color(0xB8111216),
                                             contentColor = Color(0xFFFFFFFF)
                                         ),
-                                        border = BorderStroke(1.dp, Color(0xFF2A2A30)),
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                                         contentPadding = PaddingValues(horizontal = 12.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -577,8 +668,6 @@ fun DashboardScreen(
                                         Text(tr(language, "Ankara", "Invoices"), maxLines = 1, fontWeight = FontWeight.Bold)
                                     }
                                 }
-                            }
-                        }
                     }
                 }
             }
@@ -656,12 +745,8 @@ fun DashboardScreen(
                                         text = if (privacyMaskEnabled) {
                                             "••••••"
                                         } else {
-                                            val baseFlow = "+${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyIn, currency)}  ·  -${FormatUtils.formatCompactMoney(walletSnapshot.totalMoneyOut, currency)}"
-                                            if (walletSnapshot.dependsBalance > 0.005 || kotlin.math.abs(walletSnapshot.balanceSyncNetAdjustment) > 0.005) {
-                                                "$baseFlow  ·  ${tr(language, "Baki", "Net")}: ${FormatUtils.formatCompactMoney(walletSnapshot.operatingNetBalance, currency)}"
-                                            } else {
-                                                baseFlow
-                                            }
+                                            val baseFlow = "+${FormatUtils.formatCompactMoney(walletSnapshot.realMoneyIn, currency)}  ·  -${FormatUtils.formatCompactMoney(walletSnapshot.realMoneyOut, currency)}"
+                                            "$baseFlow  ·  ${tr(language, "Halisi", "Real Net")}: ${FormatUtils.formatCompactMoney(walletSnapshot.realNetOperatingBalance, currency)}"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -678,10 +763,15 @@ fun DashboardScreen(
                                         maxLines = 1
                                     )
                                     Text(
-                                        text = tr(language, "Fungua →", "Open →"),
+                                        text = if (!privacyMaskEnabled && kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005) {
+                                            "${tr(language, "Jumla", "Total")}: ${FormatUtils.formatCompactMoney(walletSnapshot.totalCashWithDepends, currency)}"
+                                        } else {
+                                            tr(language, "Fungua →", "Open →")
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -944,7 +1034,8 @@ private fun HeroStatChip(
     compact: Boolean = true,
     containerColor: Color = Color(0xFF151518),
     borderColor: Color = Color(0xFF2B2B31),
-    iconBg: Color = Color(0xFF222227)
+    iconBg: Color = Color(0xFF222227),
+    subtitle: String? = null
 ) {
     val isDark = LocalMengiColors.current.isDark
     Surface(
@@ -990,6 +1081,16 @@ private fun HeroStatChip(
                         compact = compact,
                         style = MaterialTheme.typography.titleSmall,
                         color = if (isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
+                    )
+                }
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFC5C5D2),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

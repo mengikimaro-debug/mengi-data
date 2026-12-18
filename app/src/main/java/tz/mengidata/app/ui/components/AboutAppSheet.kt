@@ -236,8 +236,13 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo Jipya v9.6 Rangi Tulivu (Matte) Bila Mng'ao, Mfumo Imara wa Update & Utafutaji wa Pop-View: Rangi zote za mng'ao, neon na shimmer zimeondolewa kwa muonekano tulivu unaosomeka vizuri; mfumo wa update umeongezewa ulinzi wa muda (timeout), ugunduzi wa kukwama (stall recovery) na kisakinishi cha moja kwa moja ili usikwame tena; utafutaji mpya wa pop-view, aikoni za ada za mitandao, na kufuta muamala wa kutoa pesa hurudisha salio kwenye Wallet",
-                            "New Version v9.6 Pure Matte Palette, Anti-Stuck Updater & Pop-View Search: Removed all neon glows, halos, and specular shimmers for a calm matte aesthetic; hardened the update engine with strict timeouts, stall detection & auto-fallback, and direct installer recovery so updates never get stuck; plus floating pop-view search, network fee operator icons, and full Wallet reversal when deleting cash-out history"
+                            "Toleo Jipya v9.7 Mwonekano Mpya wa Dashboard Zote (70% Smoke Grey + 30% Cherry Red), Uchambuzi Halisi wa Fedha & Pop-View ya Wallet: Dashboard zote 9 sasa zina muundo mmoja wa kisasa na fonti zinazoonekana wazi bila kuathiri rangi za kurasa zingine; hesabu halisi za kiasi kilichoingia na kutoka kwenye Wallet na bar zote (pamoja na kutoa pesa kujumuisha salio la Wallet ya mfumo mzima); pop-view za haraka za Depends na Spend kwenye Wallet, pamoja na mpangilio nadhifu wa Bill Bar",
+                            "New Version v9.7 Executive 70% Smoke Grey + 30% Cherry Red Dashboards, Real Cashflow Accounting & Wallet Pop-Views: Upgraded all 9 dashboards into a cohesive high-contrast executive layout while keeping non-dashboard screens clean; accurate Real Money In/Out analysis across Wallet and all summary bars (including cross-channel system wallet cash-out coverage); floating pop-view dialogs for Depends and Spend in Wallet, plus a cleaner high-legibility Bill Bar"
+                        ),
+                        tr(
+                            language,
+                            "Toleo la v9.6 Rangi Tulivu (Matte) Bila Mng'ao, Mfumo Imara wa Update & Utafutaji wa Pop-View: Rangi zote za mng'ao, neon na shimmer zimeondolewa kwa muonekano tulivu unaosomeka vizuri; mfumo wa update umeongezewa ulinzi wa muda (timeout), ugunduzi wa kukwama (stall recovery) na kisakinishi cha moja kwa moja ili usikwame tena; utafutaji mpya wa pop-view, aikoni za ada za mitandao, na kufuta muamala wa kutoa pesa hurudisha salio kwenye Wallet",
+                            "v9.6 Pure Matte Palette, Anti-Stuck Updater & Pop-View Search: Removed all neon glows, halos, and specular shimmers for a calm matte aesthetic; hardened the update engine with strict timeouts, stall detection & auto-fallback, and direct installer recovery so updates never get stuck; plus floating pop-view search, network fee operator icons, and full Wallet reversal when deleting cash-out history"
                         ),
                         tr(
                             language,

@@ -791,7 +791,11 @@ fun CategoryAnalyticsCard(
     var localIconOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var localColorOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
-    val rawItems = if (showExpense) report.expenseBreakdown else report.incomeBreakdown
+    val rawItems = if (showExpense) {
+        report.realExpenseBreakdown.ifEmpty { report.expenseBreakdown }
+    } else {
+        report.realIncomeBreakdown.ifEmpty { report.incomeBreakdown }
+    }
     val items = remember(rawItems, localIconOverrides, localColorOverrides) {
         if (localIconOverrides.isEmpty() && localColorOverrides.isEmpty()) {
             rawItems
@@ -894,80 +898,50 @@ private fun AnalyticsHeroSummaryPanel(
     onExportCategoryCsv: (() -> Unit)?
 ) {
     val colors = LocalMengiColors.current
-    val activeTotal = if (showExpense) report.totalExpense else report.totalIncome
+    val activeTotal = if (showExpense) report.realOperatingExpense else report.realOperatingIncome
+    val hasSavingsFlow = if (showExpense) report.totalSavingsOutflow > 0.005 else report.savingsWithdrawalsIn > 0.005
     val topCategory = items.firstOrNull()
     val totalEntries = remember(items) { items.sumOf { it.transactionCount } }
     val barItems = remember(items) { items.take(8) }
     val legendItems = remember(items) { items.take(8) }
 
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = colors.heroStart,
-        border = BorderStroke(1.dp, colors.heroBorder),
-        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("analytics_hero_card")
+    HeroDashboardCard(
+        contentPadding = 18.dp,
+        contentSpacing = 14.dp,
+        modifier = Modifier.testTag("analytics_hero_card")
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(heroDashboardBrush(colors))
-        ) {
-            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Header Row: Live Eyebrow + Sleek Smoke Grey Action Capsule
+                // Header Row: Unified Executive Eyebrow + Accessible Smoked Action Buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = tr(language, "UCHAMBUZI WA MAKUNDI", "CATEGORY ANALYTICS"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFFE6E0E4)
-                        )
-                        Text(
-                            text = tr(
-                                language,
-                                "Gusa aikoni au rangi kubadilisha mwonekano",
-                                "Tap any icon or color to customize"
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFD6D0D6),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    HeroDashboardEyebrow(
+                        icon = Icons.Rounded.Category,
+                        text = tr(language, "UCHAMBUZI WA MAKUNDI", "CATEGORY ANALYTICS"),
+                        subtitle = tr(
+                            language,
+                            "Gusa aikoni au rangi kubadilisha mwonekano",
+                            "Tap any icon or color to customize"
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
 
                     if (onExportCategoryCsv != null || onManageCategories != null) {
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.heroTileBg,
-                            border = BorderStroke(1.dp, colors.heroTileBorder)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (onExportCategoryCsv != null) {
+                            if (onExportCategoryCsv != null) {
+                                androidx.compose.material3.IconButton(
+                                    onClick = onExportCategoryCsv,
+                                    modifier = Modifier.testTag("export_category_analytics_csv_btn")
+                                ) {
                                     Surface(
-                                        onClick = onExportCategoryCsv,
                                         shape = CircleShape,
-                                        color = Color.Transparent,
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .testTag("export_category_analytics_csv_btn")
+                                        color = colors.heroTileBg,
+                                        border = BorderStroke(1.dp, colors.heroTileBorder),
+                                        modifier = Modifier.size(36.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
@@ -979,14 +953,17 @@ private fun AnalyticsHeroSummaryPanel(
                                         }
                                     }
                                 }
-                                if (onManageCategories != null) {
+                            }
+                            if (onManageCategories != null) {
+                                androidx.compose.material3.IconButton(
+                                    onClick = onManageCategories,
+                                    modifier = Modifier.testTag("manage_categories_icon_btn")
+                                ) {
                                     Surface(
-                                        onClick = onManageCategories,
                                         shape = CircleShape,
-                                        color = Color(0xFF242429),
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .testTag("manage_categories_icon_btn")
+                                        color = Color.White.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                        modifier = Modifier.size(36.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
@@ -1004,10 +981,12 @@ private fun AnalyticsHeroSummaryPanel(
                 }
 
                 // Expense vs Income Segmented Switcher
+                val expCount = report.realExpenseBreakdown.ifEmpty { report.expenseBreakdown }.size
+                val incCount = report.realIncomeBreakdown.ifEmpty { report.incomeBreakdown }.size
                 OneUiSegmentedTabs(
                     options = listOf(
-                        tr(language, "Matumizi (${report.expenseBreakdown.size})", "Expenses (${report.expenseBreakdown.size})"),
-                        tr(language, "Mapato (${report.incomeBreakdown.size})", "Income (${report.incomeBreakdown.size})")
+                        tr(language, "Matumizi ($expCount)", "Expenses ($expCount)"),
+                        tr(language, "Mapato ($incCount)", "Income ($incCount)")
                     ),
                     selectedIndex = if (showExpense) 0 else 1,
                     onSelect = { onSelectShowExpense(it == 0) },
@@ -1035,9 +1014,9 @@ private fun AnalyticsHeroSummaryPanel(
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = if (showExpense) {
-                                    tr(language, "Jumla ya Matumizi", "Total Expenses")
+                                    tr(language, "Matumizi Halisi (bila Akiba)", "Real Expenses (Excl. Savings)")
                                 } else {
-                                    tr(language, "Jumla ya Mapato", "Total Income")
+                                    tr(language, "Mapato Halisi (bila Akiba)", "Real Income (Excl. Savings)")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -1050,6 +1029,21 @@ private fun AnalyticsHeroSummaryPanel(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFFFFFFFF)
                             )
+                            if (hasSavingsFlow) {
+                                val savNote = if (showExpense) {
+                                    "${tr(language, "Akiba Iliyowekwa", "Savings Deposited")}: ${FormatUtils.formatCompactMoney(report.totalSavingsOutflow, currency)}"
+                                } else {
+                                    "${tr(language, "Toa Akiba", "Savings Withdrawn")}: +${FormatUtils.formatCompactMoney(report.savingsWithdrawalsIn, currency)}"
+                                }
+                                Text(
+                                    text = savNote,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFC8C8D4),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         if (topCategory != null) {
@@ -1057,8 +1051,8 @@ private fun AnalyticsHeroSummaryPanel(
                             val topName = FormatUtils.localizedCategory(topCategory.categoryName, language)
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF151518),
-                                border = BorderStroke(1.dp, Color(0xFF2B2B31)),
+                                color = colors.heroTileBg,
+                                border = BorderStroke(1.dp, colors.heroTileBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -1096,14 +1090,78 @@ private fun AnalyticsHeroSummaryPanel(
                     }
                 }
 
+                // Real In vs Out Net Operating Strip
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.heroTileBg,
+                    border = BorderStroke(1.dp, colors.heroTileBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr(language, "Kiliingia Halisi", "Real In"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFD0D0DC),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = FormatUtils.formatCompactMoney(report.realOperatingIncome, currency),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF7FD9B3),
+                                maxLines = 1
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr(language, "Kilichotoka Halisi", "Real Out"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFD0D0DC),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = FormatUtils.formatCompactMoney(report.realOperatingExpense, currency),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFF49AA8),
+                                maxLines = 1
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                text = tr(language, "Baki Halisi", "Real Net"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFD0D0DC),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = FormatUtils.formatCompactMoney(report.realOperatingNet, currency),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFFFFFFF),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 // Multi-Segment Proportion Strip + Spacious Interactive Category Bar
                 if (barItems.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(12.dp)
+                            .height(10.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF0A0B0E)),
+                            .background(Color.Black.copy(alpha = 0.36f)),
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         barItems.forEach { item ->
@@ -1138,8 +1196,8 @@ private fun AnalyticsHeroSummaryPanel(
                             Surface(
                                 onClick = { onCustomizeItem(item) },
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF151518),
-                                border = BorderStroke(1.2.dp, chipColor.copy(alpha = 0.60f)),
+                                color = colors.heroTileBg,
+                                border = BorderStroke(1.2.dp, chipColor.copy(alpha = 0.58f)),
                                 modifier = Modifier.heightIn(min = 38.dp)
                             ) {
                                 Row(
@@ -1174,8 +1232,6 @@ private fun AnalyticsHeroSummaryPanel(
                         }
                     }
                 }
-            }
-        }
     }
 }
 

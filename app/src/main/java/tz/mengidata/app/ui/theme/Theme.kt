@@ -161,23 +161,25 @@ data class MengiExtendedColors(
     val dockBorder: Color
 )
 
-// Shared 70% Matte Smoke Grey + 30% Matte Cherry Red hero dashboard tokens (Zero Glow / Zero Neon)
-private val HeroSmokeStart = Color(0xFF28292F)        // 70% Matte Smoke Grey Base
-private val HeroSmokeCherryMid = Color(0xFF36272D)    // Smoke Grey warming at ~65-70% threshold
-private val HeroCherryEnd = Color(0xFF8C1D35)         // 30% Rich Matte Cherry Red Sweep
-private val HeroSmokeCherryBorder = Color(0xFF54333D) // Crisp Matte Smoke-Cherry Border
-private val HeroInnerTileBg = Color(0xFF19191E)       // Recessed Matte Smoke Tile for High-Contrast Figures
-private val HeroInnerTileBorder = Color(0xFF3C2D33)   // Subtle Matte Smoke-Cherry Tile Border
+// Shared 70% Architectural Smoke Grey + 30% Executive Cherry Red hero dashboard tokens (Dashboards ONLY)
+private val HeroSmokeStart = Color(0xFF1F2127)              // Deep Architectural Smoke Grey (0–50%)
+private val HeroSmokeCherryMid = Color(0xFF2B2D35)          // Clean Satin Smoke Grey (50–70%, zero muddy brown)
+private val HeroCherryEnd = Color(0xFF9E1938)               // 30% Rich Executive Cherry Red Sweep
+private val HeroSmokeCherryBorder = Color(0xFF5A2E3C)       // Crisp Smoke-Cherry Hairline Border
+private val HeroInnerTileBg = Color(0xCC111216)             // Translucent Smoked-Glass Tile (80% alpha, >14:1 contrast)
+private val HeroInnerTileBorder = Color(0x24FFFFFF)         // Crisp Hairline Light-Catching Tile Border
 
 fun heroDashboardBrush(
     colors: MengiExtendedColors,
     vertical: Boolean = false
 ): Brush {
-    val bridge = lerp(colors.heroMid, colors.heroEnd, 0.46f)
+    val inflection = lerp(colors.heroMid, colors.heroEnd, 0.24f)
+    val deepSweep = lerp(colors.heroMid, colors.heroEnd, 0.72f)
     val stops = arrayOf(
         0.00f to colors.heroStart,
-        0.56f to colors.heroMid,
-        0.75f to bridge,
+        0.50f to colors.heroMid,
+        0.70f to inflection,
+        0.86f to deepSweep,
         1.00f to colors.heroEnd
     )
     return if (vertical) {
@@ -186,6 +188,16 @@ fun heroDashboardBrush(
         Brush.linearGradient(colorStops = stops)
     }
 }
+
+fun heroDashboardBorderBrush(colors: MengiExtendedColors): Brush =
+    Brush.linearGradient(
+        colorStops = arrayOf(
+            0.00f to Color.White.copy(alpha = if (colors.isDark) 0.18f else 0.24f),
+            0.55f to Color.White.copy(alpha = 0.08f),
+            0.82f to Color(0xFFD93658).copy(alpha = 0.36f),
+            1.00f to Color(0xFFE8486A).copy(alpha = 0.56f)
+        )
+    )
 
 private val LightExtendedColors = MengiExtendedColors(
     isDark = false,

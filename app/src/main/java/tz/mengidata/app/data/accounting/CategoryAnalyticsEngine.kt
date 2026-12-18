@@ -43,6 +43,16 @@ data class CategoryAnalyticsReport(
     val totalPersonalExpense: Double = 0.0,
     val totalHouseholdBills: Double = 0.0,
     val totalSavingsOutflow: Double = 0.0,
+    val realOperatingIncome: Double = 0.0,
+    val savingsWithdrawalsIn: Double = 0.0,
+    val realOperatingExpense: Double = 0.0,
+    val realOperatingNet: Double = 0.0,
+    val billsPaidTotal: Double = 0.0,
+    val networkFeesTotal: Double = 0.0,
+    val dependsSpentTotal: Double = 0.0,
+    val corePersonalExpenseTotal: Double = 0.0,
+    val realIncomeBreakdown: List<CategoryBreakdownItem> = emptyList(),
+    val realExpenseBreakdown: List<CategoryBreakdownItem> = emptyList(),
     val totalTransactionsAnalyzed: Int = 0
 ) {
     val topIncomeCategory: CategoryBreakdownItem? get() = incomeBreakdown.firstOrNull()
@@ -549,11 +559,19 @@ object CategoryAnalyticsEngine {
         val canonicalIndex = UniqueIdentityGuard.buildCanonicalCategoryIndex(canonicalPool)
 
         val incomeTxns = ArrayList<TransactionEntity>()
+        val realIncomeTxns = ArrayList<TransactionEntity>()
         val expenseTxns = ArrayList<TransactionEntity>()
+        val realExpenseTxns = ArrayList<TransactionEntity>()
         var incomeDec = BigDecimal.ZERO
+        var realIncomeDec = BigDecimal.ZERO
+        var savingsInDec = BigDecimal.ZERO
         var personalDec = BigDecimal.ZERO
         var householdDec = BigDecimal.ZERO
         var savingsDec = BigDecimal.ZERO
+        var billsPaidDec = BigDecimal.ZERO
+        var networkFeesDec = BigDecimal.ZERO
+        var dependsSpentDec = BigDecimal.ZERO
+        var corePersonalDec = BigDecimal.ZERO
         var analyzedCount = 0
 
         for (txn in transactions) {
@@ -561,30 +579,58 @@ object CategoryAnalyticsEngine {
             if (!FormatUtils.isDateInPeriod(txn.date, period, selectedPastMonthKey)) continue
             analyzedCount++
             val amtDec = FinancialMathEngine.toSafeDecimal(txn.amount)
+            val isHouse = AutoAccountingEngine.isHouseholdTransaction(txn)
+            val isSav = !isHouse && AutoAccountingEngine.isSavingsTransaction(txn)
             if (txn.isIncome) {
                 incomeTxns += txn
                 incomeDec = incomeDec.add(amtDec)
+                if (isSav || txn.source == "savings") {
+                    savingsInDec = savingsInDec.add(amtDec)
+                } else {
+                    realIncomeTxns += txn
+                    realIncomeDec = realIncomeDec.add(amtDec)
+                }
             } else {
                 expenseTxns += txn
                 when {
-                    AutoAccountingEngine.isHouseholdTransaction(txn) -> {
+                    isHouse -> {
+                        realExpenseTxns += txn
                         householdDec = householdDec.add(amtDec)
                     }
-                    AutoAccountingEngine.isSavingsTransaction(txn) -> {
+                    isSav -> {
                         savingsDec = savingsDec.add(amtDec)
                     }
                     else -> {
+                        realExpenseTxns += txn
                         personalDec = personalDec.add(amtDec)
+                        when {
+                            AutoAccountingEngine.isNetworkFeeTransaction(txn) -> {
+                                networkFeesDec = networkFeesDec.add(amtDec)
+                            }
+                            AutoAccountingEngine.isDependsSpend(txn) -> {
+                                dependsSpentDec = dependsSpentDec.add(amtDec)
+                            }
+                            txn.source == "bill" -> {
+                                billsPaidDec = billsPaidDec.add(amtDec)
+                            }
+                            else -> {
+                                corePersonalDec = corePersonalDec.add(amtDec)
+                            }
+                        }
                     }
                 }
             }
         }
 
         val totalIncome = FinancialMathEngine.roundNonNegativeMoney(incomeDec)
+        val realOperatingIncome = FinancialMathEngine.roundNonNegativeMoney(realIncomeDec)
+        val savingsWithdrawalsIn = FinancialMathEngine.roundNonNegativeMoney(savingsInDec)
         val totalPersonalExpense = FinancialMathEngine.roundNonNegativeMoney(personalDec)
         val totalHouseholdBills = FinancialMathEngine.roundNonNegativeMoney(householdDec)
         val totalSavingsOutflow = FinancialMathEngine.roundNonNegativeMoney(savingsDec)
         val totalExpense = FinancialMathEngine.addAllMoney(totalPersonalExpense, totalHouseholdBills, totalSavingsOutflow)
+        val realOperatingExpense = FinancialMathEngine.addMoney(totalPersonalExpense, totalHouseholdBills)
+        val realOperatingNet = FinancialMathEngine.subtractMoney(realOperatingIncome, realOperatingExpense)
 
         val incomeBreakdown = buildBreakdown(
             txns = incomeTxns,
@@ -606,6 +652,26 @@ object CategoryAnalyticsEngine {
             canonicalIndex = canonicalIndex
         )
 
+        val realIncomeBreakdown = buildBreakdown(
+            txns = realIncomeTxns,
+            type = "income",
+            total = realOperatingIncome,
+            fallbackName = "Mapato mengine",
+            fallbackColor = "#2C4C70",
+            lookup = categoryLookup,
+            canonicalIndex = canonicalIndex
+        )
+
+        val realExpenseBreakdown = buildBreakdown(
+            txns = realExpenseTxns,
+            type = "expense",
+            total = realOperatingExpense,
+            fallbackName = "Matumizi mengine",
+            fallbackColor = "#5E4D82",
+            lookup = categoryLookup,
+            canonicalIndex = canonicalIndex
+        )
+
         return CategoryAnalyticsReport(
             period = period,
             incomeBreakdown = incomeBreakdown,
@@ -615,6 +681,16 @@ object CategoryAnalyticsEngine {
             totalPersonalExpense = totalPersonalExpense,
             totalHouseholdBills = totalHouseholdBills,
             totalSavingsOutflow = totalSavingsOutflow,
+            realOperatingIncome = realOperatingIncome,
+            savingsWithdrawalsIn = savingsWithdrawalsIn,
+            realOperatingExpense = realOperatingExpense,
+            realOperatingNet = realOperatingNet,
+            billsPaidTotal = FinancialMathEngine.roundNonNegativeMoney(billsPaidDec),
+            networkFeesTotal = FinancialMathEngine.roundNonNegativeMoney(networkFeesDec),
+            dependsSpentTotal = FinancialMathEngine.roundNonNegativeMoney(dependsSpentDec),
+            corePersonalExpenseTotal = FinancialMathEngine.roundNonNegativeMoney(corePersonalDec),
+            realIncomeBreakdown = realIncomeBreakdown,
+            realExpenseBreakdown = realExpenseBreakdown,
             totalTransactionsAnalyzed = analyzedCount
         )
     }

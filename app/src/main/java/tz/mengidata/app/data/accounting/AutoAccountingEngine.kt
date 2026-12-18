@@ -132,6 +132,9 @@ data class ZeroLossLedgerSummary(
     val operatingIncome: Double = 0.0,
     val savingsWithdrawalsIn: Double = 0.0,
     val totalDirectExpenses: Double = 0.0,
+    val totalCoreExpenses: Double = 0.0,
+    val totalNetworkFees: Double = 0.0,
+    val totalDependsSpent: Double = 0.0,
     val totalBillsPaid: Double = 0.0,
     val totalBillsUnpaid: Double = 0.0,
     val totalHouseholdBills: Double = 0.0,
@@ -139,6 +142,8 @@ data class ZeroLossLedgerSummary(
     val householdBillsCount: Int = 0,
     val totalSavingsDeposited: Double = 0.0,
     val netSavingsBalance: Double = 0.0,
+    val realMoneyOut: Double = 0.0,
+    val realNetOperatingBalance: Double = 0.0,
     val totalMoneyOut: Double = 0.0,
     val verifiedCashBalance: Double = 0.0,
     val totalNetWorthWithSavings: Double = 0.0,
@@ -976,15 +981,23 @@ object AutoAccountingEngine {
         val householdBillsCount = householdTxns.size + unsyncedPaidHouseholdBills.size
 
         // Personal / System Direct Expenses (EXCLUDING household, bills, savings, internal wallet transfers, balance syncs)
-        val directExpenses = FinancialMathEngine.sumMoneyOf(
-            transactions.filter {
-                !it.isIncome &&
-                    it.source != "bill" &&
-                    !isSavingsTransaction(it) &&
-                    !isHouseholdTransaction(it) &&
-                    !isWalletTransfer(it) &&
-                    !isWalletBalanceSync(it)
-            }
+        val directExpenseTxns = transactions.filter {
+            !it.isIncome &&
+                it.source != "bill" &&
+                !isSavingsTransaction(it) &&
+                !isHouseholdTransaction(it) &&
+                !isWalletTransfer(it) &&
+                !isWalletBalanceSync(it)
+        }
+        val directExpenses = FinancialMathEngine.sumMoneyOf(directExpenseTxns) { it.amount }
+        val totalNetworkFees = FinancialMathEngine.sumMoneyOf(
+            directExpenseTxns.filter { isNetworkFeeTransaction(it) }
+        ) { it.amount }
+        val totalDependsSpent = FinancialMathEngine.sumMoneyOf(
+            directExpenseTxns.filter { !isNetworkFeeTransaction(it) && isDependsSpend(it) }
+        ) { it.amount }
+        val totalCoreExpenses = FinancialMathEngine.sumMoneyOf(
+            directExpenseTxns.filter { !isNetworkFeeTransaction(it) && !isDependsSpend(it) }
         ) { it.amount }
 
         // Personal / Business Bills Paid (EXCLUDING household bills)
@@ -1009,6 +1022,14 @@ object AutoAccountingEngine {
             transactions.filter { !it.isIncome && isSavingsTransaction(it) && !isWalletTransfer(it) && !isWalletBalanceSync(it) }
         ) { it.amount }
         val netSavingsBalance = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
+
+        // Real money out strictly excludes Savings deposits (internal vault reserve)
+        val realMoneyOut = FinancialMathEngine.addAllMoney(
+            directExpenses,
+            totalBillsPaid,
+            totalHouseholdBills
+        )
+        val realNetOperatingBalance = FinancialMathEngine.subtractMoney(operatingIncome, realMoneyOut)
 
         // Zero-loss total money out includes every bucket (Personal, Bills, Household, Savings) so cash balance never loses a shilling
         val totalMoneyOut = FinancialMathEngine.addAllMoney(
@@ -1083,6 +1104,9 @@ object AutoAccountingEngine {
             operatingIncome = operatingIncome,
             savingsWithdrawalsIn = savingsWithdrawalsTxn,
             totalDirectExpenses = directExpenses,
+            totalCoreExpenses = totalCoreExpenses,
+            totalNetworkFees = totalNetworkFees,
+            totalDependsSpent = totalDependsSpent,
             totalBillsPaid = totalBillsPaid,
             totalBillsUnpaid = totalBillsUnpaid,
             totalHouseholdBills = totalHouseholdBills,
@@ -1090,6 +1114,8 @@ object AutoAccountingEngine {
             householdBillsCount = householdBillsCount,
             totalSavingsDeposited = totalSavingsDeposited,
             netSavingsBalance = netSavingsBalance,
+            realMoneyOut = realMoneyOut,
+            realNetOperatingBalance = realNetOperatingBalance,
             totalMoneyOut = totalMoneyOut,
             verifiedCashBalance = verifiedCashBalance,
             totalNetWorthWithSavings = totalNetWorthWithSavings,

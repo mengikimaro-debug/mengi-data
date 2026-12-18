@@ -108,7 +108,9 @@ import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
-import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
+import tz.mengidata.app.ui.components.HeroDashboardCard
+import tz.mengidata.app.ui.components.HeroDashboardEyebrow
+import tz.mengidata.app.ui.components.HeroStatusCapsule
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.ModernSearchBar
 import tz.mengidata.app.ui.components.OneUiDialogShape
@@ -222,44 +224,28 @@ fun InvoicesScreen(
 
             item(key = "summary") {
                 PremiumReveal(delayMillis = 0) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = colors.heroStart,
-                        border = BorderStroke(1.dp, colors.heroBorder),
-                        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("invoices_hero_card")
+                    HeroDashboardCard(
+                        contentPadding = 20.dp,
+                        contentSpacing = 14.dp,
+                        modifier = Modifier.testTag("invoices_hero_card")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(heroDashboardBrush(colors))
-                        ) {
-                            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-                            Column(
-                                modifier = Modifier.padding(22.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
+                                    HeroDashboardEyebrow(
+                                        icon = Icons.Rounded.Description,
                                         text = tr(language, "ANKARA & UKUSANYAJI", "INVOICES & COLLECTION"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFFE6E0E4)
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    StatusPill(
+                                    HeroStatusCapsule(
                                         text = if (overdueCount > 0) {
                                             tr(language, "$overdueCount zimechelewa", "$overdueCount overdue")
                                         } else {
                                             tr(language, "$collectionPct% · $paidCount nyaraka", "$collectionPct% · $paidCount docs")
                                         },
-                                        containerColor = if (overdueCount > 0) Color(0xFF33151C) else if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
-                                        contentColor = if (overdueCount > 0) Color(0xFFFFD6DF) else if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
+                                        highlighted = overdueCount > 0
                                     )
                                 }
 
@@ -272,9 +258,9 @@ fun InvoicesScreen(
 
                                 AnimatedMetricProgressBar(
                                     targetFraction = collectionRatio,
-                                    trackColor = colors.heroTileBg,
-                                    fillColor = Color(0xFFEAE4EA),
-                                    height = 9.dp,
+                                    trackColor = Color.Black.copy(alpha = 0.36f),
+                                    fillColor = Color(0xFF7FD9B3),
+                                    height = 8.dp,
                                     shimmerHighlight = collectionRatio > 0.05f
                                 )
 
@@ -290,19 +276,34 @@ fun InvoicesScreen(
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Text(
-                                                text = tr(language, "Zilizopokelewa", "Collected"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFFD8D8E0)
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF7FD9B3),
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Text(
+                                                    text = tr(language, "Zilizopokelewa", "Collected"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color(0xFFD8D8E0),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                             Text(
                                                 text = FormatUtils.formatCompactMoney(totalReceived, currency),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFFFFFFF)
+                                                color = Color(0xFFFFFFFF),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -314,19 +315,34 @@ fun InvoicesScreen(
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Text(
-                                                text = tr(language, "Salio Linalodaiwa", "Balance Due"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFFD8D8E0)
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Schedule,
+                                                    contentDescription = null,
+                                                    tint = if (totalReceivables > 0.005) Color(0xFFFF96A8) else Color(0xFFC8C8D4),
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Text(
+                                                    text = tr(language, "Salio Linalodaiwa", "Balance Due"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color(0xFFD8D8E0),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                             Text(
                                                 text = FormatUtils.formatCompactMoney(totalReceivables, currency),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (totalReceivables > 0.005) Color(0xFFF49AA8) else Color(0xFFFFFFFF)
+                                                color = if (totalReceivables > 0.005) Color(0xFFFF96A8) else Color(0xFFFFFFFF),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -432,8 +448,6 @@ fun InvoicesScreen(
                                         }
                                     }
                                 }
-                            }
-                        }
                     }
                 }
             }

@@ -117,6 +117,10 @@ fun MengiSidebarSheet(
     settings: BusinessSettingsEntity,
     zeroLossLedger: ZeroLossLedgerSummary,
     walletBalance: Double = zeroLossLedger.verifiedCashBalance,
+    walletRealIn: Double = zeroLossLedger.operatingIncome,
+    walletRealOut: Double = zeroLossLedger.realMoneyOut,
+    dependsBalance: Double = 0.0,
+    totalCashWithDepends: Double = walletBalance,
     language: AppLanguage,
     updateState: UpdateUiState,
     privacyMaskEnabled: Boolean = false,
@@ -268,31 +272,45 @@ fun MengiSidebarSheet(
                         }
                     }
 
-                    // Net Balance Tile
+                    // Net Balance Tile (Synced 1:1 with System Wallet In / Out)
                     Surface(
                         color = colors.subtleSurface,
                         border = BorderStroke(1.dp, colors.cardBorder),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Column {
+                            Text(
+                                text = tr(language, "SALIO LA WALLET (MFUMO)", "SYSTEM WALLET BALANCE"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(walletBalance, currency),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (walletBalance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (!privacyMaskEnabled && (walletRealIn > 0.005 || walletRealOut > 0.005 || kotlin.math.abs(dependsBalance) > 0.005)) {
+                                val flowSummary = buildList {
+                                    add("+${FormatUtils.formatCompactMoney(walletRealIn, currency)}")
+                                    add("-${FormatUtils.formatCompactMoney(walletRealOut, currency)}")
+                                    if (kotlin.math.abs(dependsBalance) > 0.005) {
+                                        add("${tr(language, "Na Depends", "Incl. Depends")}: ${FormatUtils.formatCompactMoney(totalCashWithDepends, currency)}")
+                                    }
+                                }.joinToString(" · ")
                                 Text(
-                                    text = tr(language, "SALIO LA WALLET", "WALLET BALANCE"),
+                                    text = flowSummary,
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(walletBalance, currency),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }

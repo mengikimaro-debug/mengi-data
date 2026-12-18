@@ -279,6 +279,90 @@ fun ZeroLossAutoBreakdownCard(
 
         Spacer(Modifier.height(14.dp))
 
+        // Explicit Real Inflow vs Real Outflow Summary Banner (excluding Savings transfers & BAL-SYNC)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = LocalMengiColors.current.subtleSurface,
+            border = BorderStroke(1.dp, LocalMengiColors.current.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("zero_loss_real_flow_banner")
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = tr(
+                        language,
+                        "Uchambuzi Halisi (Kuingia vs Kutoka · Bila Akiba)",
+                        "Real Cashflow Analysis (In vs Out · Excl. Savings)"
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr(language, "Kiliingia Halisi", "Real In"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = FormatUtils.formatCompactMoney(ledger.operatingIncome, currency),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = green.ink,
+                            maxLines = 1
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr(language, "Kilichotoka Halisi", "Real Out"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = FormatUtils.formatCompactMoney(ledger.realMoneyOut, currency),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = orange.ink,
+                            maxLines = 1
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text(
+                            text = tr(language, "Baki Halisi", "Real Net"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = FormatUtils.formatCompactMoney(ledger.realNetOperatingBalance, currency),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
         // 2x2 One UI 8.5 Squircle Auto Buckets + Separated Household Bill Row
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -289,24 +373,42 @@ fun ZeroLossAutoBreakdownCard(
                     modifier = Modifier.weight(1f),
                     colors = green,
                     badge = tr(language, "Pesa Kuingia", "Money In"),
-                    value = FormatUtils.formatMoney(ledger.totalMoneyIn, currency)
+                    value = FormatUtils.formatMoney(ledger.operatingIncome, currency),
+                    subtitle = if (ledger.savingsWithdrawalsIn > 0.005) {
+                        "${tr(language, "Toa Akiba", "From Savings")}: +${FormatUtils.formatCompactMoney(ledger.savingsWithdrawalsIn, currency)}"
+                    } else null
                 )
                 AutoBucketTile(
                     modifier = Modifier.weight(1f),
                     colors = blue,
                     badge = tr(language, "Akiba", "Savings"),
-                    value = FormatUtils.formatMoney(ledger.netSavingsBalance, currency)
+                    value = FormatUtils.formatMoney(ledger.netSavingsBalance, currency),
+                    subtitle = if (ledger.totalSavingsDeposited > 0.005) {
+                        "${tr(language, "Iliyowekwa", "Deposited")}: ${FormatUtils.formatCompactMoney(ledger.totalSavingsDeposited, currency)}"
+                    } else null
                 )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val directSub = buildList {
+                    if (ledger.totalCoreExpenses > 0.005 && (ledger.totalNetworkFees > 0.005 || ledger.totalDependsSpent > 0.005)) {
+                        add("${tr(language, "Kawaida", "Core")}: ${FormatUtils.formatCompactMoney(ledger.totalCoreExpenses, currency)}")
+                    }
+                    if (ledger.totalNetworkFees > 0.005) {
+                        add("${tr(language, "Makato", "Fees")}: ${FormatUtils.formatCompactMoney(ledger.totalNetworkFees, currency)}")
+                    }
+                    if (ledger.totalDependsSpent > 0.005) {
+                        add("Depends: ${FormatUtils.formatCompactMoney(ledger.totalDependsSpent, currency)}")
+                    }
+                }.joinToString(" · ").ifBlank { null }
                 AutoBucketTile(
                     modifier = Modifier.weight(1f),
                     colors = orange,
                     badge = tr(language, "Matumizi Yangu", "My Expenses"),
-                    value = FormatUtils.formatMoney(ledger.totalDirectExpenses, currency)
+                    value = FormatUtils.formatMoney(ledger.totalDirectExpenses, currency),
+                    subtitle = directSub
                 )
                 AutoBucketTile(
                     modifier = Modifier.weight(1f),
@@ -316,7 +418,10 @@ fun ZeroLossAutoBreakdownCard(
                     } else {
                         tr(language, "Bili Zangu", "My Bills")
                     },
-                    value = FormatUtils.formatMoney(ledger.totalBillsPaid, currency)
+                    value = FormatUtils.formatMoney(ledger.totalBillsPaid, currency),
+                    subtitle = if (ledger.totalBillsUnpaid > 0.005) {
+                        "${tr(language, "Bado Kulipa", "Unpaid")}: ${FormatUtils.formatCompactMoney(ledger.totalBillsUnpaid, currency)}"
+                    } else null
                 )
             }
             // Dedicated Household Bill Tile (Strictly Separated from Personal Expenses)
@@ -388,7 +493,7 @@ fun ZeroLossAutoBreakdownCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = tr(language, "Salio + Akiba", "Cash + Savings"),
                         style = MaterialTheme.typography.labelSmall,
@@ -400,6 +505,13 @@ fun ZeroLossAutoBreakdownCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${tr(language, "Salio la Fedha Mkononi", "Verified Cash Balance")}: ${FormatUtils.formatCompactMoney(ledger.verifiedCashBalance, currency)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Icon(
@@ -499,7 +611,8 @@ private fun AutoBucketTile(
     modifier: Modifier = Modifier,
     colors: BucketVisualColors,
     badge: String,
-    value: String
+    value: String,
+    subtitle: String? = null
 ) {
     Surface(
         modifier = modifier,
@@ -537,6 +650,16 @@ private fun AutoBucketTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

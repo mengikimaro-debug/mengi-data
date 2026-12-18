@@ -87,7 +87,9 @@ import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
-import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
+import tz.mengidata.app.ui.components.HeroDashboardCard
+import tz.mengidata.app.ui.components.HeroDashboardEyebrow
+import tz.mengidata.app.ui.components.HeroStatusCapsule
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiDialogShape
 import tz.mengidata.app.ui.components.OneUiFieldShape
@@ -442,113 +444,147 @@ private fun OneUiSavingsVaultSummaryCard(
         FormatUtils.formatCompactMoney(remaining, currency)
     }
 
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = colors.heroStart,
-        border = BorderStroke(1.dp, colors.heroBorder),
-        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-        modifier = Modifier
-            .fillMaxWidth()
+    HeroDashboardCard(
+        contentPadding = 20.dp,
+        contentSpacing = 14.dp
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(heroDashboardBrush(colors))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            HeroDashboardEyebrow(
+                icon = Icons.Rounded.Savings,
+                text = tr(language, "JUMLA YA AKIBA", "TOTAL VAULT SAVINGS"),
+                modifier = Modifier.weight(1f)
+            )
+            HeroStatusCapsule(
+                text = "$pct% · ${goals.size} ${tr(language, "malengo", "goals")}"
+            )
+        }
+
+        AnimatedMoneyText(
+            amount = totalSaved,
+            currency = currency,
+            style = MaterialTheme.typography.displayLarge,
+            color = Color(0xFFFFFFFF)
+        )
+
+        AnimatedMetricProgressBar(
+            targetFraction = ratio,
+            trackColor = Color.Black.copy(alpha = 0.36f),
+            fillColor = Color(0xFF7FD9B3),
+            height = 9.dp,
+            shimmerHighlight = ratio > 0.05f
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.heroTileBg,
+                border = BorderStroke(1.dp, colors.heroTileBorder),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = tr(language, "Lengo la Akiba", "Savings Target"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFD8D8E0),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = formattedTarget,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFFFFFF),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.heroTileBg,
+                border = BorderStroke(1.dp, colors.heroTileBorder),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = tr(language, "Kilichobaki", "Remaining"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFD8D8E0),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = formattedRemaining,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFFB2C0),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = colors.heroTileBg,
+            border = BorderStroke(1.dp, colors.heroTileBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = Color(0xFFD6D6DE),
+                        modifier = Modifier.size(14.dp)
+                    )
                     Text(
-                        text = tr(language, "JUMLA YA AKIBA", "TOTAL VAULT SAVINGS"),
+                        text = tr(
+                            language,
+                            "Rekodi $totalRecordsCount za miezi yote · Hubadilika lengo likitimia",
+                            "$totalRecordsCount records across all months · Changes only at completion"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFDCD8E2),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (goals.isNotEmpty()) {
+                    Text(
+                        text = "$activeGoalsCount/$completedGoalsCount",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFFE6E0E4)
+                        color = Color(0xFFFFFFFF),
+                        modifier = Modifier.padding(start = 8.dp)
                     )
-                    StatusPill(
-                        text = "$pct% · ${goals.size} ${tr(language, "malengo", "goals")}",
-                        containerColor = if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
-                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
-                    )
-                }
-
-                AnimatedMoneyText(
-                    amount = totalSaved,
-                    currency = currency,
-                    style = MaterialTheme.typography.displayLarge,
-                    color = Color(0xFFFFFFFF)
-                )
-
-                AnimatedMetricProgressBar(
-                    targetFraction = ratio,
-                    trackColor = colors.heroTileBg,
-                    fillColor = Color(0xFFEAE4EA),
-                    height = 10.dp,
-                    shimmerHighlight = ratio > 0.05f
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "${tr(language, "Lengo", "Target")}: $formattedTarget",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFE2DCE2)
-                    )
-                    Text(
-                        text = "${tr(language, "Baki", "Remaining")}: $formattedRemaining",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFE2DCE2)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            tint = Color(0xFFD6D6DE),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = tr(
-                                language,
-                                "Rekodi $totalRecordsCount za miezi yote · Hubadilika lengo likitimia",
-                                "$totalRecordsCount records across all months · Changes only at completion"
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFD6D6DE),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (goals.isNotEmpty()) {
-                        Text(
-                            text = "$activeGoalsCount/$completedGoalsCount",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFFFFFF),
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
                 }
             }
         }

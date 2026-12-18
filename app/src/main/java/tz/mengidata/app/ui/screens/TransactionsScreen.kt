@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -122,7 +123,9 @@ import tz.mengidata.app.ui.components.CategoryManagerSheet
 import tz.mengidata.app.ui.components.CompactCategoryPickerField
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
-import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
+import tz.mengidata.app.ui.components.HeroDashboardCard
+import tz.mengidata.app.ui.components.HeroDashboardEyebrow
+import tz.mengidata.app.ui.components.HeroStatusCapsule
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.ModernSearchBar
 import tz.mengidata.app.ui.components.OneUiDialogShape
@@ -288,7 +291,8 @@ fun TransactionsScreen(
 
     val analyticsRawItems = remember(analyticsReport, analyticsShowExpense) {
         if (analyticsReport == null) emptyList()
-        else if (analyticsShowExpense) analyticsReport.expenseBreakdown else analyticsReport.incomeBreakdown
+        else if (analyticsShowExpense) analyticsReport.realExpenseBreakdown.ifEmpty { analyticsReport.expenseBreakdown }
+        else analyticsReport.realIncomeBreakdown.ifEmpty { analyticsReport.incomeBreakdown }
     }
     val analyticsVisibleItems = remember(analyticsRawItems, analyticsLocalIconOverrides, analyticsLocalColorOverrides) {
         if (analyticsLocalIconOverrides.isEmpty() && analyticsLocalColorOverrides.isEmpty()) {
@@ -368,20 +372,76 @@ fun TransactionsScreen(
             .map { it.key to it.value }
     }
 
-    val (totalIn, totalOut) = remember(activeTab, filtered) {
-        if (activeTab != "list") return@remember (0.0 to 0.0)
-        var incDec = java.math.BigDecimal.ZERO
-        var outDec = java.math.BigDecimal.ZERO
+    val flowBreakdown = remember(activeTab, filtered) {
+        if (activeTab != "list") return@remember DoubleArray(11)
+        var realInDec = java.math.BigDecimal.ZERO
+        var savingsInDec = java.math.BigDecimal.ZERO
+        var realOutDec = java.math.BigDecimal.ZERO
+        var directOutDec = java.math.BigDecimal.ZERO
+        var billsOutDec = java.math.BigDecimal.ZERO
+        var householdOutDec = java.math.BigDecimal.ZERO
+        var feesOutDec = java.math.BigDecimal.ZERO
+        var dependsOutDec = java.math.BigDecimal.ZERO
+        var savingsOutDec = java.math.BigDecimal.ZERO
+        var transferVolDec = java.math.BigDecimal.ZERO
+        var syncNetDec = java.math.BigDecimal.ZERO
         for (t in filtered) {
-            if (AutoAccountingEngine.isWalletTransfer(t) || AutoAccountingEngine.isWalletBalanceSync(t)) continue
             val amtDec = tz.mengidata.app.data.accounting.FinancialMathEngine.toSafeDecimal(t.amount)
             if (amtDec.signum() <= 0) continue
-            if (t.isIncome) incDec = incDec.add(amtDec) else outDec = outDec.add(amtDec)
+            if (AutoAccountingEngine.isWalletTransfer(t)) {
+                if (!t.isIncome) transferVolDec = transferVolDec.add(amtDec)
+                continue
+            }
+            if (AutoAccountingEngine.isWalletBalanceSync(t)) {
+                syncNetDec = if (t.isIncome) syncNetDec.add(amtDec) else syncNetDec.subtract(amtDec)
+                continue
+            }
+            val isHouse = AutoAccountingEngine.isHouseholdTransaction(t)
+            val isSav = !isHouse && (t.source == "savings" || AutoAccountingEngine.isSavingsTransaction(t))
+            if (t.isIncome) {
+                if (isSav) savingsInDec = savingsInDec.add(amtDec)
+                else realInDec = realInDec.add(amtDec)
+            } else {
+                if (isSav) {
+                    savingsOutDec = savingsOutDec.add(amtDec)
+                } else {
+                    realOutDec = realOutDec.add(amtDec)
+                    when {
+                        isHouse -> householdOutDec = householdOutDec.add(amtDec)
+                        AutoAccountingEngine.isNetworkFeeTransaction(t) -> feesOutDec = feesOutDec.add(amtDec)
+                        AutoAccountingEngine.isDependsSpend(t) -> dependsOutDec = dependsOutDec.add(amtDec)
+                        t.source == "bill" -> billsOutDec = billsOutDec.add(amtDec)
+                        else -> directOutDec = directOutDec.add(amtDec)
+                    }
+                }
+            }
         }
-        tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(incDec) to
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(outDec)
+        doubleArrayOf(
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(realInDec),
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(savingsInDec),
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(realOutDec),
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(directOutDec),
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(billsOutDec),
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(householdOutDec),
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(feesOutDec),
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(dependsOutDec),
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(savingsOutDec),
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(transferVolDec),
+            tz.mengidata.app.data.accounting.FinancialMathEngine.roundMoney(syncNetDec)
+        )
     }
-    val netFiltered = tz.mengidata.app.data.accounting.FinancialMathEngine.subtractMoney(totalIn, totalOut)
+    val realIn = flowBreakdown[0]
+    val savingsIn = flowBreakdown[1]
+    val realOut = flowBreakdown[2]
+    val directOut = flowBreakdown[3]
+    val billsOut = flowBreakdown[4]
+    val householdOut = flowBreakdown[5]
+    val feesOut = flowBreakdown[6]
+    val dependsOut = flowBreakdown[7]
+    val savingsOut = flowBreakdown[8]
+    val transferVol = flowBreakdown[9]
+    val balanceSyncNet = flowBreakdown[10]
+    val netFiltered = tz.mengidata.app.data.accounting.FinancialMathEngine.subtractMoney(realIn, realOut)
     val openPendingIncoming = remember(activeTab, pendingTransactions) {
         if (activeTab != "list") return@remember emptyList()
         pendingTransactions.filter { it.isIncome && !it.isFullyPaid }.sortedBy { it.expectedDate }
@@ -740,63 +800,76 @@ fun TransactionsScreen(
                     onExportCategoryCsv = { onExportCategoryAnalyticsCsv(selectedPeriod) }
                 )
             } else {
-                // Obsidian Jet Black · Smoke Grey Ledger Hero Card with Partial Cherry Neon Edge
+                // Obsidian Jet Black · Smoke Grey Ledger Hero Card with Real Money In / Out Analysis
                 item(key = "summary_strip") {
                     val perf = LocalDevicePerformance.current
                     val animationsActive = perf.animationScale > 0.01f
-                    val flowTotal = (totalIn + totalOut).coerceAtLeast(1.0)
-                    val targetInShare = (totalIn / flowTotal).toFloat().coerceIn(0f, 1f)
-                    val targetOutShare = (totalOut / flowTotal).toFloat().coerceIn(0f, 1f)
+                    val isTransferMode = typeFilter == "transfers"
+                    val isSavingsMode = typeFilter == "savings"
+                    val isOutOnlyMode = typeFilter in setOf("expense", "bill", "household", "personal", "direct")
+                    val isIncomeOnlyMode = typeFilter == "income"
+
+                    val heroTitle = when {
+                        isTransferMode -> tr(language, "UHAMISHO & MAREKEBISHO", "TRANSFERS & BALANCE SYNC")
+                        isSavingsMode -> tr(language, "MZUNGUKO WA AKIBA (Weka − Toa)", "SAVINGS NET MOVEMENT")
+                        isOutOnlyMode -> tr(language, "KIASI HALISI KILICHOTOKA", "REAL MONEY OUT")
+                        isIncomeOnlyMode -> tr(language, "KIASI HALISI KILICHOINGIA", "REAL MONEY IN")
+                        else -> tr(language, "BAKI HALISI (KUINGIA − KUTOKA)", "REAL NET (IN − OUT)")
+                    }
+                    val heroAmount = when {
+                        isTransferMode -> transferVol
+                        isSavingsMode -> tz.mengidata.app.data.accounting.FinancialMathEngine.subtractMoney(savingsOut, savingsIn)
+                        isOutOnlyMode -> realOut
+                        isIncomeOnlyMode -> realIn
+                        else -> netFiltered
+                    }
+                    val barLeftVal = when {
+                        isTransferMode -> transferVol
+                        isSavingsMode -> savingsOut
+                        else -> realIn
+                    }
+                    val barRightVal = when {
+                        isTransferMode -> kotlin.math.abs(balanceSyncNet)
+                        isSavingsMode -> savingsIn
+                        else -> realOut
+                    }
+                    val flowTotal = (barLeftVal + barRightVal).coerceAtLeast(1.0)
                     val inShare by animateFloatAsState(
-                        targetValue = targetInShare,
+                        targetValue = (barLeftVal / flowTotal).toFloat().coerceIn(0f, 1f),
                         animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
                         label = "ledger_in_share"
                     )
                     val outShare by animateFloatAsState(
-                        targetValue = targetOutShare,
+                        targetValue = (barRightVal / flowTotal).toFloat().coerceIn(0f, 1f),
                         animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
                         label = "ledger_out_share"
                     )
                     PremiumReveal(delayMillis = 0) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = colors.heroStart,
-                        border = BorderStroke(1.dp, colors.heroBorder),
-                        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("ledger_summary_hero_card")
+                    HeroDashboardCard(
+                        modifier = Modifier.testTag("ledger_summary_hero_card")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(heroDashboardBrush(colors))
-                        ) {
-                            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = tr(language, "KIMEBAKI (SALIO)", "REMAINING BALANCE"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFFE6E0E4)
+                                    HeroDashboardEyebrow(
+                                        icon = when {
+                                            isSavingsMode -> Icons.Rounded.Savings
+                                            isTransferMode -> Icons.Rounded.SwapHoriz
+                                            else -> Icons.Rounded.AccountBalanceWallet
+                                        },
+                                        text = heroTitle,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    StatusPill(
-                                        text = tr(language, "${filtered.size} miamala", "${filtered.size} entries"),
-                                        containerColor = if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
+                                    Spacer(Modifier.width(8.dp))
+                                    HeroStatusCapsule(
+                                        text = tr(language, "${filtered.size} miamala", "${filtered.size} entries")
                                     )
                                 }
 
                                 AnimatedMoneyText(
-                                    amount = netFiltered,
+                                    amount = heroAmount,
                                     currency = currency,
                                     style = MaterialTheme.typography.displaySmall,
                                     color = Color(0xFFFFFFFF)
@@ -806,30 +879,123 @@ fun TransactionsScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    LedgerHeroStatTile(
-                                        icon = Icons.Rounded.ArrowDownward,
-                                        iconTint = Color(0xFF7FD9B3),
-                                        label = tr(language, "Kiliingia", "Money In"),
-                                        value = "+" + FormatUtils.formatMoney(totalIn, currency),
-                                        valueColor = Color(0xFFFFFFFF),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    LedgerHeroStatTile(
-                                        icon = Icons.Rounded.ArrowUpward,
-                                        iconTint = Color(0xFFF49AA8),
-                                        label = tr(language, "Kimetumika", "Money Spent"),
-                                        value = "-" + FormatUtils.formatMoney(totalOut, currency),
-                                        valueColor = Color(0xFFFFFFFF),
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    when {
+                                        isTransferMode -> {
+                                            LedgerHeroStatTile(
+                                                icon = Icons.Rounded.ArrowUpward,
+                                                iconTint = Color(0xFF7FD9B3),
+                                                label = tr(language, "Uhamisho wa Ndani", "Internal Transfers"),
+                                                value = FormatUtils.formatMoney(transferVol, currency),
+                                                valueColor = Color(0xFFFFFFFF),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            val syncSign = if (balanceSyncNet >= 0.0) "+" else "-"
+                                            LedgerHeroStatTile(
+                                                icon = Icons.Rounded.AccountBalanceWallet,
+                                                iconTint = Color(0xFFF49AA8),
+                                                label = tr(language, "Marekebisho (Sync)", "Balance Sync"),
+                                                value = "$syncSign${FormatUtils.formatMoney(kotlin.math.abs(balanceSyncNet), currency)}",
+                                                valueColor = Color(0xFFFFFFFF),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        isSavingsMode -> {
+                                            LedgerHeroStatTile(
+                                                icon = Icons.Rounded.Savings,
+                                                iconTint = Color(0xFF7FD9B3),
+                                                label = tr(language, "Imewekwa Akiba", "Saved In"),
+                                                value = FormatUtils.formatMoney(savingsOut, currency),
+                                                valueColor = Color(0xFFFFFFFF),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            LedgerHeroStatTile(
+                                                icon = Icons.Rounded.ArrowDownward,
+                                                iconTint = Color(0xFFF49AA8),
+                                                label = tr(language, "Imetolewa Akiba", "Withdrawn"),
+                                                value = FormatUtils.formatMoney(savingsIn, currency),
+                                                valueColor = Color(0xFFFFFFFF),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        else -> {
+                                            LedgerHeroStatTile(
+                                                icon = Icons.Rounded.ArrowDownward,
+                                                iconTint = Color(0xFF7FD9B3),
+                                                label = tr(language, "Kiliingia Halisi", "Real Money In"),
+                                                value = "+" + FormatUtils.formatMoney(realIn, currency),
+                                                valueColor = Color(0xFFFFFFFF),
+                                                subtitle = if (savingsIn > 0.005) {
+                                                    "${tr(language, "Toa Akiba", "From Savings")}: +${FormatUtils.formatCompactMoney(savingsIn, currency)}"
+                                                } else null,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            LedgerHeroStatTile(
+                                                icon = Icons.Rounded.ArrowUpward,
+                                                iconTint = Color(0xFFF49AA8),
+                                                label = tr(language, "Kilichotoka Halisi", "Real Money Out"),
+                                                value = "-" + FormatUtils.formatMoney(realOut, currency),
+                                                valueColor = Color(0xFFFFFFFF),
+                                                subtitle = if (savingsOut > 0.005) {
+                                                    "${tr(language, "Weka Akiba", "To Savings")}: ${FormatUtils.formatCompactMoney(savingsOut, currency)}"
+                                                } else null,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Compact granular breakdown of Real Outflows & Internal Movements
+                                val detailChips = buildList {
+                                    if (directOut > 0.005) add(tr(language, "Matumizi", "Expenses") to directOut)
+                                    if (billsOut > 0.005) add(tr(language, "Bili", "Bills") to billsOut)
+                                    if (householdOut > 0.005) add(tr(language, "Nyumbani", "Household") to householdOut)
+                                    if (feesOut > 0.005) add(tr(language, "Makato", "Fees") to feesOut)
+                                    if (dependsOut > 0.005) add("Depends" to dependsOut)
+                                    if (!isSavingsMode && savingsOut > 0.005) add(tr(language, "Akiba", "Savings") to savingsOut)
+                                    if (!isTransferMode && transferVol > 0.005) add(tr(language, "Uhamisho", "Transfers") to transferVol)
+                                }
+                                if (detailChips.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        detailChips.forEach { (chipLabel, chipAmt) ->
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = colors.heroTileBg,
+                                                border = BorderStroke(1.dp, colors.heroTileBorder)
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = chipLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = Color(0xFFD0D0DC),
+                                                        maxLines = 1
+                                                    )
+                                                    Text(
+                                                        text = FormatUtils.formatCompactMoney(chipAmt, currency),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFFFFFFFF),
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
 
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color(0xFF1A1A1E),
+                                    color = Color.Black.copy(alpha = 0.36f),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(7.dp)
+                                        .height(8.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxSize(),
@@ -841,7 +1007,7 @@ fun TransactionsScreen(
                                                     .weight(inShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFFB0B6C4))
+                                                    .background(Color(0xFF7FD9B3))
                                             )
                                         }
                                         if (outShare > 0.01f) {
@@ -850,13 +1016,11 @@ fun TransactionsScreen(
                                                     .weight(outShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFF6B7180))
+                                                    .background(Color(0xFFEF5370))
                                             )
                                         }
                                     }
                                 }
-                            }
-                        }
                     }
                     }
                 }
@@ -1526,7 +1690,8 @@ private fun LedgerHeroStatTile(
     label: String,
     value: String,
     valueColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    subtitle: String? = null
 ) {
     val colors = LocalMengiColors.current
     Surface(
@@ -1571,6 +1736,16 @@ private fun LedgerHeroStatTile(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFC5C5D2),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

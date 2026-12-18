@@ -19,7 +19,12 @@ data class WalletChannelBalance(
     val todayIn: Double = 0.0,
     val todayOut: Double = 0.0,
     val transactionCount: Int = 0,
-    val networkFeesPaid: Double = 0.0
+    val networkFeesPaid: Double = 0.0,
+    val realIn: Double = 0.0,
+    val realOut: Double = 0.0,
+    val transferIn: Double = 0.0,
+    val transferOut: Double = 0.0,
+    val balanceSyncNet: Double = 0.0
 )
 
 /**
@@ -71,6 +76,17 @@ data class WalletSnapshot(
     val transferCount: Int = 0,
     val activeChannelsCount: Int = 0,
     val operatingNetBalance: Double = 0.0,
+    val realMoneyIn: Double = 0.0,
+    val realMoneyOut: Double = 0.0,
+    val realNetOperatingBalance: Double = 0.0,
+    val realTodayIn: Double = 0.0,
+    val realTodayOut: Double = 0.0,
+    val savingsInflow: Double = 0.0,
+    val savingsOutflow: Double = 0.0,
+    val coreExpensesOut: Double = 0.0,
+    val billsOut: Double = 0.0,
+    val householdOut: Double = 0.0,
+    val dependsSpentOut: Double = 0.0,
     val balanceSyncNetAdjustment: Double = 0.0,
     val unpairedTransferDelta: Double = 0.0
 )
@@ -112,8 +128,12 @@ object WalletEngine {
     ): WalletSnapshot {
         var totalInDec = BigDecimal.ZERO
         var totalOutDec = BigDecimal.ZERO
+        var realInDec = BigDecimal.ZERO
+        var realOutDec = BigDecimal.ZERO
         var todayInDec = BigDecimal.ZERO
         var todayOutDec = BigDecimal.ZERO
+        var realTodayInDec = BigDecimal.ZERO
+        var realTodayOutDec = BigDecimal.ZERO
         var transferOutDec = BigDecimal.ZERO
         var transferInDec = BigDecimal.ZERO
         var transferOutCount = 0
@@ -129,6 +149,11 @@ object WalletEngine {
 
         val channelIn = LinkedHashMap<String, BigDecimal>(12)
         val channelOut = LinkedHashMap<String, BigDecimal>(12)
+        val channelRealIn = HashMap<String, BigDecimal>(12)
+        val channelRealOut = HashMap<String, BigDecimal>(12)
+        val channelTransferIn = HashMap<String, BigDecimal>(12)
+        val channelTransferOut = HashMap<String, BigDecimal>(12)
+        val channelSyncNet = HashMap<String, BigDecimal>(12)
         val channelTodayIn = HashMap<String, BigDecimal>(12)
         val channelTodayOut = HashMap<String, BigDecimal>(12)
         val channelCount = HashMap<String, Int>(12)
@@ -162,6 +187,7 @@ object WalletEngine {
             val ch = FormatUtils.normalizePaymentMethod(t.method)
             val isToday = t.date == todayIso
             val isTransfer = AutoAccountingEngine.isWalletTransfer(t)
+            val isBalanceSync = AutoAccountingEngine.isWalletBalanceSync(t)
             val isDependsCh = AutoAccountingEngine.isDependsMethod(ch)
 
             if (isDependsCh) {
@@ -186,6 +212,16 @@ object WalletEngine {
                     if (isToday) {
                         channelTodayIn[ch] = (channelTodayIn[ch] ?: BigDecimal.ZERO).add(amtDec)
                     }
+                    when {
+                        isTransfer -> channelTransferIn[ch] = (channelTransferIn[ch] ?: BigDecimal.ZERO).add(amtDec)
+                        isBalanceSync -> channelSyncNet[ch] = (channelSyncNet[ch] ?: BigDecimal.ZERO).add(amtDec)
+                        else -> {
+                            val isSavIn = t.source == "savings" || AutoAccountingEngine.isSavingsTransaction(t)
+                            if (!isSavIn) {
+                                channelRealIn[ch] = (channelRealIn[ch] ?: BigDecimal.ZERO).add(amtDec)
+                            }
+                        }
+                    }
                 } else {
                     channelOut[ch] = (channelOut[ch] ?: BigDecimal.ZERO).add(amtDec)
                     if (isToday) {
@@ -194,10 +230,22 @@ object WalletEngine {
                     if (AutoAccountingEngine.isNetworkFeeTransaction(t)) {
                         channelFees[ch] = (channelFees[ch] ?: BigDecimal.ZERO).add(amtDec)
                     }
+                    when {
+                        isTransfer -> channelTransferOut[ch] = (channelTransferOut[ch] ?: BigDecimal.ZERO).add(amtDec)
+                        isBalanceSync -> channelSyncNet[ch] = (channelSyncNet[ch] ?: BigDecimal.ZERO).subtract(amtDec)
+                        else -> {
+                            val isSavOut = AutoAccountingEngine.isSavingsTransaction(t) &&
+                                !AutoAccountingEngine.isHouseholdTransaction(t) &&
+                                !AutoAccountingEngine.isNetworkFeeTransaction(t) &&
+                                !AutoAccountingEngine.isDependsSpend(t)
+                            if (!isSavOut) {
+                                channelRealOut[ch] = (channelRealOut[ch] ?: BigDecimal.ZERO).add(amtDec)
+                            }
+                        }
+                    }
                 }
             }
 
-            val isBalanceSync = AutoAccountingEngine.isWalletBalanceSync(t)
             if (isTransfer || isBalanceSync) {
                 if (isTransfer) {
                     if (t.isIncome) {
@@ -219,16 +267,29 @@ object WalletEngine {
             if (t.isIncome) {
                 totalInDec = totalInDec.add(amtDec)
                 if (isToday) todayInDec = todayInDec.add(amtDec)
+                val isSavIn = t.source == "savings" || AutoAccountingEngine.isSavingsTransaction(t)
+                if (!isSavIn) {
+                    realInDec = realInDec.add(amtDec)
+                    if (isToday) realTodayInDec = realTodayInDec.add(amtDec)
+                }
                 when {
                     t.source == "invoice" -> addInflowSource("invoice", amtDec)
                     t.source == "pending" -> addInflowSource("pending", amtDec)
-                    t.source == "savings" || AutoAccountingEngine.isSavingsTransaction(t) -> addInflowSource("savings", amtDec)
+                    isSavIn -> addInflowSource("savings", amtDec)
                     t.source == AutoAccountingEngine.WALLET_SOURCE -> addInflowSource("wallet", amtDec)
                     else -> addInflowSource("manual", amtDec)
                 }
             } else {
                 totalOutDec = totalOutDec.add(amtDec)
                 if (isToday) todayOutDec = todayOutDec.add(amtDec)
+                val isSavOut = AutoAccountingEngine.isSavingsTransaction(t) &&
+                    !AutoAccountingEngine.isHouseholdTransaction(t) &&
+                    !AutoAccountingEngine.isNetworkFeeTransaction(t) &&
+                    !AutoAccountingEngine.isDependsSpend(t)
+                if (!isSavOut) {
+                    realOutDec = realOutDec.add(amtDec)
+                    if (isToday) realTodayOutDec = realTodayOutDec.add(amtDec)
+                }
                 when {
                     AutoAccountingEngine.isNetworkFeeTransaction(t) -> addOutflowSource("network_fee", amtDec)
                     AutoAccountingEngine.isDependsSpend(t) -> addOutflowSource("depends", amtDec)
@@ -262,7 +323,12 @@ object WalletEngine {
                 todayIn = FinancialMathEngine.roundNonNegativeMoney(channelTodayIn[key] ?: BigDecimal.ZERO),
                 todayOut = FinancialMathEngine.roundNonNegativeMoney(channelTodayOut[key] ?: BigDecimal.ZERO),
                 transactionCount = channelCount[key] ?: 0,
-                networkFeesPaid = FinancialMathEngine.roundNonNegativeMoney(channelFees[key] ?: BigDecimal.ZERO)
+                networkFeesPaid = FinancialMathEngine.roundNonNegativeMoney(channelFees[key] ?: BigDecimal.ZERO),
+                realIn = FinancialMathEngine.roundNonNegativeMoney(channelRealIn[key] ?: BigDecimal.ZERO),
+                realOut = FinancialMathEngine.roundNonNegativeMoney(channelRealOut[key] ?: BigDecimal.ZERO),
+                transferIn = FinancialMathEngine.roundNonNegativeMoney(channelTransferIn[key] ?: BigDecimal.ZERO),
+                transferOut = FinancialMathEngine.roundNonNegativeMoney(channelTransferOut[key] ?: BigDecimal.ZERO),
+                balanceSyncNet = FinancialMathEngine.roundMoney(channelSyncNet[key] ?: BigDecimal.ZERO)
             )
         }.sortedWith(
             compareByDescending<WalletChannelBalance> { it.transactionCount > 0 }
@@ -429,6 +495,21 @@ object WalletEngine {
             transferCount = transferOutCount,
             activeChannelsCount = channels.count { it.transactionCount > 0 },
             operatingNetBalance = operatingNetBalance,
+            realMoneyIn = FinancialMathEngine.roundNonNegativeMoney(realInDec),
+            realMoneyOut = FinancialMathEngine.roundNonNegativeMoney(realOutDec),
+            realNetOperatingBalance = FinancialMathEngine.roundMoney(realInDec.subtract(realOutDec)),
+            realTodayIn = FinancialMathEngine.roundNonNegativeMoney(realTodayInDec),
+            realTodayOut = FinancialMathEngine.roundNonNegativeMoney(realTodayOutDec),
+            savingsInflow = FinancialMathEngine.roundNonNegativeMoney(inflowAmt["savings"] ?: BigDecimal.ZERO),
+            savingsOutflow = FinancialMathEngine.roundNonNegativeMoney(outflowAmt["savings"] ?: BigDecimal.ZERO),
+            coreExpensesOut = FinancialMathEngine.roundNonNegativeMoney(
+                (outflowAmt["manual"] ?: BigDecimal.ZERO)
+                    .add(outflowAmt["pending"] ?: BigDecimal.ZERO)
+                    .add(outflowAmt["wallet"] ?: BigDecimal.ZERO)
+            ),
+            billsOut = FinancialMathEngine.roundNonNegativeMoney(outflowAmt["bill"] ?: BigDecimal.ZERO),
+            householdOut = FinancialMathEngine.roundNonNegativeMoney(outflowAmt["household"] ?: BigDecimal.ZERO),
+            dependsSpentOut = FinancialMathEngine.roundNonNegativeMoney(outflowAmt["depends"] ?: BigDecimal.ZERO),
             balanceSyncNetAdjustment = balanceSyncNetAdjustment,
             unpairedTransferDelta = unpairedTransferDelta
         )

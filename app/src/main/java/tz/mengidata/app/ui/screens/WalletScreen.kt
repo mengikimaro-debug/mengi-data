@@ -98,6 +98,9 @@ import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
+import tz.mengidata.app.ui.components.HeroDashboardCard
+import tz.mengidata.app.ui.components.HeroDashboardEyebrow
+import tz.mengidata.app.ui.components.HeroStatusCapsule
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
@@ -117,6 +120,7 @@ fun WalletScreen(
     language: AppLanguage,
     privacyMaskEnabled: Boolean,
     onDepositToWallet: (amount: Double, channel: String, description: String, party: String) -> Unit,
+    onWithdrawOutOfWallet: (amount: Double, channel: String, description: String, party: String, category: String, feeAmount: Double, coverFromSystemWallet: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
     onWithdrawFromWallet: (amount: Double, channel: String, description: String, party: String, category: String, feeAmount: Double) -> Unit,
     onWithdrawToDepends: (amount: Double, fromChannel: String, note: String, feeAmount: Double) -> Unit,
     onSpendFromDepends: (amount: Double, description: String, category: String, party: String) -> Unit,
@@ -185,45 +189,50 @@ fun WalletScreen(
             // Master Wallet Hero Card
             item(key = "wallet_hero") {
                 PremiumReveal(delayMillis = 0) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = colors.heroStart,
-                        border = BorderStroke(1.dp, colors.heroBorder),
-                        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("wallet_hero_card")
+                    HeroDashboardCard(
+                        contentPadding = 20.dp,
+                        contentSpacing = 14.dp,
+                        modifier = Modifier.testTag("wallet_hero_card")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(heroDashboardBrush(colors))
-                        ) {
-                            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-                            Column(
-                                modifier = Modifier.padding(22.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
+                            val activeChannelBal = remember(snapshot.channels, selectedChannel) {
+                                selectedChannel?.let { sel ->
+                                    snapshot.channels.firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, sel) }
+                                }
+                            }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = tr(language, "SALIO LA WALLET", "WALLET BALANCE"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFFE6E0E4)
-                                    )
-                                    StatusPill(
-                                        text = if (privacyMaskEnabled) {
-                                            tr(language, "Jumla •••", "Net •••")
+                                    HeroDashboardEyebrow(
+                                        icon = Icons.Rounded.AccountBalanceWallet,
+                                        text = if (activeChannelBal != null) {
+                                            tr(
+                                                language,
+                                                "SALIO LA ${FormatUtils.localizedMethod(activeChannelBal.channelKey, language).uppercase()}",
+                                                "${FormatUtils.localizedMethod(activeChannelBal.channelKey, language).uppercase()} BALANCE"
+                                            )
                                         } else {
-                                            "${tr(language, "Jumla", "Net")}: ${FormatUtils.formatCompactMoney(snapshot.combinedNetWorth, currency)}"
+                                            tr(language, "SALIO LA WALLET (MFUMO)", "SYSTEM WALLET BALANCE")
                                         },
-                                        containerColor = if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
+                                        modifier = Modifier.weight(1f)
                                     )
+                                    if (activeChannelBal != null) {
+                                        HeroStatusCapsule(
+                                            text = tr(language, "Wallet Yote ×", "All Wallet ×"),
+                                            highlighted = true,
+                                            onClick = { selectedChannel = null },
+                                            modifier = Modifier.testTag("wallet_hero_all_channels_pill")
+                                        )
+                                    } else {
+                                        HeroStatusCapsule(
+                                            text = if (privacyMaskEnabled) {
+                                                tr(language, "Jumla •••", "Net •••")
+                                            } else {
+                                                "${tr(language, "Jumla", "Net")}: ${FormatUtils.formatCompactMoney(snapshot.combinedNetWorth, currency)}"
+                                            }
+                                        )
+                                    }
                                 }
 
                                 if (privacyMaskEnabled) {
@@ -234,14 +243,14 @@ fun WalletScreen(
                                     )
                                 } else {
                                     AnimatedMoneyText(
-                                        amount = snapshot.totalBalance,
+                                        amount = activeChannelBal?.balance ?: snapshot.totalBalance,
                                         currency = currency,
                                         style = MaterialTheme.typography.displayLarge,
                                         color = Color(0xFFFFFFFF)
                                     )
                                 }
 
-                                // Inflow / Outflow Summary Row
+                                // Real Inflow / Real Outflow Summary Row (Excl. Savings vault transfers & BAL-SYNC)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -249,11 +258,18 @@ fun WalletScreen(
                                     WalletHeroStatTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowDownward,
-                                        iconTint = if (colors.isDark) Color(0xFF7FD9B3) else Color(0xFFE2E6EF),
-                                        iconBg = if (colors.isDark) Color(0xFF0F211A) else Color(0xFF262A35),
-                                        label = tr(language, "Zilizoingia", "Money In"),
-                                        amount = snapshot.totalMoneyIn,
-                                        todayAmount = snapshot.todayIn,
+                                        iconTint = Color(0xFF7FD9B3),
+                                        iconBg = Color(0xFF112920),
+                                        label = tr(language, "Kiliingia Halisi", "Real Money In"),
+                                        amount = activeChannelBal?.realIn ?: snapshot.realMoneyIn,
+                                        todayAmount = if (activeChannelBal != null) activeChannelBal.todayIn else snapshot.realTodayIn,
+                                        extraNote = if (activeChannelBal != null) {
+                                            if (activeChannelBal.transferIn > 0.005) {
+                                                "${tr(language, "Uhamisho", "Transfer")}: +${FormatUtils.formatCompactMoney(activeChannelBal.transferIn, currency)}"
+                                            } else null
+                                        } else if (snapshot.savingsInflow > 0.005) {
+                                            "${tr(language, "Toa Akiba", "From Savings")}: +${FormatUtils.formatCompactMoney(snapshot.savingsInflow, currency)}"
+                                        } else null,
                                         currency = currency,
                                         language = language,
                                         masked = privacyMaskEnabled
@@ -261,11 +277,18 @@ fun WalletScreen(
                                     WalletHeroStatTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowUpward,
-                                        iconTint = Color(0xFFF49AA8),
-                                        iconBg = if (colors.isDark) Color(0xFF241115) else Color(0xFF262A35),
-                                        label = tr(language, "Zilizotoka", "Money Out"),
-                                        amount = snapshot.totalMoneyOut,
-                                        todayAmount = snapshot.todayOut,
+                                        iconTint = Color(0xFFFF96A8),
+                                        iconBg = Color(0xFF34141D),
+                                        label = tr(language, "Kilichotoka Halisi", "Real Money Out"),
+                                        amount = activeChannelBal?.realOut ?: snapshot.realMoneyOut,
+                                        todayAmount = if (activeChannelBal != null) activeChannelBal.todayOut else snapshot.realTodayOut,
+                                        extraNote = if (activeChannelBal != null) {
+                                            if (activeChannelBal.transferOut > 0.005) {
+                                                "${tr(language, "Uhamisho", "Transfer")}: -${FormatUtils.formatCompactMoney(activeChannelBal.transferOut, currency)}"
+                                            } else null
+                                        } else if (snapshot.savingsOutflow > 0.005) {
+                                            "${tr(language, "Weka Akiba", "To Savings")}: ${FormatUtils.formatCompactMoney(snapshot.savingsOutflow, currency)}"
+                                        } else null,
                                         currency = currency,
                                         language = language,
                                         masked = privacyMaskEnabled
@@ -273,25 +296,42 @@ fun WalletScreen(
                                 }
 
                                 if (!privacyMaskEnabled && (
-                                    kotlin.math.abs(snapshot.dependsBalance) > 0.005 ||
+                                    activeChannelBal != null ||
+                                        snapshot.realMoneyIn > 0.005 ||
+                                        snapshot.realMoneyOut > 0.005 ||
+                                        snapshot.savingsVaultTotal > 0.005 ||
+                                        kotlin.math.abs(snapshot.dependsBalance) > 0.005 ||
                                         kotlin.math.abs(snapshot.balanceSyncNetAdjustment) > 0.005 ||
                                         kotlin.math.abs(snapshot.unpairedTransferDelta) > 0.005
                                     )
                                 ) {
                                     val parts = buildList {
-                                        add(
-                                            tr(language, "In − Out: ", "In − Out: ") +
-                                                FormatUtils.formatCompactMoney(snapshot.operatingNetBalance, currency)
-                                        )
-                                        if (kotlin.math.abs(snapshot.dependsBalance) > 0.005) {
-                                            add("Depends: ${FormatUtils.formatCompactMoney(snapshot.dependsBalance, currency)}")
-                                        }
-                                        if (kotlin.math.abs(snapshot.balanceSyncNetAdjustment) > 0.005) {
-                                            val sign = if (snapshot.balanceSyncNetAdjustment >= 0.0) "+" else ""
+                                        if (activeChannelBal != null) {
                                             add(
-                                                tr(language, "Salio Halisi: ", "Sync Adj: ") +
-                                                    "$sign${FormatUtils.formatCompactMoney(snapshot.balanceSyncNetAdjustment, currency)}"
+                                                "${tr(language, "Wallet ya Mfumo", "System Wallet")}: ${FormatUtils.formatCompactMoney(snapshot.totalBalance, currency)}"
                                             )
+                                            if (kotlin.math.abs(activeChannelBal.balanceSyncNet) > 0.005) {
+                                                val sign = if (activeChannelBal.balanceSyncNet >= 0.0) "+" else ""
+                                                add("${tr(language, "Salio Halisi", "Sync")}: $sign${FormatUtils.formatCompactMoney(activeChannelBal.balanceSyncNet, currency)}")
+                                            }
+                                        } else {
+                                            add(
+                                                tr(language, "Baki Halisi (In − Out): ", "Real Net (In − Out): ") +
+                                                    FormatUtils.formatCompactMoney(snapshot.realNetOperatingBalance, currency)
+                                            )
+                                            if (kotlin.math.abs(snapshot.dependsBalance) > 0.005) {
+                                                add("${tr(language, "Na Depends", "Incl. Depends")}: ${FormatUtils.formatCompactMoney(snapshot.totalCashWithDepends, currency)}")
+                                            }
+                                            if (snapshot.savingsVaultTotal > 0.005) {
+                                                add("${tr(language, "Akiba", "Savings")}: ${FormatUtils.formatCompactMoney(snapshot.savingsVaultTotal, currency)}")
+                                            }
+                                            if (kotlin.math.abs(snapshot.balanceSyncNetAdjustment) > 0.005) {
+                                                val sign = if (snapshot.balanceSyncNetAdjustment >= 0.0) "+" else ""
+                                                add(
+                                                    tr(language, "Salio Halisi: ", "Sync Adj: ") +
+                                                        "$sign${FormatUtils.formatCompactMoney(snapshot.balanceSyncNetAdjustment, currency)}"
+                                                )
+                                            }
                                         }
                                     }
                                     Surface(
@@ -335,13 +375,13 @@ fun WalletScreen(
                                         Text(tr(language, "Weka", "Add"), maxLines = 1, fontWeight = FontWeight.ExtraBold)
                                     }
                                     FilledTonalButton(
-                                        onClick = { withdrawSheetMode = WalletWithdrawMode.GENERAL },
+                                        onClick = { withdrawSheetMode = WalletWithdrawMode.DIRECT_OUT },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = Color(0xFF1A1A1E),
+                                            containerColor = Color(0xB8111216),
                                             contentColor = Color(0xFFFFFFFF)
                                         ),
-                                        border = BorderStroke(1.dp, Color(0xFF2E2E35)),
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -356,10 +396,10 @@ fun WalletScreen(
                                         onClick = { showTransferSheet = true },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = Color(0xFF141418),
+                                            containerColor = Color(0xB8111216),
                                             contentColor = Color(0xFFFFFFFF)
                                         ),
-                                        border = BorderStroke(1.dp, Color(0xFF2A2A30)),
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
                                             .weight(1.1f)
@@ -377,13 +417,10 @@ fun WalletScreen(
                                     onClick = { withdrawSheetMode = WalletWithdrawMode.HOUSEHOLD_BILL },
                                     shape = CircleShape,
                                     colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = if (colors.isDark) Color(0xFF16161A) else Color(0xFF1F222B),
+                                        containerColor = Color(0xB8111216),
                                         contentColor = Color(0xFFFFFFFF)
                                     ),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (colors.isDark) Color(0xFF2C2C33) else Color(0xFF393E4D)
-                                    ),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                                     contentPadding = PaddingValues(horizontal = 14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -393,7 +430,7 @@ fun WalletScreen(
                                     Icon(
                                         Icons.Rounded.Home,
                                         contentDescription = null,
-                                        tint = Color(0xFFDCDCE4),
+                                        tint = Color(0xFFFFA8B8),
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.size(8.dp))
@@ -412,8 +449,6 @@ fun WalletScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                            }
-                        }
                     }
                 }
             }
@@ -805,16 +840,89 @@ fun WalletScreen(
                         )
 
                         val activeSources = if (sourceTabIndex == 0) snapshot.inflowSources else snapshot.outflowSources
-                        val denominator = (if (sourceTabIndex == 0) snapshot.totalMoneyIn else snapshot.totalMoneyOut)
+                        val realDenominator = (if (sourceTabIndex == 0) snapshot.realMoneyIn else snapshot.realMoneyOut)
+                            .coerceAtLeast(1.0)
+                        val totalDenominator = (if (sourceTabIndex == 0) snapshot.totalMoneyIn else snapshot.totalMoneyOut)
                             .coerceAtLeast(1.0)
                         val barAccent = if (sourceTabIndex == 0) colors.income else colors.expense
 
+                        // Real Operating Flow vs Savings Reserve Strip
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (sourceTabIndex == 0) colors.incomeSoft else colors.expenseSoft,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    Text(
+                                        text = if (sourceTabIndex == 0) {
+                                            tr(language, "Mapato Halisi", "Real Money In")
+                                        } else {
+                                            tr(language, "Matumizi Halisi", "Real Money Out")
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (sourceTabIndex == 0) colors.income else colors.expense,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(
+                                            if (sourceTabIndex == 0) snapshot.realMoneyIn else snapshot.realMoneyOut,
+                                            currency
+                                        ),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.subtleSurface,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    Text(
+                                        text = if (sourceTabIndex == 0) {
+                                            tr(language, "Toa Akiba (Ndani)", "From Savings")
+                                        } else {
+                                            tr(language, "Weka Akiba (Hifadhi)", "To Savings")
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(
+                                            if (sourceTabIndex == 0) snapshot.savingsInflow else snapshot.savingsOutflow,
+                                            currency
+                                        ),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             activeSources.forEach { src ->
+                                val denom = if (src.sourceKey == "savings") totalDenominator else realDenominator
                                 WalletSourceFlowRow(
                                     flow = src,
-                                    ratio = (src.amount / denominator).toFloat().coerceIn(0f, 1f),
-                                    accent = if (src.sourceKey == "depends") colors.warning else barAccent,
+                                    ratio = (src.amount / denom).toFloat().coerceIn(0f, 1f),
+                                    accent = when (src.sourceKey) {
+                                        "depends" -> colors.warning
+                                        "savings" -> MaterialTheme.colorScheme.primary
+                                        else -> barAccent
+                                    },
                                     currency = currency,
                                     language = language,
                                     masked = privacyMaskEnabled,
@@ -967,7 +1075,12 @@ fun WalletScreen(
             currency = currency,
             language = language,
             categories = categories,
+            totalWalletBalance = snapshot.totalBalance,
             onDismiss = { withdrawSheetMode = null },
+            onWithdrawDirectOut = { amount, channel, desc, party, category, feeAmount, coverFromSystem ->
+                onWithdrawOutOfWallet(amount, channel, desc, party, category, feeAmount, coverFromSystem)
+                withdrawSheetMode = null
+            },
             onWithdrawToDepends = { amount, fromChannel, note, feeAmount ->
                 onWithdrawToDepends(amount, fromChannel, note, feeAmount)
                 withdrawSheetMode = null
@@ -1110,7 +1223,8 @@ private fun WalletHeroStatTile(
     currency: String,
     language: AppLanguage,
     masked: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    extraNote: String? = null
 ) {
     val colors = LocalMengiColors.current
     Surface(
@@ -1121,7 +1235,7 @@ private fun WalletHeroStatTile(
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1158,6 +1272,16 @@ private fun WalletHeroStatTile(
                     text = "${tr(language, "Leo", "Today")}: ${FormatUtils.formatCompactMoney(todayAmount, currency)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = iconTint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (!extraNote.isNullOrBlank() && !masked) {
+                Text(
+                    text = extraNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFC5C5D2),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1252,13 +1376,16 @@ private fun WalletChannelCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (channel.totalIn > 0.005 || channel.totalOut > 0.005) {
+            if (channel.realIn > 0.005 || channel.realOut > 0.005 || channel.transferIn > 0.005 || channel.transferOut > 0.005) {
+                val flowText = when {
+                    masked -> tr(language, "Halisi: •••", "Flow: •••")
+                    channel.realIn > 0.005 || channel.realOut > 0.005 ->
+                        "↑${FormatUtils.formatCompactMoney(channel.realIn, currency)} · ↓${FormatUtils.formatCompactMoney(channel.realOut, currency)}"
+                    else ->
+                        "⇄ +${FormatUtils.formatCompactMoney(channel.transferIn, currency)} · -${FormatUtils.formatCompactMoney(channel.transferOut, currency)}"
+                }
                 Text(
-                    text = if (masked) {
-                        tr(language, "Zilizopita: •••", "Flow: •••")
-                    } else {
-                        "↑${FormatUtils.formatCompactMoney(channel.totalIn, currency)} · ↓${FormatUtils.formatCompactMoney(channel.totalOut, currency)}"
-                    },
+                    text = flowText,
                     style = MaterialTheme.typography.labelSmall,
                     color = subColor,
                     maxLines = 1,

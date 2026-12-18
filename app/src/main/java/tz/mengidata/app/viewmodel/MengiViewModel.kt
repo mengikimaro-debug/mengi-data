@@ -135,17 +135,32 @@ data class PastMonthSummary(
     val householdBills: Double = 0.0,
     val savingsOutflow: Double = 0.0,
     val netBalance: Double = 0.0,
+    val operatingIncome: Double = 0.0,
+    val savingsWithdrawals: Double = 0.0,
+    val realOutflow: Double = 0.0,
+    val realNetBalance: Double = 0.0,
     val transactionCount: Int = 0
 )
 
 data class DashboardMetrics(
     val periodIncome: Double = 0.0,
+    val periodOperatingIncome: Double = 0.0,
+    val periodSavingsWithdrawals: Double = 0.0,
     val periodExpense: Double = 0.0,
+    val periodDirectExpenses: Double = 0.0,
+    val periodBillsPaid: Double = 0.0,
+    val periodNetworkFees: Double = 0.0,
+    val periodDependsSpent: Double = 0.0,
     val periodHouseholdBills: Double = 0.0,
     val periodSavingsOutflow: Double = 0.0,
+    val periodRealOutflow: Double = 0.0,
     val periodTotalOutflow: Double = 0.0,
     val todayHouseholdBills: Double = 0.0,
     val netProfit: Double = 0.0,
+    val periodRealNet: Double = 0.0,
+    val periodTransfersCount: Int = 0,
+    val periodTransfersVolume: Double = 0.0,
+    val periodBalanceSyncNet: Double = 0.0,
     val receivablesBalance: Double = 0.0,
     val unpaidBillsTotal: Double = 0.0,
     val overdueBillsCount: Int = 0,
@@ -494,13 +509,23 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
         val today = FormatUtils.todayIso()
         var incomeDec = BigDecimal.ZERO
+        var operatingIncomeDec = BigDecimal.ZERO
+        var periodSavingsWithdrawalsDec = BigDecimal.ZERO
         var personalExpenseDec = BigDecimal.ZERO
+        var periodDirectExpensesDec = BigDecimal.ZERO
+        var periodBillsPaidDec = BigDecimal.ZERO
+        var periodNetworkFeesDec = BigDecimal.ZERO
+        var periodDependsSpentDec = BigDecimal.ZERO
         var periodHouseholdDec = BigDecimal.ZERO
         var periodSavingsOutflowDec = BigDecimal.ZERO
         var todayHouseholdDec = BigDecimal.ZERO
+        var periodTransfersCount = 0
+        var periodTransfersVolDec = BigDecimal.ZERO
+        var periodBalanceSyncNetDec = BigDecimal.ZERO
 
         // Single-pass O(N) exact BigDecimal grouping by monthKey for drift-free charts, trends & past months
         val monthIncome = HashMap<String, BigDecimal>(12)
+        val monthOperatingIncome = HashMap<String, BigDecimal>(12)
         val monthExpense = HashMap<String, BigDecimal>(12)
         val monthHousehold = HashMap<String, BigDecimal>(12)
         val monthPersonal = HashMap<String, BigDecimal>(12)
@@ -509,8 +534,27 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val monthTxnCount = HashMap<String, Int>(12)
 
         for (t in txns) {
-            if (AutoAccountingEngine.isWalletTransfer(t) || AutoAccountingEngine.isWalletBalanceSync(t)) continue
             val amtDec = FinancialMathEngine.toSafeDecimal(t.amount)
+            val isTransfer = AutoAccountingEngine.isWalletTransfer(t)
+            val isBalanceSync = AutoAccountingEngine.isWalletBalanceSync(t)
+            if (isTransfer || isBalanceSync) {
+                if (amtDec.signum() > 0 && FormatUtils.isDateInPeriod(t.date, period, pastMonthKey)) {
+                    if (isTransfer) {
+                        if (!t.isIncome) {
+                            periodTransfersCount++
+                            periodTransfersVolDec = periodTransfersVolDec.add(amtDec)
+                        }
+                    } else {
+                        periodBalanceSyncNetDec = if (t.isIncome) {
+                            periodBalanceSyncNetDec.add(amtDec)
+                        } else {
+                            periodBalanceSyncNetDec.subtract(amtDec)
+                        }
+                    }
+                }
+                continue
+            }
+
             val isHouse = AutoAccountingEngine.isHouseholdTransaction(t)
             val isSav = !isHouse && AutoAccountingEngine.isSavingsTransaction(t)
             val mKey = FormatUtils.monthKey(t.date)
@@ -519,8 +563,10 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 monthTxnCount[mKey] = (monthTxnCount[mKey] ?: 0) + 1
                 if (t.isIncome) {
                     monthIncome[mKey] = (monthIncome[mKey] ?: BigDecimal.ZERO).add(amtDec)
-                    if (isSav) {
+                    if (isSav || t.source == "savings") {
                         monthSavingsWdr[mKey] = (monthSavingsWdr[mKey] ?: BigDecimal.ZERO).add(amtDec)
+                    } else {
+                        monthOperatingIncome[mKey] = (monthOperatingIncome[mKey] ?: BigDecimal.ZERO).add(amtDec)
                     }
                 } else {
                     monthExpense[mKey] = (monthExpense[mKey] ?: BigDecimal.ZERO).add(amtDec)
@@ -539,21 +585,49 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             if (FormatUtils.isDateInPeriod(t.date, period, pastMonthKey) && amtDec.signum() > 0) {
                 if (t.isIncome) {
                     incomeDec = incomeDec.add(amtDec)
+                    if (isSav || t.source == "savings") {
+                        periodSavingsWithdrawalsDec = periodSavingsWithdrawalsDec.add(amtDec)
+                    } else {
+                        operatingIncomeDec = operatingIncomeDec.add(amtDec)
+                    }
                 } else {
                     when {
                         isHouse -> periodHouseholdDec = periodHouseholdDec.add(amtDec)
                         isSav -> periodSavingsOutflowDec = periodSavingsOutflowDec.add(amtDec)
-                        else -> personalExpenseDec = personalExpenseDec.add(amtDec)
+                        else -> {
+                            personalExpenseDec = personalExpenseDec.add(amtDec)
+                            when {
+                                AutoAccountingEngine.isNetworkFeeTransaction(t) -> {
+                                    periodNetworkFeesDec = periodNetworkFeesDec.add(amtDec)
+                                }
+                                AutoAccountingEngine.isDependsSpend(t) -> {
+                                    periodDependsSpentDec = periodDependsSpentDec.add(amtDec)
+                                }
+                                t.source == "bill" -> {
+                                    periodBillsPaidDec = periodBillsPaidDec.add(amtDec)
+                                }
+                                else -> {
+                                    periodDirectExpensesDec = periodDirectExpensesDec.add(amtDec)
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
         val income = FinancialMathEngine.roundNonNegativeMoney(incomeDec)
+        val operatingIncome = FinancialMathEngine.roundNonNegativeMoney(operatingIncomeDec)
+        val periodSavingsWithdrawals = FinancialMathEngine.roundNonNegativeMoney(periodSavingsWithdrawalsDec)
         val personalExpense = FinancialMathEngine.roundNonNegativeMoney(personalExpenseDec)
+        val periodDirectExpenses = FinancialMathEngine.roundNonNegativeMoney(periodDirectExpensesDec)
+        val periodBillsPaid = FinancialMathEngine.roundNonNegativeMoney(periodBillsPaidDec)
+        val periodNetworkFees = FinancialMathEngine.roundNonNegativeMoney(periodNetworkFeesDec)
+        val periodDependsSpent = FinancialMathEngine.roundNonNegativeMoney(periodDependsSpentDec)
         val periodHousehold = FinancialMathEngine.roundNonNegativeMoney(periodHouseholdDec)
         val periodSavingsOutflow = FinancialMathEngine.roundNonNegativeMoney(periodSavingsOutflowDec)
         val todayHousehold = FinancialMathEngine.roundNonNegativeMoney(todayHouseholdDec)
+        val realOutflow = FinancialMathEngine.addMoney(personalExpense, periodHousehold)
         val totalOutflow = FinancialMathEngine.addAllMoney(personalExpense, periodHousehold, periodSavingsOutflow)
 
         val receivables = FinancialMathEngine.sumMoneyOf(invs) { if (!it.isDraft) it.balance else 0.0 }
@@ -607,9 +681,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         )
         val completedPastMonths = completedPastKeys.map { key ->
             val mInc = FinancialMathEngine.roundNonNegativeMoney(monthIncome[key] ?: BigDecimal.ZERO)
+            val mOpInc = FinancialMathEngine.roundNonNegativeMoney(monthOperatingIncome[key] ?: BigDecimal.ZERO)
+            val mSavWdr = FinancialMathEngine.roundNonNegativeMoney(monthSavingsWdr[key] ?: BigDecimal.ZERO)
             val mExp = FinancialMathEngine.roundNonNegativeMoney(monthPersonal[key] ?: BigDecimal.ZERO)
             val mHouse = FinancialMathEngine.roundNonNegativeMoney(monthHousehold[key] ?: BigDecimal.ZERO)
             val mSav = FinancialMathEngine.roundNonNegativeMoney(monthSavingsDep[key] ?: BigDecimal.ZERO)
+            val mRealOut = FinancialMathEngine.addMoney(mExp, mHouse)
             val mOutflow = FinancialMathEngine.addAllMoney(mExp, mHouse, mSav)
             PastMonthSummary(
                 monthKey = key,
@@ -619,6 +696,10 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 householdBills = mHouse,
                 savingsOutflow = mSav,
                 netBalance = FinancialMathEngine.subtractMoney(mInc, mOutflow),
+                operatingIncome = mOpInc,
+                savingsWithdrawals = mSavWdr,
+                realOutflow = mRealOut,
+                realNetBalance = FinancialMathEngine.subtractMoney(mOpInc, mRealOut),
                 transactionCount = monthTxnCount[key] ?: 0
             )
         }
@@ -644,12 +725,23 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
         DashboardMetrics(
             periodIncome = income,
+            periodOperatingIncome = operatingIncome,
+            periodSavingsWithdrawals = periodSavingsWithdrawals,
             periodExpense = personalExpense,
+            periodDirectExpenses = periodDirectExpenses,
+            periodBillsPaid = periodBillsPaid,
+            periodNetworkFees = periodNetworkFees,
+            periodDependsSpent = periodDependsSpent,
             periodHouseholdBills = periodHousehold,
             periodSavingsOutflow = periodSavingsOutflow,
+            periodRealOutflow = realOutflow,
             periodTotalOutflow = totalOutflow,
             todayHouseholdBills = todayHousehold,
             netProfit = FinancialMathEngine.subtractMoney(income, totalOutflow),
+            periodRealNet = FinancialMathEngine.subtractMoney(operatingIncome, realOutflow),
+            periodTransfersCount = periodTransfersCount,
+            periodTransfersVolume = FinancialMathEngine.roundNonNegativeMoney(periodTransfersVolDec),
+            periodBalanceSyncNet = FinancialMathEngine.roundMoney(periodBalanceSyncNetDec),
             receivablesBalance = receivables,
             unpaidBillsTotal = unpaidBillsTotal,
             overdueBillsCount = overdueBillsCount,
@@ -1959,6 +2051,47 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         language.value,
                         "Imeingia kwenye Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}",
                         "Added to Wallet (${saved.method}): ${FormatUtils.formatMoney(saved.amount, cur)}"
+                    )
+                )
+            }
+        }
+    }
+
+    fun withdrawOutOfWallet(
+        amount: Double,
+        channel: String,
+        description: String,
+        party: String = "",
+        category: String = "Matumizi mengine",
+        date: String = FormatUtils.todayIso(),
+        feeAmount: Double? = null,
+        coverFromSystemWallet: Boolean = true
+    ) {
+        launchSafe {
+            val result = repository.withdrawOutOfWallet(
+                amount = amount,
+                channel = channel,
+                description = description,
+                party = party,
+                category = category,
+                date = date,
+                feeAmount = feeAmount,
+                coverFromSystemWallet = coverFromSystemWallet
+            )
+            if (result != null) {
+                refreshStorageStatus()
+                val cur = settings.value.currency.ifBlank { "TZS" }
+                val feePart = if (result.appliedFee > 0.005) {
+                    " · ${tr(language.value, "Makato", "Fee")}: ${FormatUtils.formatMoney(result.appliedFee, cur)}"
+                } else ""
+                val coverPart = if (result.coveredFromSystemAmount > 0.005) {
+                    " · ${tr(language.value, "Wallet ya Mfumo imejaliza", "System Wallet covered")} ${FormatUtils.formatMoney(result.coveredFromSystemAmount, cur)}"
+                } else ""
+                emitNotice(
+                    tr(
+                        language.value,
+                        "Imetolewa kwenye Wallet (${result.expenseTxn.method}): ${FormatUtils.formatMoney(result.expenseTxn.amount, cur)}$feePart$coverPart",
+                        "Withdrawn from Wallet (${result.expenseTxn.method}): ${FormatUtils.formatMoney(result.expenseTxn.amount, cur)}$feePart$coverPart"
                     )
                 )
             }
