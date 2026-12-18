@@ -124,9 +124,9 @@ fun oneUiTextFieldColors(): TextFieldColors {
     val colors = LocalMengiColors.current
     return OutlinedTextFieldDefaults.colors(
         focusedContainerColor = MaterialTheme.colorScheme.surface,
-        unfocusedContainerColor = if (colors.isDark) Color(0xFF151C2B) else Color(0xFFFFFFFF),
+        unfocusedContainerColor = if (colors.isDark) Color(0xFF141418) else Color(0xFFFFFFFF),
         focusedBorderColor = MaterialTheme.colorScheme.primary,
-        unfocusedBorderColor = if (colors.isDark) Color(0xFF313F5B) else Color(0xFFBFC8D8),
+        unfocusedBorderColor = if (colors.isDark) Color(0xFF2E2E35) else Color(0xFFBFC8D8),
         focusedTextColor = MaterialTheme.colorScheme.onSurface,
         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
         focusedLabelColor = MaterialTheme.colorScheme.primary,
@@ -137,87 +137,15 @@ fun oneUiTextFieldColors(): TextFieldColors {
 }
 
 /**
- * Slow Serene Quarter-Circle Neon: ultra-thin Cherry Red ambient filament drifting serenely (20s)
- * from top-left and fading cleanly toward bottom-right.
+ * Matte edge modifier retained for API compatibility (zero neon/glowing edge filaments).
  */
+@Suppress("UNUSED_PARAMETER")
 fun Modifier.cherryRedPartialNeonEdge(
     cornerRadius: Dp,
     isDark: Boolean,
     startFraction: Float = 0.06f,
     endFraction: Float = 0.31f
-): Modifier = composed {
-    val perf = LocalDevicePerformance.current
-    val animationsActive = perf.animationScale > 0.01f
-    val phase by if (animationsActive) {
-        rememberInfiniteTransition(label = "cherry_neon_edge_tx").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 20_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "cherry_neon_phase"
-        )
-    } else {
-        remember { mutableStateOf(0.28f) }
-    }
-    val borderPath = remember { Path() }
-    val segmentOuter = remember { Path() }
-    val segmentCore = remember { Path() }
-    val pathMeasure = remember { PathMeasure() }
-
-    drawWithContent {
-        drawContent()
-        val w = size.width
-        val h = size.height
-        if (!w.isFinite() || !h.isFinite() || w <= 8f || h <= 8f) return@drawWithContent
-
-        val r = cornerRadius.toPx().coerceIn(2f, minOf(w, h) / 2f)
-        borderPath.reset()
-        borderPath.addRoundRect(RoundRect(0f, 0f, w, h, r, r))
-        pathMeasure.setPath(borderPath, true)
-        val totalLen = pathMeasure.length
-        if (!totalLen.isFinite() || totalLen <= 12f) return@drawWithContent
-
-        val span = (endFraction - startFraction).coerceIn(0.14f, 0.34f)
-        val arcLen = totalLen * span
-        val driftStart = ((0.64f + phase) % 1f) * totalLen
-        val driftEnd = driftStart + arcLen
-
-        segmentOuter.reset()
-        if (driftEnd <= totalLen) {
-            pathMeasure.getSegment(driftStart, driftEnd, segmentOuter, true)
-        } else {
-            pathMeasure.getSegment(driftStart, totalLen, segmentOuter, true)
-            pathMeasure.getSegment(0f, driftEnd - totalLen, segmentOuter, true)
-        }
-
-        val coreStart = (driftStart + arcLen * 0.22f) % totalLen
-        val coreLen = arcLen * 0.56f
-        val coreEnd = coreStart + coreLen
-        segmentCore.reset()
-        if (coreEnd <= totalLen) {
-            pathMeasure.getSegment(coreStart, coreEnd, segmentCore, true)
-        } else {
-            pathMeasure.getSegment(coreStart, totalLen, segmentCore, true)
-            pathMeasure.getSegment(0f, coreEnd - totalLen, segmentCore, true)
-        }
-
-        val coreColor = if (isDark) Color(0xFFE11D48) else Color(0xFFC81D3E)
-        val breath = (0.58f + 0.42f * sin(phase * PI).toFloat()).coerceIn(0.25f, 1f)
-
-        drawPath(
-            path = segmentOuter,
-            color = coreColor.copy(alpha = (if (isDark) 0.22f else 0.18f) * breath),
-            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-        )
-        drawPath(
-            path = segmentCore,
-            color = coreColor.copy(alpha = (if (isDark) 0.80f else 0.72f) * breath),
-            style = Stroke(width = 1.35.dp.toPx(), cap = StrokeCap.Round)
-        )
-    }
-}
+): Modifier = this
 
 /**
  * ReUI Card Primitive (rounded-xl 14.dp, pure --card surface, crisp 1.dp --border hairline).
@@ -362,7 +290,7 @@ fun OneUiSegmentedTabs(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = trackShape,
-        color = if (colors.isDark) Color(0xFF0A0E17) else Color(0xFFE5EAF2),
+        color = if (colors.isDark) Color(0xFF08080A) else Color(0xFFE5EAF2),
         border = BorderStroke(1.dp, colors.cardBorder)
     ) {
         var rowHeightPx by remember { mutableIntStateOf(0) }
@@ -387,10 +315,10 @@ fun OneUiSegmentedTabs(
 
             Surface(
                 shape = thumbShape,
-                color = if (colors.isDark) Color(0xFF1D273B) else Color(0xFFFFFFFF),
+                color = if (colors.isDark) Color(0xFF222227) else Color(0xFFFFFFFF),
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (colors.isDark) Color(0xFF394968) else Color(0xFFD0D8E5)
+                    color = if (colors.isDark) Color(0xFF383840) else Color(0xFFD0D8E5)
                 ),
                 shadowElevation = if (colors.isDark) 2.dp else 3.dp,
                 modifier = Modifier
@@ -1221,13 +1149,14 @@ fun ConfirmActionDialog(
 }
 
 /**
- * Architectural Hero Orbital Canvas Backdrop (calm subtle rings + serene top-left Cherry Red ambient tint).
+ * Matte Architectural Hero Backdrop (ultra-subtle flat hairline rings, zero radial glow).
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun HeroArchitecturalBackdrop(
     modifier: Modifier = Modifier,
-    ringColor: Color = Color.White.copy(alpha = 0.06f),
-    accentTint: Color = Color(0xFFE11D48).copy(alpha = 0.14f)
+    ringColor: Color = Color.White.copy(alpha = 0.04f),
+    accentTint: Color = Color.Transparent
 ) {
     Canvas(modifier = modifier) {
         val w = size.width
@@ -1235,15 +1164,6 @@ fun HeroArchitecturalBackdrop(
         if (!w.isFinite() || !h.isFinite() || w <= 2f || h <= 2f) return@Canvas
         val topRight = Offset(w * 0.92f, h * 0.16f)
         val baseRadius = minOf(w, h) * 0.45f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(accentTint, Color.Transparent),
-                center = Offset(w * 0.14f, h * 0.12f),
-                radius = maxOf(w, h) * 0.56f
-            ),
-            radius = maxOf(w, h) * 0.56f,
-            center = Offset(w * 0.14f, h * 0.12f)
-        )
         listOf(0.60f, 0.95f, 1.32f).forEach { factor ->
             drawCircle(
                 color = ringColor,

@@ -126,82 +126,62 @@ fun AboutAppSheet(
                 }
             }
 
-            // Matte Brand Hero Card
-            Surface(
-                shape = OneUiDialogShape,
-                color = colors.heroStart,
-                border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
-                modifier = Modifier
-                    .fillMaxWidth()
+            // Clean Theme-Adaptive Brand Header Card
+            MengiCard(
+                contentPadding = 18.dp
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                            )
-                        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.size(52.dp)
                     ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.mengidata_oneui_icon_1795525888393),
+                            contentDescription = "VaultLedger",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            Text(
+                                text = "VaultLedger",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
-                                border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2D313C) else Color(0xFF333845)),
-                                modifier = Modifier.size(52.dp)
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = ReUiButtonShape
                             ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.mengidata_oneui_icon_1795525888393),
-                                    contentDescription = "VaultLedger",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "VaultLedger",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFFFFFFFF)
-                                    )
-                                    Surface(
-                                        color = Color(0xFF3E424E),
-                                        shape = ReUiButtonShape
-                                    ) {
-                                        Text(
-                                            text = "v${BuildConfig.VERSION_NAME}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFFFFFFFF),
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                }
                                 Text(
-                                    text = tr(
-                                        language,
-                                        "Mfumo Kamili wa Fedha, Wallet & Biashara · Toleo ${BuildConfig.VERSION_NAME}",
-                                        "Complete Ledger, Wallet & Business Suite · Release ${BuildConfig.VERSION_NAME}"
-                                    ),
+                                    text = "v${BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                 )
                             }
                         }
+                        Text(
+                            text = tr(
+                                language,
+                                "Mfumo Kamili wa Fedha, Wallet & Biashara · Toleo ${BuildConfig.VERSION_NAME}",
+                                "Complete Ledger, Wallet & Business Suite · Release ${BuildConfig.VERSION_NAME}"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -256,8 +236,13 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo Jipya v9.5 Rangi ya Kipekee kwa Kila Aikoni & Mpangilio Mpya wa Bili: Kila kundi na kila aikoni kati ya 185 sasa ina rangi yake binafsi isiyojirudia, bar ya makundi iliyopanuliwa yenye rangi 76, pamoja na muundo mpya nadhifu wa Bill Bar (miezi, vichupo vya Nyumbani vs Binafsi, utafutaji, hali za bili na vichujio vya makundi) wenye fonti kali zinazoonekana wazi",
-                            "New Version v9.5 Unique Color per Icon & Redesigned Bill Bar: Every category and all 185 icons now have their own distinct non-repeating color alongside an expanded 76-color Category Bar, plus a completely redesigned Bill Bar (month pills, Household vs Personal switcher, comparison overview, and unified search/status/category control bar) with crisp bold typography"
+                            "Toleo Jipya v9.6 Rangi Tulivu (Matte) Bila Mng'ao, Mfumo Imara wa Update & Utafutaji wa Pop-View: Rangi zote za mng'ao, neon na shimmer zimeondolewa kwa muonekano tulivu unaosomeka vizuri; mfumo wa update umeongezewa ulinzi wa muda (timeout), ugunduzi wa kukwama (stall recovery) na kisakinishi cha moja kwa moja ili usikwame tena; utafutaji mpya wa pop-view, aikoni za ada za mitandao, na kufuta muamala wa kutoa pesa hurudisha salio kwenye Wallet",
+                            "New Version v9.6 Pure Matte Palette, Anti-Stuck Updater & Pop-View Search: Removed all neon glows, halos, and specular shimmers for a calm matte aesthetic; hardened the update engine with strict timeouts, stall detection & auto-fallback, and direct installer recovery so updates never get stuck; plus floating pop-view search, network fee operator icons, and full Wallet reversal when deleting cash-out history"
+                        ),
+                        tr(
+                            language,
+                            "Toleo la v9.5 Rangi ya Kipekee kwa Kila Aikoni & Mpangilio Mpya wa Bili: Kila kundi na kila aikoni kati ya 185 sasa ina rangi yake binafsi isiyojirudia, bar ya makundi iliyopanuliwa yenye rangi 76, pamoja na muundo mpya nadhifu wa Bill Bar (miezi, vichupo vya Nyumbani vs Binafsi, utafutaji, hali za bili na vichujio vya makundi) wenye fonti kali zinazoonekana wazi",
+                            "v9.5 Unique Color per Icon & Redesigned Bill Bar: Every category and all 185 icons now have their own distinct non-repeating color alongside an expanded 76-color Category Bar, plus a completely redesigned Bill Bar (month pills, Household vs Personal switcher, comparison overview, and unified search/status/category control bar) with crisp bold typography"
                         ),
                         tr(
                             language,

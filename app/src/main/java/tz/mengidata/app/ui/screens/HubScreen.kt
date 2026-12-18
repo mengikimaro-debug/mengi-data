@@ -102,6 +102,7 @@ import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import tz.mengidata.app.ui.theme.heroDashboardBrush
 
 @Composable
 fun HubScreen(
@@ -444,7 +445,7 @@ private fun OneUiSavingsVaultSummaryCard(
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = colors.heroStart,
-        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
+        border = BorderStroke(1.dp, colors.heroBorder),
         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
         modifier = Modifier
             .fillMaxWidth()
@@ -452,11 +453,7 @@ private fun OneUiSavingsVaultSummaryCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                    )
-                )
+                .background(heroDashboardBrush(colors))
         ) {
             HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
             Column(
@@ -472,12 +469,12 @@ private fun OneUiSavingsVaultSummaryCard(
                         text = tr(language, "JUMLA YA AKIBA", "TOTAL VAULT SAVINGS"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
-                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                        color = Color(0xFFE6E0E4)
                     )
                     StatusPill(
                         text = "$pct% · ${goals.size} ${tr(language, "malengo", "goals")}",
-                        containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
-                        contentColor = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
+                        containerColor = if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
+                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
                     )
                 }
 
@@ -485,13 +482,13 @@ private fun OneUiSavingsVaultSummaryCard(
                     amount = totalSaved,
                     currency = currency,
                     style = MaterialTheme.typography.displayLarge,
-                    color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
+                    color = Color(0xFFFFFFFF)
                 )
 
                 AnimatedMetricProgressBar(
                     targetFraction = ratio,
-                    trackColor = if (colors.isDark) Color(0xFF0A0B0E) else Color(0xFF0E1014),
-                    fillColor = if (colors.isDark) Color(0xFF9EA6B8) else Color(0xFFD6DAE2),
+                    trackColor = colors.heroTileBg,
+                    fillColor = Color(0xFFEAE4EA),
                     height = 10.dp,
                     shimmerHighlight = ratio > 0.05f
                 )
@@ -504,13 +501,13 @@ private fun OneUiSavingsVaultSummaryCard(
                         text = "${tr(language, "Lengo", "Target")}: $formattedTarget",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (colors.isDark) Color(0xFFB6C3D2) else Color(0xFFCFD9E6)
+                        color = Color(0xFFE2DCE2)
                     )
                     Text(
                         text = "${tr(language, "Baki", "Remaining")}: $formattedRemaining",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (colors.isDark) Color(0xFFB6C3D2) else Color(0xFFCFD9E6)
+                        color = Color(0xFFE2DCE2)
                     )
                 }
 
@@ -527,7 +524,7 @@ private fun OneUiSavingsVaultSummaryCard(
                         Icon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = null,
-                            tint = if (colors.isDark) Color(0xFF9EA6B8) else Color(0xFFD0D4DE),
+                            tint = Color(0xFFD6D6DE),
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
@@ -537,7 +534,8 @@ private fun OneUiSavingsVaultSummaryCard(
                                 "$totalRecordsCount records across all months · Changes only at completion"
                             ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (colors.isDark) Color(0xFF9EA6B8) else Color(0xFFD0D4DE),
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFD6D6DE),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -547,7 +545,7 @@ private fun OneUiSavingsVaultSummaryCard(
                             text = "$activeGoalsCount/$completedGoalsCount",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (colors.isDark) Color(0xFFB6C3D2) else Color(0xFFCFD9E6),
+                            color = Color(0xFFFFFFFF),
                             modifier = Modifier.padding(start = 8.dp)
                         )
                     }
@@ -867,7 +865,7 @@ private fun OneUiSavingsGoalCard(
                         tint = if (historySummary.canDelete) {
                             MaterialTheme.colorScheme.error
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         modifier = Modifier.size(18.dp)
                     )

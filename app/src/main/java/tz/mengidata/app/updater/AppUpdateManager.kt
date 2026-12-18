@@ -18,6 +18,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -27,6 +28,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import tz.mengidata.app.BuildConfig
@@ -45,6 +47,7 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.HttpsURLConnection
@@ -69,10 +72,10 @@ import kotlin.coroutines.coroutineContext
 class AppUpdateManager(private val context: Context) {
 
     init {
-        // Allow up to 32 persistent HTTP/TLS keep-alive sockets for 16-stream parallel Range bursts
+        // Keep a balanced keep-alive socket pool so mobile NATs and Wi-Fi routers never drop or stall streams
         runCatching {
             System.setProperty("http.keepAlive", "true")
-            System.setProperty("http.maxConnections", "32")
+            System.setProperty("http.maxConnections", "8")
         }
     }
 
@@ -267,63 +270,81 @@ class AppUpdateManager(private val context: Context) {
         val cachedJson = httpCachePrefs.getString(KEY_CACHED_RELEASE_JSON, null)
         var lastError: Throwable? = null
 
-        for (attempt in 0..1) {
-            val attemptResult = runCatching {
-                val connection = openHttpsConnection(
-                    GITHUB_API_LATEST_RELEASE,
-                    connectTimeoutMs = 8_000,
-                    readTimeoutMs = 10_000
-                )
-                connection.setRequestProperty("Accept", "application/vnd.github+json")
-                if (!cachedEtag.isNullOrBlank() && !cachedJson.isNullOrBlank()) {
-                    connection.setRequestProperty("If-None-Match", cachedEtag)
+        try {
+            withTimeout(CHECK_TIMEOUT_MS) {
+                for (attempt in 0..1) {
+                    coroutineContext.ensureActive()
+                    var activeConn: HttpURLConnection? = null
+                    val attemptResult = runCatching {
+                        val connection = openHttpsConnection(
+                            GITHUB_API_LATEST_RELEASE,
+                            connectTimeoutMs = 7_000,
+                            readTimeoutMs = 9_000
+                        )
+                        activeConn = connection
+                        connection.setRequestProperty("Accept", "application/vnd.github+json")
+                        if (!cachedEtag.isNullOrBlank() && !cachedJson.isNullOrBlank()) {
+                            connection.setRequestProperty("If-None-Match", cachedEtag)
+                        }
+                        try {
+                            val code = connection.responseCode
+                            if (code == HttpURLConnection.HTTP_NOT_MODIFIED && !cachedJson.isNullOrBlank()) {
+                                return@runCatching parseReleaseJson(cachedJson)
+                            }
+                            if (code == HttpURLConnection.HTTP_FORBIDDEN || code == HttpURLConnection.HTTP_NOT_FOUND) {
+                                val fallback = runCatching { checkForUpdateViaWebRedirect() }
+                                if (fallback.isSuccess) {
+                                    return@runCatching fallback.getOrNull()
+                                }
+                                if (code == HttpURLConnection.HTTP_FORBIDDEN && !cachedJson.isNullOrBlank()) {
+                                    return@runCatching parseReleaseJson(cachedJson)
+                                }
+                                if (code == HttpURLConnection.HTTP_NOT_FOUND) {
+                                    throw IllegalStateException("Hakuna release ya umma iliyochapishwa kwenye GitHub bado.")
+                                }
+                                throw IllegalStateException("GitHub imefikia kikomo cha maombi kwa muda. Jaribu tena baada ya dakika chache.")
+                            }
+                            if (code !in 200..299) {
+                                throw IllegalStateException("GitHub haipatikani sasa (HTTP $code).")
+                            }
+                            val bodyText = readUtf8Bounded(connection.inputStream, MAX_JSON_BYTES)
+                            val newEtag = connection.getHeaderField("ETag")
+                            httpCachePrefs.edit().apply {
+                                putString(KEY_CACHED_RELEASE_JSON, bodyText)
+                                if (!newEtag.isNullOrBlank()) {
+                                    putString(KEY_ETAG, newEtag)
+                                }
+                            }.apply()
+                            parseReleaseJson(bodyText)
+                        } finally {
+                            connection.disconnect()
+                            activeConn = null
+                        }
+                    }
+                    if (attemptResult.isSuccess) return@withTimeout attemptResult
+                    val err = attemptResult.exceptionOrNull()
+                    lastError = err
+                    if (err is CancellationException) {
+                        runCatching { activeConn?.disconnect() }
+                        throw err
+                    }
+                    // Do not retry deterministic domain validation failures
+                    if (err is IllegalStateException) {
+                        return@withTimeout attemptResult
+                    }
+                    if (attempt == 0) {
+                        delay(350L)
+                    }
                 }
-                try {
-                    val code = connection.responseCode
-                    if (code == HttpURLConnection.HTTP_NOT_MODIFIED && !cachedJson.isNullOrBlank()) {
-                        return@runCatching parseReleaseJson(cachedJson)
-                    }
-                    if (code == HttpURLConnection.HTTP_FORBIDDEN || code == HttpURLConnection.HTTP_NOT_FOUND) {
-                        val fallback = runCatching { checkForUpdateViaWebRedirect() }
-                        if (fallback.isSuccess) {
-                            return@runCatching fallback.getOrNull()
-                        }
-                        if (code == HttpURLConnection.HTTP_FORBIDDEN && !cachedJson.isNullOrBlank()) {
-                            return@runCatching parseReleaseJson(cachedJson)
-                        }
-                        if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-                            throw IllegalStateException("Hakuna release ya umma iliyochapishwa kwenye GitHub bado.")
-                        }
-                        throw IllegalStateException("GitHub imefikia kikomo cha maombi kwa muda. Jaribu tena baada ya dakika chache.")
-                    }
-                    if (code !in 200..299) {
-                        throw IllegalStateException("GitHub haipatikani sasa (HTTP $code).")
-                    }
-                    val bodyText = readUtf8Bounded(connection.inputStream, MAX_JSON_BYTES)
-                    val newEtag = connection.getHeaderField("ETag")
-                    httpCachePrefs.edit().apply {
-                        putString(KEY_CACHED_RELEASE_JSON, bodyText)
-                        if (!newEtag.isNullOrBlank()) {
-                            putString(KEY_ETAG, newEtag)
-                        }
-                    }.apply()
-                    parseReleaseJson(bodyText)
-                } finally {
-                    connection.disconnect()
-                }
+                Result.failure(lastError ?: IllegalStateException("Imeshindwa kukagua sasisho."))
             }
-            if (attemptResult.isSuccess) return@withContext attemptResult
-            val err = attemptResult.exceptionOrNull()
-            lastError = err
-            // Do not retry deterministic domain validation failures
-            if (err is IllegalStateException || err is CancellationException) {
-                return@withContext attemptResult
-            }
-            if (attempt == 0) {
-                delay(450L)
-            }
+        } catch (_: TimeoutCancellationException) {
+            Result.failure(
+                IllegalStateException("Muda wa kukagua sasisho umeisha — kagua mtandao wako kisha jaribu tena.")
+            )
+        } catch (ce: CancellationException) {
+            throw ce
         }
-        Result.failure(lastError ?: IllegalStateException("Imeshindwa kukagua sasisho."))
     }
 
     private fun parseReleaseJson(bodyText: String): UpdateInfo? {
@@ -459,7 +480,7 @@ class AppUpdateManager(private val context: Context) {
                 else -> info.expectedSizeBytes
             }
 
-            val safeBufferBytes = ioBufferBytes.coerceIn(128 * 1024, STREAM_BUFFER_BYTES)
+            val safeBufferBytes = ioBufferBytes.coerceIn(32 * 1024, STREAM_BUFFER_BYTES)
             val maxUsefulStreams = ((totalBytes + WORK_STEAL_CHUNK_BYTES - 1L) / WORK_STEAL_CHUNK_BYTES)
                 .toInt()
                 .coerceAtLeast(1)
@@ -675,19 +696,28 @@ class AppUpdateManager(private val context: Context) {
         val nextChunkOffset = AtomicLong(0L)
         val chunkBytes = resolveOptimalChunkSize(totalBytes, streamCount)
         val startMs = SystemClock.elapsedRealtime()
+        val lastProgressMs = AtomicLong(startMs)
+        val activeConnections = CopyOnWriteArrayList<HttpURLConnection>()
 
-        // High-frequency 100ms telemetry reporter so 80 MB/s bursts reflect immediately in UI
+        // Live telemetry + zero-progress stall watchdog (auto-aborts to single-stream if stalled > 10s)
         val telemetryJob = launch(Dispatchers.Default) {
             var prevBytes = 0L
             var prevTimeMs = startMs
             var emaSpeed = 0.0
             while (isActive) {
-                delay(100L)
+                delay(150L)
                 val now = SystemClock.elapsedRealtime()
                 val currentBytes = totalDownloaded.get().coerceAtMost(totalBytes)
+                if (currentBytes > prevBytes) {
+                    lastProgressMs.set(now)
+                } else if (now - lastProgressMs.get() >= PARALLEL_STALL_TIMEOUT_MS) {
+                    activeConnections.forEach { conn -> runCatching { conn.disconnect() } }
+                    throw IllegalStateException("Upakuaji umesimama kwa muda — unahamia njia mbadala...")
+                }
+
                 val dtSec = ((now - prevTimeMs).coerceAtLeast(1L)) / 1000.0
                 val instantSpeed = (currentBytes - prevBytes).coerceAtLeast(0L) / dtSec
-                emaSpeed = if (emaSpeed <= 0.0) instantSpeed else (emaSpeed * 0.50 + instantSpeed * 0.50)
+                emaSpeed = if (emaSpeed <= 0.0) instantSpeed else (emaSpeed * 0.55 + instantSpeed * 0.45)
                 val avgSpeed = currentBytes / (((now - startMs).coerceAtLeast(1L)) / 1000.0)
                 val displaySpeed = maxOf(emaSpeed.toLong(), avgSpeed.toLong())
                 val remaining = (totalBytes - currentBytes).coerceAtLeast(0L)
@@ -712,7 +742,6 @@ class AppUpdateManager(private val context: Context) {
         val executor = Executors.newFixedThreadPool(streamCount) { runnable ->
             Thread(runnable, "vault-turbo-dl").apply {
                 isDaemon = true
-                priority = Thread.MAX_PRIORITY
             }
         }
         val turboDispatcher = executor.asCoroutineDispatcher()
@@ -735,7 +764,9 @@ class AppUpdateManager(private val context: Context) {
                                 rangeStart = chunkStart,
                                 rangeEnd = chunkEnd,
                                 readBuffer = readBuf,
-                                totalDownloaded = totalDownloaded
+                                totalDownloaded = totalDownloaded,
+                                lastProgressMs = lastProgressMs,
+                                activeConnections = activeConnections
                             )
                         }
                     }
@@ -744,6 +775,8 @@ class AppUpdateManager(private val context: Context) {
             }
         } finally {
             telemetryJob.cancel()
+            activeConnections.forEach { conn -> runCatching { conn.disconnect() } }
+            activeConnections.clear()
             turboDispatcher.close()
             executor.shutdownNow()
         }
@@ -776,7 +809,9 @@ class AppUpdateManager(private val context: Context) {
         rangeStart: Long,
         rangeEnd: Long,
         readBuffer: ByteArray,
-        totalDownloaded: AtomicLong
+        totalDownloaded: AtomicLong,
+        lastProgressMs: AtomicLong,
+        activeConnections: CopyOnWriteArrayList<HttpURLConnection>
     ) {
         var cursor = rangeStart
         var attempt = 0
@@ -793,6 +828,7 @@ class AppUpdateManager(private val context: Context) {
                     "Connection" to "keep-alive"
                 )
             )
+            activeConnections.add(conn)
             try {
                 val status = conn.responseCode
                 if (status != HttpURLConnection.HTTP_PARTIAL) {
@@ -807,6 +843,7 @@ class AppUpdateManager(private val context: Context) {
                         if (read == -1) break
                         writeFullyAtOffset(channel, readBuffer, read, cursor)
                         cursor += read
+                        lastProgressMs.set(SystemClock.elapsedRealtime())
                         val newTotal = totalDownloaded.addAndGet(read.toLong())
                         if (newTotal > MAX_APK_BYTES) {
                             throw IllegalStateException("APK imezidi ukubwa unaoruhusiwa (100 MB).")
@@ -815,16 +852,17 @@ class AppUpdateManager(private val context: Context) {
                 }
                 if (cursor > rangeEnd) return
             } catch (ce: CancellationException) {
+                runCatching { conn.disconnect() }
                 throw ce
             } catch (e: Throwable) {
                 lastError = e
                 if (attempt < MAX_SEGMENT_RETRIES) {
-                    delay(200L * attempt)
+                    delay(250L * attempt)
                 }
             } finally {
-                // Close stream normally (instead of force-disconnecting) when completed so keep-alive socket pools!
+                activeConnections.remove(conn)
                 if (cursor <= rangeEnd) {
-                    conn.disconnect()
+                    runCatching { conn.disconnect() }
                 }
             }
         }
@@ -860,7 +898,7 @@ class AppUpdateManager(private val context: Context) {
         supportsByteRanges: Boolean,
         bufferBytes: Int,
         onProgress: (DownloadProgress) -> Unit
-    ): Long {
+    ): Long = coroutineScope {
         val existingBytes = if (supportsByteRanges && partFile.exists() && partFile.length() in 1L until totalBytes) {
             partFile.length()
         } else {
@@ -877,6 +915,22 @@ class AppUpdateManager(private val context: Context) {
             initialUrl = initialUrl,
             extraHeaders = headers
         )
+        val startMs = SystemClock.elapsedRealtime()
+        val lastReadMs = AtomicLong(startMs)
+        val stalled = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        // Watchdog disconnects dead TCP sockets if zero bytes arrive for 15 seconds
+        val stallWatchdog = launch(Dispatchers.Default) {
+            while (isActive) {
+                delay(1_000L)
+                if (SystemClock.elapsedRealtime() - lastReadMs.get() >= SINGLE_STREAM_STALL_TIMEOUT_MS) {
+                    stalled.set(true)
+                    runCatching { connection.disconnect() }
+                    break
+                }
+            }
+        }
+
         try {
             val status = connection.responseCode
             val isResumed = existingBytes > 0L && status == HttpURLConnection.HTTP_PARTIAL
@@ -890,7 +944,6 @@ class AppUpdateManager(private val context: Context) {
 
             val resumedOffset = if (isResumed) existingBytes else 0L
             var downloaded = resumedOffset
-            val startMs = SystemClock.elapsedRealtime()
             var lastEmitMs = startMs
             var prevBytes = downloaded
             var emaSpeed = 0.0
@@ -902,6 +955,7 @@ class AppUpdateManager(private val context: Context) {
                         coroutineContext.ensureActive()
                         val read = input.read(buffer)
                         if (read == -1) break
+                        lastReadMs.set(SystemClock.elapsedRealtime())
                         downloaded += read
                         if (downloaded > MAX_APK_BYTES) {
                             throw IllegalStateException("APK imezidi ukubwa unaoruhusiwa (100 MB).")
@@ -909,7 +963,7 @@ class AppUpdateManager(private val context: Context) {
                         output.write(buffer, 0, read)
 
                         val now = SystemClock.elapsedRealtime()
-                        if (now - lastEmitMs >= 150L || downloaded >= totalBytes) {
+                        if (now - lastEmitMs >= 180L || downloaded >= totalBytes) {
                             val dtSec = ((now - lastEmitMs).coerceAtLeast(1L)) / 1000.0
                             val instantSpeed = (downloaded - prevBytes).coerceAtLeast(0L) / dtSec
                             emaSpeed = if (emaSpeed <= 0.0) instantSpeed else (emaSpeed * 0.65 + instantSpeed * 0.35)
@@ -936,9 +990,21 @@ class AppUpdateManager(private val context: Context) {
                     output.flush()
                 }
             }
-            return downloaded
+            if (stalled.get()) {
+                throw IllegalStateException("Upakuaji umesimama kwa muda mrefu. Kagua intaneti yako kisha bonyeza Jaribu Tena (utaendelea palipoishia).")
+            }
+            downloaded
+        } catch (ce: CancellationException) {
+            runCatching { connection.disconnect() }
+            throw ce
+        } catch (e: Throwable) {
+            if (stalled.get()) {
+                throw IllegalStateException("Upakuaji umesimama kwa muda mrefu. Kagua intaneti yako kisha bonyeza Jaribu Tena (utaendelea palipoishia).")
+            }
+            throw e
         } finally {
-            connection.disconnect()
+            stallWatchdog.cancel()
+            runCatching { connection.disconnect() }
         }
     }
 
@@ -960,9 +1026,8 @@ class AppUpdateManager(private val context: Context) {
                 setSize(apkFile.length())
                 setInstallReason(PackageManager.INSTALL_REASON_USER)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    // Enables silent / streamlined self-updates when Mengidata is the update owner
-                    // (falls back seamlessly to STATUS_PENDING_USER_ACTION if Android wants confirmation).
-                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    // Explicit user action prevents silent hangs on sideloaded builds across Android 12–16 OEMs.
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     setRequestUpdateOwnership(true)
@@ -1202,8 +1267,8 @@ class AppUpdateManager(private val context: Context) {
         repeat(MAX_REDIRECTS) {
             val conn = openHttpsConnection(
                 currentUrl,
-                connectTimeoutMs = 12_000,
-                readTimeoutMs = 25_000
+                connectTimeoutMs = 8_000,
+                readTimeoutMs = 12_000
             )
             extraHeaders.forEach { (k, v) -> conn.setRequestProperty(k, v) }
             val status = conn.responseCode
@@ -1274,15 +1339,18 @@ class AppUpdateManager(private val context: Context) {
         private const val MAX_APK_BYTES = 100L * 1024L * 1024L
         private const val MAX_JSON_BYTES = 2 * 1024 * 1024
         private const val MAX_REDIRECTS = 6
-        private const val TURBO_STREAMS = 16
-        private const val CELLULAR_MAX_STREAMS = 4
-        private const val MIN_PARALLEL_BYTES = 256L * 1024L
+        private const val TURBO_STREAMS = 4
+        private const val CELLULAR_MAX_STREAMS = 2
+        private const val MIN_PARALLEL_BYTES = 512L * 1024L
         private const val MIN_DYNAMIC_CHUNK_BYTES = 512L * 1024L
         private const val WORK_STEAL_CHUNK_BYTES = 2L * 1024L * 1024L
-        private const val STREAM_BUFFER_BYTES = 1024 * 1024 // 1 MB NIO I/O buffer per stream
-        private const val INSTALL_BUFFER_BYTES = 1024 * 1024 // 1 MB PackageInstaller staging buffer
-        private const val TCP_RECEIVE_WINDOW_BYTES = 4 * 1024 * 1024 // 4 MB SO_RCVBUF for 80+ MB/s BDP
-        private const val MAX_SEGMENT_RETRIES = 4
+        private const val STREAM_BUFFER_BYTES = 128 * 1024 // 128 KB responsive NIO buffer per stream
+        private const val INSTALL_BUFFER_BYTES = 256 * 1024 // 256 KB PackageInstaller staging buffer
+        private const val TCP_RECEIVE_WINDOW_BYTES = 512 * 1024 // 512 KB SO_RCVBUF for stable carrier/Wi-Fi throughput
+        private const val MAX_SEGMENT_RETRIES = 2
+        private const val CHECK_TIMEOUT_MS = 14_000L
+        private const val PARALLEL_STALL_TIMEOUT_MS = 10_000L
+        private const val SINGLE_STREAM_STALL_TIMEOUT_MS = 15_000L
 
         fun normalizeVersion(raw: String): String {
             val trimmed = raw.trim().replaceFirst(Regex("^[vV]"), "")

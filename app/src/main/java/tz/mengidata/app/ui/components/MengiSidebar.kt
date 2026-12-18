@@ -116,6 +116,7 @@ private val SidebarPrimaryItems = listOf(
 fun MengiSidebarSheet(
     settings: BusinessSettingsEntity,
     zeroLossLedger: ZeroLossLedgerSummary,
+    walletBalance: Double = zeroLossLedger.verifiedCashBalance,
     language: AppLanguage,
     updateState: UpdateUiState,
     privacyMaskEnabled: Boolean = false,
@@ -160,152 +161,140 @@ fun MengiSidebarSheet(
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Executive Workspace Header Card
+            // Clean Theme-Adaptive Workspace Header Card
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = colors.heroStart,
-                border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
-                shadowElevation = if (colors.isDark) 0.dp else 3.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                            )
-                        )
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier.size(44.dp)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = Color(0xFF14151A),
-                                    border = BorderStroke(1.dp, Color(0xFF2E323D)),
-                                    modifier = Modifier.size(44.dp)
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.mengidata_oneui_icon_1795525888393),
-                                        contentDescription = "VaultLedger",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.mengidata_oneui_icon_1795525888393),
+                                    contentDescription = "VaultLedger",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = settings.businessName.ifBlank { "VaultLedger" },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val subtitle = settings.tagline.ifBlank { settings.ownerName }
+                                if (subtitle.isNotBlank()) {
                                     Text(
-                                        text = settings.businessName.ifBlank { "VaultLedger" },
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFF3F4F6),
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    val subtitle = settings.tagline.ifBlank { settings.ownerName }
-                                    if (subtitle.isNotBlank()) {
-                                        Text(
-                                            text = subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = Color(0xFFB4B9C4),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    onClick = {
-                                        val next = if (themeState.isDark) ThemeMode.LIGHT else ThemeMode.DARK
-                                        themeState.onSetThemeMode(next)
-                                    },
-                                    shape = CircleShape,
-                                    color = Color(0xFF1A1D26),
-                                    border = BorderStroke(1.dp, Color(0xFF2E3340)),
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .testTag("sidebar_theme_toggle_btn")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = if (themeState.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                            contentDescription = tr(
-                                                language,
-                                                if (themeState.isDark) "Badili kwenda Mwanga" else "Badili kwenda Giza",
-                                                if (themeState.isDark) "Switch to Light Mode" else "Switch to Dark Mode"
-                                            ),
-                                            tint = Color(0xFFFAFAFA),
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    onClick = onCloseDrawer,
-                                    shape = CircleShape,
-                                    color = Color(0xFF1A1D26),
-                                    border = BorderStroke(1.dp, Color(0xFF2E3340)),
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .testTag("close_sidebar_btn")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = tr(language, "Funga menyu", "Close menu"),
-                                            tint = Color(0xFFFAFAFA),
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
                                 }
                             }
                         }
-
-                        // Net Balance Tile
-                        Surface(
-                            color = Color(0xFF14161D),
-                            border = BorderStroke(1.dp, Color(0xFF2A2E38)),
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.fillMaxWidth()
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Surface(
+                                onClick = {
+                                    val next = if (themeState.isDark) ThemeMode.LIGHT else ThemeMode.DARK
+                                    themeState.onSetThemeMode(next)
+                                },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .testTag("sidebar_theme_toggle_btn")
                             ) {
-                                Column {
-                                    Text(
-                                        text = tr(language, "SALIO HALISI", "NET BALANCE"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFFA8ADB8)
-                                    )
-                                    Text(
-                                        text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(zeroLossLedger.verifiedCashBalance, currency),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFF3F4F6),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (themeState.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                        contentDescription = tr(
+                                            language,
+                                            if (themeState.isDark) "Badili kwenda Mwanga" else "Badili kwenda Giza",
+                                            if (themeState.isDark) "Switch to Light Mode" else "Switch to Dark Mode"
+                                        ),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(17.dp)
                                     )
                                 }
+                            }
+                            Surface(
+                                onClick = onCloseDrawer,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .testTag("close_sidebar_btn")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = tr(language, "Funga menyu", "Close menu"),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Net Balance Tile
+                    Surface(
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = tr(language, "SALIO LA WALLET", "WALLET BALANCE"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(walletBalance, currency),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }

@@ -1695,15 +1695,68 @@ class FinanceRepository(
     }
 
     suspend fun deleteTransaction(id: String): TransactionEntity? {
-        val existing = db.withTransaction {
-            val found = txnDao.getById(id) ?: return@withTransaction null
-            archiveTransactionLocked(found)
-            txnDao.deleteById(id)
-            // Also clean up any automatic network fee linked directly to this transaction
-            txnDao.getAll()
-                .filter { it.source == AutoAccountingEngine.NETWORK_FEE_SOURCE && it.linkedId == id }
-                .forEach { txnDao.deleteById(it.id) }
+        return deleteTransactionBundle(id).firstOrNull()
+    }
+
+    /**
+     * Deletes a transaction along with any paired internal wallet transfer / cash-out leg and any
+     * automatic network fee linked to either leg so that reversing a Cash Withdrawal ("Toa Cash")
+     * or transfer returns 100% of the funds cleanly back to the original Wallet channel.
+     * Returns all deleted transactions (primary first) so Undo can restore the entire bundle atomically.
+     */
+    suspend fun deleteTransactionBundle(id: String): List<TransactionEntity> {
+        val deletedList = db.withTransaction {
+            val found = txnDao.getById(id) ?: return@withTransaction emptyList()
+            val allTxns = txnDao.getAll()
+            val toDelete = linkedMapOf<String, TransactionEntity>()
+            toDelete[found.id] = found
+
             val linkedId = found.linkedId?.takeIf { it.isNotBlank() }
+
+            // Collect all paired legs for WALLET_TRANSFER_SOURCE (Cash-Out, Wallet Transfer, Depends Transfer)
+            if (found.source == AutoAccountingEngine.WALLET_TRANSFER_SOURCE) {
+                if (linkedId != null) {
+                    txnDao.getById(linkedId)?.let { pairedLeg ->
+                        if (pairedLeg.source == AutoAccountingEngine.WALLET_TRANSFER_SOURCE) {
+                            toDelete[pairedLeg.id] = pairedLeg
+                        }
+                    }
+                }
+                allTxns.filter { candidate ->
+                    candidate.id != found.id &&
+                        candidate.source == AutoAccountingEngine.WALLET_TRANSFER_SOURCE &&
+                        (
+                            candidate.linkedId == found.id ||
+                                (found.reference.isNotBlank() && candidate.reference == found.reference)
+                            )
+                }.forEach { sibling ->
+                    toDelete[sibling.id] = sibling
+                }
+            }
+
+            // Collect any automatic network fee attached to ANY leg being deleted
+            val targetIds = toDelete.keys.toSet()
+            allTxns.filter { feeCandidate ->
+                feeCandidate.id !in targetIds &&
+                    feeCandidate.source == AutoAccountingEngine.NETWORK_FEE_SOURCE &&
+                    (
+                        (feeCandidate.linkedId != null && feeCandidate.linkedId in targetIds) ||
+                            (
+                                found.source == AutoAccountingEngine.WALLET_TRANSFER_SOURCE &&
+                                    found.reference.isNotBlank() &&
+                                    feeCandidate.notes.contains(found.reference)
+                                )
+                        )
+            }.forEach { linkedFee ->
+                toDelete[linkedFee.id] = linkedFee
+            }
+
+            // Archive and delete every transaction in the bundle atomically
+            toDelete.values.forEach { entry ->
+                archiveTransactionLocked(entry)
+                txnDao.deleteById(entry.id)
+            }
+
             if (linkedId != null) {
                 when (found.source) {
                     "pending" -> {
@@ -1761,19 +1814,22 @@ class FinanceRepository(
                             }
                         }
                     }
-                    AutoAccountingEngine.WALLET_TRANSFER_SOURCE -> {
-                        txnDao.getById(linkedId)?.let { pairedLeg ->
-                            if (pairedLeg.source == AutoAccountingEngine.WALLET_TRANSFER_SOURCE) {
-                                txnDao.deleteById(pairedLeg.id)
-                            }
-                        }
-                    }
                 }
             }
-            found
-        } ?: return null
+            toDelete.values.toList()
+        }
+        if (deletedList.isNotEmpty()) {
+            scheduleAutoBackup()
+        }
+        return deletedList
+    }
+
+    suspend fun restoreTransactionsBundle(items: List<TransactionEntity>) {
+        if (items.isEmpty()) return
+        db.withTransaction {
+            items.forEach { txnDao.upsert(it) }
+        }
         scheduleAutoBackup()
-        return existing
     }
 
     // --- Unified System Wallet Actions (Deposit, Withdraw, Internal Transfer) ---

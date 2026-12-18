@@ -1,10 +1,19 @@
 package tz.mengidata.app.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -24,17 +33,23 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import tz.mengidata.app.R
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.ui.theme.ExpressiveDisplayFamily
 import tz.mengidata.app.ui.theme.LocalMengiColors
@@ -67,7 +82,6 @@ private enum class PaymentBrandKind {
 
 private fun resolveBrandKind(rawChannel: String): PaymentBrandKind {
     val rawLower = rawChannel.trim().lowercase(Locale.ROOT)
-    // Detect explicit standalone bank names before normalization collapses CRDB/NMB
     when {
         rawLower == "crdb" || rawLower.startsWith("crdb bank") -> return PaymentBrandKind.CRDB
         rawLower == "nmb" || rawLower.startsWith("nmb bank") -> return PaymentBrandKind.NMB
@@ -111,16 +125,16 @@ private fun resolveBrandKind(rawChannel: String): PaymentBrandKind {
  * Signature brand accent color for highlighting selected Wallet cards or badges.
  */
 fun paymentBrandAccent(channelKey: String): Color = when (resolveBrandKind(channelKey)) {
-    PaymentBrandKind.MPESA -> Color(0xFFE60000)
-    PaymentBrandKind.TIGO_PESA -> Color(0xFF0052B4)
-    PaymentBrandKind.AIRTEL_MONEY -> Color(0xFFE40000)
-    PaymentBrandKind.HALOPESA -> Color(0xFFFF6A00)
-    PaymentBrandKind.AZAMPESA -> Color(0xFF0F40B8)
-    PaymentBrandKind.TPESA -> Color(0xFF0062BE)
+    PaymentBrandKind.MPESA -> Color(0xFFE1000A)
+    PaymentBrandKind.TIGO_PESA -> Color(0xFF003B87)
+    PaymentBrandKind.AIRTEL_MONEY -> Color(0xFFED1C24)
+    PaymentBrandKind.HALOPESA -> Color(0xFFF36F21)
+    PaymentBrandKind.AZAMPESA -> Color(0xFF0038A8)
+    PaymentBrandKind.TPESA -> Color(0xFF0052A5)
     PaymentBrandKind.CRDB_NMB -> Color(0xFF00843D)
     PaymentBrandKind.CRDB -> Color(0xFF00843D)
     PaymentBrandKind.NMB -> Color(0xFF004B8D)
-    PaymentBrandKind.NBC -> Color(0xFF00205B)
+    PaymentBrandKind.NBC -> Color(0xFFDC0028)
     PaymentBrandKind.EXIM -> Color(0xFF0072CE)
     PaymentBrandKind.ABSA -> Color(0xFFAF144B)
     PaymentBrandKind.EQUITY -> Color(0xFFA32A29)
@@ -136,8 +150,9 @@ fun paymentBrandAccent(channelKey: String): Color = when (resolveBrandKind(chann
 }
 
 /**
- * Authentic, vector-crisp Tanzania mobile money & bank brand badge.
- * Scales smoothly from compact chips (18.dp–20.dp) to prominent Wallet account cards (36.dp–44.dp).
+ * Authentic, ultra-crisp Tanzania mobile money & bank brand badge.
+ * Scales smoothly from compact chips (18.dp–20.dp) to prominent Wallet account cards (38.dp–48.dp)
+ * with flagship app-icon framing and crisp inner top-edge specular polish.
  */
 @Composable
 fun PaymentBrandBadge(
@@ -148,11 +163,11 @@ fun PaymentBrandBadge(
 ) {
     val kind = resolveBrandKind(channelKey)
     val isDark = LocalMengiColors.current.isDark
-    val corner = (size.value * 0.28f).dp
+    val corner = (size.value * 0.27f).dp
     val shape = RoundedCornerShape(corner)
     val borderStroke = BorderStroke(
         width = if (size >= 30.dp) 0.9.dp else 0.6.dp,
-        color = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f)
+        color = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.11f)
     )
     val a11yModifier = if (contentDescription != null) {
         modifier.semantics { this.contentDescription = contentDescription }
@@ -164,7 +179,7 @@ fun PaymentBrandBadge(
         shape = shape,
         color = Color.Transparent,
         border = borderStroke,
-        shadowElevation = if (size >= 30.dp && !isDark) 2.dp else 0.dp,
+        shadowElevation = if (size >= 30.dp && !isDark) 3.dp else 0.dp,
         modifier = a11yModifier.size(size)
     ) {
         Box(
@@ -174,75 +189,57 @@ fun PaymentBrandBadge(
             contentAlignment = Alignment.Center
         ) {
             when (kind) {
-                PaymentBrandKind.MPESA -> MPesaBrandArt(size)
-                PaymentBrandKind.TIGO_PESA -> TigoPesaBrandArt(size)
-                PaymentBrandKind.AIRTEL_MONEY -> AirtelMoneyBrandArt(size)
+                PaymentBrandKind.MPESA -> MPesaOfficialBrandArt(size)
+                PaymentBrandKind.TIGO_PESA -> MixxOfficialBrandArt(size)
+                PaymentBrandKind.AIRTEL_MONEY -> OfficialBrandImageArt(R.drawable.brand_airtel_money)
                 PaymentBrandKind.HALOPESA -> HaloPesaBrandArt(size)
                 PaymentBrandKind.AZAMPESA -> AzamPesaBrandArt(size)
                 PaymentBrandKind.TPESA -> TPesaBrandArt(size)
                 PaymentBrandKind.CRDB_NMB -> CrdbNmbBrandArt(size)
-                PaymentBrandKind.CRDB -> MonogramBankArt(
-                    size = size,
-                    topColor = Color(0xFF009645),
-                    bottomColor = Color(0xFF006E32),
-                    accentColor = Color(0xFFA7F3D0),
-                    code = if (size >= 32.dp) "CRDB" else "C"
-                )
-                PaymentBrandKind.NMB -> MonogramBankArt(
-                    size = size,
-                    topColor = Color(0xFF005AA8),
-                    bottomColor = Color(0xFF003870),
-                    accentColor = Color(0xFFF37021),
-                    code = if (size >= 32.dp) "NMB" else "N"
-                )
-                PaymentBrandKind.NBC -> MonogramBankArt(
-                    size = size,
-                    topColor = Color(0xFF002D7A),
-                    bottomColor = Color(0xFF001A4D),
-                    accentColor = Color(0xFFE4002B),
-                    code = if (size >= 32.dp) "NBC" else "N"
-                )
+                PaymentBrandKind.CRDB -> CrdbBankBrandArt(size)
+                PaymentBrandKind.NMB -> NmbBankBrandArt(size)
+                PaymentBrandKind.NBC -> NbcBankBrandArt(size)
                 PaymentBrandKind.EXIM -> MonogramBankArt(
                     size = size,
-                    topColor = Color(0xFF007CE0),
-                    bottomColor = Color(0xFF0055A4),
-                    accentColor = Color(0xFF78BE20),
-                    code = if (size >= 32.dp) "EXIM" else "E"
+                    topColor = Color(0xFF0084EB),
+                    bottomColor = Color(0xFF00529E),
+                    accentColor = Color(0xFF84CC16),
+                    code = if (size >= 30.dp) "EXIM" else "E"
                 )
                 PaymentBrandKind.ABSA -> MonogramBankArt(
                     size = size,
-                    topColor = Color(0xFFC81856),
-                    bottomColor = Color(0xFF8F0E3C),
-                    accentColor = Color(0xFFFF8A50),
-                    code = if (size >= 32.dp) "ABSA" else "A"
+                    topColor = Color(0xFFD61A5B),
+                    bottomColor = Color(0xFF8A0C38),
+                    accentColor = Color(0xFFFF8C54),
+                    code = if (size >= 30.dp) "ABSA" else "A"
                 )
                 PaymentBrandKind.EQUITY -> MonogramBankArt(
                     size = size,
-                    topColor = Color(0xFFB33230),
-                    bottomColor = Color(0xFF7E1F1E),
+                    topColor = Color(0xFFBD3432),
+                    bottomColor = Color(0xFF7A1D1C),
                     accentColor = Color(0xFFF5D0A9),
                     code = "EQ"
                 )
                 PaymentBrandKind.STANBIC -> MonogramBankArt(
                     size = size,
-                    topColor = Color(0xFF0044CC),
-                    bottomColor = Color(0xFF002880),
+                    topColor = Color(0xFF0048D6),
+                    bottomColor = Color(0xFF00257A),
                     accentColor = Color(0xFF60A5FA),
                     code = "SB"
                 )
                 PaymentBrandKind.DTB -> MonogramBankArt(
                     size = size,
-                    topColor = Color(0xFFE30613),
-                    bottomColor = Color(0xFFA8040E),
+                    topColor = Color(0xFFE60A17),
+                    bottomColor = Color(0xFFA3040D),
                     accentColor = Color(0xFFFDE047),
-                    code = if (size >= 32.dp) "DTB" else "D"
+                    code = if (size >= 30.dp) "DTB" else "D"
                 )
                 PaymentBrandKind.KCB -> MonogramBankArt(
                     size = size,
-                    topColor = Color(0xFF004B5C),
-                    bottomColor = Color(0xFF00303B),
+                    topColor = Color(0xFF005669),
+                    bottomColor = Color(0xFF002F3B),
                     accentColor = Color(0xFF8CC63F),
-                    code = if (size >= 32.dp) "KCB" else "K"
+                    code = if (size >= 30.dp) "KCB" else "K"
                 )
                 PaymentBrandKind.BANK_GENERIC -> GenericBankBrandArt(size)
                 PaymentBrandKind.LIPA_NAMBA -> LipaNambaBrandArt(size)
@@ -250,6 +247,21 @@ fun PaymentBrandBadge(
                 PaymentBrandKind.CARD -> CardBrandArt(size)
                 PaymentBrandKind.CHEQUE -> ChequeBrandArt(size)
                 PaymentBrandKind.DEPENDS -> DependsBrandArt(size)
+            }
+
+            // Subtle flagship top-edge glass sheen for authentic app-icon finish
+            if (size >= 28.dp) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.White.copy(alpha = 0.14f),
+                                0.34f to Color.Transparent,
+                                1.0f to Color.Black.copy(alpha = 0.08f)
+                            )
+                        )
+                )
             }
         }
     }
@@ -261,6 +273,7 @@ private fun BrandMonogramText(
     badgeSize: Dp,
     color: Color = Color.White,
     scaleFactor: Float = 0.48f,
+    fontStyle: FontStyle = FontStyle.Normal,
     modifier: Modifier = Modifier
 ) {
     val spSize = (badgeSize.value * scaleFactor).coerceIn(7.5f, 22f).sp
@@ -273,26 +286,45 @@ private fun BrandMonogramText(
         style = TextStyle(
             fontFamily = ExpressiveDisplayFamily,
             fontWeight = FontWeight.ExtraBold,
+            fontStyle = fontStyle,
             fontSize = spSize,
             lineHeight = spSize,
             letterSpacing = (-0.3).sp,
+            shadow = Shadow(
+                color = Color.Black.copy(alpha = 0.22f),
+                offset = Offset(0f, 1.5f),
+                blurRadius = 2.5f
+            ),
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         ),
         modifier = modifier
     )
 }
 
+@Composable
+private fun OfficialBrandImageArt(@DrawableRes resId: Int) {
+    Image(
+        painter = painterResource(id = resId),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize()
+    )
+}
+
 /**
- * M-Pesa (Vodacom Tanzania): Signature Crimson Red + Vodacom curve highlight + M-Pesa emerald bar + bold "M".
+ * M-Pesa TZ (Vodacom Tanzania): Razor-sharp vector recreation of the official M-Pesa Tanzania app icon —
+ * vibrant Vodacom red squircle, crisp white smartphone frame with lush green swooshing banknote,
+ * "TZ" tag, and bold white lowercase "m-pesa" wordmark.
  */
 @Composable
-private fun MPesaBrandArt(size: Dp) {
+private fun MPesaOfficialBrandArt(size: Dp) {
+    val showWordmark = size >= 30.dp
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFFEF0B18), Color(0xFFC4000C))
+                    colors = listOf(Color(0xFFEC0009), Color(0xFFC80006))
                 )
             ),
         contentAlignment = Alignment.Center
@@ -300,121 +332,211 @@ private fun MPesaBrandArt(size: Dp) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = this.size.width
             val h = this.size.height
-            // Subtle Vodacom top-right highlight arc
-            drawArc(
-                color = Color.White.copy(alpha = 0.16f),
-                startAngle = 200f,
-                sweepAngle = 120f,
-                useCenter = false,
-                topLeft = Offset(w * 0.12f, h * 0.08f),
-                size = Size(w * 0.78f, h * 0.78f),
-                style = Stroke(width = w * 0.07f, cap = StrokeCap.Round)
-            )
-            // Signature M-Pesa emerald green accent bar at bottom
+
+            // Phone geometry — centered vertically when compact, lifted above "m-pesa" when full
+            val phoneW = w * if (showWordmark) 0.24f else 0.34f
+            val phoneH = h * if (showWordmark) 0.39f else 0.56f
+            val phoneLeft = (w - phoneW) * 0.48f
+            val phoneTop = h * if (showWordmark) 0.16f else 0.22f
+            val phoneCorner = phoneW * 0.14f
+
+            // White phone outer chassis
             drawRoundRect(
-                color = Color(0xFF2ED458),
-                topLeft = Offset(w * 0.22f, h * 0.78f),
-                size = Size(w * 0.56f, h * 0.11f),
-                cornerRadius = CornerRadius(h * 0.06f, h * 0.06f)
+                color = Color.White,
+                topLeft = Offset(phoneLeft, phoneTop),
+                size = Size(phoneW, phoneH),
+                cornerRadius = CornerRadius(phoneCorner, phoneCorner)
             )
-        }
-        BrandMonogramText(
-            text = "M",
-            badgeSize = size,
-            color = Color.White,
-            scaleFactor = 0.50f
-        )
-    }
-}
 
-/**
- * Tigo Pesa / Mixx by Yas (Tanzania): Deep Royal Navy + signature Tigo Yellow smile arc + Cyan spark + "TP".
- */
-@Composable
-private fun TigoPesaBrandArt(size: Dp) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFF004BA0), Color(0xFF002966))
-                )
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = this.size.width
-            val h = this.size.height
-            // Vibrant Tigo/Mixx Yellow smile arc below monogram
-            drawArc(
-                color = Color(0xFFFFD100),
-                startAngle = 22f,
-                sweepAngle = 136f,
-                useCenter = false,
-                topLeft = Offset(w * 0.14f, h * 0.42f),
-                size = Size(w * 0.72f, h * 0.46f),
-                style = Stroke(width = w * 0.10f, cap = StrokeCap.Round)
+            // Red inner phone display cutout
+            val bezelX = phoneW * 0.14f
+            val bezelTop = phoneH * 0.10f
+            val screenH = phoneH * 0.64f
+            drawRoundRect(
+                color = Color(0xFFDC0007),
+                topLeft = Offset(phoneLeft + bezelX, phoneTop + bezelTop),
+                size = Size(phoneW - bezelX * 2f, screenH),
+                cornerRadius = CornerRadius(phoneCorner * 0.45f, phoneCorner * 0.45f)
             )
-            // Bright cyan accent dot top-right
-            drawCircle(
-                color = Color(0xFF00C2FF),
-                radius = w * 0.085f,
-                center = Offset(w * 0.80f, h * 0.20f)
-            )
-        }
-        BrandMonogramText(
-            text = if (size >= 24.dp) "TP" else "T",
-            badgeSize = size,
-            color = Color.White,
-            scaleFactor = if (size >= 24.dp) 0.40f else 0.48f
-        )
-    }
-}
 
-/**
- * Airtel Money (Tanzania): Signature Airtel Red + flowing white Airtel wave + crisp lowercase "a".
- */
-@Composable
-private fun AirtelMoneyBrandArt(size: Dp) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFFED0000), Color(0xFFBA0000))
+            // 3 crisp phone keypad dots at bottom chin
+            val chinY = phoneTop + bezelTop + screenH + (phoneH - bezelTop - screenH) * 0.52f
+            val dotR = phoneW * 0.055f
+            drawCircle(Color(0xFFDC0007), dotR, Offset(phoneLeft + phoneW * 0.28f, chinY))
+            drawRoundRect(
+                color = Color(0xFFDC0007),
+                topLeft = Offset(phoneLeft + phoneW * 0.43f, chinY - dotR * 1.15f),
+                size = Size(phoneW * 0.14f, dotR * 2.3f),
+                cornerRadius = CornerRadius(dotR * 0.4f, dotR * 0.4f)
+            )
+            drawCircle(Color(0xFFDC0007), dotR, Offset(phoneLeft + phoneW * 0.72f, chinY))
+
+            // Iconic M-Pesa green curved banknote swooshing diagonally across the phone
+            val billStartX = phoneLeft - phoneW * 0.22f
+            val billMidY = phoneTop + phoneH * 0.46f
+            val billEndX = phoneLeft + phoneW * 1.38f
+            val billTipY = phoneTop + phoneH * 0.26f
+
+            // Underside darker green shadow fold
+            val billFold = Path().apply {
+                moveTo(billStartX, billMidY + phoneH * 0.05f)
+                quadraticTo(
+                    phoneLeft + phoneW * 0.48f, billMidY + phoneH * 0.14f,
+                    billEndX, billTipY + phoneH * 0.12f
                 )
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = this.size.width
-            val h = this.size.height
-            // Iconic sweeping Airtel wave arc
-            val wave = Path().apply {
-                moveTo(w * 0.16f, h * 0.76f)
-                cubicTo(
-                    w * 0.34f, h * 0.90f,
-                    w * 0.72f, h * 0.86f,
-                    w * 0.84f, h * 0.62f
+                lineTo(billEndX - phoneW * 0.16f, billTipY + phoneH * 0.22f)
+                quadraticTo(
+                    phoneLeft + phoneW * 0.42f, billMidY + phoneH * 0.22f,
+                    billStartX + phoneW * 0.08f, billMidY + phoneH * 0.10f
                 )
+                close()
+            }
+            drawPath(path = billFold, color = Color(0xFF3E7D11))
+
+            // Main bright lime-emerald banknote leaf
+            val billMain = Path().apply {
+                moveTo(billStartX, billMidY + phoneH * 0.06f)
+                quadraticTo(
+                    phoneLeft + phoneW * 0.42f, billMidY - phoneH * 0.03f,
+                    phoneLeft + phoneW * 0.76f, phoneTop + phoneH * 0.18f
+                )
+                lineTo(billEndX, billTipY + phoneH * 0.12f)
+                quadraticTo(
+                    phoneLeft + phoneW * 0.62f, billMidY + phoneH * 0.18f,
+                    billStartX, billMidY + phoneH * 0.06f
+                )
+                close()
             }
             drawPath(
-                path = wave,
-                color = Color.White.copy(alpha = 0.86f),
-                style = Stroke(width = w * 0.085f, cap = StrokeCap.Round)
+                path = billMain,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFF84CC16), Color(0xFF53A318)),
+                    start = Offset(phoneLeft, phoneTop),
+                    end = Offset(billEndX, billMidY)
+                )
             )
         }
-        BrandMonogramText(
-            text = "a",
-            badgeSize = size,
-            color = Color.White,
-            scaleFactor = 0.56f
-        )
+
+        if (showWordmark) {
+            // Tiny crisp "TZ" badge right next to the lower-right of the phone
+            Text(
+                text = "TZ",
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(
+                    fontFamily = ExpressiveDisplayFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (size.value * 0.115f).coerceIn(4.5f, 7.5f).sp,
+                    lineHeight = (size.value * 0.115f).coerceIn(4.5f, 7.5f).sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(x = (size.value * 0.19f).dp, y = -(size.value * 0.02f).dp)
+            )
+
+            // Crisp bold lowercase "m-pesa" wordmark anchored neatly along the bottom
+            Text(
+                text = "m-pesa",
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(
+                    fontFamily = ExpressiveDisplayFamily,
+                    fontWeight = FontWeight.Black,
+                    fontSize = (size.value * 0.215f).coerceIn(7.5f, 12.5f).sp,
+                    lineHeight = (size.value * 0.215f).coerceIn(7.5f, 12.5f).sp,
+                    letterSpacing = (-0.45).sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = (size.value * 0.14f).dp)
+            )
+        }
     }
 }
 
 /**
- * HaloPesa (Halotel Tanzania): Vibrant Halotel Orange + radiant yellow-white halo ring + bold "H".
+ * Mixx by Yas (Mixx Tanzania / Tigo Pesa): Razor-sharp vector recreation of the official Mixx TZ app icon —
+ * rich royal Mixx navy backdrop, bold vibrant yellow italic "Mixx" wordmark across the center,
+ * and iconic golden-yellow quarter-circle bottom-right corner badge carrying crisp dark-navy "TZ".
+ */
+@Composable
+private fun MixxOfficialBrandArt(size: Dp) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF00439C), Color(0xFF002B6E))
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = this.size.width
+            val h = this.size.height
+            // Official golden-yellow bottom-right quarter-circle badge
+            val arcRadius = w * 0.44f
+            drawCircle(
+                color = Color(0xFFFFD800),
+                radius = arcRadius,
+                center = Offset(w * 0.98f, h * 0.98f)
+            )
+        }
+
+        // Bold vibrant yellow italic "Mixx" wordmark centered slightly above the TZ arc
+        Text(
+            text = if (size >= 22.dp) "Mixx" else "M",
+            color = Color(0xFFFFDA00),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(
+                fontFamily = ExpressiveDisplayFamily,
+                fontWeight = FontWeight.Black,
+                fontStyle = FontStyle.Italic,
+                fontSize = (size.value * if (size >= 22.dp) 0.305f else 0.48f).coerceIn(7.5f, 17f).sp,
+                lineHeight = (size.value * if (size >= 22.dp) 0.305f else 0.48f).coerceIn(7.5f, 17f).sp,
+                letterSpacing = (-0.55).sp,
+                shadow = Shadow(
+                    color = Color(0xFF001A44).copy(alpha = 0.45f),
+                    offset = Offset(0.8f, 1.5f),
+                    blurRadius = 2f
+                ),
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
+            modifier = Modifier.offset(y = -(size.value * 0.055f).dp)
+        )
+
+        if (size >= 28.dp) {
+            Text(
+                text = "TZ",
+                color = Color(0xFF002766),
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(
+                    fontFamily = ExpressiveDisplayFamily,
+                    fontWeight = FontWeight.Black,
+                    fontSize = (size.value * 0.135f).coerceIn(5f, 8.5f).sp,
+                    lineHeight = (size.value * 0.135f).coerceIn(5f, 8.5f).sp,
+                    letterSpacing = (-0.2).sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = (size.value * 0.095f).dp, bottom = (size.value * 0.075f).dp)
+            )
+        }
+    }
+}
+
+/**
+ * HaloPesa (Halotel Tanzania): Official vibrant Halotel orange backdrop with crisp twin white
+ * signal arcs neatly positioned above a bold "halo" / "pesa" stacked wordmark.
  */
 @Composable
 private fun HaloPesaBrandArt(size: Dp) {
@@ -423,7 +545,7 @@ private fun HaloPesaBrandArt(size: Dp) {
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFFFF7A00), Color(0xFFE65100))
+                    colors = listOf(Color(0xFFFF7B1A), Color(0xFFE05200))
                 )
             ),
         contentAlignment = Alignment.Center
@@ -431,25 +553,77 @@ private fun HaloPesaBrandArt(size: Dp) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = this.size.width
             val h = this.size.height
-            // Radiant Halo outer ring
-            drawCircle(
-                color = Color(0xFFFFEA8A).copy(alpha = 0.78f),
-                radius = minOf(w, h) * 0.38f,
-                center = Offset(w / 2f, h / 2f),
-                style = Stroke(width = w * 0.065f)
+            // Clean twin wireless arcs strictly in the top 28% band (zero overlap with text)
+            drawArc(
+                color = Color.White.copy(alpha = 0.92f),
+                startAngle = 215f,
+                sweepAngle = 110f,
+                useCenter = false,
+                topLeft = Offset(w * 0.25f, h * 0.10f),
+                size = Size(w * 0.50f, h * 0.26f),
+                style = Stroke(width = w * 0.06f, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = Color(0xFFFFE57F),
+                startAngle = 225f,
+                sweepAngle = 90f,
+                useCenter = false,
+                topLeft = Offset(w * 0.36f, h * 0.18f),
+                size = Size(w * 0.28f, h * 0.16f),
+                style = Stroke(width = w * 0.055f, cap = StrokeCap.Round)
             )
         }
-        BrandMonogramText(
-            text = "H",
-            badgeSize = size,
-            color = Color.White,
-            scaleFactor = 0.46f
-        )
+        if (size >= 28.dp) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.offset(y = (size.value * 0.09f).dp)
+            ) {
+                Text(
+                    text = "halo",
+                    color = Color.White,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(
+                        fontFamily = ExpressiveDisplayFamily,
+                        fontWeight = FontWeight.Black,
+                        fontSize = (size.value * 0.27f).coerceIn(7.5f, 14f).sp,
+                        lineHeight = (size.value * 0.25f).coerceIn(7f, 13f).sp,
+                        letterSpacing = (-0.4).sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    )
+                )
+                Text(
+                    text = "pesa",
+                    color = Color(0xFFFFEB85),
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(
+                        fontFamily = ExpressiveDisplayFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = (size.value * 0.21f).coerceIn(6.5f, 11f).sp,
+                        lineHeight = (size.value * 0.20f).coerceIn(6f, 10.5f).sp,
+                        letterSpacing = (-0.2).sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    )
+                )
+            }
+        } else {
+            BrandMonogramText(
+                text = "H",
+                badgeSize = size,
+                color = Color.White,
+                scaleFactor = 0.48f,
+                modifier = Modifier.offset(y = (size.value * 0.08f).dp)
+            )
+        }
     }
 }
 
 /**
- * AzamPesa (AzamPay Tanzania): Deep Azam Royal Blue + Sky-Blue & Gold dynamic swoosh + "AP".
+ * AzamPesa (AzamPay Tanzania): Official Azam royal blue with crisp bold "azam" / "PESA"
+ * and sleek golden curved smile ribbon cleanly below.
  */
 @Composable
 private fun AzamPesaBrandArt(size: Dp) {
@@ -458,7 +632,7 @@ private fun AzamPesaBrandArt(size: Dp) {
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFF1246C4), Color(0xFF08226E))
+                    colors = listOf(Color(0xFF0A4ED6), Color(0xFF002475))
                 )
             ),
         contentAlignment = Alignment.Center
@@ -466,35 +640,65 @@ private fun AzamPesaBrandArt(size: Dp) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = this.size.width
             val h = this.size.height
-            // Sky-blue diagonal swoosh
             val swoosh = Path().apply {
-                moveTo(w * 0.14f, h * 0.80f)
-                quadraticTo(w * 0.52f, h * 0.68f, w * 0.86f, h * 0.78f)
+                moveTo(w * 0.16f, h * 0.80f)
+                quadraticTo(w * 0.50f, h * 0.90f, w * 0.84f, h * 0.78f)
             }
             drawPath(
                 path = swoosh,
-                color = Color(0xFF38BDF8),
-                style = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
-            )
-            // Gold top accent pill
-            drawRoundRect(
-                color = Color(0xFFFACC15),
-                topLeft = Offset(w * 0.64f, h * 0.14f),
-                size = Size(w * 0.22f, h * 0.09f),
-                cornerRadius = CornerRadius(h * 0.05f, h * 0.05f)
+                color = Color(0xFFFFD100),
+                style = Stroke(width = w * 0.08f, cap = StrokeCap.Round)
             )
         }
-        BrandMonogramText(
-            text = if (size >= 24.dp) "AP" else "A",
-            badgeSize = size,
-            color = Color.White,
-            scaleFactor = if (size >= 24.dp) 0.40f else 0.48f
-        )
+        if (size >= 28.dp) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.offset(y = -(size.value * 0.06f).dp)
+            ) {
+                Text(
+                    text = "azam",
+                    color = Color.White,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(
+                        fontFamily = ExpressiveDisplayFamily,
+                        fontWeight = FontWeight.Black,
+                        fontSize = (size.value * 0.24f).coerceIn(7f, 13f).sp,
+                        lineHeight = (size.value * 0.23f).coerceIn(6.5f, 12f).sp,
+                        letterSpacing = (-0.35).sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    )
+                )
+                Text(
+                    text = "PESA",
+                    color = Color(0xFFFFD833),
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(
+                        fontFamily = ExpressiveDisplayFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = (size.value * 0.175f).coerceIn(5.5f, 9.5f).sp,
+                        lineHeight = (size.value * 0.175f).coerceIn(5.5f, 9.5f).sp,
+                        letterSpacing = 0.25.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    )
+                )
+            }
+        } else {
+            BrandMonogramText(
+                text = "AP",
+                badgeSize = size,
+                color = Color.White,
+                scaleFactor = 0.40f,
+                modifier = Modifier.offset(y = -(size.value * 0.05f).dp)
+            )
+        }
     }
 }
 
 /**
- * T-Pesa (TTCL Tanzania): TTCL Royal Blue + Golden Yellow twin telecom arcs + bold "T".
+ * T-Pesa (TTCL Tanzania): Official TTCL blue & crisp white "T-PESA" mark with golden telecom arc.
  */
 @Composable
 private fun TPesaBrandArt(size: Dp) {
@@ -503,7 +707,7 @@ private fun TPesaBrandArt(size: Dp) {
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFF0064C8), Color(0xFF003B7A))
+                    colors = listOf(Color(0xFF0062CC), Color(0xFF00397A))
                 )
             ),
         contentAlignment = Alignment.Center
@@ -511,36 +715,171 @@ private fun TPesaBrandArt(size: Dp) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = this.size.width
             val h = this.size.height
-            // Golden telecom signal wave top-right
             drawArc(
-                color = Color(0xFFF7B500),
-                startAngle = 275f,
-                sweepAngle = 78f,
+                color = Color(0xFFFFCE00),
+                startAngle = 278f,
+                sweepAngle = 72f,
                 useCenter = false,
-                topLeft = Offset(w * 0.46f, h * 0.10f),
-                size = Size(w * 0.44f, h * 0.44f),
-                style = Stroke(width = w * 0.085f, cap = StrokeCap.Round)
+                topLeft = Offset(w * 0.52f, h * 0.10f),
+                size = Size(w * 0.38f, h * 0.36f),
+                style = Stroke(width = w * 0.075f, cap = StrokeCap.Round)
             )
-            // Golden bottom accent underline
             drawRoundRect(
-                color = Color(0xFFF7B500),
-                topLeft = Offset(w * 0.24f, h * 0.79f),
-                size = Size(w * 0.52f, h * 0.095f),
-                cornerRadius = CornerRadius(h * 0.05f, h * 0.05f)
+                color = Color(0xFFFFCE00),
+                topLeft = Offset(w * 0.22f, h * 0.80f),
+                size = Size(w * 0.56f, h * 0.08f),
+                cornerRadius = CornerRadius(h * 0.04f, h * 0.04f)
+            )
+        }
+        if (size >= 30.dp) {
+            BrandMonogramText(
+                text = "T-PESA",
+                badgeSize = size,
+                color = Color.White,
+                scaleFactor = 0.205f
+            )
+        } else {
+            BrandMonogramText(
+                text = "T",
+                badgeSize = size,
+                color = Color.White,
+                scaleFactor = 0.48f
+            )
+        }
+    }
+}
+
+/**
+ * CRDB Bank (SimBanking Tanzania): Official CRDB emerald green with layered botanical leaf emblem & "CRDB".
+ */
+@Composable
+private fun CrdbBankBrandArt(size: Dp) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF00A34A), Color(0xFF006B2E))
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = this.size.width
+            val h = this.size.height
+            // Twin clean white growth leaves positioned strictly in top band
+            val rightLeaf = Path().apply {
+                moveTo(w * 0.50f, h * 0.34f)
+                quadraticTo(w * 0.52f, h * 0.15f, w * 0.68f, h * 0.14f)
+                quadraticTo(w * 0.66f, h * 0.31f, w * 0.50f, h * 0.34f)
+                close()
+            }
+            val leftLeaf = Path().apply {
+                moveTo(w * 0.50f, h * 0.34f)
+                quadraticTo(w * 0.46f, h * 0.20f, w * 0.34f, h * 0.20f)
+                quadraticTo(w * 0.36f, h * 0.33f, w * 0.50f, h * 0.34f)
+                close()
+            }
+            drawPath(path = leftLeaf, color = Color(0xFFA7F3D0))
+            drawPath(path = rightLeaf, color = Color.White)
+            drawRoundRect(
+                color = Color(0xFF86EFAC),
+                topLeft = Offset(w * 0.22f, h * 0.82f),
+                size = Size(w * 0.56f, h * 0.075f),
+                cornerRadius = CornerRadius(h * 0.04f, h * 0.04f)
             )
         }
         BrandMonogramText(
-            text = "T",
+            text = if (size >= 28.dp) "CRDB" else "C",
             badgeSize = size,
             color = Color.White,
-            scaleFactor = 0.50f
+            scaleFactor = if (size >= 28.dp) 0.255f else 0.46f,
+            modifier = Modifier.offset(y = (size.value * 0.10f).dp)
         )
     }
 }
 
 /**
- * CRDB / NMB Dual Bank Brand Crest: Diagonal split of CRDB Emerald Green (#00843D) & NMB Royal Blue (#004B8D)
- * with NMB Vibrant Orange (#F37021) divider stripe and crisp bold "CN" bank monogram.
+ * NMB Bank (NMB Mkononi Tanzania): Official NMB Royal Blue with signature vibrant orange diagonal highlight & "NMB".
+ */
+@Composable
+private fun NmbBankBrandArt(size: Dp) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF005BB5), Color(0xFF003670))
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = this.size.width
+            val h = this.size.height
+            // Vibrant NMB Orange angled corner ribbon top-right
+            val ribbon = Path().apply {
+                moveTo(w * 0.58f, 0f)
+                lineTo(w, 0f)
+                lineTo(w, h * 0.38f)
+                close()
+            }
+            drawPath(path = ribbon, color = Color(0xFFF37021))
+            // Crisp orange bottom accent bar
+            drawRoundRect(
+                color = Color(0xFFF37021),
+                topLeft = Offset(w * 0.20f, h * 0.80f),
+                size = Size(w * 0.60f, h * 0.085f),
+                cornerRadius = CornerRadius(h * 0.045f, h * 0.045f)
+            )
+        }
+        BrandMonogramText(
+            text = if (size >= 28.dp) "NMB" else "N",
+            badgeSize = size,
+            color = Color.White,
+            scaleFactor = if (size >= 28.dp) 0.30f else 0.48f
+        )
+    }
+}
+
+/**
+ * NBC Bank (NBC Kiganjani Tanzania): Official NBC corporate red with crisp white "NBC" & dark charcoal bottom accent.
+ */
+@Composable
+private fun NbcBankBrandArt(size: Dp) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFFE6002C), Color(0xFFB00020))
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = this.size.width
+            val h = this.size.height
+            // Clean white & dark navy corporate stripe at base
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.92f),
+                topLeft = Offset(w * 0.20f, h * 0.80f),
+                size = Size(w * 0.60f, h * 0.08f),
+                cornerRadius = CornerRadius(h * 0.04f, h * 0.04f)
+            )
+        }
+        BrandMonogramText(
+            text = if (size >= 28.dp) "NBC" else "N",
+            badgeSize = size,
+            color = Color.White,
+            scaleFactor = if (size >= 28.dp) 0.31f else 0.48f
+        )
+    }
+}
+
+/**
+ * CRDB / NMB Dual Bank Brand Crest: Diagonal split of CRDB Emerald Green (#008C3F) & NMB Royal Blue (#004B8D)
+ * with crisp NMB Orange divider stripe and legible bank monogram.
  */
 @Composable
 private fun CrdbNmbBrandArt(size: Dp) {
@@ -551,39 +890,73 @@ private fun CrdbNmbBrandArt(size: Dp) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = this.size.width
             val h = this.size.height
-            // Top-left CRDB Emerald Green
             val crdbHalf = Path().apply {
                 moveTo(0f, 0f)
                 lineTo(w, 0f)
                 lineTo(0f, h)
                 close()
             }
-            drawPath(path = crdbHalf, color = Color(0xFF00843D))
+            drawPath(path = crdbHalf, color = Color(0xFF008F41))
 
-            // Bottom-right NMB Royal Blue
             val nmbHalf = Path().apply {
                 moveTo(w, 0f)
                 lineTo(w, h)
                 lineTo(0f, h)
                 close()
             }
-            drawPath(path = nmbHalf, color = Color(0xFF004B8D))
+            drawPath(path = nmbHalf, color = Color(0xFF004C91))
 
-            // Crisp NMB Orange diagonal accent ribbon
             drawLine(
                 color = Color(0xFFF37021),
-                start = Offset(w * 0.06f, h * 0.94f),
-                end = Offset(w * 0.94f, h * 0.06f),
-                strokeWidth = w * 0.085f,
+                start = Offset(w * 0.05f, h * 0.95f),
+                end = Offset(w * 0.95f, h * 0.05f),
+                strokeWidth = w * 0.08f,
                 cap = StrokeCap.Round
             )
         }
-        BrandMonogramText(
-            text = if (size >= 24.dp) "CN" else "B",
-            badgeSize = size,
-            color = Color.White,
-            scaleFactor = if (size >= 24.dp) 0.40f else 0.48f
-        )
+        if (size >= 34.dp) {
+            Text(
+                text = "CRDB",
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(
+                    fontFamily = ExpressiveDisplayFamily,
+                    fontWeight = FontWeight.Black,
+                    fontSize = (size.value * 0.165f).coerceIn(5.5f, 8.5f).sp,
+                    lineHeight = (size.value * 0.165f).coerceIn(5.5f, 8.5f).sp,
+                    letterSpacing = (-0.25).sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = (size.value * 0.10f).dp, top = (size.value * 0.14f).dp)
+            )
+            Text(
+                text = "NMB",
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(
+                    fontFamily = ExpressiveDisplayFamily,
+                    fontWeight = FontWeight.Black,
+                    fontSize = (size.value * 0.175f).coerceIn(5.5f, 8.5f).sp,
+                    lineHeight = (size.value * 0.175f).coerceIn(5.5f, 8.5f).sp,
+                    letterSpacing = (-0.2).sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = (size.value * 0.11f).dp, bottom = (size.value * 0.14f).dp)
+            )
+        } else {
+            BrandMonogramText(
+                text = if (size >= 24.dp) "CN" else "B",
+                badgeSize = size,
+                color = Color.White,
+                scaleFactor = if (size >= 24.dp) 0.38f else 0.48f
+            )
+        }
     }
 }
 
@@ -606,16 +979,16 @@ private fun MonogramBankArt(
             val h = this.size.height
             drawRoundRect(
                 color = accentColor,
-                topLeft = Offset(w * 0.18f, h * 0.78f),
-                size = Size(w * 0.64f, h * 0.10f),
-                cornerRadius = CornerRadius(h * 0.05f, h * 0.05f)
+                topLeft = Offset(w * 0.18f, h * 0.80f),
+                size = Size(w * 0.64f, h * 0.085f),
+                cornerRadius = CornerRadius(h * 0.045f, h * 0.045f)
             )
         }
         val scale = when {
-            code.length >= 4 -> 0.27f
-            code.length == 3 -> 0.32f
+            code.length >= 4 -> 0.255f
+            code.length == 3 -> 0.31f
             code.length == 2 -> 0.40f
-            else -> 0.50f
+            else -> 0.48f
         }
         BrandMonogramText(
             text = code,
@@ -627,7 +1000,7 @@ private fun MonogramBankArt(
 }
 
 /**
- * Benki (Bank Transfer): Executive Sapphire Gradient + crisp architectural bank columns & gold roof line.
+ * Benki (Bank Transfer): Executive Sapphire Gradient + crisp architectural bank columns & gold base line.
  */
 @Composable
 private fun GenericBankBrandArt(size: Dp) {
@@ -636,7 +1009,7 @@ private fun GenericBankBrandArt(size: Dp) {
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFF1D4ED8), Color(0xFF102A68))
+                    colors = listOf(Color(0xFF1E56E0), Color(0xFF0E296B))
                 )
             ),
         contentAlignment = Alignment.Center
@@ -646,8 +1019,8 @@ private fun GenericBankBrandArt(size: Dp) {
             val h = this.size.height
             drawRoundRect(
                 color = Color(0xFFFBBF24),
-                topLeft = Offset(w * 0.22f, h * 0.80f),
-                size = Size(w * 0.56f, h * 0.08f),
+                topLeft = Offset(w * 0.22f, h * 0.82f),
+                size = Size(w * 0.56f, h * 0.075f),
                 cornerRadius = CornerRadius(h * 0.04f, h * 0.04f)
             )
         }
@@ -670,7 +1043,7 @@ private fun LipaNambaBrandArt(size: Dp) {
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFF0F9D6B), Color(0xFF0A6646))
+                    colors = listOf(Color(0xFF10A36F), Color(0xFF086342))
                 )
             ),
         contentAlignment = Alignment.Center
@@ -681,8 +1054,7 @@ private fun LipaNambaBrandArt(size: Dp) {
             val pad = w * 0.20f
             val cell = w * 0.24f
             val r = CornerRadius(w * 0.05f, w * 0.05f)
-            val stroke = Stroke(width = w * 0.075f)
-            // Top-left QR finder
+            val stroke = Stroke(width = w * 0.075f, join = StrokeJoin.Round)
             drawRoundRect(
                 color = Color.White,
                 topLeft = Offset(pad, pad),
@@ -690,7 +1062,6 @@ private fun LipaNambaBrandArt(size: Dp) {
                 cornerRadius = r,
                 style = stroke
             )
-            // Top-right QR finder
             drawRoundRect(
                 color = Color.White,
                 topLeft = Offset(w - pad - cell, pad),
@@ -698,7 +1069,6 @@ private fun LipaNambaBrandArt(size: Dp) {
                 cornerRadius = r,
                 style = stroke
             )
-            // Bottom-left QR finder
             drawRoundRect(
                 color = Color.White,
                 topLeft = Offset(pad, h - pad - cell),
@@ -706,7 +1076,6 @@ private fun LipaNambaBrandArt(size: Dp) {
                 cornerRadius = r,
                 style = stroke
             )
-            // Bottom-right gold payment dot
             drawRoundRect(
                 color = Color(0xFFFACC15),
                 topLeft = Offset(w - pad - cell * 0.92f, h - pad - cell * 0.92f),
@@ -727,7 +1096,7 @@ private fun CashBrandArt(size: Dp) {
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFF16A34A), Color(0xFF157338))
+                    colors = listOf(Color(0xFF16A34A), Color(0xFF147236))
                 )
             ),
         contentAlignment = Alignment.Center

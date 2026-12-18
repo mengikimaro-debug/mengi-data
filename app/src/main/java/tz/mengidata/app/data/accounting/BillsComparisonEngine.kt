@@ -32,6 +32,7 @@ sealed interface BillLedgerEntry {
     val isPaid: Boolean
     val isOverdue: Boolean
     val isAutoFromLedger: Boolean
+    val notes: String
 
     data class ScheduledBill(
         val bill: BillEntity,
@@ -48,6 +49,7 @@ sealed interface BillLedgerEntry {
         override val isPaid: Boolean get() = bill.paid
         override val isOverdue: Boolean get() = bill.isOverdue
         override val isAutoFromLedger: Boolean get() = false
+        override val notes: String get() = bill.notes
     }
 
     data class AutoExpense(
@@ -65,6 +67,7 @@ sealed interface BillLedgerEntry {
         override val isPaid: Boolean get() = true
         override val isOverdue: Boolean get() = false
         override val isAutoFromLedger: Boolean get() = true
+        override val notes: String get() = txn.notes
     }
 }
 
@@ -363,6 +366,7 @@ object BillsComparisonEngine {
 
                 entry.title.lowercase(Locale.ROOT).contains(q) ||
                     entry.party.lowercase(Locale.ROOT).contains(q) ||
+                    entry.notes.lowercase(Locale.ROOT).contains(q) ||
                     entry.category.lowercase(Locale.ROOT).contains(q) ||
                     FormatUtils.localizedCategory(entry.category, language).lowercase(Locale.ROOT).contains(q) ||
                     FormatUtils.localizedMethod(entry.method, language).lowercase(Locale.ROOT).contains(q) ||

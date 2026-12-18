@@ -175,40 +175,16 @@ fun AutoLedgerEditableSection(
 
         Spacer(Modifier.height(10.dp))
 
-        OutlinedTextField(
+        ModernSearchBar(
             value = searchQuery,
             onValueChange = {
                 searchQuery = it
                 visibleLimit = 30
             },
-            placeholder = {
-                Text(
-                    tr(language, "Tafuta rekodi ya kuhariri...", "Search entry to edit..."),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = tr(language, "Tafuta", "Search")
-                )
-            },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { searchQuery = "" }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = tr(language, "Futa utafutaji", "Clear search")
-                        )
-                    }
-                }
-            },
-            singleLine = true,
-            shape = OneUiFieldShape,
-            colors = oneUiTextFieldColors(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("auto_ledger_search_input")
+            placeholder = tr(language, "Tafuta rekodi ya kuhariri...", "Search entry to edit..."),
+            inputTestTag = "auto_ledger_search_input",
+            clearContentDescription = tr(language, "Futa utafutaji", "Clear search"),
+            matchCount = sortedFiltered.size
         )
 
         Spacer(Modifier.height(8.dp))

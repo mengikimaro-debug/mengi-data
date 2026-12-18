@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Copyright
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -838,6 +839,7 @@ fun MengiApp(viewModel: MengiViewModel) {
             drawerState = drawerState,
             drawerContent = {
                 val drawerLedger by viewModel.zeroLossLedger.collectAsStateWithLifecycle()
+                val drawerWallet by viewModel.walletSnapshot.collectAsStateWithLifecycle()
                 val drawerUpdateState by viewModel.updateState.collectAsStateWithLifecycle()
                 val drawerParties by viewModel.partyDirectory.collectAsStateWithLifecycle()
                 val drawerInvoices by viewModel.invoices.collectAsStateWithLifecycle()
@@ -846,6 +848,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                 MengiSidebarSheet(
                     settings = settings,
                     zeroLossLedger = drawerLedger,
+                    walletBalance = drawerWallet.totalBalance,
                     language = language,
                     updateState = drawerUpdateState,
                     privacyMaskEnabled = privacyMaskEnabled,
@@ -1027,14 +1030,33 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 )
                                             }
                                             3 -> {
-                                                Text(
-                                                    text = tr(language, "Makato ya Mitandao & Benki", "Network & Bank Fees"),
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(9.dp),
+                                                        color = colors.expenseSoft,
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.Percent,
+                                                                contentDescription = null,
+                                                                tint = colors.expense,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = tr(language, "Makato ya Mitandao & Benki", "Network & Bank Fees"),
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
                                             else -> {
                                                 Row(
@@ -1138,8 +1160,19 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             ) {
                                                 Surface(
                                                     shape = CircleShape,
-                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                                    color = if (showGlobalSearch) {
+                                                        MaterialTheme.colorScheme.primaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                                    },
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (showGlobalSearch) {
+                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
+                                                        } else {
+                                                            colors.cardBorder
+                                                        }
+                                                    ),
                                                     tonalElevation = 0.dp,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
@@ -1147,7 +1180,11 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                         Icon(
                                                             imageVector = Icons.Rounded.Search,
                                                             contentDescription = tr(language, "Utafutaji wa haraka", "Global search"),
-                                                            tint = MaterialTheme.colorScheme.onSurface,
+                                                            tint = if (showGlobalSearch) {
+                                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                                            } else {
+                                                                MaterialTheme.colorScheme.onSurface
+                                                            },
                                                             modifier = Modifier.size(17.dp)
                                                         )
                                                     }
@@ -1422,6 +1459,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onReconcileWalletBalance = { ch, actualBal, note ->
                                                 viewModel.reconcileWalletChannelBalance(ch, actualBal, note)
                                             },
+                                            onDeleteTransaction = viewModel::deleteTransaction,
                                             onOpenNetworkFees = { openNetworkFees() },
                                             onOpenTransactions = { navigateTopLevel(TransactionsRoute) },
                                             onOpenInvoices = { navigateTopLevel(InvoicesRoute) },
@@ -2083,11 +2121,7 @@ private fun UnauthorizedCloneLockScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
             .safeDrawingPadding()
             .padding(24.dp)
             .testTag("unauthorized_clone_lock_screen"),
@@ -2095,8 +2129,8 @@ private fun UnauthorizedCloneLockScreen(
     ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF121317),
-            border = BorderStroke(1.dp, Color(0xFF2D313B)),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -2107,7 +2141,7 @@ private fun UnauthorizedCloneLockScreen(
                 Icon(
                     imageVector = Icons.Rounded.Copyright,
                     contentDescription = null,
-                    tint = Color(0xFFC88484),
+                    tint = colors.expense,
                     modifier = Modifier.size(44.dp)
                 )
                 Text(
@@ -2118,14 +2152,14 @@ private fun UnauthorizedCloneLockScreen(
                     ),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFF2F3F5),
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = report.tamperReason(language)
                         ?: CopyrightVault.prohibitionStatement(language),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFA7ACB8),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(4.dp))
@@ -2133,7 +2167,7 @@ private fun UnauthorizedCloneLockScreen(
                     text = CopyrightVault.shortNotice(language),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFC88484),
+                    color = colors.expense,
                     textAlign = TextAlign.Center
                 )
             }

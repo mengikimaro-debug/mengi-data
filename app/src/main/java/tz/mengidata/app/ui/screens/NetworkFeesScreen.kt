@@ -95,6 +95,7 @@ import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import tz.mengidata.app.ui.theme.heroDashboardBrush
 import tz.mengidata.app.viewmodel.PastMonthSummary
 import java.util.Locale
 
@@ -202,10 +203,7 @@ fun NetworkFeesScreen(
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,
                         color = colors.heroStart,
-                        border = BorderStroke(
-                            1.dp,
-                            if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)
-                        ),
+                        border = BorderStroke(1.dp, colors.heroBorder),
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -214,11 +212,7 @@ fun NetworkFeesScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                                    )
-                                )
+                                .background(heroDashboardBrush(colors))
                         ) {
                             HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
                             Column(
@@ -230,24 +224,43 @@ fun NetworkFeesScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = if (selectedPeriod == PeriodFilter.ALL) {
-                                            tr(language, "MAKATO HADI SASA", "FEES DEDUCTED SO FAR")
-                                        } else {
-                                            tr(language, "MAKATO KWA KIPINDI", "PERIOD FEES")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color(0xFF3A1B23),
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Percent,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFFFD6DF),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = if (selectedPeriod == PeriodFilter.ALL) {
+                                                tr(language, "MAKATO HADI SASA", "FEES DEDUCTED SO FAR")
+                                            } else {
+                                                tr(language, "MAKATO KWA KIPINDI", "PERIOD FEES")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFFE6E0E4)
+                                        )
+                                    }
                                     StatusPill(
                                         text = tr(
                                             language,
                                             "${summary.totalCount} makato",
                                             "${summary.totalCount} fees"
                                         ),
-                                        containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
+                                        containerColor = if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
+                                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
                                     )
                                 }
 
@@ -255,14 +268,14 @@ fun NetworkFeesScreen(
                                     Text(
                                         text = "••••••",
                                         style = MaterialTheme.typography.displayLarge,
-                                        color = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFFFFFFFF)
+                                        color = Color(0xFFFFFFFF)
                                     )
                                 } else {
                                     AnimatedMoneyText(
                                         amount = summary.totalInPeriod,
                                         currency = currency,
                                         style = MaterialTheme.typography.displayLarge,
-                                        color = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFFFFFFFF)
+                                        color = Color(0xFFFFFFFF)
                                     )
                                 }
 
@@ -274,7 +287,7 @@ fun NetworkFeesScreen(
                                             "This Month: ${FormatUtils.formatCompactMoney(summary.thisMonthTotal, currency)} · Today: ${FormatUtils.formatCompactMoney(summary.todayTotal, currency)}"
                                         ),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                                        color = Color(0xFFDCD6DC)
                                     )
                                 }
 
@@ -285,8 +298,8 @@ fun NetworkFeesScreen(
                                     FeeHeroBucketTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.PhoneAndroid,
-                                        iconTint = Color(0xFFD4D4D8),
-                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
+                                        iconTint = Color(0xFFE4E4EC),
+                                        iconBg = Color(0xFF28262C),
                                         label = tr(language, "Mitandao ya Simu", "Mobile Networks"),
                                         amount = summary.mobileNetworksTotal,
                                         count = summary.mobileNetworksCount,
@@ -297,8 +310,8 @@ fun NetworkFeesScreen(
                                     FeeHeroBucketTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.AccountBalance,
-                                        iconTint = if (colors.isDark) Color(0xFFD2D8E4) else Color(0xFFE2E6EF),
-                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
+                                        iconTint = Color(0xFFE4E4EC),
+                                        iconBg = Color(0xFF28262C),
                                         label = tr(language, "Benki & Kadi", "Banks & Cards"),
                                         amount = summary.banksTotal,
                                         count = summary.banksCount,
@@ -312,8 +325,8 @@ fun NetworkFeesScreen(
                                     onClick = { showRecordSheet = true },
                                     shape = CircleShape,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (colors.isDark) Color(0xFF454A56) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
+                                        containerColor = Color(0xFFFFFFFF),
+                                        contentColor = Color(0xFF101014)
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -445,14 +458,21 @@ fun NetworkFeesScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(
-                            "all" to tr(language, "Zote", "All"),
-                            "mobile" to tr(language, "Mitandao ya Simu", "Mobile Networks"),
-                            "bank" to tr(language, "Benki & Kadi", "Banks & Cards")
-                        ).forEach { (key, label) ->
+                            Triple("all", tr(language, "Zote", "All"), Icons.Rounded.Percent),
+                            Triple("mobile", tr(language, "Mitandao ya Simu", "Mobile Networks"), Icons.Rounded.PhoneAndroid),
+                            Triple("bank", tr(language, "Benki & Kadi", "Banks & Cards"), Icons.Rounded.AccountBalance)
+                        ).forEach { (key, label, chipIcon) ->
                             FilterChip(
                                 selected = typeFilter == key,
                                 onClick = { typeFilter = key },
                                 shape = CircleShape,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = chipIcon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
                                 label = { Text(label, maxLines = 1) },
                                 modifier = Modifier
                                     .heightIn(min = 40.dp)
@@ -464,6 +484,12 @@ fun NetworkFeesScreen(
                                 selected = true,
                                 onClick = { selectedProvider = null },
                                 shape = CircleShape,
+                                leadingIcon = {
+                                    PaymentBrandBadge(
+                                        channelKey = selectedProvider!!,
+                                        size = 18.dp
+                                    )
+                                },
                                 label = {
                                     Text(FormatUtils.localizedMethod(selectedProvider!!, language), maxLines = 1)
                                 },
@@ -562,8 +588,8 @@ private fun FeeHeroBucketTile(
     val colors = LocalMengiColors.current
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = if (colors.isDark) Color(0xFF121419) else Color(0xFF171920),
-        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF282C36) else Color(0xFF2E323E)),
+        color = colors.heroTileBg,
+        border = BorderStroke(1.dp, colors.heroTileBorder),
         modifier = modifier
     ) {
         Column(
@@ -586,7 +612,7 @@ private fun FeeHeroBucketTile(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE),
+                    color = Color(0xFFD6D6DE),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -595,7 +621,7 @@ private fun FeeHeroBucketTile(
                 text = if (masked) "••••••" else FormatUtils.formatMoney(amount, currency),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF),
+                color = Color(0xFFFFFFFF),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -945,11 +971,30 @@ private fun RecordNetworkFeeSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = tr(language, "Rekodi Makato ya Mtandao / Benki", "Record Network / Bank Fee"),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.expenseSoft,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Percent,
+                            contentDescription = null,
+                            tint = colors.expense,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = tr(language, "Rekodi Makato ya Mtandao / Benki", "Record Network / Bank Fee"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
 
             OneUiSegmentedTabs(
                 options = listOf(
@@ -981,6 +1026,12 @@ private fun RecordNetworkFeeSheet(
                             selectedChannel = ch
                         },
                         shape = ReUiButtonShape,
+                        leadingIcon = {
+                            PaymentBrandBadge(
+                                channelKey = ch,
+                                size = 20.dp
+                            )
+                        },
                         label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
                     )
                 }
@@ -1001,10 +1052,22 @@ private fun RecordNetworkFeeSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FeeOperationType.entries.forEach { op ->
+                        val opIcon = when (op) {
+                            FeeOperationType.CASH_OUT -> Icons.Rounded.Payments
+                            FeeOperationType.PAY_LIPA_NAMBA -> Icons.Rounded.QrCode2
+                            else -> Icons.Rounded.Send
+                        }
                         FilterChip(
                             selected = selectedOpType == op,
                             onClick = { selectedOpType = op },
                             shape = ReUiButtonShape,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = opIcon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
                             label = { Text(TanzaniaTariffSchedule.shortOperationLabel(op, language), maxLines = 1) },
                             modifier = Modifier.testTag("record_fee_op_${op.name.lowercase(Locale.ROOT)}")
                         )

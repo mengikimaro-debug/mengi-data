@@ -110,6 +110,7 @@ import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.MengiCard
+import tz.mengidata.app.ui.components.ModernSearchBar
 import tz.mengidata.app.ui.components.OneUiDialogShape
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiFloatingFab
@@ -124,6 +125,7 @@ import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import tz.mengidata.app.ui.theme.heroDashboardBrush
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -223,10 +225,7 @@ fun InvoicesScreen(
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,
                         color = colors.heroStart,
-                        border = BorderStroke(
-                            1.dp,
-                            if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)
-                        ),
+                        border = BorderStroke(1.dp, colors.heroBorder),
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -235,11 +234,7 @@ fun InvoicesScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                                    )
-                                )
+                                .background(heroDashboardBrush(colors))
                         ) {
                             HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
                             Column(
@@ -255,7 +250,7 @@ fun InvoicesScreen(
                                         text = tr(language, "ANKARA & UKUSANYAJI", "INVOICES & COLLECTION"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                                        color = Color(0xFFE6E0E4)
                                     )
                                     StatusPill(
                                         text = if (overdueCount > 0) {
@@ -263,8 +258,8 @@ fun InvoicesScreen(
                                         } else {
                                             tr(language, "$collectionPct% · $paidCount nyaraka", "$collectionPct% · $paidCount docs")
                                         },
-                                        containerColor = if (overdueCount > 0) Color(0xFF2A1C1D) else if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
-                                        contentColor = if (overdueCount > 0) Color(0xFFC88484) else if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
+                                        containerColor = if (overdueCount > 0) Color(0xFF33151C) else if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
+                                        contentColor = if (overdueCount > 0) Color(0xFFFFD6DF) else if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
                                     )
                                 }
 
@@ -272,13 +267,13 @@ fun InvoicesScreen(
                                     amount = totalReceived,
                                     currency = currency,
                                     style = MaterialTheme.typography.displayLarge,
-                                    color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
+                                    color = Color(0xFFFFFFFF)
                                 )
 
                                 AnimatedMetricProgressBar(
                                     targetFraction = collectionRatio,
-                                    trackColor = if (colors.isDark) Color(0xFF0A0B0E) else Color(0xFF0E1014),
-                                    fillColor = if (colors.isDark) Color(0xFF9EA6B8) else Color(0xFFD6DAE2),
+                                    trackColor = colors.heroTileBg,
+                                    fillColor = Color(0xFFEAE4EA),
                                     height = 9.dp,
                                     shimmerHighlight = collectionRatio > 0.05f
                                 )
@@ -289,8 +284,8 @@ fun InvoicesScreen(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
-                                        color = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
-                                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D)),
+                                        color = colors.heroTileBg,
+                                        border = BorderStroke(1.dp, colors.heroTileBorder),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(
@@ -300,7 +295,8 @@ fun InvoicesScreen(
                                             Text(
                                                 text = tr(language, "Zilizopokelewa", "Collected"),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFFA7ACB8)
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color(0xFFD8D8E0)
                                             )
                                             Text(
                                                 text = FormatUtils.formatCompactMoney(totalReceived, currency),
@@ -312,8 +308,8 @@ fun InvoicesScreen(
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
-                                        color = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
-                                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D)),
+                                        color = colors.heroTileBg,
+                                        border = BorderStroke(1.dp, colors.heroTileBorder),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(
@@ -323,13 +319,14 @@ fun InvoicesScreen(
                                             Text(
                                                 text = tr(language, "Salio Linalodaiwa", "Balance Due"),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFFA7ACB8)
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color(0xFFD8D8E0)
                                             )
                                             Text(
                                                 text = FormatUtils.formatCompactMoney(totalReceivables, currency),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (totalReceivables > 0.005) Color(0xFFC88484) else Color(0xFFFFFFFF)
+                                                color = if (totalReceivables > 0.005) Color(0xFFF49AA8) else Color(0xFFFFFFFF)
                                             )
                                         }
                                     }
@@ -338,8 +335,8 @@ fun InvoicesScreen(
                                 if (totalLabourBilled > 0.005 || totalMaterialBilled > 0.005) {
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
-                                        color = if (colors.isDark) Color(0xFF13151A) else Color(0xFF17191F),
-                                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2A2E38) else Color(0xFF2E323D)),
+                                        color = colors.heroTileBg,
+                                        border = BorderStroke(1.dp, colors.heroTileBorder),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("invoices_labour_material_summary")
@@ -352,7 +349,7 @@ fun InvoicesScreen(
                                                 text = tr(language, "Mgawanyo wa Ankara (Labour vs Vifaa)", "Invoice Split (Labour vs Materials)"),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFE2E6EF)
+                                                color = Color(0xFFFFFFFF)
                                             )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -369,14 +366,14 @@ fun InvoicesScreen(
                                                         Icon(
                                                             imageVector = Icons.Rounded.Build,
                                                             contentDescription = null,
-                                                            tint = Color(0xFFD4D4D8),
+                                                            tint = Color(0xFFE4E4EC),
                                                             modifier = Modifier.size(14.dp)
                                                         )
                                                         Text(
                                                             text = tr(language, "Labour (Pesa Yangu)", "Labour (My Earnings)"),
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFFECEFF4)
+                                                            color = Color(0xFFFFFFFF)
                                                         )
                                                     }
                                                     Text(
@@ -392,7 +389,8 @@ fun InvoicesScreen(
                                                             "Wallet: ${FormatUtils.formatCompactMoney(totalLabourCollected, currency)}"
                                                         ),
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = Color(0xFFA7ACB8)
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFFD8D8E0)
                                                     )
                                                 }
                                                 Column(
@@ -407,26 +405,27 @@ fun InvoicesScreen(
                                                         Icon(
                                                             imageVector = Icons.Rounded.Inventory2,
                                                             contentDescription = null,
-                                                            tint = Color(0xFFA7ACB8),
+                                                            tint = Color(0xFFD8D8E0),
                                                             modifier = Modifier.size(14.dp)
                                                         )
                                                         Text(
                                                             text = tr(language, "Vifaa (Materials)", "Materials Cost"),
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFFA7ACB8)
+                                                            color = Color(0xFFD8D8E0)
                                                         )
                                                     }
                                                     Text(
                                                         text = FormatUtils.formatCompactMoney(totalMaterialBilled, currency),
                                                         style = MaterialTheme.typography.titleSmall,
                                                         fontWeight = FontWeight.ExtraBold,
-                                                        color = Color(0xFFE2E6EF)
+                                                        color = Color(0xFFFFFFFF)
                                                     )
                                                     Text(
                                                         text = tr(language, "Siyo pesa yangu", "Project supplies"),
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = Color(0xFF8B91A0)
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFFC8C8D2)
                                                     )
                                                 }
                                             }
@@ -503,15 +502,13 @@ fun InvoicesScreen(
 
             item(key = "search_and_filters") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
+                    ModernSearchBar(
                         value = search,
                         onValueChange = { search = it },
-                        placeholder = { Text(tr(language, "Tafuta mteja au namba ya ankara...", "Search customer or invoice #...")) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        singleLine = true,
-                        shape = CircleShape,
-                        colors = oneUiTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth().testTag("invoices_search_input")
+                        placeholder = tr(language, "Tafuta mteja au namba ya ankara...", "Search customer or invoice #..."),
+                        inputTestTag = "invoices_search_input",
+                        clearContentDescription = tr(language, "Futa utafutaji", "Clear search"),
+                        matchCount = filtered.size
                     )
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),

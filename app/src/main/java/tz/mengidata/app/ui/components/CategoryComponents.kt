@@ -293,6 +293,7 @@ import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.theme.ContrastAccessibility
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import tz.mengidata.app.ui.theme.heroDashboardBrush
 import java.util.Locale
 
 fun categoryIconForKey(key: String): ImageVector = when (key.trim().lowercase(Locale.ROOT)) {
@@ -902,7 +903,7 @@ private fun AnalyticsHeroSummaryPanel(
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = colors.heroStart,
-        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
+        border = BorderStroke(1.dp, colors.heroBorder),
         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
         modifier = Modifier
             .fillMaxWidth()
@@ -911,11 +912,7 @@ private fun AnalyticsHeroSummaryPanel(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                    )
-                )
+                .background(heroDashboardBrush(colors))
         ) {
             HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
 
@@ -937,7 +934,7 @@ private fun AnalyticsHeroSummaryPanel(
                             text = tr(language, "UCHAMBUZI WA MAKUNDI", "CATEGORY ANALYTICS"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFFC2C7D2)
+                            color = Color(0xFFE6E0E4)
                         )
                         Text(
                             text = tr(
@@ -946,7 +943,7 @@ private fun AnalyticsHeroSummaryPanel(
                                 "Tap any icon or color to customize"
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF8E95A4),
+                            color = Color(0xFFD6D0D6),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -955,8 +952,8 @@ private fun AnalyticsHeroSummaryPanel(
                     if (onExportCategoryCsv != null || onManageCategories != null) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF1A1D24),
-                            border = BorderStroke(1.dp, Color(0xFF2E323E))
+                            color = colors.heroTileBg,
+                            border = BorderStroke(1.dp, colors.heroTileBorder)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
@@ -976,7 +973,7 @@ private fun AnalyticsHeroSummaryPanel(
                                             Icon(
                                                 imageVector = Icons.Rounded.TableChart,
                                                 contentDescription = tr(language, "Hamisha CSV ya makundi", "Export category CSV"),
-                                                tint = Color(0xFFD6DCE8),
+                                                tint = Color(0xFFFFFFFF),
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -986,7 +983,7 @@ private fun AnalyticsHeroSummaryPanel(
                                     Surface(
                                         onClick = onManageCategories,
                                         shape = CircleShape,
-                                        color = Color(0xFF262A34),
+                                        color = Color(0xFF242429),
                                         modifier = Modifier
                                             .size(36.dp)
                                             .testTag("manage_categories_icon_btn")
@@ -995,7 +992,7 @@ private fun AnalyticsHeroSummaryPanel(
                                             Icon(
                                                 imageVector = Icons.Rounded.Category,
                                                 contentDescription = tr(language, "Simamia makundi", "Manage categories"),
-                                                tint = Color(0xFFD4D4D8),
+                                                tint = Color(0xFFFFFFFF),
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -1043,7 +1040,8 @@ private fun AnalyticsHeroSummaryPanel(
                                     tr(language, "Jumla ya Mapato", "Total Income")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF9EA4B3)
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFD6D6DE)
                             )
                             AnimatedMoneyText(
                                 amount = activeTotal,
@@ -1059,8 +1057,8 @@ private fun AnalyticsHeroSummaryPanel(
                             val topName = FormatUtils.localizedCategory(topCategory.categoryName, language)
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF14161D),
-                                border = BorderStroke(1.dp, Color(0xFF282C36)),
+                                color = Color(0xFF151518),
+                                border = BorderStroke(1.dp, Color(0xFF2B2B31)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -1072,13 +1070,14 @@ private fun AnalyticsHeroSummaryPanel(
                                         modifier = Modifier
                                             .size(8.dp)
                                             .clip(CircleShape)
-                                            .background(if (showExpense) Color(0xFFC88484) else topAccent)
+                                            .background(if (showExpense) colors.expense else topAccent)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = tr(language, "Kundi Kuu · $totalEntries miamala", "Top · $totalEntries entries"),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFF8E95A4),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFFD4D4DC),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1086,7 +1085,7 @@ private fun AnalyticsHeroSummaryPanel(
                                             text = "$topName (${String.format(Locale.US, "%.0f%%", topCategory.sharePercent)})",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFF3F4F6),
+                                            color = Color(0xFFFFFFFF),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1139,7 +1138,7 @@ private fun AnalyticsHeroSummaryPanel(
                             Surface(
                                 onClick = { onCustomizeItem(item) },
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF191D27),
+                                color = Color(0xFF151518),
                                 border = BorderStroke(1.2.dp, chipColor.copy(alpha = 0.60f)),
                                 modifier = Modifier.heightIn(min = 38.dp)
                             ) {
@@ -1244,26 +1243,11 @@ private fun AnimatedCategoryDonutChart(
             )
             val topLeft = Offset(inset, inset)
 
-            // Outer subtle animated Cherry Red (Expense) or Smoke Silver (Income) partial orbital accent
-            val outerRingInset = 1.5.dp.toPx()
-            val outerSize = Size(
-                width = (size.width - outerRingInset * 2f).coerceAtLeast(1f),
-                height = (size.height - outerRingInset * 2f).coerceAtLeast(1f)
-            )
-            val outerAccentColor = if (showExpense) Color(0xFFC88484) else Color(0xFF9EA4B2)
-            drawArc(
-                color = outerAccentColor.copy(alpha = if (showExpense) 0.42f else 0.25f),
-                startAngle = if (orbitAngle.isFinite()) orbitAngle else 0f,
-                sweepAngle = 72f,
-                useCenter = false,
-                topLeft = Offset(outerRingInset, outerRingInset),
-                size = outerSize,
-                style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
-            )
+            // Matte clean donut chart without orbiting glow rings
 
             // Base track
             drawArc(
-                color = Color(0xFF1E222B),
+                color = Color(0xFF1E1E24),
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -1289,7 +1273,9 @@ private fun AnimatedCategoryDonutChart(
                     val visibleSweep = segSweep.coerceAtMost(remaining)
                     if (visibleSweep > 0.5f) {
                         drawArc(
-                            color = segmentColors.getOrElse(idx) { outerAccentColor },
+                            color = segmentColors.getOrElse(idx) {
+                                if (showExpense) Color(0xFFEB949E) else Color(0xFF4CA883)
+                            },
                             startAngle = cursor,
                             sweepAngle = visibleSweep,
                             useCenter = false,
@@ -1314,7 +1300,8 @@ private fun AnimatedCategoryDonutChart(
             Text(
                 text = tr(language, "$totalCategoryCount makundi", "$totalCategoryCount cats"),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF9EA4B3),
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFD6D6DE),
                 maxLines = 1
             )
         }

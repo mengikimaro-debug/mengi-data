@@ -94,7 +94,9 @@ import tz.mengidata.app.ui.components.PdfDocumentKind
 import tz.mengidata.app.ui.components.StatementPdfPreviewState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import tz.mengidata.app.notifications.EveningReminderScheduler
 import tz.mengidata.app.notifications.LargeBillWarningPopup
 import tz.mengidata.app.notifications.MengiNotificationManager
@@ -432,7 +434,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
     val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
+    private var updateCheckJob: Job? = null
     private var updateDownloadJob: Job? = null
+    private var installWatchdogJob: Job? = null
 
     private val _installLaunchRequests = MutableSharedFlow<Intent>(extraBufferCapacity = 4)
     val installLaunchRequests: SharedFlow<Intent> = _installLaunchRequests.asSharedFlow()
@@ -997,6 +1001,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             UpdateInstallEventBus.events.collect { event ->
                 when (event) {
                     is InstallResultEvent.PendingUserAction -> {
+                        installWatchdogJob?.cancel()
+                        installWatchdogJob = null
                         val info = lastUpdateInfo
                         val apkPath = event.cachedApkPath ?: lastVerifiedApkPath
                         if (apkPath != null) lastVerifiedApkPath = apkPath
@@ -1008,12 +1014,16 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         _installLaunchRequests.tryEmit(event.confirmIntent)
                     }
                     is InstallResultEvent.Success -> {
+                        installWatchdogJob?.cancel()
+                        installWatchdogJob = null
                         val version = lastUpdateInfo?.version ?: updateManager.currentVersionName
                         lastVerifiedApkPath = null
                         _updateState.value = UpdateUiState.Success(version)
                         emitNotice(tr(language.value, "Sasisho limesakinishwa kikamilifu.", "Update installed successfully."))
                     }
                     is InstallResultEvent.Failure -> {
+                        installWatchdogJob?.cancel()
+                        installWatchdogJob = null
                         val apkPath = event.cachedApkPath ?: lastVerifiedApkPath
                         if (apkPath != null) lastVerifiedApkPath = apkPath
 
@@ -1389,13 +1399,23 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteTransaction(id: String) {
         launchSafe {
-            val deleted = repository.deleteTransaction(id) ?: return@launchSafe
+            val deletedBundle = repository.deleteTransactionBundle(id)
+            val primary = deletedBundle.firstOrNull() ?: return@launchSafe
+            val isWalletTransfer = AutoAccountingEngine.isWalletTransfer(primary)
             emitNotice(
-                message = tr(language.value, "Muamala umefutwa.", "Transaction deleted."),
+                message = if (isWalletTransfer) {
+                    tr(language.value, "Imefutwa — pesa imerudishwa kwenye Wallet.", "Deleted — funds returned to Wallet.")
+                } else {
+                    tr(language.value, "Muamala umefutwa.", "Transaction deleted.")
+                },
                 undoLabel = tr(language.value, "Tendua", "Undo"),
                 onUndo = {
                     launchSafe {
-                        repository.saveTransaction(deleted)
+                        if (deletedBundle.size > 1) {
+                            repository.restoreTransactionsBundle(deletedBundle)
+                        } else {
+                            repository.saveTransaction(primary)
+                        }
                         emitNotice(tr(language.value, "Imetenduliwa.", "Restored."))
                     }
                 }
@@ -3375,50 +3395,79 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         ) {
             return
         }
-        launchSafe {
+        updateCheckJob?.cancel()
+        updateCheckJob = launchSafe {
             _updateState.value = UpdateUiState.Checking
-            updateManager.checkForUpdate()
-                .onSuccess { info ->
-                    prefs.recordUpdateCheckTime()
-                    if (info == null) {
-                        lastUpdateInfo = null
-                        _updateState.value = if (silentIfUpToDate) {
-                            UpdateUiState.Idle
+            try {
+                val checkResult = withTimeout(16_000L) {
+                    updateManager.checkForUpdate()
+                }
+                checkResult
+                    .onSuccess { info ->
+                        prefs.recordUpdateCheckTime()
+                        if (info == null) {
+                            lastUpdateInfo = null
+                            _updateState.value = if (silentIfUpToDate) {
+                                UpdateUiState.Idle
+                            } else {
+                                UpdateUiState.UpToDate(updateManager.currentVersionName)
+                            }
                         } else {
-                            UpdateUiState.UpToDate(updateManager.currentVersionName)
+                            lastUpdateInfo = info
+                            val cachedApk = updateManager.findValidCachedApk(info)
+                            if (cachedApk != null) {
+                                lastVerifiedApkPath = cachedApk.absolutePath
+                                _updateState.value = UpdateUiState.ReadyToInstall(info, cachedApk.absolutePath)
+                            } else if (autoDownload) {
+                                // Quietly download & verify in background during auto-checks (never ambush user with system install sheet)
+                                startUpdateDownloadAndInstall(
+                                    info = info,
+                                    installImmediately = !silentIfUpToDate
+                                )
+                            } else {
+                                _updateState.value = UpdateUiState.Available(info)
+                            }
                         }
-                    } else {
-                        lastUpdateInfo = info
-                        val cachedApk = updateManager.findValidCachedApk(info)
-                        if (cachedApk != null) {
-                            lastVerifiedApkPath = cachedApk.absolutePath
-                            _updateState.value = UpdateUiState.ReadyToInstall(info, cachedApk.absolutePath)
-                        } else if (autoDownload) {
-                            // Quietly download & verify in background during auto-checks (never ambush user with system install sheet)
-                            startUpdateDownloadAndInstall(
-                                info = info,
-                                installImmediately = !silentIfUpToDate
+                    }
+                    .onFailure { err ->
+                        if (silentIfUpToDate) {
+                            _updateState.value = UpdateUiState.Idle
+                        } else {
+                            _updateState.value = UpdateUiState.Error(
+                                err.message ?: tr(language.value, "Imeshindwa kukagua sasisho.", "Failed to check for updates.")
                             )
-                        } else {
-                            _updateState.value = UpdateUiState.Available(info)
                         }
                     }
-                }
-                .onFailure { err ->
-                    if (silentIfUpToDate) {
-                        _updateState.value = UpdateUiState.Idle
-                    } else {
-                        _updateState.value = UpdateUiState.Error(
-                            err.message ?: tr(language.value, "Imeshindwa kukagua sasisho.", "Failed to check for updates.")
+            } catch (_: TimeoutCancellationException) {
+                _updateState.value = if (silentIfUpToDate) {
+                    UpdateUiState.Idle
+                } else {
+                    UpdateUiState.Error(
+                        tr(
+                            language.value,
+                            "Muda wa kukagua sasisho umeisha — kagua mtandao wako kisha jaribu tena.",
+                            "Update check timed out — check your internet connection and try again."
                         )
-                    }
+                    )
                 }
+            } catch (ce: CancellationException) {
+                if (_updateState.value is UpdateUiState.Checking) {
+                    _updateState.value = UpdateUiState.Idle
+                }
+                throw ce
+            } finally {
+                updateCheckJob = null
+            }
         }
     }
 
     fun startUpdateDownloadAndInstall(info: UpdateInfo, installImmediately: Boolean = true) {
         lastUpdateInfo = info
         directFallbackAttempted = false
+        updateCheckJob?.cancel()
+        updateCheckJob = null
+        installWatchdogJob?.cancel()
+        installWatchdogJob = null
         updateDownloadJob?.cancel()
         updateDownloadJob = launchSafe {
             try {
@@ -3501,9 +3550,12 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 _updateState.value = UpdateUiState.Installing(info, verifiedApk.absolutePath)
+                armInstallWatchdog(info, verifiedApk.absolutePath)
                 updateManager.installVerifiedApk(verifiedApk)
                     .onFailure {
                         // Automatically fall back to native FileProvider ACTION_VIEW APK installer
+                        installWatchdogJob?.cancel()
+                        installWatchdogJob = null
                         directFallbackAttempted = true
                         launchDirectApkInstall(verifiedApk.absolutePath)
                     }
@@ -3511,6 +3563,34 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 // Restore Available state cleanly when user taps Cancel
                 _updateState.value = UpdateUiState.Available(info)
                 throw ce
+            }
+        }
+    }
+
+    private fun armInstallWatchdog(info: UpdateInfo, apkPath: String) {
+        installWatchdogJob?.cancel()
+        installWatchdogJob = launchSafe {
+            delay(5_000L)
+            val stillInstalling = _updateState.value as? UpdateUiState.Installing ?: return@launchSafe
+            if (stillInstalling.info.version != info.version) return@launchSafe
+
+            // OEM silently dropped PackageInstaller broadcast -> auto-launch direct native APK installer
+            if (!directFallbackAttempted && File(apkPath).exists()) {
+                directFallbackAttempted = true
+                runCatching {
+                    _installLaunchRequests.tryEmit(updateManager.buildDirectApkInstallIntent(File(apkPath)))
+                }
+            }
+
+            // Never stay stuck on Installing indefinitely if the user stays inside the app
+            delay(4_500L)
+            val finalState = _updateState.value as? UpdateUiState.Installing ?: return@launchSafe
+            if (finalState.info.version == info.version) {
+                if (File(apkPath).exists()) {
+                    _updateState.value = UpdateUiState.ReadyToInstall(info, apkPath)
+                } else {
+                    _updateState.value = UpdateUiState.Available(info)
+                }
             }
         }
     }
@@ -3524,6 +3604,10 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelPendingInstall() {
+        updateCheckJob?.cancel()
+        updateCheckJob = null
+        installWatchdogJob?.cancel()
+        installWatchdogJob = null
         updateDownloadJob?.cancel()
         updateDownloadJob = null
         val info = lastUpdateInfo
@@ -3636,13 +3720,18 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun openUninstallOldApp(): Intent = updateManager.buildUninstallSelfIntent()
 
     fun cancelUpdateDownload() {
+        updateCheckJob?.cancel()
+        updateCheckJob = null
+        installWatchdogJob?.cancel()
+        installWatchdogJob = null
         updateDownloadJob?.cancel()
         updateDownloadJob = null
         val info = lastUpdateInfo
-        if (info != null) {
-            _updateState.value = UpdateUiState.Available(info)
-        } else {
-            _updateState.value = UpdateUiState.Idle
+        val cachedPath = lastVerifiedApkPath?.takeIf { File(it).exists() }
+        _updateState.value = when {
+            info != null && cachedPath != null -> UpdateUiState.ReadyToInstall(info, cachedPath)
+            info != null -> UpdateUiState.Available(info)
+            else -> UpdateUiState.Idle
         }
     }
 
@@ -3683,6 +3772,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     startUpdateDownloadAndInstall(state.info, installImmediately = true)
                 }
             } else if (state is UpdateUiState.Installing) {
+                installWatchdogJob?.cancel()
+                installWatchdogJob = null
                 // User returned from Android's system install sheet without completing installation -> never leave UI stuck!
                 val candidatePath = (state.apkPath ?: lastVerifiedApkPath)?.takeIf { File(it).exists() }
                 if (AppUpdateManager.compareVersions(state.info.version, updateManager.currentVersionName) <= 0) {

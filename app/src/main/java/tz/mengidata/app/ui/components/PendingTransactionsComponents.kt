@@ -92,6 +92,7 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import tz.mengidata.app.ui.theme.heroDashboardBrush
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -130,16 +131,16 @@ fun PendingTransactionsSummaryCard(
     val outRatio = if (pendingOutTotal > 0.005) (pendingOutPaid / pendingOutTotal).toFloat().coerceIn(0f, 1f) else 0f
 
     val heroInkPrimary = Color(0xFFFFFFFF)
-    val heroInkSecondary = Color(0xFFD5E1EE)
-    val heroTileBg = Color.White.copy(alpha = if (colors.isDark) 0.08f else 0.11f)
-    val heroTileBorder = Color.White.copy(alpha = if (colors.isDark) 0.16f else 0.20f)
-    val incomingAccent = Color(0xFF93C5FD)
-    val outgoingAccent = Color(0xFFFCA5A5)
+    val heroInkSecondary = Color(0xFFE2DCE2)
+    val heroTileBg = colors.heroTileBg
+    val heroTileBorder = colors.heroTileBorder
+    val incomingAccent = Color(0xFF7FD9B3)
+    val outgoingAccent = Color(0xFFF49AA8)
 
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = colors.heroStart,
-        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
+        border = BorderStroke(1.dp, colors.heroBorder),
         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
         modifier = modifier
             .fillMaxWidth()
@@ -148,11 +149,7 @@ fun PendingTransactionsSummaryCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                    )
-                )
+                .background(heroDashboardBrush(colors))
         ) {
             HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
 

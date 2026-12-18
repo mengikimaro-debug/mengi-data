@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
@@ -41,12 +42,16 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
@@ -56,6 +61,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -89,6 +95,7 @@ import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
+import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.MengiCard
@@ -99,6 +106,7 @@ import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.paymentBrandAccent
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import tz.mengidata.app.ui.theme.heroDashboardBrush
 
 @Composable
 fun WalletScreen(
@@ -116,6 +124,7 @@ fun WalletScreen(
     onWithdrawForHouseholdBill: (amount: Double, channel: String, description: String, payee: String, existingBillId: String?, feeAmount: Double) -> Unit,
     onTransferBetweenWallets: (fromChannel: String, toChannel: String, amount: Double, note: String, feeAmount: Double) -> Unit,
     onReconcileWalletBalance: (channel: String, actualBalance: Double, note: String) -> Unit = { _, _, _ -> },
+    onDeleteTransaction: (String) -> Unit = {},
     onOpenNetworkFees: () -> Unit = {},
     onOpenTransactions: () -> Unit,
     onOpenInvoices: () -> Unit,
@@ -128,11 +137,13 @@ fun WalletScreen(
     var sourceTabIndex by remember { mutableIntStateOf(0) } // 0 = Inflows, 1 = Outflows
     var showDepositSheet by remember { mutableStateOf(false) }
     var withdrawSheetMode by remember { mutableStateOf<WalletWithdrawMode?>(null) }
+    var showAddDependsDialog by remember { mutableStateOf(false) }
     var showSpendDependsSheet by remember { mutableStateOf(false) }
     var showReturnDependsSheet by remember { mutableStateOf(false) }
     var expandDependsList by remember { mutableStateOf(false) }
     var showTransferSheet by remember { mutableStateOf(false) }
     var reconcileChannelTarget by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteTxn by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val filteredTransactions = remember(snapshot.transactions, selectedChannel, flowFilter) {
         snapshot.transactions.filter { txn ->
@@ -177,10 +188,7 @@ fun WalletScreen(
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,
                         color = colors.heroStart,
-                        border = BorderStroke(
-                            1.dp,
-                            if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)
-                        ),
+                        border = BorderStroke(1.dp, colors.heroBorder),
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -189,11 +197,7 @@ fun WalletScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                                    )
-                                )
+                                .background(heroDashboardBrush(colors))
                         ) {
                             HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
                             Column(
@@ -209,7 +213,7 @@ fun WalletScreen(
                                         text = tr(language, "SALIO LA WALLET", "WALLET BALANCE"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                                        color = Color(0xFFE6E0E4)
                                     )
                                     StatusPill(
                                         text = if (privacyMaskEnabled) {
@@ -217,8 +221,8 @@ fun WalletScreen(
                                         } else {
                                             "${tr(language, "Jumla", "Net")}: ${FormatUtils.formatCompactMoney(snapshot.combinedNetWorth, currency)}"
                                         },
-                                        containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
+                                        containerColor = if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
+                                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
                                     )
                                 }
 
@@ -226,14 +230,14 @@ fun WalletScreen(
                                     Text(
                                         text = "••••••",
                                         style = MaterialTheme.typography.displayLarge,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
+                                        color = Color(0xFFFFFFFF)
                                     )
                                 } else {
                                     AnimatedMoneyText(
                                         amount = snapshot.totalBalance,
                                         currency = currency,
                                         style = MaterialTheme.typography.displayLarge,
-                                        color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
+                                        color = Color(0xFFFFFFFF)
                                     )
                                 }
 
@@ -245,8 +249,8 @@ fun WalletScreen(
                                     WalletHeroStatTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowDownward,
-                                        iconTint = if (colors.isDark) Color(0xFFD2D8E4) else Color(0xFFE2E6EF),
-                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
+                                        iconTint = if (colors.isDark) Color(0xFF7FD9B3) else Color(0xFFE2E6EF),
+                                        iconBg = if (colors.isDark) Color(0xFF0F211A) else Color(0xFF262A35),
                                         label = tr(language, "Zilizoingia", "Money In"),
                                         amount = snapshot.totalMoneyIn,
                                         todayAmount = snapshot.todayIn,
@@ -257,8 +261,8 @@ fun WalletScreen(
                                     WalletHeroStatTile(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowUpward,
-                                        iconTint = Color(0xFFC88484),
-                                        iconBg = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
+                                        iconTint = Color(0xFFF49AA8),
+                                        iconBg = if (colors.isDark) Color(0xFF241115) else Color(0xFF262A35),
                                         label = tr(language, "Zilizotoka", "Money Out"),
                                         amount = snapshot.totalMoneyOut,
                                         todayAmount = snapshot.todayOut,
@@ -268,13 +272,18 @@ fun WalletScreen(
                                     )
                                 }
 
-                                if (!privacyMaskEnabled && (snapshot.dependsBalance > 0.005 || kotlin.math.abs(snapshot.balanceSyncNetAdjustment) > 0.005)) {
+                                if (!privacyMaskEnabled && (
+                                    kotlin.math.abs(snapshot.dependsBalance) > 0.005 ||
+                                        kotlin.math.abs(snapshot.balanceSyncNetAdjustment) > 0.005 ||
+                                        kotlin.math.abs(snapshot.unpairedTransferDelta) > 0.005
+                                    )
+                                ) {
                                     val parts = buildList {
                                         add(
                                             tr(language, "In − Out: ", "In − Out: ") +
                                                 FormatUtils.formatCompactMoney(snapshot.operatingNetBalance, currency)
                                         )
-                                        if (snapshot.dependsBalance > 0.005) {
+                                        if (kotlin.math.abs(snapshot.dependsBalance) > 0.005) {
                                             add("Depends: ${FormatUtils.formatCompactMoney(snapshot.dependsBalance, currency)}")
                                         }
                                         if (kotlin.math.abs(snapshot.balanceSyncNetAdjustment) > 0.005) {
@@ -287,15 +296,15 @@ fun WalletScreen(
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
-                                        color = Color(0xFF141720).copy(alpha = 0.72f),
-                                        border = BorderStroke(1.dp, Color(0xFF2D3240)),
+                                        color = colors.heroTileBg,
+                                        border = BorderStroke(1.dp, colors.heroTileBorder),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
                                             text = parts.joinToString("  ·  "),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFFD2D8E4),
+                                            color = Color(0xFFDCDCE4),
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
@@ -312,8 +321,8 @@ fun WalletScreen(
                                         onClick = { showDepositSheet = true },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF4A4E5A),
-                                            contentColor = Color(0xFFFFFFFF)
+                                            containerColor = Color(0xFFFFFFFF),
+                                            contentColor = Color(0xFF070708)
                                         ),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
@@ -326,13 +335,13 @@ fun WalletScreen(
                                         Text(tr(language, "Weka", "Add"), maxLines = 1, fontWeight = FontWeight.ExtraBold)
                                     }
                                     FilledTonalButton(
-                                        onClick = { withdrawSheetMode = WalletWithdrawMode.DEPENDS_PERSONAL },
+                                        onClick = { withdrawSheetMode = WalletWithdrawMode.GENERAL },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = Color(0xFF1C1E24),
-                                            contentColor = Color(0xFFF0F0F2)
+                                            containerColor = Color(0xFF1A1A1E),
+                                            contentColor = Color(0xFFFFFFFF)
                                         ),
-                                        border = BorderStroke(1.dp, Color(0xFF2E313B)),
+                                        border = BorderStroke(1.dp, Color(0xFF2E2E35)),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -347,10 +356,10 @@ fun WalletScreen(
                                         onClick = { showTransferSheet = true },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = Color(0xFF15161B),
-                                            contentColor = Color(0xFFF0F0F2)
+                                            containerColor = Color(0xFF141418),
+                                            contentColor = Color(0xFFFFFFFF)
                                         ),
-                                        border = BorderStroke(1.dp, Color(0xFF2B2E36)),
+                                        border = BorderStroke(1.dp, Color(0xFF2A2A30)),
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
                                             .weight(1.1f)
@@ -368,12 +377,12 @@ fun WalletScreen(
                                     onClick = { withdrawSheetMode = WalletWithdrawMode.HOUSEHOLD_BILL },
                                     shape = CircleShape,
                                     colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = if (colors.isDark) Color(0xFF191B22) else Color(0xFF1F222B),
-                                        contentColor = Color(0xFFF2F3F5)
+                                        containerColor = if (colors.isDark) Color(0xFF16161A) else Color(0xFF1F222B),
+                                        contentColor = Color(0xFFFFFFFF)
                                     ),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (colors.isDark) Color(0xFF333845) else Color(0xFF393E4D)
+                                        if (colors.isDark) Color(0xFF2C2C33) else Color(0xFF393E4D)
                                     ),
                                     contentPadding = PaddingValues(horizontal = 14.dp),
                                     modifier = Modifier
@@ -384,7 +393,7 @@ fun WalletScreen(
                                     Icon(
                                         Icons.Rounded.Home,
                                         contentDescription = null,
-                                        tint = Color(0xFFD4D4D8),
+                                        tint = Color(0xFFDCDCE4),
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.size(8.dp))
@@ -561,7 +570,7 @@ fun WalletScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Button(
-                                    onClick = { withdrawSheetMode = WalletWithdrawMode.DEPENDS_PERSONAL },
+                                    onClick = { showAddDependsDialog = true },
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = 10.dp),
                                     modifier = Modifier
@@ -678,7 +687,8 @@ fun WalletScreen(
                                                 currency = currency,
                                                 language = language,
                                                 masked = privacyMaskEnabled,
-                                                onClick = onOpenTransactions
+                                                onClick = onOpenTransactions,
+                                                onDelete = { pendingDeleteTxn = depTxn }
                                             )
                                         }
                                     }
@@ -926,7 +936,8 @@ fun WalletScreen(
                             placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
                             fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
                         ),
-                        onClick = onOpenTransactions
+                        onClick = onOpenTransactions,
+                        onDelete = { pendingDeleteTxn = txn }
                     )
                 }
             }
@@ -968,6 +979,21 @@ fun WalletScreen(
             onWithdrawGeneral = { amount, channel, desc, party, category, feeAmount ->
                 onWithdrawFromWallet(amount, channel, desc, party, category, feeAmount)
                 withdrawSheetMode = null
+            }
+        )
+    }
+
+    if (showAddDependsDialog) {
+        AddDependsPopDialog(
+            initialChannel = selectedChannel ?: "M-Pesa",
+            channels = snapshot.channels,
+            dependsBalance = snapshot.dependsBalance,
+            currency = currency,
+            language = language,
+            onDismiss = { showAddDependsDialog = false },
+            onConfirm = { amount, fromChannel, note, feeAmount ->
+                onWithdrawToDepends(amount, fromChannel, note, feeAmount)
+                showAddDependsDialog = false
             }
         )
     }
@@ -1025,6 +1051,52 @@ fun WalletScreen(
             }
         )
     }
+
+    pendingDeleteTxn?.let { txn ->
+        val isTransfer = AutoAccountingEngine.isWalletTransfer(txn)
+        val involvesCash = FormatUtils.samePaymentMethod(txn.method, "Taslimu") ||
+            FormatUtils.samePaymentMethod(txn.party, "Taslimu")
+        val sourceChannel = if (FormatUtils.samePaymentMethod(txn.method, "Taslimu")) {
+            txn.party.ifBlank { "Wallet" }
+        } else {
+            txn.method
+        }
+        val formattedAmt = FormatUtils.formatMoney(txn.amount, currency)
+        val dialogTitle = when {
+            isTransfer && involvesCash -> tr(language, "Futa na Rudisha Pesa Wallet?", "Delete & Return to Wallet?")
+            isTransfer -> tr(language, "Batilisha na Rudisha Pesa?", "Reverse & Return Funds?")
+            else -> tr(language, "Futa muamala wa Wallet?", "Delete wallet entry?")
+        }
+        val dialogMessage = when {
+            isTransfer && involvesCash -> tr(
+                language,
+                "Kiasi cha $formattedAmt kitarudishwa moja kwa moja kwenye ${FormatUtils.localizedMethod(sourceChannel, language)} na kuondolewa kwenye Cash (Taslimu) pamoja na makato yoyote ya kutoa.",
+                "$formattedAmt will be returned directly to ${FormatUtils.localizedMethod(sourceChannel, language)} and removed from Cash (Taslimu) along with any linked withdrawal fee."
+            )
+            isTransfer -> tr(
+                language,
+                "Uhamisho huu wa $formattedAmt utafutwa na pesa itarudishwa kwenye akaunti yake ya awali pamoja na makato yoyote.",
+                "This transfer of $formattedAmt will be reversed and funds returned to the original account along with any linked fee."
+            )
+            else -> tr(
+                language,
+                "Muamala huu wa $formattedAmt utafutwa na salio la Wallet litasasishwa kiotomatiki.",
+                "This entry of $formattedAmt will be deleted and your Wallet balance will update automatically."
+            )
+        }
+        ConfirmActionDialog(
+            title = dialogTitle,
+            message = dialogMessage,
+            confirmLabel = tr(language, "Futa & Rudisha", "Delete"),
+            cancelLabel = tr(language, "Ghairi", "Cancel"),
+            isDanger = true,
+            onConfirm = {
+                onDeleteTransaction(txn.id)
+                pendingDeleteTxn = null
+            },
+            onDismiss = { pendingDeleteTxn = null }
+        )
+    }
 }
 
 @Composable
@@ -1043,8 +1115,8 @@ private fun WalletHeroStatTile(
     val colors = LocalMengiColors.current
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = if (colors.isDark) Color(0xFF121419) else Color(0xFF171920),
-        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF282C36) else Color(0xFF2E323E)),
+        color = colors.heroTileBg,
+        border = BorderStroke(1.dp, colors.heroTileBorder),
         modifier = modifier
     ) {
         Column(
@@ -1067,7 +1139,8 @@ private fun WalletHeroStatTile(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE),
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFDCDCE4),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1076,7 +1149,7 @@ private fun WalletHeroStatTile(
                 text = if (masked) "••••••" else FormatUtils.formatMoney(amount, currency),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFFFFFFFF),
+                color = Color(0xFFFFFFFF),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1106,12 +1179,12 @@ private fun WalletChannelCard(
     val colors = LocalMengiColors.current
     val brandAccent = paymentBrandAccent(channel.channelKey)
     val bg = when {
-        selected && colors.isDark -> Color(0xFF172033)
-        selected -> Color(0xFF121826)
+        selected && colors.isDark -> Color(0xFF1A1A1E)
+        selected -> Color(0xFF1B1B1F)
         else -> MaterialTheme.colorScheme.surface
     }
     val titleColor = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface
-    val subColor = if (selected) Color(0xFFC2CCDF) else MaterialTheme.colorScheme.onSurfaceVariant
+    val subColor = if (selected) Color(0xFFC8C8D0) else MaterialTheme.colorScheme.onSurfaceVariant
     val border = when {
         selected -> BorderStroke(1.5.dp, brandAccent)
         else -> BorderStroke(1.dp, colors.cardBorder)
@@ -1139,7 +1212,7 @@ private fun WalletChannelCard(
             ) {
                 PaymentBrandBadge(
                     channelKey = channel.channelKey,
-                    size = 38.dp,
+                    size = 44.dp,
                     contentDescription = FormatUtils.localizedMethod(channel.channelKey, language)
                 )
                 Surface(
@@ -1193,24 +1266,35 @@ private fun WalletChannelCard(
                 )
             }
             if (channel.networkFeesPaid > 0.005) {
-                Text(
-                    text = if (masked) {
-                        tr(language, "Makato: •••", "Fees: •••")
-                    } else {
-                        "${tr(language, "Makato", "Fees")}: ${FormatUtils.formatCompactMoney(channel.networkFeesPaid, currency)}"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (selected) Color(0xFFE0B4AE) else colors.expense,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Percent,
+                        contentDescription = null,
+                        tint = if (selected) Color(0xFFE0B4AE) else colors.expense,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = if (masked) {
+                            tr(language, "Makato: •••", "Fees: •••")
+                        } else {
+                            "${tr(language, "Makato", "Fees")}: ${FormatUtils.formatCompactMoney(channel.networkFeesPaid, currency)}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) Color(0xFFE0B4AE) else colors.expense,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Surface(
                 onClick = onReconcileClick,
                 shape = CircleShape,
-                color = if (selected) Color(0xFF282C36) else colors.subtleSurface,
-                border = BorderStroke(1.dp, if (selected) Color(0xFF454A56) else colors.cardBorder),
+                color = if (selected) Color(0xFF242429) else colors.subtleSurface,
+                border = BorderStroke(1.dp, if (selected) Color(0xFF3C3C44) else colors.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("wallet_reconcile_card_${channel.channelKey.lowercase().replace(" ", "_")}")
@@ -1223,7 +1307,7 @@ private fun WalletChannelCard(
                     Icon(
                         imageVector = Icons.Rounded.Tune,
                         contentDescription = null,
-                        tint = if (selected) Color(0xFFE2E6EF) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(Modifier.size(4.dp))
@@ -1266,9 +1350,32 @@ private fun WalletSourceFlowRow(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
+                val flowIcon = when (flow.sourceKey) {
+                    "network_fee" -> Icons.Rounded.Percent
+                    "depends" -> Icons.Rounded.PersonOutline
+                    "invoice" -> Icons.Rounded.Description
+                    "bill", "household" -> Icons.AutoMirrored.Rounded.ReceiptLong
+                    "savings" -> Icons.Rounded.Savings
+                    "wallet" -> Icons.Rounded.AccountBalanceWallet
+                    else -> Icons.Rounded.SwapHoriz
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = accent.copy(alpha = if (colors.isDark) 0.18f else 0.12f),
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = flowIcon,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
                 Text(
                     text = flow.label(language),
                     style = MaterialTheme.typography.bodyMedium,
@@ -1318,7 +1425,8 @@ private fun DependsActivityRow(
     currency: String,
     language: AppLanguage,
     masked: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDelete: () -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
     val isDepositToDepends = txn.isIncome && AutoAccountingEngine.isDependsMethod(txn.method)
@@ -1459,6 +1567,17 @@ private fun DependsActivityRow(
                         maxLines = 1,
                         softWrap = false
                     )
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.testTag("depends_delete_txn_${txn.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = tr(language, "Futa na rudisha pesa", "Delete and reverse"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1472,7 +1591,8 @@ private fun WalletActivityRow(
     language: AppLanguage,
     masked: Boolean,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDelete: () -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
@@ -1485,12 +1605,14 @@ private fun WalletActivityRow(
         label = "wallet_row_scale"
     )
     val isTransfer = AutoAccountingEngine.isWalletTransfer(txn)
+    val isNetworkFee = AutoAccountingEngine.isNetworkFeeTransaction(txn)
     val isDepends = AutoAccountingEngine.isDependsMethod(txn.method) ||
         AutoAccountingEngine.isDependsAllocation(txn) ||
         AutoAccountingEngine.isDependsSpend(txn)
     val isDependsDeposit = isDepends && txn.isIncome
     val isDependsSpend = isDepends && !txn.isIncome && !isTransfer
     val icon = when {
+        isNetworkFee -> Icons.Rounded.Percent
         isDependsDeposit -> Icons.Rounded.ArrowDownward
         isDependsSpend -> Icons.Rounded.ShoppingBag
         isDepends -> Icons.Rounded.Replay
@@ -1499,6 +1621,7 @@ private fun WalletActivityRow(
         else -> Icons.Rounded.ArrowUpward
     }
     val tint = when {
+        isNetworkFee -> colors.expense
         isDependsDeposit -> colors.income
         isDependsSpend -> colors.expense
         isDepends -> MaterialTheme.colorScheme.primary
@@ -1507,6 +1630,7 @@ private fun WalletActivityRow(
         else -> colors.expense
     }
     val iconBg = when {
+        isNetworkFee -> colors.expenseSoft
         isDependsDeposit -> colors.incomeSoft
         isDependsSpend -> colors.expenseSoft
         isDepends -> MaterialTheme.colorScheme.primaryContainer
@@ -1533,11 +1657,13 @@ private fun WalletActivityRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top
             ) {
@@ -1605,6 +1731,17 @@ private fun WalletActivityRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("wallet_delete_txn_${txn.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = tr(language, "Futa muamala wa Wallet", "Delete wallet transaction"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

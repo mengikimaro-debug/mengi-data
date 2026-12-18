@@ -86,24 +86,23 @@ import androidx.compose.ui.unit.sp
 import tz.mengidata.app.BuildConfig
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
 import java.util.Locale
 
-// Signature Orbital Console Palette (Obsidian Slate + Emerald Mint + Champagne Gold)
-private val VaultObsidian = Color(0xFF0A0F18)
-private val VaultSlate = Color(0xFF101926)
-private val VaultEmeraldDeep = Color(0xFF13262E)
-private val VaultPanel = Color(0xFF141E2B)
-private val VaultPanelBorder = Color(0xFF283548)
-private val VaultTextPrimary = Color(0xFFF3F6FA)
-private val VaultTextMuted = Color(0xFFA0AEC0)
-private val TurboMint = Color(0xFF34D399)
-private val TurboMintSoft = Color(0xFF112A24)
-private val ChampagneGold = Color(0xFFFBBF24)
-private val ChampagneGoldSoft = Color(0xFF2B2212)
-private val AlertCoral = Color(0xFFF87171)
-private val AlertCoralSoft = Color(0xFF2E1418)
+private val VaultObsidian @Composable get() = MaterialTheme.colorScheme.surfaceContainerLow
+private val VaultPanel @Composable get() = LocalMengiColors.current.subtleSurface
+private val VaultPanelBorder @Composable get() = LocalMengiColors.current.cardBorder
+private val VaultTextPrimary @Composable get() = MaterialTheme.colorScheme.onSurface
+private val VaultTextMuted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+private val TurboMint @Composable get() = LocalMengiColors.current.income
+private val TurboMintSoft @Composable get() = LocalMengiColors.current.incomeSoft
+private val ChampagneGold @Composable get() = LocalMengiColors.current.warning
+private val ChampagneGoldSoft @Composable get() = LocalMengiColors.current.warningSoft
+private val AlertCoral @Composable get() = LocalMengiColors.current.expense
+private val AlertCoralSoft @Composable get() = LocalMengiColors.current.expenseSoft
+private val OnAccentInk @Composable get() = if (LocalMengiColors.current.isDark) Color(0xFF0A0F1A) else Color.White
 
 /**
  * Flagship bespoke OTA Update Console for SettingsScreen.
@@ -149,35 +148,23 @@ fun UpdateCenterCard(
         updateState is UpdateUiState.Downloading ||
         updateState is UpdateUiState.Verifying
 
+    val colors = LocalMengiColors.current
+
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = VaultObsidian,
-        border = BorderStroke(1.dp, VaultPanelBorder),
-        shadowElevation = 4.dp,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        shadowElevation = if (colors.isDark) 0.dp else 3.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("update_center_console")
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(VaultObsidian, VaultSlate, VaultEmeraldDeep)
-                    )
-                )
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            HeroArchitecturalBackdrop(
-                modifier = Modifier.matchParentSize(),
-                ringColor = TurboMint.copy(alpha = 0.08f),
-                accentTint = TurboMint.copy(alpha = 0.14f)
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
                 // 1. Top Telemetry Hero Row: Orbital Dial + Version Flight Path
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -282,13 +269,13 @@ fun UpdateCenterCard(
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
                                 color = VaultPanel,
-                                border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.4f)),
+                                border = BorderStroke(1.dp, VaultPanelBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.AutoAwesome,
@@ -299,8 +286,19 @@ fun UpdateCenterCard(
                                     Text(
                                         text = tr(language, "Inatafuta sasisho...", "Checking for updates..."),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = VaultTextPrimary
+                                        color = VaultTextPrimary,
+                                        modifier = Modifier.weight(1f)
                                     )
+                                    OutlinedButton(
+                                        onClick = onCancelDownload,
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.dp, VaultPanelBorder),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = VaultTextMuted),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        modifier = Modifier.heightIn(min = 40.dp)
+                                    ) {
+                                        Text(tr(language, "Ghairi", "Cancel"), style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                             }
                         }
@@ -393,7 +391,7 @@ fun UpdateCenterCard(
                                         shape = ReUiButtonShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = TurboMint,
-                                            contentColor = VaultObsidian
+                                            contentColor = OnAccentInk
                                         ),
                                         contentPadding = PaddingValues(vertical = 14.dp, horizontal = 16.dp),
                                         modifier = Modifier
@@ -461,7 +459,7 @@ fun UpdateCenterCard(
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = ChampagneGold,
-                                            contentColor = VaultObsidian
+                                            contentColor = OnAccentInk
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -553,7 +551,7 @@ fun UpdateCenterCard(
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = TurboMint,
-                                            contentColor = VaultObsidian
+                                            contentColor = OnAccentInk
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -608,25 +606,43 @@ fun UpdateCenterCard(
                                             )
                                         }
                                     }
-                                    if (!state.apkPath.isNullOrBlank()) {
-                                        Button(
-                                            onClick = { onDirectInstallApk(state.apkPath) },
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (!state.apkPath.isNullOrBlank()) {
+                                            Button(
+                                                onClick = { onDirectInstallApk(state.apkPath) },
+                                                shape = CircleShape,
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = TurboMint,
+                                                    contentColor = OnAccentInk
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1.4f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("direct_install_apk_btn")
+                                            ) {
+                                                Icon(Icons.Rounded.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = tr(language, "Fungua Kisakinishi", "Open Installer"),
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        OutlinedButton(
+                                            onClick = onCancelDownload,
                                             shape = CircleShape,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = TurboMint,
-                                                contentColor = VaultObsidian
-                                            ),
+                                            border = BorderStroke(1.dp, VaultPanelBorder),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = VaultTextPrimary),
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 44.dp)
-                                                .testTag("direct_install_apk_btn")
+                                                .weight(0.85f)
+                                                .heightIn(min = 48.dp)
                                         ) {
-                                            Icon(Icons.Rounded.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                text = tr(language, "Fungua Kisakinishi Moja kwa Moja", "Open Direct APK Installer"),
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                            Text(tr(language, "Ghairi", "Cancel"), fontWeight = FontWeight.SemiBold)
                                         }
                                     }
                                 }
@@ -679,7 +695,7 @@ fun UpdateCenterCard(
                                             shape = CircleShape,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = ChampagneGold,
-                                                contentColor = VaultObsidian
+                                                contentColor = OnAccentInk
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -699,7 +715,7 @@ fun UpdateCenterCard(
                                             shape = CircleShape,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = TurboMint,
-                                                contentColor = VaultObsidian
+                                                contentColor = OnAccentInk
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -721,7 +737,7 @@ fun UpdateCenterCard(
                                                 shape = CircleShape,
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = AlertCoral,
-                                                    contentColor = VaultObsidian
+                                                    contentColor = OnAccentInk
                                                 ),
                                                 modifier = Modifier.heightIn(min = 44.dp)
                                             ) {
@@ -768,7 +784,7 @@ fun UpdateCenterCard(
                         checked = autoUpdateEnabled,
                         onCheckedChange = onSetAutoUpdate,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = VaultObsidian,
+                            checkedThumbColor = OnAccentInk,
                             checkedTrackColor = TurboMint,
                             uncheckedThumbColor = VaultTextMuted,
                             uncheckedTrackColor = VaultObsidian,
@@ -789,7 +805,7 @@ fun UpdateCenterCard(
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ChampagneGold,
-                            contentColor = VaultObsidian,
+                            contentColor = OnAccentInk,
                             disabledContainerColor = VaultPanel,
                             disabledContentColor = VaultTextMuted
                         ),
@@ -821,7 +837,6 @@ fun UpdateCenterCard(
                         Text("GitHub", fontWeight = FontWeight.SemiBold)
                     }
                 }
-            }
         }
     }
 }
@@ -849,12 +864,13 @@ fun DashboardUpdateCapsule(
 
     if (!isVisible) return
 
+    val colors = LocalMengiColors.current
     Surface(
         onClick = onOpenSettings,
         shape = MaterialTheme.shapes.large,
-        color = VaultObsidian,
-        border = BorderStroke(1.dp, VaultPanelBorder),
-        shadowElevation = 4.dp,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        shadowElevation = if (colors.isDark) 0.dp else 3.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("dashboard_update_banner")
@@ -862,11 +878,6 @@ fun DashboardUpdateCapsule(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(VaultObsidian, VaultSlate, VaultEmeraldDeep)
-                    )
-                )
                 .padding(16.dp)
         ) {
             when (updateState) {
@@ -906,7 +917,7 @@ fun DashboardUpdateCapsule(
                                         color = VaultTextPrimary
                                     )
                                     ConsoleTagPill(
-                                        text = "4× TURBO",
+                                        text = tr(language, "MABORESHO", "UPDATE"),
                                         icon = Icons.Rounded.Bolt,
                                         bg = ChampagneGoldSoft,
                                         fg = ChampagneGold,
@@ -935,7 +946,7 @@ fun DashboardUpdateCapsule(
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = TurboMint,
-                                    contentColor = VaultObsidian
+                                    contentColor = OnAccentInk
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -1030,7 +1041,7 @@ fun DashboardUpdateCapsule(
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ChampagneGold,
-                                contentColor = VaultObsidian
+                                contentColor = OnAccentInk
                             )
                         ) {
                             Text(tr(language, "Ruhusu", "Allow"), fontWeight = FontWeight.Bold)
@@ -1061,7 +1072,7 @@ fun DashboardUpdateCapsule(
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = TurboMint,
-                                contentColor = VaultObsidian
+                                contentColor = OnAccentInk
                             )
                         ) {
                             Text(tr(language, "Sakinisha", "Install"), fontWeight = FontWeight.Bold)
@@ -1115,6 +1126,9 @@ private fun OrbitalUpdateDial(updateState: UpdateUiState) {
         else -> TurboMint
     }
 
+    val dialInnerFill = VaultPanel
+    val dialRingTrack = VaultPanelBorder
+
     Box(
         modifier = Modifier.size(72.dp),
         contentAlignment = Alignment.Center
@@ -1126,15 +1140,15 @@ private fun OrbitalUpdateDial(updateState: UpdateUiState) {
             val topLeft = Offset(inset, inset)
             val pulseVal = pulseState?.value ?: 0.85f
 
-            // Inner ambient glow
+            // Clean matte inner surface (no ambient glow)
             drawCircle(
-                color = ringColor.copy(alpha = 0.14f * pulseVal),
-                radius = size.minDimension * 0.42f
+                color = dialInnerFill,
+                radius = size.minDimension * 0.40f
             )
 
             // Outer precision dashed orbit ring
             drawArc(
-                color = VaultPanelBorder,
+                color = dialRingTrack,
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -1149,7 +1163,7 @@ private fun OrbitalUpdateDial(updateState: UpdateUiState) {
             when (updateState) {
                 is UpdateUiState.Downloading -> {
                     drawArc(
-                        brush = Brush.sweepGradient(listOf(TurboMint, ChampagneGold, TurboMint)),
+                        color = ringColor,
                         startAngle = -90f,
                         sweepAngle = animatedSweep.value.coerceAtLeast(10f),
                         useCenter = false,
@@ -1161,9 +1175,9 @@ private fun OrbitalUpdateDial(updateState: UpdateUiState) {
 
                 is UpdateUiState.Checking, is UpdateUiState.Verifying, is UpdateUiState.Installing -> {
                     drawArc(
-                        brush = Brush.sweepGradient(listOf(Color.Transparent, ringColor)),
+                        color = ringColor,
                         startAngle = spinAngleState?.value ?: 0f,
-                        sweepAngle = 125f,
+                        sweepAngle = 110f,
                         useCenter = false,
                         topLeft = topLeft,
                         size = arcSize,
@@ -1173,7 +1187,7 @@ private fun OrbitalUpdateDial(updateState: UpdateUiState) {
 
                 else -> {
                     drawArc(
-                        color = ringColor.copy(alpha = 0.78f * pulseVal),
+                        color = ringColor.copy(alpha = 0.72f),
                         startAngle = -90f,
                         sweepAngle = 360f,
                         useCenter = false,
@@ -1234,18 +1248,10 @@ private fun TurboDownloadTelemetryPanel(
         animationSpec = spring(stiffness = 180f),
         label = "turbo_bar_progress"
     )
-    val shimmerTransition = rememberInfiniteTransition(label = "turbo_shimmer")
-    val shimmerPhase by shimmerTransition.animateFloat(
-        initialValue = -0.3f,
-        targetValue = 1.3f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
-        label = "shimmer_phase"
-    )
-
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = if (compact) Color.Transparent else VaultPanel,
-        border = if (compact) null else BorderStroke(1.dp, TurboMint.copy(alpha = 0.45f)),
+        border = if (compact) null else BorderStroke(1.dp, VaultPanelBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -1270,8 +1276,8 @@ private fun TurboDownloadTelemetryPanel(
                     Text(
                         text = tr(
                             language,
-                            "Inapakua v${state.info.version} (${state.activeStreams}× Hyper-Turbo · hadi 80 MB/s)",
-                            "Hyper-Turbo v${state.info.version} (${state.activeStreams}× · up to 80 MB/s)"
+                            "Inapakua v${state.info.version} (${state.activeStreams}×)",
+                            "Downloading v${state.info.version} (${state.activeStreams}×)"
                         ),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
@@ -1286,42 +1292,24 @@ private fun TurboDownloadTelemetryPanel(
                 )
             }
 
-            // Custom Glowing Shimmer Progress Bar
+            // Clean Solid Matte Progress Bar (zero glossy shimmer)
+            val progressTrack = VaultObsidian
+            val progressFill = TurboMint
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp)
+                    .height(9.dp)
                     .clip(CircleShape)
             ) {
                 if (!size.width.isFinite() || !size.height.isFinite() || size.width <= 1f || size.height <= 1f) return@Canvas
-                drawRect(color = VaultObsidian)
+                drawRect(color = progressTrack)
                 val safeProgress = if (animatedProgress.isFinite()) animatedProgress.coerceIn(0f, 1f) else 0f
                 val fillW = (size.width * safeProgress).coerceIn(1f, size.width)
                 if (fillW > 1f) {
                     drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(TurboMint, ChampagneGold),
-                            startX = 0f,
-                            endX = fillW
-                        ),
+                        color = progressFill,
                         size = Size(fillW, size.height)
                     )
-                    // Specular moving light pulse across filled bar
-                    val safePhase = if (shimmerPhase.isFinite()) shimmerPhase else 0f
-                    val shimmerCenter = fillW * safePhase
-                    val shimmerW = (fillW * 0.28f).coerceAtLeast(12f)
-                    val sStart = (shimmerCenter - shimmerW / 2f).coerceIn(0f, fillW)
-                    val sEnd = (shimmerCenter + shimmerW / 2f).coerceIn(0f, fillW)
-                    if (sEnd - sStart > 1f) {
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.45f), Color.Transparent),
-                                startX = sStart,
-                                endX = sEnd
-                            ),
-                            size = Size(fillW, size.height)
-                        )
-                    }
                 }
             }
 
@@ -1383,8 +1371,8 @@ private fun UpdatePipelineStepper(
     language: AppLanguage
 ) {
     val steps = listOf(
-        1 to tr(language, "1. Turbo 16× (80 MB/s)", "1. Turbo 16× (80 MB/s)"),
-        2 to tr(language, "2. SHA-256", "2. SHA-256"),
+        1 to tr(language, "1. Pakua", "1. Download"),
+        2 to tr(language, "2. Thibitisha", "2. Verify"),
         3 to tr(language, "3. Sakinisha", "3. Install")
     )
     Row(

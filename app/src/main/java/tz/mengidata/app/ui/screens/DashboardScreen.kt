@@ -88,6 +88,7 @@ import tz.mengidata.app.ui.components.DashboardUpdateCapsule
 import tz.mengidata.app.ui.components.ReUiButtonShape
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import tz.mengidata.app.ui.theme.heroDashboardBrush
 import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
 import tz.mengidata.app.viewmodel.DashboardMetrics
@@ -217,7 +218,7 @@ fun DashboardScreen(
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,
                         color = colors.heroStart,
-                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
+                        border = BorderStroke(1.dp, colors.heroBorder),
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -226,11 +227,7 @@ fun DashboardScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                                    )
-                                )
+                                .background(heroDashboardBrush(colors))
                         ) {
                             HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
                             Column(
@@ -238,41 +235,130 @@ fun DashboardScreen(
                                 verticalArrangement = Arrangement.spacedBy(15.dp)
                             ) {
                                 // Top Hero Status Header
+                                val isAllTimeView = selectedPeriod == PeriodFilter.ALL
+                                val heroDisplayAmount = if (isAllTimeView) walletSnapshot.totalBalance else metrics.netProfit
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = tr(language, "KIMEBAKI (SALIO)", "REMAINING BALANCE"),
+                                        text = if (isAllTimeView) {
+                                            tr(language, "SALIO LA WALLET (KIMEBAKI)", "WALLET BALANCE (REMAINING)")
+                                        } else {
+                                            tr(language, "BAKI LA KIPINDI", "PERIOD NET")
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                                        color = Color(0xFFDCDCE4)
                                     )
                                     StatusPill(
                                         text = metrics.activePeriodLabel.ifBlank {
                                             FormatUtils.periodDisplayLabel(selectedPeriod, language, selectedPastMonthKey)
                                         },
-                                        containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
+                                        containerColor = if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
+                                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
                                     )
                                 }
 
-                                // Calm Matte Balance Display
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                // Calm Matte Balance Display — synchronized 1:1 with Wallet
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (privacyMaskEnabled) {
                                         Text(
                                             text = "••••••",
                                             style = MaterialTheme.typography.displayLarge,
-                                            color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
+                                            color = Color(0xFFFFFFFF)
                                         )
                                     } else {
                                         AnimatedMoneyText(
-                                            amount = metrics.netProfit,
+                                            amount = heroDisplayAmount,
                                             currency = currency,
                                             style = MaterialTheme.typography.displayLarge,
-                                            color = if (colors.isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
+                                            color = Color(0xFFFFFFFF)
                                         )
+                                    }
+
+                                    if (!privacyMaskEnabled) {
+                                        if (!isAllTimeView) {
+                                            Surface(
+                                                onClick = onOpenWallet,
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = colors.heroTileBg,
+                                                border = BorderStroke(1.dp, colors.heroTileBorder),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("dashboard_hero_wallet_sync_pill")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.AccountBalanceWallet,
+                                                            contentDescription = null,
+                                                            tint = Color(0xFFD4D4DC),
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Text(
+                                                            text = tr(language, "Salio la Wallet (Jumla)", "Wallet Balance (Total)"),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFFDCDCE4)
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = FormatUtils.formatMoney(walletSnapshot.totalBalance, currency),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = if (walletSnapshot.totalBalance < 0.0) Color(0xFFF49AA8) else Color(0xFFFFFFFF),
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        } else if (
+                                            kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005 ||
+                                            kotlin.math.abs(walletSnapshot.balanceSyncNetAdjustment) > 0.005 ||
+                                            kotlin.math.abs(walletSnapshot.unpairedTransferDelta) > 0.005
+                                        ) {
+                                            val syncParts = buildList {
+                                                add(
+                                                    "In − Out: " + FormatUtils.formatCompactMoney(walletSnapshot.operatingNetBalance, currency)
+                                                )
+                                                if (kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005) {
+                                                    add("Depends: ${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}")
+                                                }
+                                                if (kotlin.math.abs(walletSnapshot.balanceSyncNetAdjustment) > 0.005) {
+                                                    val sign = if (walletSnapshot.balanceSyncNetAdjustment >= 0.0) "+" else ""
+                                                    add(
+                                                        tr(language, "Salio Halisi: ", "Sync Adj: ") +
+                                                            "$sign${FormatUtils.formatCompactMoney(walletSnapshot.balanceSyncNetAdjustment, currency)}"
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = colors.heroTileBg,
+                                                border = BorderStroke(1.dp, colors.heroTileBorder),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = syncParts.joinToString("  ·  "),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color(0xFFDCDCE4),
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
 
@@ -306,7 +392,7 @@ fun DashboardScreen(
                                 )
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color(0xFF0D1422),
+                                    color = Color(0xFF1C1C20),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(8.dp)
@@ -321,7 +407,7 @@ fun DashboardScreen(
                                                     .weight(keptShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFF34D399))
+                                                    .background(colors.income)
                                             )
                                         }
                                         if (personalShare > 0.01f) {
@@ -330,7 +416,7 @@ fun DashboardScreen(
                                                     .weight(personalShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFFFB5370))
+                                                    .background(colors.expense)
                                             )
                                         }
                                         if (householdShare > 0.01f) {
@@ -339,7 +425,7 @@ fun DashboardScreen(
                                                     .weight(householdShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFF56B4F9))
+                                                    .background(Color(0xFF8E8E96))
                                             )
                                         }
                                         if (savingsShare > 0.01f) {
@@ -348,7 +434,7 @@ fun DashboardScreen(
                                                     .weight(savingsShare)
                                                     .fillMaxHeight()
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFF6BA6FF))
+                                                    .background(Color(0xFFB5B5BE))
                                             )
                                         }
                                     }
@@ -362,10 +448,10 @@ fun DashboardScreen(
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowDownward,
-                                        iconTint = Color(0xFF34D399),
-                                        iconBg = Color(0xFF0E2920),
-                                        containerColor = Color(0xFF101726),
-                                        borderColor = Color(0xFF283550),
+                                        iconTint = colors.income,
+                                        iconBg = colors.incomeSoft,
+                                        containerColor = colors.heroTileBg,
+                                        borderColor = colors.heroTileBorder,
                                         label = tr(language, "Kiliingia", "Money In"),
                                         amount = metrics.periodIncome,
                                         currency = currency,
@@ -375,10 +461,10 @@ fun DashboardScreen(
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
                                         icon = Icons.Rounded.ArrowUpward,
-                                        iconTint = Color(0xFFFB5370),
-                                        iconBg = Color(0xFF33121C),
-                                        containerColor = Color(0xFF101726),
-                                        borderColor = Color(0xFF283550),
+                                        iconTint = colors.expense,
+                                        iconBg = colors.expenseSoft,
+                                        containerColor = colors.heroTileBg,
+                                        borderColor = colors.heroTileBorder,
                                         label = tr(language, "Kimetumika", "Total Spent"),
                                         amount = metrics.periodTotalOutflow,
                                         currency = currency,
@@ -390,8 +476,8 @@ fun DashboardScreen(
                                 // Exact Breakdown of Total Spent: Personal + Household + Savings == Total Spent
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
-                                    color = Color(0xFF101726),
-                                    border = BorderStroke(1.dp, Color(0xFF283550)),
+                                    color = colors.heroTileBg,
+                                    border = BorderStroke(1.dp, colors.heroTileBorder),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -441,8 +527,8 @@ fun DashboardScreen(
                                         onClick = onQuickAddTransaction,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFFF1F5FB),
-                                            contentColor = Color(0xFF0A0F1A)
+                                            containerColor = Color(0xFFFFFFFF),
+                                            contentColor = Color(0xFF070708)
                                         ),
                                         contentPadding = PaddingValues(horizontal = 14.dp),
                                         modifier = Modifier
@@ -458,10 +544,10 @@ fun DashboardScreen(
                                         onClick = { showSmartEntry = true },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = Color(0xFF1A2438),
-                                            contentColor = Color(0xFFF4F7FC)
+                                            containerColor = Color(0xFF1A1A1E),
+                                            contentColor = Color(0xFFFFFFFF)
                                         ),
-                                        border = BorderStroke(1.dp, Color(0xFF334363)),
+                                        border = BorderStroke(1.dp, Color(0xFF2E2E35)),
                                         contentPadding = PaddingValues(horizontal = 12.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -476,10 +562,10 @@ fun DashboardScreen(
                                         onClick = onOpenInvoices,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = Color(0xFF141D2E),
-                                            contentColor = Color(0xFFF4F7FC)
+                                            containerColor = Color(0xFF141418),
+                                            contentColor = Color(0xFFFFFFFF)
                                         ),
-                                        border = BorderStroke(1.dp, Color(0xFF2B2E36)),
+                                        border = BorderStroke(1.dp, Color(0xFF2A2A30)),
                                         contentPadding = PaddingValues(horizontal = 12.dp),
                                         modifier = Modifier
                                             .weight(1f)
@@ -856,9 +942,9 @@ private fun HeroStatChip(
     currency: String,
     masked: Boolean = false,
     compact: Boolean = true,
-    containerColor: Color = Color(0xFF13151A),
-    borderColor: Color = Color(0xFF2A2E38),
-    iconBg: Color = Color(0xFF222630)
+    containerColor: Color = Color(0xFF151518),
+    borderColor: Color = Color(0xFF2B2B31),
+    iconBg: Color = Color(0xFF222227)
 ) {
     val isDark = LocalMengiColors.current.isDark
     Surface(
@@ -886,7 +972,7 @@ private fun HeroStatChip(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE),
+                    color = if (isDark) Color(0xFFD6D6DE) else Color(0xFFD0D4DE),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -895,7 +981,7 @@ private fun HeroStatChip(
                         text = "••••",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (isDark) Color(0xFFECEFF4) else Color(0xFFFFFFFF)
+                        color = Color(0xFFFFFFFF)
                     )
                 } else {
                     AnimatedMoneyText(
@@ -928,8 +1014,8 @@ private fun HeroBreakdownCell(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = if (isDark) Color(0xFF9EA5B4) else Color(0xFFB8BFCE),
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFFD8D8E0),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -937,7 +1023,7 @@ private fun HeroBreakdownCell(
             text = if (masked) "••••" else FormatUtils.formatMoney(amount, currency),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            color = if (isDark) Color(0xFFE8ECF4) else Color(0xFFFFFFFF),
+            color = Color(0xFFFFFFFF),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -945,8 +1031,8 @@ private fun HeroBreakdownCell(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                color = if (isDark) Color(0xFF8C94A6) else Color(0xFFADB6C7),
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFC8C8D2),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

@@ -1,9 +1,20 @@
 package tz.mengidata.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,16 +26,23 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Close
@@ -40,18 +58,15 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,20 +76,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.R
@@ -104,11 +123,18 @@ private data class SearchResultRow(
     val subtitle: String,
     val amountText: String,
     val amountColor: Color,
+    val accentColor: Color,
     val icon: ImageVector,
     val route: Any
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+private data class QuickJumpShortcut(
+    val route: Any,
+    val icon: ImageVector,
+    val label: String,
+    val accent: Color
+)
+
 @Composable
 fun GlobalSearchSheet(
     transactions: List<TransactionEntity>,
@@ -121,11 +147,23 @@ fun GlobalSearchSheet(
     onDismiss: () -> Unit
 ) {
     val colors = LocalMengiColors.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     var query by remember { mutableStateOf("") }
     var scope by remember { mutableStateOf("all") }
+    var popVisible by remember { mutableStateOf(false) }
 
-    val results = remember(query, scope, transactions, invoices, bills, savingsGoals, colors) {
+    LaunchedEffect(Unit) {
+        popVisible = true
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    val txnAccent = colors.income
+    val invoiceAccent = colors.savings
+    val billAccent = colors.expense
+    val savingsAccent = colors.warning
+
+    val results = remember(query, scope, transactions, invoices, bills, savingsGoals, colors, language) {
         val q = query.trim().lowercase(Locale.ROOT)
         val out = mutableListOf<SearchResultRow>()
 
@@ -135,13 +173,14 @@ fun GlobalSearchSheet(
                 val localizedMethod = FormatUtils.localizedMethod(t.method, language)
                 q.isEmpty() ||
                     t.description.lowercase(Locale.ROOT).contains(q) ||
+                    t.notes.lowercase(Locale.ROOT).contains(q) ||
                     t.party.lowercase(Locale.ROOT).contains(q) ||
                     t.category.lowercase(Locale.ROOT).contains(q) ||
                     localizedCat.lowercase(Locale.ROOT).contains(q) ||
                     t.method.lowercase(Locale.ROOT).contains(q) ||
                     localizedMethod.lowercase(Locale.ROOT).contains(q) ||
                     t.reference.lowercase(Locale.ROOT).contains(q)
-            }.take(if (q.isEmpty()) 4 else 25).forEach { t ->
+            }.take(if (q.isEmpty()) 2 else 20).forEach { t ->
                 val localizedCat = FormatUtils.localizedCategory(t.category, language)
                 out += SearchResultRow(
                     id = "txn_${t.id}",
@@ -150,7 +189,8 @@ fun GlobalSearchSheet(
                     subtitle = listOf(t.party, localizedCat, t.date).filter { it.isNotBlank() }.joinToString(" · "),
                     amountText = (if (t.isIncome) "+" else "-") + FormatUtils.formatCompactMoney(t.amount, currency),
                     amountColor = if (t.isIncome) colors.income else colors.expense,
-                    icon = Icons.Rounded.AccountBalanceWallet,
+                    accentColor = txnAccent,
+                    icon = Icons.Rounded.SwapHoriz,
                     route = TransactionsRoute
                 )
             }
@@ -162,7 +202,7 @@ fun GlobalSearchSheet(
                     inv.invoice.number.lowercase(Locale.ROOT).contains(q) ||
                     inv.invoice.customerName.lowercase(Locale.ROOT).contains(q) ||
                     inv.items.any { it.description.lowercase(Locale.ROOT).contains(q) }
-            }.take(if (q.isEmpty()) 3 else 20).forEach { inv ->
+            }.take(if (q.isEmpty()) 1 else 15).forEach { inv ->
                 out += SearchResultRow(
                     id = "inv_${inv.invoice.id}",
                     scope = "invoices",
@@ -170,6 +210,7 @@ fun GlobalSearchSheet(
                     subtitle = "${inv.invoice.issueDate} → ${inv.invoice.dueDate}",
                     amountText = FormatUtils.formatCompactMoney(inv.total, currency),
                     amountColor = if (inv.isPaid) colors.income else colors.warning,
+                    accentColor = invoiceAccent,
                     icon = Icons.Rounded.Description,
                     route = InvoicesRoute
                 )
@@ -181,17 +222,25 @@ fun GlobalSearchSheet(
                 val localizedCat = FormatUtils.localizedCategory(b.category, language)
                 q.isEmpty() ||
                     b.name.lowercase(Locale.ROOT).contains(q) ||
+                    b.notes.lowercase(Locale.ROOT).contains(q) ||
                     b.payee.lowercase(Locale.ROOT).contains(q) ||
                     b.category.lowercase(Locale.ROOT).contains(q) ||
                     localizedCat.lowercase(Locale.ROOT).contains(q)
-            }.take(if (q.isEmpty()) 3 else 20).forEach { b ->
+            }.take(if (q.isEmpty()) 1 else 15).forEach { b ->
+                val subtitleParts = listOf(
+                    b.notes.trim().take(28),
+                    b.payee,
+                    FormatUtils.localizedCategory(b.category, language),
+                    b.dueDate
+                ).filter { it.isNotBlank() }
                 out += SearchResultRow(
                     id = "bill_${b.id}",
                     scope = "bills",
                     title = b.name,
-                    subtitle = listOf(b.payee, FormatUtils.localizedCategory(b.category, language), b.dueDate).filter { it.isNotBlank() }.joinToString(" · "),
+                    subtitle = subtitleParts.joinToString(" · "),
                     amountText = FormatUtils.formatCompactMoney(b.amount, currency),
                     amountColor = if (b.paid) colors.income else colors.expense,
+                    accentColor = billAccent,
                     icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                     route = BillsRoute
                 )
@@ -203,7 +252,7 @@ fun GlobalSearchSheet(
                 q.isEmpty() ||
                     g.title.lowercase(Locale.ROOT).contains(q) ||
                     g.notes.lowercase(Locale.ROOT).contains(q)
-            }.take(if (q.isEmpty()) 2 else 15).forEach { g ->
+            }.take(if (q.isEmpty()) 1 else 12).forEach { g ->
                 out += SearchResultRow(
                     id = "svg_${g.id}",
                     scope = "savings",
@@ -211,6 +260,7 @@ fun GlobalSearchSheet(
                     subtitle = "${g.progressPercent}% · ${FormatUtils.formatCompactMoney(g.targetAmount, currency)}",
                     amountText = FormatUtils.formatCompactMoney(g.currentAmount, currency),
                     amountColor = colors.savings,
+                    accentColor = savingsAccent,
                     icon = Icons.Rounded.Savings,
                     route = HubRoute
                 )
@@ -219,190 +269,468 @@ fun GlobalSearchSheet(
         out
     }
 
-    ModalBottomSheet(
+    val quickShortcuts = remember(language, colors) {
+        listOf(
+            QuickJumpShortcut(WalletRoute, Icons.Rounded.AccountBalanceWallet, tr(language, "Wallet", "Wallet"), Color(0xFF0EA5E9)),
+            QuickJumpShortcut(TransactionsRoute, Icons.Rounded.SwapHoriz, tr(language, "Miamala", "Ledger"), Color(0xFF10B981)),
+            QuickJumpShortcut(BillsRoute, Icons.AutoMirrored.Rounded.ReceiptLong, tr(language, "Bili", "Bills"), Color(0xFFF43F5E)),
+            QuickJumpShortcut(InvoicesRoute, Icons.Rounded.Description, tr(language, "Ankara", "Invoices"), Color(0xFF6366F1)),
+            QuickJumpShortcut(HubRoute, Icons.Rounded.Savings, tr(language, "Akiba", "Savings"), Color(0xFFF59E0B)),
+            QuickJumpShortcut(NetworkFeesRoute, Icons.Rounded.Percent, tr(language, "Makato", "Fees"), Color(0xFF8B5CF6)),
+            QuickJumpShortcut(SettingsRoute, Icons.Rounded.Settings, tr(language, "Mipangilio", "Settings"), Color(0xFF64748B))
+        )
+    }
+
+    val scopeTabs = remember(language, colors) {
+        listOf(
+            Triple("all", tr(language, "Yote", "All"), Color(0xFF3B82F6)),
+            Triple("txns", tr(language, "Miamala", "Ledger"), colors.income),
+            Triple("bills", tr(language, "Bili", "Bills"), colors.expense),
+            Triple("invoices", tr(language, "Ankara", "Invoices"), colors.savings),
+            Triple("savings", tr(language, "Akiba", "Savings"), colors.warning)
+        )
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        dragHandle = { ReUiSheetDragHandle() }
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
     ) {
-        Column(
+        // Translucent scrim backdrop — tap outside floating pop-view to dismiss
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.86f)
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = tr(language, "Utafutaji & Amri za Haraka", "Search & Quick Commands"),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold
-            )
-
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(tr(language, "Tafuta miamala, M-Pesa, ankara, bili, akiba...", "Search ledger, M-Pesa, invoices, bills, savings...")) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = tr(language, "Futa", "Clear"))
-                        }
-                    }
-                } else null,
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("global_search_input")
-            )
-
-            // 1-Tap Quick Command Strip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    Triple(WalletRoute, Icons.Rounded.AccountBalanceWallet, tr(language, "Wallet", "Wallet")),
-                    Triple(TransactionsRoute, Icons.Rounded.SwapHoriz, tr(language, "Miamala", "Ledger")),
-                    Triple(InvoicesRoute, Icons.Rounded.Description, tr(language, "Ankara", "Invoices")),
-                    Triple(BillsRoute, Icons.AutoMirrored.Rounded.ReceiptLong, tr(language, "Bili", "Bills")),
-                    Triple(HubRoute, Icons.Rounded.Savings, tr(language, "Akiba", "Savings")),
-                    Triple(NetworkFeesRoute, Icons.Rounded.Percent, tr(language, "Makato", "Fees")),
-                    Triple(SettingsRoute, Icons.Rounded.Settings, tr(language, "Mipangilio", "Settings"))
-                ).forEach { (route, icon, label) ->
-                    Surface(
-                        onClick = {
-                            onDismiss()
-                            onNavigate(route)
-                        },
-                        shape = ReUiButtonShape,
-                        color = colors.subtleSurface,
-                        border = BorderStroke(1.dp, colors.cardBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    "all" to tr(language, "Yote", "All"),
-                    "txns" to tr(language, "Miamala", "Ledger"),
-                    "invoices" to tr(language, "Ankara", "Invoices"),
-                    "bills" to tr(language, "Bili", "Bills"),
-                    "savings" to tr(language, "Akiba", "Savings")
-                ).forEach { (key, label) ->
-                    val selected = scope == key
-                    Surface(
-                        onClick = { scope = key },
-                        shape = ReUiButtonShape,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            colors.subtleSurface
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else colors.cardBorder
-                        )
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-            }
-
-            if (results.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Rounded.Search,
-                    title = tr(language, "Hakuna matokeo", "No matching records")
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (colors.isDark) 0.62f else 0.36f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
                 )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                .statusBarsPadding()
+                .imePadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            AnimatedVisibility(
+                visible = popVisible,
+                enter = fadeIn(tween(150)) + scaleIn(
+                    initialScale = 0.92f,
+                    transformOrigin = TransformOrigin(0.5f, 0f),
+                    animationSpec = spring(
+                        dampingRatio = 0.80f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ),
+                exit = fadeOut(tween(110)) + scaleOut(
+                    targetScale = 0.94f,
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                )
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (colors.isDark) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        } else {
+                            colors.cardBorder.copy(alpha = 0.95f)
+                        }
+                    ),
+                    shadowElevation = if (colors.isDark) 18.dp else 22.dp,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 560.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {} // Consume taps inside the floating pop card
+                        )
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = 0.85f,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                        .testTag("global_search_pop_view")
                 ) {
-                    items(results, key = { it.id }) { row ->
-                        MengiCard(
-                            onClick = {
-                                onDismiss()
-                                onNavigate(row.route)
-                            },
-                            contentPadding = 14.dp
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                    ) {
+                        // Top Floating Spotlight Search Header
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = if (colors.isDark) {
+                                                listOf(
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                                    colors.savings.copy(alpha = 0.22f)
+                                                )
+                                            } else {
+                                                listOf(
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                                                    colors.savings.copy(alpha = 0.14f)
+                                                )
+                                            }
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(13.dp))
-                                        .background(colors.subtleSurface),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(row.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (query.isEmpty()) {
                                     Text(
-                                        text = row.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = row.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = tr(
+                                            language,
+                                            "Tafuta miamala, M-Pesa, bili, ankara...",
+                                            "Search ledger, M-Pesa, bills, invoices..."
+                                        ),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = row.amountText,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = row.amountColor
+                                BasicTextField(
+                                    value = query,
+                                    onValueChange = { query = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = { focusManager.clearFocus() }
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focusRequester)
+                                        .testTag("global_search_input")
                                 )
+                            }
+
+                            if (query.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { query = "" },
+                                    modifier = Modifier.testTag("global_search_clear_btn")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = tr(language, "Futa", "Clear"),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.testTag("global_search_close_btn")
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = tr(language, "Funga utafutaji", "Close search"),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(
+                            thickness = 0.8.dp,
+                            color = colors.cardBorder.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+
+                        // Compact Scope Filter Pills
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            scopeTabs.forEach { (key, label, dotAccent) ->
+                                val selected = scope == key
+                                Surface(
+                                    onClick = { scope = key },
+                                    shape = CircleShape,
+                                    color = if (selected) {
+                                        dotAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                                    border = BorderStroke(
+                                        width = if (selected) 1.2.dp else 0.8.dp,
+                                        color = if (selected) dotAccent.copy(alpha = 0.65f) else colors.cardBorder
+                                    ),
+                                    modifier = Modifier.testTag("global_search_scope_$key")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(if (selected) dotAccent else dotAccent.copy(alpha = 0.55f))
+                                        )
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                            color = if (selected) {
+                                                if (colors.isDark) MaterialTheme.colorScheme.onSurface else dotAccent
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Compact Quick Jump Strip when query is empty
+                        if (query.isBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = tr(language, "Njia za Haraka", "Quick Jump"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                quickShortcuts.forEach { shortcut ->
+                                    Surface(
+                                        onClick = {
+                                            onDismiss()
+                                            onNavigate(shortcut.route)
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = shortcut.accent.copy(alpha = if (colors.isDark) 0.14f else 0.09f),
+                                        border = BorderStroke(1.dp, shortcut.accent.copy(alpha = 0.28f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = shortcut.icon,
+                                                contentDescription = null,
+                                                tint = shortcut.accent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = shortcut.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        // Section header inside the floating pop-view
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (query.isBlank()) {
+                                    tr(language, "Hivi Karibuni", "Recent")
+                                } else {
+                                    tr(language, "Matokeo (${results.size})", "Results (${results.size})")
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (query.isNotBlank() && results.isNotEmpty()) {
+                                Text(
+                                    text = tr(language, "Gusa kufungua", "Tap to open"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+
+                        if (results.isEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = tr(language, "Hakuna matokeo yanayolingana.", "No matching records found."),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = if (query.isBlank()) 224.dp else 348.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(results, key = { it.id }) { row ->
+                                    Surface(
+                                        onClick = {
+                                            onDismiss()
+                                            onNavigate(row.route)
+                                        },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(
+                                            alpha = if (colors.isDark) 0.72f else 0.70f
+                                        ),
+                                        border = BorderStroke(0.8.dp, colors.cardBorder.copy(alpha = 0.7f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 11.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(row.accentColor.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = row.icon,
+                                                    contentDescription = null,
+                                                    tint = row.accentColor,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = row.title,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (row.subtitle.isNotBlank()) {
+                                                    Text(
+                                                        text = row.subtitle,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = row.amountText,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = row.amountColor
+                                            )
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -451,15 +779,10 @@ fun PinLockScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
             .testTag("pin_lock_screen"),
         contentAlignment = Alignment.Center
     ) {
-        HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -470,9 +793,9 @@ fun PinLockScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF14151A),
-                border = BorderStroke(1.dp, Color(0xFF2E323D)),
-                shadowElevation = 4.dp,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
                 modifier = Modifier
                     .size(78.dp)
             ) {
@@ -488,7 +811,7 @@ fun PinLockScreen(
                 Text(
                     text = businessName.ifBlank { "VaultLedger" },
                     style = MaterialTheme.typography.headlineMedium,
-                    color = Color(0xFFF3F4F6)
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     text = when {
@@ -507,13 +830,13 @@ fun PinLockScreen(
                         else -> tr(language, "Ingiza namba ya siri ya tarakimu 4 kufungua", "Enter 4-digit PIN to unlock")
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (isError || !biometricErrorMessage.isNullOrBlank()) Color(0xFFC88484) else Color(0xFFA8ADB8),
+                    color = if (isError || !biometricErrorMessage.isNullOrBlank()) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }
 
             if (pinLockEnabled) {
-                // 4 Security Code Dots (Matte ReUI Neutral)
+                // 4 Security Code Dots (Theme-Adaptive Neutral)
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     repeat(4) { idx ->
                         val filled = idx < entered.length
@@ -523,9 +846,9 @@ fun PinLockScreen(
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        isError -> Color(0xFFC88484)
-                                        filled -> Color(0xFFD0D4DE)
-                                        else -> Color(0xFF2B2E38)
+                                        isError -> colors.expense
+                                        filled -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
                                     }
                                 )
                         )
@@ -534,7 +857,7 @@ fun PinLockScreen(
 
                 Spacer(Modifier.height(4.dp))
 
-                // Jet Black & Smoke Grey Numeric Keypad
+                // Theme-Adaptive Numeric Keypad
                 val rows = listOf(
                     listOf("1", "2", "3"),
                     listOf("4", "5", "6"),
@@ -554,8 +877,8 @@ fun PinLockScreen(
                                         Surface(
                                             onClick = onRequestBiometricUnlock,
                                             shape = CircleShape,
-                                            color = Color(0xFF3E434F),
-                                            border = BorderStroke(1.2.dp, Color(0xFF686F80)),
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            border = BorderStroke(1.dp, colors.cardBorder),
                                             modifier = Modifier
                                                 .size(68.dp)
                                                 .testTag("biometric_unlock_icon_btn")
@@ -564,7 +887,7 @@ fun PinLockScreen(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Fingerprint,
                                                     contentDescription = tr(language, "Fungua kwa Biometric", "Unlock with Biometrics"),
-                                                    tint = Color(0xFFFFFFFF),
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                     modifier = Modifier.size(28.dp)
                                                 )
                                             }
@@ -574,8 +897,8 @@ fun PinLockScreen(
                                         Surface(
                                             onClick = { if (entered.isNotEmpty()) entered = entered.dropLast(1) },
                                             shape = CircleShape,
-                                            color = Color(0xFF14151A),
-                                            border = BorderStroke(1.dp, Color(0xFF2B2E38)),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            border = BorderStroke(1.dp, colors.cardBorder),
                                             modifier = Modifier
                                                 .size(68.dp)
                                                 .testTag("pin_key_del")
@@ -584,7 +907,7 @@ fun PinLockScreen(
                                                 Icon(
                                                     Icons.AutoMirrored.Rounded.Backspace,
                                                     contentDescription = tr(language, "Futa", "Delete"),
-                                                    tint = Color(0xFFF3F4F6),
+                                                    tint = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier.size(24.dp)
                                                 )
                                             }
@@ -594,8 +917,8 @@ fun PinLockScreen(
                                         Surface(
                                             onClick = { appendDigit(key) },
                                             shape = CircleShape,
-                                            color = Color(0xFF1C1E26),
-                                            border = BorderStroke(1.dp, Color(0xFF2F333E)),
+                                            color = MaterialTheme.colorScheme.surfaceContainer,
+                                            border = BorderStroke(1.dp, colors.cardBorder),
                                             modifier = Modifier
                                                 .size(68.dp)
                                                 .testTag("pin_key_$key")
@@ -604,7 +927,7 @@ fun PinLockScreen(
                                                 Text(
                                                     text = key,
                                                     style = MaterialTheme.typography.headlineMedium,
-                                                    color = Color(0xFFF3F4F6)
+                                                    color = MaterialTheme.colorScheme.onSurface
                                                 )
                                             }
                                         }
@@ -618,8 +941,9 @@ fun PinLockScreen(
                 // Dedicated Biometric Vault Gate when Biometric Lock is active without a 4-digit PIN
                 Surface(
                     shape = OneUiDialogShape,
-                    color = Color(0xFF121317),
-                    border = BorderStroke(1.dp, Color(0xFF2B2E38)),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    shadowElevation = if (colors.isDark) 0.dp else 3.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -629,15 +953,15 @@ fun PinLockScreen(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF23262F),
-                            border = BorderStroke(1.5.dp, Color(0xFF5D6373)),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.5.dp, colors.cardBorder),
                             modifier = Modifier.size(72.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Fingerprint,
                                     contentDescription = tr(language, "Ulinzi wa Biometric", "Biometric Security"),
-                                    tint = Color(0xFFF2F3F5),
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(38.dp)
                                 )
                             }
@@ -650,14 +974,14 @@ fun PinLockScreen(
                             Icon(
                                 imageVector = Icons.Rounded.VerifiedUser,
                                 contentDescription = null,
-                                tint = Color(0xFFA7ACB8),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = tr(language, "Ulinzi wa Faragha ya Fedha", "Financial Privacy Shield"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFD6DAE2)
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
 
@@ -665,8 +989,8 @@ fun PinLockScreen(
                             onClick = onRequestBiometricUnlock,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF3E434F),
-                                contentColor = Color(0xFFFFFFFF)
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -686,7 +1010,7 @@ fun PinLockScreen(
                             OutlinedButton(
                                 onClick = onOpenBiometricSettings,
                                 shape = CircleShape,
-                                border = BorderStroke(1.dp, Color(0xFF3A3F4B)),
+                                border = BorderStroke(1.dp, colors.cardBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
@@ -694,7 +1018,7 @@ fun PinLockScreen(
                             ) {
                                 Text(
                                     text = tr(language, "Sajili Alama ya Kidole / Kifuli", "Enroll Biometrics in Settings"),
-                                    color = Color(0xFFD6DAE2)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }

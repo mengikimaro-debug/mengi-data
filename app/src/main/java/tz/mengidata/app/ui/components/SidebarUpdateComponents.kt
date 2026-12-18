@@ -349,7 +349,7 @@ fun UpdateScreen(
                         Box(contentAlignment = Alignment.BottomEnd) {
                             Surface(
                                 shape = RoundedCornerShape(28.dp),
-                                color = colors.heroStart,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 shadowElevation = 4.dp,
                                 modifier = Modifier.size(92.dp)
@@ -595,7 +595,7 @@ fun UpdateScreen(
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = colors.income,
-                                            contentColor = Color.White
+                                            contentColor = if (colors.isDark) Color(0xFF0A0F1A) else Color.White
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -626,7 +626,7 @@ fun UpdateScreen(
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = colors.income,
-                                            contentColor = Color.White
+                                            contentColor = if (colors.isDark) Color(0xFF0A0F1A) else Color.White
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -758,7 +758,7 @@ fun UpdateScreen(
                                                 shape = CircleShape,
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = colors.income,
-                                                    contentColor = Color.White
+                                                    contentColor = if (colors.isDark) Color(0xFF0A0F1A) else Color.White
                                                 ),
                                                 modifier = Modifier
                                                     .weight(1.4f)
@@ -794,13 +794,33 @@ fun UpdateScreen(
 
                                 is UpdateUiState.Checking,
                                 is UpdateUiState.Verifying -> {
-                                    LinearProgressIndicator(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(7.dp)
-                                            .clip(CircleShape),
-                                        strokeCap = StrokeCap.Round
-                                    )
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(7.dp)
+                                                .clip(CircleShape),
+                                            strokeCap = StrokeCap.Round
+                                        )
+                                        OutlinedButton(
+                                            onClick = onCancelDownload,
+                                            shape = CircleShape,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                                .testTag("cancel_update_check_btn")
+                                        ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = tr(language, "Ghairi", "Cancel"),
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
                                 }
 
                                 is UpdateUiState.PermissionRequired -> {

@@ -89,7 +89,6 @@ import tz.mengidata.app.system.DevicePerformanceProfile
 import tz.mengidata.app.system.PerformanceModePreference
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.ConfirmActionDialog
-import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiScreenHeader
@@ -208,260 +207,245 @@ fun SettingsScreen(
                 )
             }
 
-            // 0. Clean System Status & Maintenance Hero
+            // 0. Clean Theme-Adaptive System Status & Maintenance Card (No dashboard gradient)
             item(key = "settings_system_hero") {
                 val securityActive = pinLockEnabled || biometricLockEnabled || uninstallGuardStatus.isProtected
                 PremiumReveal(delayMillis = 0) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = colors.heroStart,
-                        border = BorderStroke(
-                            1.dp,
-                            if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)
-                        ),
-                        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_system_hero_card")
+                    MengiCard(
+                        modifier = Modifier.testTag("settings_system_hero_card"),
+                        contentPadding = 18.dp
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                                    )
-                                )
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Text(
+                                    text = tr(language, "HALI YA MFUMO", "SYSTEM STATUS"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Surface(
+                                    onClick = onCheckUpdates,
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.testTag("settings_hero_check_update_btn")
                                 ) {
-                                    Text(
-                                        text = tr(language, "HALI YA MFUMO", "SYSTEM STATUS"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFFB4BAC6)
-                                    )
-                                    Surface(
-                                        onClick = onCheckUpdates,
-                                        shape = CircleShape,
-                                        color = Color(0xFF242730),
-                                        contentColor = Color(0xFFF2F3F5),
-                                        modifier = Modifier.testTag("settings_hero_check_update_btn")
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.SystemUpdate,
-                                                contentDescription = tr(language, "Kagua Toleo Jipya", "Check Updates"),
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                            Text(
-                                                text = "v${BuildConfig.VERSION_NAME}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (statsSummary.isNotBlank()) {
-                                    Text(
-                                        text = statsSummary,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFD2D8E4),
-                                        maxLines = 2
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = Color(0xFF13151A),
-                                        border = BorderStroke(1.dp, Color(0xFF2A2E38)),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Text(
-                                                text = tr(language, "Ulinzi", "Security"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF9EA4B2)
-                                            )
-                                            Text(
-                                                text = if (securityActive) tr(language, "Imelindwa", "Protected") else tr(language, "Wazi", "Basic"),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (securityActive) Color(0xFFFFFFFF) else Color(0xFFC88484)
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = Color(0xFF13151A),
-                                        border = BorderStroke(1.dp, Color(0xFF2A2E38)),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Text(
-                                                text = tr(language, "Hifadhi", "Backup"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF9EA4B2)
-                                            )
-                                            Text(
-                                                text = if (autoPhoneBackupEnabled) tr(language, "Kiotomatiki", "Auto ON") else tr(language, "Mkono", "Manual"),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFFFFFFF)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = onOptimizeSystemNow,
-                                        enabled = !isOptimizingPerformance,
-                                        shape = CircleShape,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF4A4E5A),
-                                            contentColor = Color(0xFFFFFFFF)
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1.2f)
-                                            .height(48.dp)
-                                            .testTag("settings_hero_optimize_btn")
-                                    ) {
-                                        if (isOptimizingPerformance) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                                color = Color.White
-                                            )
-                                        } else {
-                                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
-                                        }
-                                        Spacer(Modifier.size(6.dp))
-                                        Text(
-                                            text = tr(language, "Boresha Mfumo", "Optimize Now"),
-                                            maxLines = 1,
-                                            fontWeight = FontWeight.Bold
+                                        Icon(
+                                            imageVector = Icons.Rounded.SystemUpdate,
+                                            contentDescription = tr(language, "Kagua Toleo Jipya", "Check Updates"),
+                                            modifier = Modifier.size(13.dp)
                                         )
-                                    }
-                                    FilledTonalButton(
-                                        onClick = onReconcileLedger,
-                                        enabled = !isOptimizingPerformance,
-                                        shape = CircleShape,
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = Color(0xFF1C1E24),
-                                            contentColor = Color(0xFFF0F0F2)
-                                        ),
-                                        border = BorderStroke(1.dp, Color(0xFF2E313B)),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .testTag("settings_hero_reconcile_btn")
-                                    ) {
-                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.size(5.dp))
                                         Text(
-                                            text = tr(language, "Kagua Salio", "Verify Ledger"),
-                                            maxLines = 1,
+                                            text = "v${BuildConfig.VERSION_NAME}",
+                                            style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
+                            }
 
-                                if (lastOptimizationReport != null) {
-                                    val optTime = remember(lastOptimizationReport.completedAtMillis) {
-                                        SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                                            .format(Date(lastOptimizationReport.completedAtMillis))
+                            if (statsSummary.isNotBlank()) {
+                                Text(
+                                    text = statsSummary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.subtleSurface,
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = tr(language, "Ulinzi", "Security"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = if (securityActive) tr(language, "Imelindwa", "Protected") else tr(language, "Wazi", "Basic"),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (securityActive) colors.income else colors.warning
+                                        )
                                     }
-                                    val freedKb = (lastOptimizationReport.freedCacheBytes / 1024L).coerceAtLeast(0L)
-                                    val freedLabel = if (freedKb >= 1024L) {
-                                        String.format(Locale.US, "%.1f MB", freedKb / 1024.0)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = colors.subtleSurface,
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = tr(language, "Hifadhi", "Backup"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = if (autoPhoneBackupEnabled) tr(language, "Kiotomatiki", "Auto ON") else tr(language, "Mkono", "Manual"),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = onOptimizeSystemNow,
+                                    enabled = !isOptimizingPerformance,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1.2f)
+                                        .height(48.dp)
+                                        .testTag("settings_hero_optimize_btn")
+                                ) {
+                                    if (isOptimizingPerformance) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
                                     } else {
-                                        "$freedKb KB"
+                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
                                     }
-                                    val latencyStr = String.format(Locale.US, "%.1f ms", lastOptimizationReport.dbLatencyMs)
-                                    val dbOk = lastOptimizationReport.dbIntegrityOk
-                                    val statusBits = buildList {
-                                        add(if (dbOk) "DB $latencyStr" else tr(language, "DB Kagua ($latencyStr)", "DB Check ($latencyStr)"))
-                                        add("Cache $freedLabel")
-                                        if (lastOptimizationReport.repairedRecordsCount > 0) {
-                                            add(tr(language, "${lastOptimizationReport.repairedRecordsCount} zimesawazishwa", "${lastOptimizationReport.repairedRecordsCount} repaired"))
-                                        } else {
-                                            add(tr(language, "Salio & Akiba OK", "Ledger & Savings OK"))
-                                        }
-                                        if (lastOptimizationReport.backupSynced) {
-                                            add("Backup OK")
-                                        }
-                                    }.joinToString(" · ")
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = if (dbOk) Color(0xFF15201D) else Color(0xFF261E14),
-                                        border = BorderStroke(1.dp, if (dbOk) Color(0xFF2B4A41) else Color(0xFF5C4320)),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("settings_hero_optimization_proof")
+                                    Spacer(Modifier.size(6.dp))
+                                    Text(
+                                        text = tr(language, "Boresha Mfumo", "Optimize Now"),
+                                        maxLines = 1,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = onReconcileLedger,
+                                    enabled = !isOptimizingPerformance,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("settings_hero_reconcile_btn")
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.size(5.dp))
+                                    Text(
+                                        text = tr(language, "Kagua Salio", "Verify Ledger"),
+                                        maxLines = 1,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            if (lastOptimizationReport != null) {
+                                val optTime = remember(lastOptimizationReport.completedAtMillis) {
+                                    SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+                                        .format(Date(lastOptimizationReport.completedAtMillis))
+                                }
+                                val freedKb = (lastOptimizationReport.freedCacheBytes / 1024L).coerceAtLeast(0L)
+                                val freedLabel = if (freedKb >= 1024L) {
+                                    String.format(Locale.US, "%.1f MB", freedKb / 1024.0)
+                                } else {
+                                    "$freedKb KB"
+                                }
+                                val latencyStr = String.format(Locale.US, "%.1f ms", lastOptimizationReport.dbLatencyMs)
+                                val dbOk = lastOptimizationReport.dbIntegrityOk
+                                val statusBits = buildList {
+                                    add(if (dbOk) "DB $latencyStr" else tr(language, "DB Kagua ($latencyStr)", "DB Check ($latencyStr)"))
+                                    add("Cache $freedLabel")
+                                    if (lastOptimizationReport.repairedRecordsCount > 0) {
+                                        add(tr(language, "${lastOptimizationReport.repairedRecordsCount} zimesawazishwa", "${lastOptimizationReport.repairedRecordsCount} repaired"))
+                                    } else {
+                                        add(tr(language, "Salio & Akiba OK", "Ledger & Savings OK"))
+                                    }
+                                    if (lastOptimizationReport.backupSynced) {
+                                        add("Backup OK")
+                                    }
+                                }.joinToString(" · ")
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (dbOk) colors.incomeSoft else colors.warningSoft,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        (if (dbOk) colors.income else colors.warning).copy(alpha = 0.35f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_hero_optimization_proof")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (dbOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                                                contentDescription = null,
-                                                tint = if (dbOk) Color(0xFF7AA692) else Color(0xFFC4A676),
-                                                modifier = Modifier.size(17.dp)
+                                        Icon(
+                                            imageVector = if (dbOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                            contentDescription = null,
+                                            tint = if (dbOk) colors.income else colors.warning,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (dbOk) {
+                                                    tr(
+                                                        language,
+                                                        "Maboresho yamekamilika ($optTime)",
+                                                        "System optimized ($optTime)"
+                                                    )
+                                                } else {
+                                                    tr(
+                                                        language,
+                                                        "Maboresho yamekamilika — Kagua DB ($optTime)",
+                                                        "Optimization finished — Check DB ($optTime)"
+                                                    )
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (dbOk) colors.income else colors.warning
                                             )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = if (dbOk) {
-                                                        tr(
-                                                            language,
-                                                            "Maboresho yamekamilika ($optTime)",
-                                                            "System optimized ($optTime)"
-                                                        )
-                                                    } else {
-                                                        tr(
-                                                            language,
-                                                            "Maboresho yamekamilika — Kagua DB ($optTime)",
-                                                            "Optimization finished — Check DB ($optTime)"
-                                                        )
-                                                    },
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (dbOk) Color(0xFFD1FAE5) else Color(0xFFFEF3C7)
-                                                )
-                                                Text(
-                                                    text = statusBits,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (dbOk) Color(0xFFA7F3D0) else Color(0xFFFDE68A)
-                                                )
-                                            }
+                                            Text(
+                                                text = statusBits,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
                                 }

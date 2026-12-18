@@ -20,7 +20,7 @@ object ContrastAccessibility {
     const val WCAG_AAA_NORMAL = 7.0f
 
     private val PureWhite = Color(0xFFFFFFFF)
-    private val DeepInk = Color(0xFF090D16)
+    private val DeepInk = Color(0xFF0E0E10)
 
     // Bounded lock-free cache prevents repeating 10-step luminance binary searches on every Compose frame
     private val foregroundContrastCache = ConcurrentHashMap<Long, Color>(128)
@@ -109,13 +109,13 @@ object ContrastAccessibility {
         }
 
         val adjustedSurface = if (highContrast) {
-            if (isDark) Color(0xFF0D111A) else Color(0xFFFFFFFF)
+            if (isDark) Color(0xFF060608) else Color(0xFFFFFFFF)
         } else {
             scheme.surface
         }
 
         val adjustedSurfaceVariant = if (highContrast) {
-            if (isDark) Color(0xFF182032) else Color(0xFFE8EEF7)
+            if (isDark) Color(0xFF16161A) else Color(0xFFE8EEF7)
         } else {
             scheme.surfaceVariant
         }

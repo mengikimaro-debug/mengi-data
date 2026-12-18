@@ -3,14 +3,18 @@ package tz.mengidata.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,15 +23,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.CategoryAnalyticsEngine
 import tz.mengidata.app.data.accounting.FeeChannelType
 import tz.mengidata.app.data.accounting.FeeOperationType
@@ -58,6 +68,7 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.AutoCategoryMatchPill
+import tz.mengidata.app.ui.components.OneUiDialogShape
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiSheetShape
@@ -718,9 +729,9 @@ fun WalletWithdrawSheet(
     var modeIndex by remember {
         mutableIntStateOf(
             when (initialMode) {
-                WalletWithdrawMode.DEPENDS_PERSONAL -> 0
-                WalletWithdrawMode.HOUSEHOLD_BILL -> 1
-                WalletWithdrawMode.GENERAL -> 2
+                WalletWithdrawMode.GENERAL -> 0
+                WalletWithdrawMode.DEPENDS_PERSONAL -> 1
+                WalletWithdrawMode.HOUSEHOLD_BILL -> 2
             }
         )
     }
@@ -749,7 +760,7 @@ fun WalletWithdrawSheet(
     var selectedHouseholdBillId by remember { mutableStateOf<String?>(null) }
 
     val visibleChannels = remember(modeIndex, nonCashChannels) {
-        if (modeIndex == 2) nonCashChannels else FormatUtils.paymentMethods
+        if (modeIndex == 0) nonCashChannels else FormatUtils.paymentMethods
     }
 
     val selectedChannelBalance = remember(channels, selectedChannel) {
@@ -783,22 +794,22 @@ fun WalletWithdrawSheet(
 
             OneUiSegmentedTabs(
                 options = listOf(
+                    tr(language, "Toa Cash", "Cash Out"),
                     tr(language, "Depends", "Depends"),
-                    tr(language, "Household Bill", "Household Bill"),
-                    tr(language, "Direct (Cash)", "Direct (Cash)")
+                    tr(language, "Household Bill", "Household Bill")
                 ),
                 selectedIndex = modeIndex,
                 onSelect = { idx ->
                     modeIndex = idx
-                    if (idx != 1) selectedHouseholdBillId = null
-                    if (idx == 2 && FormatUtils.samePaymentMethod(selectedChannel, "Taslimu")) {
+                    if (idx != 2) selectedHouseholdBillId = null
+                    if (idx == 0 && FormatUtils.samePaymentMethod(selectedChannel, "Taslimu")) {
                         selectedChannel = preferredCashOutChannel
                     }
                 },
                 testTags = listOf(
+                    "wallet_withdraw_mode_general",
                     "wallet_withdraw_mode_depends",
-                    "wallet_withdraw_mode_household",
-                    "wallet_withdraw_mode_general"
+                    "wallet_withdraw_mode_household"
                 )
             )
 
@@ -816,9 +827,9 @@ fun WalletWithdrawSheet(
                 ) {
                     Icon(
                         imageVector = when (modeIndex) {
-                            0 -> Icons.Rounded.PersonOutline
-                            1 -> Icons.Rounded.Home
-                            else -> Icons.Rounded.AccountBalanceWallet
+                            0 -> Icons.Rounded.AccountBalanceWallet
+                            1 -> Icons.Rounded.PersonOutline
+                            else -> Icons.Rounded.Home
                         },
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
@@ -828,18 +839,18 @@ fun WalletWithdrawSheet(
                         text = when (modeIndex) {
                             0 -> tr(
                                 language,
-                                "Pesa inatoka Wallet na kuwekwa kwenye Depends kusubiri matumizi binafsi (Salio sasa: ${FormatUtils.formatMoney(dependsBalance, currency)}). Matumizi binafsi yatakatwa kwenye Depends na siyo Wallet.",
-                                "Moves cash from Wallet into Depends awaiting personal spending (Current: ${FormatUtils.formatMoney(dependsBalance, currency)}). Personal expenses will deduct from Depends instead of Wallet."
+                                "Kutoa Cash kunahamisha pesa kutoka ${FormatUtils.localizedMethod(selectedChannel, language)} kwenda Cash (Taslimu — Salio sasa: ${FormatUtils.formatMoney(cashBalance, currency)}). Jumla ya salio la Wallet linabaki vilevile (si matumizi).",
+                                "Cash-Out moves money from ${FormatUtils.localizedMethod(selectedChannel, language)} into Cash (Taslimu — Current: ${FormatUtils.formatMoney(cashBalance, currency)}). Your total Wallet balance stays the same (not counted as spending)."
                             )
                             1 -> tr(
                                 language,
-                                "Pesa inatoka Wallet moja kwa moja kwenda Bili ya Nyumbani (Household Bill) na kusawazishwa kiotomatiki kwenye Bili, Miamala na Dashibodi.",
-                                "Deducts from Wallet directly into Household Bills and syncs automatically with Bills, Transactions, and Dashboard."
+                                "Pesa inatoka Wallet na kuwekwa kwenye Depends kusubiri matumizi binafsi (Salio sasa: ${FormatUtils.formatMoney(dependsBalance, currency)}). Matumizi binafsi yatakatwa kwenye Depends na siyo Wallet.",
+                                "Moves cash from Wallet into Depends awaiting personal spending (Current: ${FormatUtils.formatMoney(dependsBalance, currency)}). Personal expenses will deduct from Depends instead of Wallet."
                             )
                             else -> tr(
                                 language,
-                                "Kutoa Direct kunahamisha pesa kutoka ${FormatUtils.localizedMethod(selectedChannel, language)} kuja pesa Cash (Taslimu — Salio sasa: ${FormatUtils.formatMoney(cashBalance, currency)}). SI matumizi wala manunuzi; ni makato ya Wakala/ATM pekee yatakayorekodiwa kama gharama.",
-                                "Direct withdrawal cashes out from ${FormatUtils.localizedMethod(selectedChannel, language)} into physical Cash (Taslimu — Current: ${FormatUtils.formatMoney(cashBalance, currency)}). NOT counted as spending or a purchase; only the agent/ATM fee applies."
+                                "Pesa inatoka Wallet moja kwa moja kwenda Bili ya Nyumbani (Household Bill) na kusawazishwa kiotomatiki kwenye Bili, Miamala na Dashibodi.",
+                                "Deducts from Wallet directly into Household Bills and syncs automatically with Bills, Transactions, and Dashboard."
                             )
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -854,7 +865,7 @@ fun WalletWithdrawSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (modeIndex == 2) {
+                    text = if (modeIndex == 0) {
                         tr(language, "Toa Cash Kutoka", "Cash Out From")
                     } else {
                         tr(language, "Toa Kutoka Wallet", "Withdraw From Wallet")
@@ -894,7 +905,7 @@ fun WalletWithdrawSheet(
             }
 
             // Quick-pick unpaid Household Bills when Household Bill mode is selected
-            if (modeIndex == 1 && unpaidHouseholdBills.isNotEmpty()) {
+            if (modeIndex == 2 && unpaidHouseholdBills.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = tr(language, "Chagua Bili ya Nyumbani Inayosubiri (Hiari)", "Pick Pending Household Bill (Optional)"),
@@ -962,14 +973,14 @@ fun WalletWithdrawSheet(
                 currency = currency,
                 language = language,
                 defaultOperation = when {
-                    modeIndex == 2 -> FeeOperationType.CASH_OUT
                     modeIndex == 0 -> FeeOperationType.CASH_OUT
+                    modeIndex == 1 -> FeeOperationType.CASH_OUT
                     FormatUtils.samePaymentMethod(selectedChannel, "Lipa Namba") -> FeeOperationType.PAY_LIPA_NAMBA
                     else -> FeeOperationType.SEND_SAME_NETWORK
                 },
                 contextText = when (modeIndex) {
-                    0 -> "kutoa pesa depends $description"
-                    2 -> "kutoa pesa wakala cash out $description"
+                    0 -> "kutoa pesa wakala cash out $description"
+                    1 -> "kutoa pesa depends $description"
                     else -> "$description $party"
                 }
             )
@@ -980,9 +991,9 @@ fun WalletWithdrawSheet(
                 label = {
                     Text(
                         when (modeIndex) {
-                            0 -> tr(language, "Maelezo (Mf. Pesa ya wiki / Binafsi)", "Note (e.g. Weekly personal cash)")
-                            1 -> tr(language, "Jina la Bili ya Nyumbani (Mf. Umeme, Chakula)", "Household Bill Title (e.g. Electricity, Groceries)")
-                            else -> tr(language, "Maelezo (Hiari · Mf. Wakala Kariakoo / ATM)", "Note (Optional · e.g. Agent / ATM)")
+                            0 -> tr(language, "Maelezo (Hiari · Mf. Wakala Kariakoo / ATM)", "Note (Optional · e.g. Agent / ATM)")
+                            1 -> tr(language, "Maelezo (Mf. Pesa ya wiki / Binafsi)", "Note (e.g. Weekly personal cash)")
+                            else -> tr(language, "Jina la Bili ya Nyumbani (Mf. Umeme, Chakula)", "Household Bill Title (e.g. Electricity, Groceries)")
                         }
                     )
                 },
@@ -994,7 +1005,7 @@ fun WalletWithdrawSheet(
                     .testTag("wallet_withdraw_desc_input")
             )
 
-            if (modeIndex == 1) {
+            if (modeIndex == 2) {
                 OutlinedTextField(
                     value = party,
                     onValueChange = { party = it },
@@ -1013,26 +1024,56 @@ fun WalletWithdrawSheet(
             } else {
                 0.0
             }
-            val canConfirmCashOut = parsedAmount > 0.0 && (modeIndex != 2 || !FormatUtils.samePaymentMethod(selectedChannel, "Taslimu"))
+
+            if (modeIndex == 0 && parsedAmount > 0.0) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.incomeSoft,
+                    border = BorderStroke(1.dp, colors.income.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (parsedFee <= 0.005) {
+                            tr(
+                                language,
+                                "${FormatUtils.localizedMethod(selectedChannel, language)} → Cash (Taslimu): ${FormatUtils.formatMoney(parsedAmount, currency)} · Jumla ya Wallet inabaki vilevile.",
+                                "${FormatUtils.localizedMethod(selectedChannel, language)} → Cash (Taslimu): ${FormatUtils.formatMoney(parsedAmount, currency)} · Total Wallet balance stays unchanged."
+                            )
+                        } else {
+                            tr(
+                                language,
+                                "${FormatUtils.localizedMethod(selectedChannel, language)} → Cash (Taslimu): ${FormatUtils.formatMoney(parsedAmount, currency)} · Makato pekee (${FormatUtils.formatMoney(parsedFee, currency)}) yatakatwa.",
+                                "${FormatUtils.localizedMethod(selectedChannel, language)} → Cash (Taslimu): ${FormatUtils.formatMoney(parsedAmount, currency)} · Only fee (${FormatUtils.formatMoney(parsedFee, currency)}) is deducted."
+                            )
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.income,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            val canConfirmCashOut = parsedAmount > 0.0 && (modeIndex != 0 || !FormatUtils.samePaymentMethod(selectedChannel, "Taslimu"))
             Button(
                 onClick = {
                     if (canConfirmCashOut) {
                         when (modeIndex) {
-                            0 -> onWithdrawToDepends(parsedAmount, selectedChannel, description, parsedFee)
-                            1 -> onWithdrawForHouseholdBill(
-                                parsedAmount,
-                                selectedChannel,
-                                description,
-                                party,
-                                selectedHouseholdBillId,
-                                parsedFee
-                            )
-                            else -> onWithdrawGeneral(
+                            0 -> onWithdrawGeneral(
                                 parsedAmount,
                                 selectedChannel,
                                 description,
                                 "",
                                 "Kutoa Pesa Taslimu",
+                                parsedFee
+                            )
+                            1 -> onWithdrawToDepends(parsedAmount, selectedChannel, description, parsedFee)
+                            else -> onWithdrawForHouseholdBill(
+                                parsedAmount,
+                                selectedChannel,
+                                description,
+                                party,
+                                selectedHouseholdBillId,
                                 parsedFee
                             )
                         }
@@ -1047,9 +1088,9 @@ fun WalletWithdrawSheet(
             ) {
                 Text(
                     text = when (modeIndex) {
-                        0 -> tr(language, "Weka Kwenye Depends", "Move to Depends")
-                        1 -> tr(language, "Lipa Bili ya Nyumbani", "Pay Household Bill")
-                        else -> tr(language, "Toa Pesa Cash (Taslimu)", "Withdraw to Cash")
+                        0 -> tr(language, "Toa Pesa Cash (Taslimu)", "Withdraw to Cash")
+                        1 -> tr(language, "Weka Kwenye Depends", "Move to Depends")
+                        else -> tr(language, "Lipa Bili ya Nyumbani", "Pay Household Bill")
                     },
                     fontWeight = FontWeight.Bold
                 )
@@ -1059,7 +1100,282 @@ fun WalletWithdrawSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddDependsPopDialog(
+    initialChannel: String,
+    channels: List<WalletChannelBalance>,
+    dependsBalance: Double,
+    currency: String,
+    language: AppLanguage,
+    onDismiss: () -> Unit,
+    onConfirm: (amount: Double, fromChannel: String, note: String, feeAmount: Double) -> Unit
+) {
+    val colors = LocalMengiColors.current
+    var selectedChannel by remember {
+        mutableStateOf(FormatUtils.normalizePaymentMethod(initialChannel))
+    }
+    var amountText by remember { mutableStateOf("") }
+    var feeText by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+
+    val selectedChannelBalance = remember(channels, selectedChannel) {
+        channels.firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, selectedChannel) }?.balance ?: 0.0
+    }
+    val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+    val parsedFee = if (NetworkFeeEngine.hasFeeByDefault(selectedChannel)) {
+        tz.mengidata.app.data.accounting.FinancialMathEngine.parseCleanAmount(feeText)
+    } else {
+        0.0
+    }
+    val hasUnsavedInput = amountText.isNotBlank() || feeText.isNotBlank() || note.isNotBlank()
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = !hasUnsavedInput,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Surface(
+            shape = OneUiDialogShape,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .widthIn(max = 365.dp)
+                .heightIn(max = 540.dp)
+                .testTag("depends_add_pop_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Compact Pop Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.warningSoft,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PersonOutline,
+                                    contentDescription = null,
+                                    tint = colors.warning,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = tr(language, "Weka Kwenye Depends", "Add to Depends"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${tr(language, "Salio sasa", "Current")}: ${FormatUtils.formatMoney(dependsBalance, currency)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("depends_add_pop_close_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                // Scrollable Pop Body
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = tr(
+                                language,
+                                "Pesa inatoka Wallet na kuwekwa kwenye Depends kusubiri matumizi binafsi.",
+                                "Moves cash from Wallet into Depends awaiting personal spending."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = tr(language, "Toa Kutoka Wallet", "From Wallet"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "${tr(language, "Salio", "Bal")}: ${FormatUtils.formatMoney(selectedChannelBalance, currency)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FormatUtils.paymentMethods.forEach { ch ->
+                            FilterChip(
+                                selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
+                                onClick = {
+                                    selectedChannel = ch
+                                    if (!NetworkFeeEngine.hasFeeByDefault(ch)) {
+                                        feeText = ""
+                                    }
+                                },
+                                shape = ReUiButtonShape,
+                                leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 18.dp) },
+                                label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { input ->
+                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                amountText = input
+                            }
+                        },
+                        label = { Text("${tr(language, "Kiasi", "Amount")} ($currency)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("depends_add_amount_input")
+                    )
+
+                    NetworkBankFeeInputSection(
+                        channel = selectedChannel,
+                        mainAmount = parsedAmount,
+                        feeText = feeText,
+                        onFeeTextChange = { feeText = it },
+                        currency = currency,
+                        language = language,
+                        defaultOperation = FeeOperationType.CASH_OUT,
+                        contextText = "kutoa pesa depends $note"
+                    )
+
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = {
+                            Text(
+                                tr(
+                                    language,
+                                    "Maelezo (Mf. Pesa ya wiki / Binafsi)",
+                                    "Note (e.g. Weekly personal cash)"
+                                )
+                            )
+                        },
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("depends_add_note_input")
+                    )
+                }
+
+                // Pop Actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = ReUiButtonShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier
+                            .weight(0.85f)
+                            .height(48.dp)
+                            .testTag("depends_add_cancel_btn")
+                    ) {
+                        Text(
+                            text = tr(language, "Ghairi", "Cancel"),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            if (parsedAmount > 0.0) {
+                                onConfirm(parsedAmount, selectedChannel, note, parsedFee)
+                            }
+                        },
+                        enabled = parsedAmount > 0.0,
+                        shape = ReUiButtonShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .height(48.dp)
+                            .testTag("depends_add_confirm_btn")
+                    ) {
+                        Text(
+                            text = tr(language, "Weka Depends", "Add to Depends"),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun SpendFromDependsSheet(
     dependsBalance: Double,
@@ -1070,7 +1386,6 @@ fun SpendFromDependsSheet(
     onConfirm: (amount: Double, description: String, category: String, party: String) -> Unit
 ) {
     val colors = LocalMengiColors.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val availableExpenseCategories = remember(categories) {
         (categories.filter { !it.isIncome } + CategoryAnalyticsEngine.defaultCategories().filter { !it.isIncome })
             .distinctBy { it.name.lowercase() }
@@ -1095,156 +1410,242 @@ fun SpendFromDependsSheet(
             null
         }
     }
+    val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+    val hasUnsavedInput = amountText.isNotBlank() || description.isNotBlank() || party.isNotBlank()
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = OneUiSheetShape,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        dragHandle = { ReUiSheetDragHandle() }
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = !hasUnsavedInput,
+            usePlatformDefaultWidth = false
+        )
     ) {
-        Column(
+        Surface(
+            shape = OneUiDialogShape,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+            border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .widthIn(max = 365.dp)
+                .heightIn(max = 560.dp)
+                .testTag("depends_spend_pop_dialog")
         ) {
-            Text(
-                text = tr(language, "Tumia Pesa za Depends", "Spend from Depends"),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = colors.subtleSurface,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = "${tr(language, "Salio la Depends", "Depends Balance")}: ${FormatUtils.formatMoney(dependsBalance, currency)}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = tr(
-                            language,
-                            "Matumizi haya yanakatwa kwenye Depends pekee — Wallet yako haitakatwa.",
-                            "This personal expense deducts from Depends only — your Wallet will not be touched."
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { input ->
-                    if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
-                        amountText = input
-                    }
-                },
-                label = { Text("${tr(language, "Kiasi", "Amount")} ($currency)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("depends_spend_amount_input")
-            )
-
-            OutlinedTextField(
-                value = description,
-                onValueChange = { newVal ->
-                    description = newVal
-                    if (newVal.isNotBlank()) {
-                        CategoryAnalyticsEngine.autoMatchCategoryForText(
-                            inputText = newVal,
-                            categories = availableExpenseCategories,
-                            preferredType = "expense"
-                        )?.let { matched ->
-                            selectedCategory = matched.category.name
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Compact Pop Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.warningSoft,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ShoppingBag,
+                                    contentDescription = null,
+                                    tint = colors.warning,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = tr(language, "Tumia Pesa za Depends", "Spend from Depends"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${tr(language, "Salio la Depends", "Depends Balance")}: ${FormatUtils.formatMoney(dependsBalance, currency)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
-                },
-                label = { Text(tr(language, "Maelezo ya Matumizi Binafsi", "Personal Expense Description")) },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("depends_spend_desc_input")
-            )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("depends_spend_pop_close_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
 
-            AutoCategoryMatchPill(
-                match = autoMatchedCategory,
-                language = language,
-                testTag = "depends_spend_auto_cat_pill"
-            )
+                // Scrollable Pop Body
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = tr(
+                                language,
+                                "Matumizi haya yanakatwa kwenye Depends pekee — Wallet yako haitakatwa.",
+                                "This personal expense deducts from Depends only — your Wallet will not be touched."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        )
+                    }
 
-            Text(
-                text = tr(language, "Kundi la Matumizi", "Expense Category"),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { input ->
+                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                amountText = input
+                            }
+                        },
+                        label = { Text("${tr(language, "Kiasi", "Amount")} ($currency)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("depends_spend_amount_input")
+                    )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                quickCategories.forEach { cat ->
-                    FilterChip(
-                        selected = selectedCategory.equals(cat, ignoreCase = true),
-                        onClick = { selectedCategory = cat },
-                        shape = ReUiButtonShape,
-                        label = { Text(FormatUtils.localizedCategory(cat, language), maxLines = 1) }
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { newVal ->
+                            description = newVal
+                            if (newVal.isNotBlank()) {
+                                CategoryAnalyticsEngine.autoMatchCategoryForText(
+                                    inputText = newVal,
+                                    categories = availableExpenseCategories,
+                                    preferredType = "expense"
+                                )?.let { matched ->
+                                    selectedCategory = matched.category.name
+                                }
+                            }
+                        },
+                        label = { Text(tr(language, "Maelezo ya Matumizi Binafsi", "Personal Expense Description")) },
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("depends_spend_desc_input")
+                    )
+
+                    AutoCategoryMatchPill(
+                        match = autoMatchedCategory,
+                        language = language,
+                        testTag = "depends_spend_auto_cat_pill"
+                    )
+
+                    Text(
+                        text = tr(language, "Kundi la Matumizi", "Expense Category"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        quickCategories.forEach { cat ->
+                            FilterChip(
+                                selected = selectedCategory.equals(cat, ignoreCase = true),
+                                onClick = { selectedCategory = cat },
+                                shape = ReUiButtonShape,
+                                label = { Text(FormatUtils.localizedCategory(cat, language), maxLines = 1) }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = party,
+                        onValueChange = { party = it },
+                        label = { Text(tr(language, "Mhusika (Hiari)", "Party (Optional)")) },
+                        singleLine = true,
+                        shape = OneUiFieldShape,
+                        colors = oneUiTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-            }
 
-            OutlinedTextField(
-                value = party,
-                onValueChange = { party = it },
-                label = { Text(tr(language, "Mhusika (Hiari)", "Party (Optional)")) },
-                singleLine = true,
-                shape = OneUiFieldShape,
-                colors = oneUiTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
-            Button(
-                onClick = {
-                    if (parsedAmount > 0.0) {
-                        onConfirm(parsedAmount, description, selectedCategory, party)
+                // Pop Actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = ReUiButtonShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier
+                            .weight(0.8f)
+                            .height(48.dp)
+                            .testTag("depends_spend_cancel_btn")
+                    ) {
+                        Text(
+                            text = tr(language, "Ghairi", "Cancel"),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                },
-                enabled = parsedAmount > 0.0,
-                shape = ReUiButtonShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("depends_spend_confirm_btn")
-            ) {
-                Text(
-                    text = tr(language, "Kata Kwenye Depends", "Deduct from Depends"),
-                    fontWeight = FontWeight.Bold
-                )
+                    Button(
+                        onClick = {
+                            if (parsedAmount > 0.0) {
+                                onConfirm(parsedAmount, description, selectedCategory, party)
+                            }
+                        },
+                        enabled = parsedAmount > 0.0,
+                        shape = ReUiButtonShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(48.dp)
+                            .testTag("depends_spend_confirm_btn")
+                    ) {
+                        Text(
+                            text = tr(language, "Kata Kwenye Depends", "Deduct from Depends"),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(10.dp))
         }
     }
 }

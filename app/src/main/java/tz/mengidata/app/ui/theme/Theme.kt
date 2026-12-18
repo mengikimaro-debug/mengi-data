@@ -19,36 +19,28 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import tz.mengidata.app.R
 import tz.mengidata.app.i18n.ThemeMode
 
-// Samsung One UI 8.5 / Android 17 Expressive Typography Pairing:
-// Register each static Regular (.ttf) once at FontWeight.Normal so Android/Compose
-// FontSynthesis.All renders genuine crisp SemiBold/Bold/ExtraBold strokes instead of thin 400 weight.
-val ExpressiveDisplayFamily = FontFamily(
-    Font(R.font.outfit, FontWeight.Normal)
-)
+// Samsung One UI 8.5 / Android 17 High-Clarity Typography Pairing:
+// Native variable SansSerif (Roboto / One UI Sans) renders genuine optical Medium/SemiBold/Bold/ExtraBold
+// weights with crisp dark-mode hinting instead of fuzzy synthetic faux-bold on single-weight static TTFs.
+val ExpressiveDisplayFamily: FontFamily = FontFamily.SansSerif
+val ExpressiveBodyFamily: FontFamily = FontFamily.SansSerif
 
-val ExpressiveBodyFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal)
-)
-
-val ReUiSansFamily = ExpressiveBodyFamily
-val ReUiMonoFamily = FontFamily(
-    Font(R.font.jetbrains_mono, FontWeight.Normal)
-)
+val ReUiSansFamily: FontFamily = ExpressiveBodyFamily
+val ReUiMonoFamily: FontFamily = FontFamily.Monospace
 
 // Signature Palette:
 // Light Mode -> Crisp Porcelain Pearl Canvas + Pure Snow White Cards + Deep Midnight Ink + Cherry Red Accents
@@ -61,70 +53,70 @@ private val M3LightContainerHighest = Color(0xFFCCD4E3)// Emphasized Container
 private val M3LightOutline = Color(0xFF646E82)         // Sharp Slate Outline
 private val M3LightOutlineVariant = Color(0xFFD8DFE9)  // Crisp Card Hairline Border
 
-// Dark Mode -> Crisp Midnight Obsidian Canvas + Elevated Midnight Slate Cards + Luminous Pearl Primary + Cherry Red Edge
-private val M3DarkCanvas = Color(0xFF070A10)           // Deep Midnight Obsidian Canvas
-private val M3DarkSurface = Color(0xFF111622)          // Crisp Elevated Midnight Card
-private val M3DarkContainerLow = Color(0xFF171E2E)     // Recessed Cool Slate Surface
-private val M3DarkContainer = Color(0xFF1E273B)        // Defined Interactive Slate Container
-private val M3DarkContainerHigh = Color(0xFF26314A)    // Elevated Interactive Container
-private val M3DarkContainerHighest = Color(0xFF313F5E) // Emphasized Slate Container
-private val M3DarkOutline = Color(0xFF7A869F)          // Sharp Cool Slate Outline
-private val M3DarkOutlineVariant = Color(0xFF273147)   // Crisp Card Hairline Border
+// Dark Mode -> 80% Jet Black + 20% Matte Smoke Grey (High-Legibility Typography, Zero Blue Tint)
+private val M3DarkCanvas = Color(0xFF000000)           // 80% True OLED Jet Black Canvas
+private val M3DarkSurface = Color(0xFF070708)          // Jet Black Primary Card Surface
+private val M3DarkContainerLow = Color(0xFF131316)     // 20% Smoke Grey Recessed Tile
+private val M3DarkContainer = Color(0xFF1A1A1E)        // 20% Matte Smoke Grey Container
+private val M3DarkContainerHigh = Color(0xFF232328)    // Elevated Smoke Grey Pill/Button
+private val M3DarkContainerHighest = Color(0xFF2C2C32) // Emphasized Smoke Grey Surface
+private val M3DarkOutline = Color(0xFF8E8E98)          // Crisp Smoke Grey Outline
+private val M3DarkOutlineVariant = Color(0xFF26262B)   // Crisp Smoke Grey Card Hairline Border
 
 private val InkDark = Color(0xFF0A0F1A)                // Ultra-Crisp Midnight Ink (18.5:1 on white)
 private val InkMutedLight = Color(0xFF424B5E)          // High-Contrast Slate Muted (8.1:1 WCAG AAA)
-private val InkSnow = Color(0xFFF8FAFC)                // Ultra-Crisp Ice White Ink (17.5:1 on card)
-private val InkMutedDark = Color(0xFFA7B3C9)           // High-Contrast Cool Slate Muted (8.4:1 WCAG AAA)
+private val InkSnow = Color(0xFFFFFFFF)                // Pure Crisp White Ink (21:1 on Jet Black)
+private val InkMutedDark = Color(0xFFD6D6DE)           // High-Contrast Bright Smoke Muted
 
 // Primary UI Chrome (Buttons, Active Tabs, Floating Dock)
 private val PinePrimaryLight = Color(0xFF161C2B)       // Deep Executive Obsidian Slate (16.5:1 on white)
 private val PineContainerLight = Color(0xFFE6ECF6)     // Crisp Ice-Slate Active Container
 private val PineOnContainerLight = Color(0xFF0D1321)   // Deep Midnight Ink
 
-private val PinePrimaryDark = Color(0xFFF1F5FB)        // Luminous Pearl White Primary (16.2:1 on dark card)
-private val PineOnPrimaryDark = Color(0xFF0A0F1A)      // Ultra-Crisp Midnight Ink on Pearl White
-private val PineContainerDark = Color(0xFF1D273B)      // Crisp Midnight Slate Active Container
-private val PineOnContainerDark = Color(0xFFF4F7FC)    // Crisp Ice White Foreground
+private val PinePrimaryDark = Color(0xFFFFFFFF)        // Pure Crisp White Primary on Jet Black
+private val PineOnPrimaryDark = Color(0xFF070708)      // Jet Black Ink
+private val PineContainerDark = Color(0xFF1E1E23)      // Smoke Grey Active Container
+private val PineOnContainerDark = Color(0xFFFFFFFF)    // Pure White Foreground
 
 // Complementary Secondary Chrome
 private val SlateSecondaryLight = Color(0xFF3E485C)
 private val SlateContainerLight = Color(0xFFE8EDF5)
 private val SlateOnContainerLight = Color(0xFF121826)
-private val SlateSecondaryDark = Color(0xFF94A3BC)
-private val SlateOnSecondaryDark = Color(0xFF0A0F1A)
-private val SlateContainerDark = Color(0xFF192233)
-private val SlateOnContainerDark = Color(0xFFEAF0FA)
+private val SlateSecondaryDark = Color(0xFFD4D4DC)     // Bright Smoke Grey Secondary
+private val SlateOnSecondaryDark = Color(0xFF070708)
+private val SlateContainerDark = Color(0xFF19191D)     // Smoke Grey Secondary Container
+private val SlateOnContainerDark = Color(0xFFFFFFFF)
 
-// Cherry Red Accent (Tertiary & Edge Backlight)
-private val ClayTertiaryLight = Color(0xFFC81D3E)      // Signature Cherry Red
-private val ClayContainerLight = Color(0xFFFDECEF)
-private val ClayOnContainerLight = Color(0xFF841028)
+// Complementary Accent (Tertiary — crisp slate/smoke chrome, reserving Cherry Red strictly for Dashboards)
+private val ClayTertiaryLight = Color(0xFF364152)      // Crisp Deep Slate
+private val ClayContainerLight = Color(0xFFE7ECF4)
+private val ClayOnContainerLight = Color(0xFF121826)
 
-private val ClayTertiaryDark = Color(0xFFFF4D6D)       // Luminous Cherry Red Dark
-private val ClayOnTertiaryDark = Color(0xFF140408)
-private val ClayContainerDark = Color(0xFF35121D)
-private val ClayOnContainerDark = Color(0xFFFFCCD6)
+private val ClayTertiaryDark = Color(0xFFBFC2CE)       // Crisp Smoke Silver Dark
+private val ClayOnTertiaryDark = Color(0xFF121317)
+private val ClayContainerDark = Color(0xFF202026)
+private val ClayOnContainerDark = Color(0xFFFFFFFF)
 
-// Semantic Ledger Tokens (Clear, Vivid, WCAG AA+/AAA)
-private val OchreWarningLight = Color(0xFF9A5B13)
-private val OchreWarningSoftLight = Color(0xFFFEF3E2)
-private val OchreWarningDark = Color(0xFFF5B74F)
-private val OchreWarningSoftDark = Color(0xFF2D210E)
+// Semantic Ledger Tokens (Refined Matte, Ultra-Crisp on Jet Black & Smoke Grey)
+private val OchreWarningLight = Color(0xFF8C5A1E)
+private val OchreWarningSoftLight = Color(0xFFF7EFE3)
+private val OchreWarningDark = Color(0xFFEDC67E)
+private val OchreWarningSoftDark = Color(0xFF20190E)
 
-private val SageIncomeLight = Color(0xFF0E7450)
-private val SageIncomeSoftLight = Color(0xFFE6F6EF)
-private val SageIncomeDark = Color(0xFF34D399)
-private val SageIncomeSoftDark = Color(0xFF0E2920)
+private val SageIncomeLight = Color(0xFF1B6B50)
+private val SageIncomeSoftLight = Color(0xFFE7F2ED)
+private val SageIncomeDark = Color(0xFF7FD9B3)
+private val SageIncomeSoftDark = Color(0xFF0F211A)
 
-private val TerraExpenseLight = Color(0xFFC21B3A)      // Crisp Cherry Red Expense/Alert
-private val TerraExpenseSoftLight = Color(0xFFFDECEF)
-private val TerraExpenseDark = Color(0xFFFB5370)
-private val TerraExpenseSoftDark = Color(0xFF33121C)
+private val TerraExpenseLight = Color(0xFFB83B48)      // Calm Matte Expense/Alert
+private val TerraExpenseSoftLight = Color(0xFFF7ECEE)
+private val TerraExpenseDark = Color(0xFFEB949E)
+private val TerraExpenseSoftDark = Color(0xFF1E1315)
 
-private val MatteSavingsLight = Color(0xFF2B4C7E)
-private val MatteSavingsSoftLight = Color(0xFFEAF0FA)
-private val MatteSavingsDark = Color(0xFF6BA6FF)
-private val MatteSavingsSoftDark = Color(0xFF11223D)
+private val MatteSavingsLight = Color(0xFF2D4D7B)
+private val MatteSavingsSoftLight = Color(0xFFE9EFF7)
+private val MatteSavingsDark = Color(0xFFE4E4EC)       // Crisp Matte Smoke Silver (Zero Blue)
+private val MatteSavingsSoftDark = Color(0xFF1B1B20)   // Matte Smoke Grey Container
 
 @Stable
 data class MengiThemeState(
@@ -146,6 +138,9 @@ data class MengiExtendedColors(
     val heroStart: Color,
     val heroMid: Color,
     val heroEnd: Color,
+    val heroBorder: Color,
+    val heroTileBg: Color,
+    val heroTileBorder: Color,
     val heroAccentGlow: Color,
     val heroGoldGlow: Color,
     val lime: Color,
@@ -166,14 +161,43 @@ data class MengiExtendedColors(
     val dockBorder: Color
 )
 
+// Shared 70% Matte Smoke Grey + 30% Matte Cherry Red hero dashboard tokens (Zero Glow / Zero Neon)
+private val HeroSmokeStart = Color(0xFF28292F)        // 70% Matte Smoke Grey Base
+private val HeroSmokeCherryMid = Color(0xFF36272D)    // Smoke Grey warming at ~65-70% threshold
+private val HeroCherryEnd = Color(0xFF8C1D35)         // 30% Rich Matte Cherry Red Sweep
+private val HeroSmokeCherryBorder = Color(0xFF54333D) // Crisp Matte Smoke-Cherry Border
+private val HeroInnerTileBg = Color(0xFF19191E)       // Recessed Matte Smoke Tile for High-Contrast Figures
+private val HeroInnerTileBorder = Color(0xFF3C2D33)   // Subtle Matte Smoke-Cherry Tile Border
+
+fun heroDashboardBrush(
+    colors: MengiExtendedColors,
+    vertical: Boolean = false
+): Brush {
+    val bridge = lerp(colors.heroMid, colors.heroEnd, 0.46f)
+    val stops = arrayOf(
+        0.00f to colors.heroStart,
+        0.56f to colors.heroMid,
+        0.75f to bridge,
+        1.00f to colors.heroEnd
+    )
+    return if (vertical) {
+        Brush.verticalGradient(colorStops = stops)
+    } else {
+        Brush.linearGradient(colorStops = stops)
+    }
+}
+
 private val LightExtendedColors = MengiExtendedColors(
     isDark = false,
-    heroStart = Color(0xFF121723),           // Executive Midnight Slate Hero Surface
-    heroMid = Color(0xFF1A2233),
-    heroEnd = Color(0xFF232D42),
-    heroAccentGlow = Color(0xFFE11D48).copy(alpha = 0.24f), // Serene Cherry Red Ambient Edge
-    heroGoldGlow = Color(0xFF8C96AD).copy(alpha = 0.14f),
-    lime = Color(0xFFB4B8C4),
+    heroStart = HeroSmokeStart,              // 70% Matte Smoke Grey
+    heroMid = HeroSmokeCherryMid,            // Smoke-Cherry Bridge
+    heroEnd = HeroCherryEnd,                 // 30% Matte Cherry Red
+    heroBorder = HeroSmokeCherryBorder,
+    heroTileBg = HeroInnerTileBg,
+    heroTileBorder = HeroInnerTileBorder,
+    heroAccentGlow = Color.Transparent,      // Pure Matte — Zero Glow
+    heroGoldGlow = Color.Transparent,
+    lime = Color(0xFFDCE2EE),
     limeSoft = PineContainerLight,
     limeInk = PineOnContainerLight,
     income = SageIncomeLight,
@@ -193,12 +217,15 @@ private val LightExtendedColors = MengiExtendedColors(
 
 private val DarkExtendedColors = MengiExtendedColors(
     isDark = true,
-    heroStart = Color(0xFF0D121D),           // Executive Midnight Slate Hero Surface
-    heroMid = Color(0xFF151E30),
-    heroEnd = Color(0xFF1F2B42),
-    heroAccentGlow = Color(0xFFE11D48).copy(alpha = 0.28f), // Serene Cherry Red Ambient Edge
-    heroGoldGlow = Color(0xFF8C96AD).copy(alpha = 0.16f),
-    lime = Color(0xFFE2E8F4),
+    heroStart = HeroSmokeStart,              // 70% Matte Smoke Grey
+    heroMid = HeroSmokeCherryMid,            // Smoke-Cherry Bridge
+    heroEnd = HeroCherryEnd,                 // 30% Matte Cherry Red
+    heroBorder = HeroSmokeCherryBorder,
+    heroTileBg = HeroInnerTileBg,
+    heroTileBorder = HeroInnerTileBorder,
+    heroAccentGlow = Color.Transparent,      // Pure Matte — Zero Glow
+    heroGoldGlow = Color.Transparent,
+    lime = Color(0xFFE4E4E8),
     limeSoft = PineContainerDark,
     limeInk = PineOnContainerDark,
     income = SageIncomeDark,
@@ -212,8 +239,8 @@ private val DarkExtendedColors = MengiExtendedColors(
     cardBorder = M3DarkOutlineVariant,
     subtleSurface = M3DarkContainerLow,
     glassHighlight = M3DarkContainerHigh,
-    dockSurface = Color(0xFF121826),         // Solid Elevated Midnight Capsule Dock
-    dockBorder = Color(0xFF2B3750)
+    dockSurface = Color(0xFF161619),         // 20% Smoke Grey Capsule Dock on Jet Black
+    dockBorder = Color(0xFF2B2B31)
 )
 
 val LocalMengiColors = staticCompositionLocalOf { DarkExtendedColors }
@@ -269,7 +296,7 @@ internal val MengiDarkColorScheme = darkColorScheme(
     onSurface = InkSnow,
     surfaceVariant = M3DarkContainerLow,
     onSurfaceVariant = InkMutedDark,
-    surfaceContainerLowest = Color(0xFF070A10),
+    surfaceContainerLowest = Color(0xFF000000),
     surfaceContainerLow = M3DarkContainerLow,
     surfaceContainer = M3DarkContainer,
     surfaceContainerHigh = M3DarkContainerHigh,
@@ -277,7 +304,7 @@ internal val MengiDarkColorScheme = darkColorScheme(
     outline = M3DarkOutline,
     outlineVariant = M3DarkOutlineVariant,
     error = TerraExpenseDark,
-    onError = Color(0xFF0A0F1A),
+    onError = Color(0xFF070708),
     errorContainer = TerraExpenseSoftDark,
     onErrorContainer = Color(0xFFFFD6DF)
 )
@@ -328,47 +355,47 @@ val MengiTypography = Typography(
     ),
     titleSmall = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 19.5.sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 14.5.sp,
+        lineHeight = 20.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 15.5.sp,
         lineHeight = 22.5.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.Medium,
         fontSize = 14.5.sp,
-        lineHeight = 20.5.sp
+        lineHeight = 21.sp
     ),
     bodySmall = TextStyle(
         fontFamily = ExpressiveBodyFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 18.5.sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp
     ),
     labelLarge = TextStyle(
         fontFamily = ExpressiveBodyFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 13.5.sp,
-        lineHeight = 18.5.sp
+        fontSize = 14.sp,
+        lineHeight = 19.sp
     ),
     labelMedium = TextStyle(
         fontFamily = ExpressiveBodyFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 12.5.sp,
-        lineHeight = 17.sp,
+        fontSize = 13.sp,
+        lineHeight = 17.5.sp,
         letterSpacing = 0.1.sp
     ),
     labelSmall = TextStyle(
         fontFamily = ExpressiveBodyFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 11.5.sp,
-        lineHeight = 15.5.sp,
-        letterSpacing = 0.25.sp
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.2.sp
     )
 )
 
@@ -406,29 +433,16 @@ private fun deriveExtendedColors(
         )
     }
 
-    val heroStart = if (isDark) {
-        lerp(Color(0xFF08080A), scheme.primaryContainer, 0.20f)
-    } else {
-        lerp(Color(0xFF0D0E12), scheme.primary, 0.25f)
-    }
-    val heroMid = if (isDark) {
-        lerp(Color(0xFF16181E), scheme.primary, 0.16f)
-    } else {
-        lerp(Color(0xFF191B22), scheme.primary, 0.28f)
-    }
-    val heroEnd = if (isDark) {
-        lerp(Color(0xFF282B34), scheme.secondary, 0.18f)
-    } else {
-        lerp(Color(0xFF2E323C), scheme.secondary, 0.24f)
-    }
-
     return base.copy(
-        heroStart = heroStart,
-        heroMid = heroMid,
-        heroEnd = heroEnd,
-        heroAccentGlow = heroMid,
-        heroGoldGlow = heroEnd,
-        lime = ContrastAccessibility.ensureAccessibleForeground(scheme.primaryContainer, heroStart, 4.5f),
+        heroStart = HeroSmokeStart,
+        heroMid = HeroSmokeCherryMid,
+        heroEnd = HeroCherryEnd,
+        heroBorder = HeroSmokeCherryBorder,
+        heroTileBg = HeroInnerTileBg,
+        heroTileBorder = HeroInnerTileBorder,
+        heroAccentGlow = Color.Transparent,
+        heroGoldGlow = Color.Transparent,
+        lime = ContrastAccessibility.ensureAccessibleForeground(scheme.primaryContainer, HeroSmokeStart, 4.5f),
         limeSoft = scheme.primaryContainer,
         limeInk = scheme.onPrimaryContainer,
         income = income,

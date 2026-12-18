@@ -124,6 +124,7 @@ import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.MengiCard
+import tz.mengidata.app.ui.components.ModernSearchBar
 import tz.mengidata.app.ui.components.OneUiDialogShape
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiFloatingFab
@@ -149,6 +150,7 @@ import tz.mengidata.app.ui.components.categoryIconForKey
 import tz.mengidata.app.ui.components.categoryIconForName
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
+import tz.mengidata.app.ui.theme.heroDashboardBrush
 import tz.mengidata.app.viewmodel.PastMonthSummary
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -454,7 +456,7 @@ fun TransactionsScreen(
                                         }
                                     },
                                     shape = CircleShape,
-                                    color = if (colors.isDark) Color(0xFF282C36) else Color(0xFF353A46),
+                                    color = if (colors.isDark) Color(0xFF222227) else Color(0xFF353A46),
                                     modifier = Modifier
                                         .height(34.dp)
                                         .testTag("txns_screen_export_csv_btn")
@@ -542,35 +544,17 @@ fun TransactionsScreen(
 
                 item(key = "pending_search_and_filters", contentType = "pending_search") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
+                        ModernSearchBar(
                             value = pendingSearch,
                             onValueChange = { pendingSearch = it },
-                            placeholder = {
-                                Text(
-                                    tr(
-                                        language,
-                                        "Tafuta jina, simu, eneo au maelezo...",
-                                        "Search name, phone, location or details..."
-                                    )
-                                )
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                            trailingIcon = if (pendingSearch.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { pendingSearch = "" }) {
-                                        Icon(
-                                            Icons.Rounded.Close,
-                                            contentDescription = tr(language, "Futa utafutaji", "Clear search")
-                                        )
-                                    }
-                                }
-                            } else null,
-                            singleLine = true,
-                            shape = CircleShape,
-                            colors = oneUiTextFieldColors(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("pending_txns_search_input")
+                            placeholder = tr(
+                                language,
+                                "Tafuta jina, simu, eneo au maelezo...",
+                                "Search name, phone, location or details..."
+                            ),
+                            inputTestTag = "pending_txns_search_input",
+                            clearContentDescription = tr(language, "Futa utafutaji", "Clear search"),
+                            matchCount = filteredPending.size
                         )
 
                         val pIncomeCount = remember(pendingTransactions) { pendingTransactions.count { it.isIncome } }
@@ -606,13 +590,13 @@ fun TransactionsScreen(
                             // Crisp Category Filter Pill on Pending Transactions Tab
                             val catActive = showPendingCategoryPop || pendingCategoryFilter != null
                             val catBg = when {
-                                catActive && colors.isDark -> Color(0xFF333845)
+                                catActive && colors.isDark -> Color(0xFF242429)
                                 catActive -> Color(0xFF454A56)
-                                colors.isDark -> Color(0xFF14161B)
+                                colors.isDark -> Color(0xFF131316)
                                 else -> Color(0xFFFFFFFF)
                             }
                             val catBorder = when {
-                                catActive -> Color(0xFF5A6072)
+                                catActive -> Color(0xFF4C4C56)
                                 else -> colors.cardBorder
                             }
                             val catFg = if (catActive) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -654,7 +638,7 @@ fun TransactionsScreen(
                                 Surface(
                                     onClick = { pendingCategoryFilter = null },
                                     shape = CircleShape,
-                                    color = if (colors.isDark) Color(0xFF22252E) else Color(0xFFE7EAF0),
+                                    color = if (colors.isDark) Color(0xFF222227) else Color(0xFFE7EAF0),
                                     border = BorderStroke(1.dp, colors.cardBorder),
                                     modifier = Modifier.heightIn(min = 36.dp)
                                 ) {
@@ -777,7 +761,7 @@ fun TransactionsScreen(
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,
                         color = colors.heroStart,
-                        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF2B2E38) else Color(0xFF2D303A)),
+                        border = BorderStroke(1.dp, colors.heroBorder),
                         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -786,11 +770,7 @@ fun TransactionsScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(colors.heroStart, colors.heroMid, colors.heroEnd)
-                                    )
-                                )
+                                .background(heroDashboardBrush(colors))
                         ) {
                             HeroArchitecturalBackdrop(modifier = Modifier.matchParentSize())
                             Column(
@@ -806,12 +786,12 @@ fun TransactionsScreen(
                                         text = tr(language, "KIMEBAKI (SALIO)", "REMAINING BALANCE"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (colors.isDark) Color(0xFFB4BAC6) else Color(0xFFD0D4DE)
+                                        color = Color(0xFFE6E0E4)
                                     )
                                     StatusPill(
                                         text = tr(language, "${filtered.size} miamala", "${filtered.size} entries"),
-                                        containerColor = if (colors.isDark) Color(0xFF242730) else Color(0xFFFFFFFF),
-                                        contentColor = if (colors.isDark) Color(0xFFF2F3F5) else Color(0xFF101216)
+                                        containerColor = if (colors.isDark) Color(0xFF2B1C22) else Color(0xFFFFFFFF),
+                                        contentColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF101216)
                                     )
                                 }
 
@@ -828,25 +808,25 @@ fun TransactionsScreen(
                                 ) {
                                     LedgerHeroStatTile(
                                         icon = Icons.Rounded.ArrowDownward,
-                                        iconTint = Color(0xFFD6DCE8),
+                                        iconTint = Color(0xFF7FD9B3),
                                         label = tr(language, "Kiliingia", "Money In"),
                                         value = "+" + FormatUtils.formatMoney(totalIn, currency),
-                                        valueColor = Color(0xFFF3F4F6),
+                                        valueColor = Color(0xFFFFFFFF),
                                         modifier = Modifier.weight(1f)
                                     )
                                     LedgerHeroStatTile(
                                         icon = Icons.Rounded.ArrowUpward,
-                                        iconTint = Color(0xFFC88484),
+                                        iconTint = Color(0xFFF49AA8),
                                         label = tr(language, "Kimetumika", "Money Spent"),
                                         value = "-" + FormatUtils.formatMoney(totalOut, currency),
-                                        valueColor = Color(0xFFF3F4F6),
+                                        valueColor = Color(0xFFFFFFFF),
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
 
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color(0xFF0A0B0E),
+                                    color = Color(0xFF1A1A1E),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(7.dp)
@@ -1004,29 +984,13 @@ fun TransactionsScreen(
 
                 item(key = "search_filters") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
+                        ModernSearchBar(
                             value = search,
                             onValueChange = { search = it },
-                            placeholder = {
-                                Text(tr(language, "Tafuta maelezo, jina, kundi...", "Search description, party, category..."))
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                            trailingIcon = if (search.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { search = "" }) {
-                                        Icon(
-                                            Icons.Rounded.Close,
-                                            contentDescription = tr(language, "Futa utafutaji", "Clear search")
-                                        )
-                                    }
-                                }
-                            } else null,
-                            singleLine = true,
-                            shape = CircleShape,
-                            colors = oneUiTextFieldColors(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("txn_search_input")
+                            placeholder = tr(language, "Tafuta maelezo, jina, kundi...", "Search description, party, category..."),
+                            inputTestTag = "txn_search_input",
+                            clearContentDescription = tr(language, "Futa utafutaji", "Clear search"),
+                            matchCount = filtered.size
                         )
 
                         Row(
@@ -1069,7 +1033,7 @@ fun TransactionsScreen(
                             }
                             val catPillBg = when {
                                 catPillActive -> activeCatAccent
-                                colors.isDark -> Color(0xFF161A24)
+                                colors.isDark -> Color(0xFF151518)
                                 else -> Color(0xFFFFFFFF)
                             }
                             val catPillBorder = if (catPillActive) activeCatAccent else colors.cardBorder
@@ -1116,7 +1080,7 @@ fun TransactionsScreen(
                                 Surface(
                                     onClick = { categoryFilter = null },
                                     shape = RoundedCornerShape(14.dp),
-                                    color = if (colors.isDark) Color(0xFF22252E) else Color(0xFFE7EAF0),
+                                    color = if (colors.isDark) Color(0xFF222227) else Color(0xFFE7EAF0),
                                     border = BorderStroke(1.dp, colors.cardBorder),
                                     modifier = Modifier
                                         .heightIn(min = 40.dp)
@@ -1567,8 +1531,8 @@ private fun LedgerHeroStatTile(
     val colors = LocalMengiColors.current
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = if (colors.isDark) Color(0xFF121419) else Color(0xFF171920),
-        border = BorderStroke(1.dp, if (colors.isDark) Color(0xFF282C36) else Color(0xFF2E323E)),
+        color = colors.heroTileBg,
+        border = BorderStroke(1.dp, colors.heroTileBorder),
         modifier = modifier
     ) {
         Row(
@@ -1578,7 +1542,7 @@ private fun LedgerHeroStatTile(
         ) {
             Surface(
                 shape = CircleShape,
-                color = if (colors.isDark) Color(0xFF22252E) else Color(0xFF262A35),
+                color = Color(0xFF28262C),
                 modifier = Modifier.size(30.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -1594,7 +1558,8 @@ private fun LedgerHeroStatTile(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFA0A6B4),
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFD6D6DE),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1701,7 +1666,7 @@ private fun LedgerTransactionRow(
         isHousehold -> bColors.softBg
         isSavings -> colors.savingsSoft
         txn.isIncome -> colors.subtleSurface
-        else -> if (colors.isDark) Color(0xFF1D161A) else Color(0xFFFDF2F4)
+        else -> if (colors.isDark) Color(0xFF241115) else Color(0xFFFDF2F4)
     }
     val iconBorder = when {
         isHousehold || isSavings -> colors.cardBorder.copy(alpha = 0.65f)
@@ -1711,7 +1676,7 @@ private fun LedgerTransactionRow(
     val iconTint = when {
         isHousehold -> bColors.dot
         isSavings -> colors.savings
-        txn.isIncome -> if (colors.isDark) Color(0xFFD6DCE8) else Color(0xFF2B2F3A)
+        txn.isIncome -> if (colors.isDark) Color(0xFFE4E4EC) else Color(0xFF2B2F3A)
         else -> colors.expense
     }
     val amountColor = when {
