@@ -129,9 +129,9 @@ fun oneUiTextFieldColors(): TextFieldColors {
     val colors = LocalMengiColors.current
     return OutlinedTextFieldDefaults.colors(
         focusedContainerColor = MaterialTheme.colorScheme.surface,
-        unfocusedContainerColor = if (colors.isDark) Color(0xFF141418) else Color(0xFFFFFFFF),
+        unfocusedContainerColor = if (colors.isDark) Color(0xFF0C0C0D) else Color(0xFFFFFFFF),
         focusedBorderColor = MaterialTheme.colorScheme.primary,
-        unfocusedBorderColor = if (colors.isDark) Color(0xFF2E2E35) else Color(0xFFBFC8D8),
+        unfocusedBorderColor = if (colors.isDark) Color(0xFF343438) else Color(0xFFBFC8D8),
         focusedTextColor = MaterialTheme.colorScheme.onSurface,
         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
         focusedLabelColor = MaterialTheme.colorScheme.primary,
@@ -175,7 +175,7 @@ fun MengiCard(
     }
     val shape = MaterialTheme.shapes.large // 26.dp One UI 8.5 expressive squircle card
     val tonal = 0.dp
-    val shadow = if (colors.isDark || highContrast) 0.dp else 3.dp
+    val shadow = if (highContrast) 0.dp else if (colors.isDark) 2.5.dp else 3.dp
 
     if (onClick != null) {
         val perf = LocalDevicePerformance.current
@@ -295,7 +295,7 @@ fun OneUiSegmentedTabs(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = trackShape,
-        color = if (colors.isDark) Color(0xFF08080A) else Color(0xFFE5EAF2),
+        color = if (colors.isDark) Color(0xFF0C0C0D) else Color(0xFFE5EAF2),
         border = BorderStroke(1.dp, colors.cardBorder)
     ) {
         var rowHeightPx by remember { mutableIntStateOf(0) }
@@ -320,12 +320,12 @@ fun OneUiSegmentedTabs(
 
             Surface(
                 shape = thumbShape,
-                color = if (colors.isDark) Color(0xFF222227) else Color(0xFFFFFFFF),
+                color = if (colors.isDark) Color(0xFF28282C) else Color(0xFFFFFFFF),
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (colors.isDark) Color(0xFF383840) else Color(0xFFD0D8E5)
+                    color = if (colors.isDark) Color(0xFF3E3E44) else Color(0xFFD0D8E5)
                 ),
-                shadowElevation = if (colors.isDark) 2.dp else 3.dp,
+                shadowElevation = 3.dp,
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(itemWidth)
@@ -759,7 +759,7 @@ fun PeriodSelectorRow(
                 color = bg,
                 border = chipBorder,
                 tonalElevation = 0.dp,
-                shadowElevation = if (isSelected || colors.isDark) 0.dp else 1.5.dp,
+                shadowElevation = if (isSelected) 0.dp else 1.5.dp,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 38.dp)
@@ -854,7 +854,7 @@ fun PastMonthSelectorRow(
                 color = bg,
                 border = border,
                 tonalElevation = 0.dp,
-                shadowElevation = if (isSelected || colors.isDark) 0.dp else 1.5.dp,
+                shadowElevation = if (isSelected) 0.dp else 1.5.dp,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 38.dp)

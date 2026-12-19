@@ -236,8 +236,13 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo Jipya v10.0.0 Uboreshaji Kamili wa Mfumo Mzima: Kila mwezi sasa unajitegemea kwa 100% kwenye Wallet, Dashibodi, Akiba, Bili, Ankara, Afya ya Biashara, na Utafutaji bila hesabu za mwezi mwingine kuingiliana; utambuzi wa moja kwa moja wa salio za Benki na Mitandao ya Simu (pamoja na MessagingStyle SMS za Android 13–16 na kuzuia taarifa zinazojirudia); hifadhidata mpya ya Room v10 yenye faharasa za kasi ya juu; dashibodi safi zisizo na marudio wala hesabu za ziada, na mwitikio laini wa mguso (Haptics)",
-                            "New Version v10.0.0 Full-System Upgrade: 100% strict single-month independence across Wallet, Dashboard, Savings, Bills, Invoices, Business Health, and Global Search with zero cross-month bleed; upgraded live Bank & Mobile Money detection (Android 13–16 MessagingStyle SMS support + duplicate alert suppression); Room v10 indexed database engine for faster queries; decluttered zero-duplication dashboards, plus tactile haptics and accessibility polish"
+                            "Toleo Jipya v10.1.0 Dark Mode Mpya (60% Jet Black · 30% Smoke Grey · 10% Jet Grey): Mpangilio mpya wa Dark Mode unaofanana na layout ya Light Mode ukiwa na background ya Jet Black, kadi za Smoke Grey zilizoinuka wazi zenye kivuli na mipaka ya Jet Grey bila rangi ya bluu",
+                            "New Version v10.1.0 Upgraded Dark Mode (60% Jet Black · 30% Smoke Grey · 10% Jet Grey): Pure neutral Dark Mode mirroring Light Mode's crisp layered layout with Jet Black canvas, elevated Smoke Grey cards with subtle shadows, and sharp Jet Grey borders"
+                        ),
+                        tr(
+                            language,
+                            "Toleo la v10.0.0 Uboreshaji Kamili wa Mfumo Mzima: Kila mwezi unajitegemea kwa 100% kwenye Wallet, Dashibodi, Akiba, Bili, Ankara, Afya ya Biashara, na Utafutaji bila hesabu za mwezi mwingine kuingiliana; utambuzi wa moja kwa moja wa salio za Benki na Mitandao ya Simu (MessagingStyle SMS + kuzuia marudio); hifadhidata ya Room v10 na dashibodi safi zisizo na marudio",
+                            "v10.0.0 Full-System Upgrade: 100% strict single-month independence across Wallet, Dashboard, Savings, Bills, Invoices, Business Health, and Global Search; upgraded live Bank & Mobile Money detection (Android 13–16 MessagingStyle SMS + duplicate suppression); Room v10 indexed database engine and decluttered dashboards"
                         ),
                         tr(
                             language,

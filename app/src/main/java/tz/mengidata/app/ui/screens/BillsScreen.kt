@@ -316,7 +316,6 @@ fun BillsScreen(
                             val pillLabel = monthName
                             val bg = when {
                                 isSelected -> MaterialTheme.colorScheme.primary
-                                billColors.isDark -> Color(0xFF1A1A1F)
                                 else -> MaterialTheme.colorScheme.surface
                             }
                             val border = if (isSelected) MaterialTheme.colorScheme.primary else billColors.cardBorder
@@ -335,7 +334,7 @@ fun BillsScreen(
                                 shape = RoundedCornerShape(15.dp),
                                 color = bg,
                                 border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, border),
-                                shadowElevation = if (isSelected && !billColors.isDark) 2.dp else 0.dp,
+                                shadowElevation = if (isSelected) 2.dp else 1.dp,
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("bill_month_pill_${monthSummary.monthKey}")
@@ -878,11 +877,11 @@ internal fun BillScopeSegmentedSwitcher(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalMengiColors.current
-    val householdAccent = if (colors.isDark) Color(0xFF383A44) else Color(0xFF161C2B)
-    val householdBorder = if (colors.isDark) Color(0xFF636675) else Color(0xFF161C2B)
+    val householdAccent = if (colors.isDark) Color(0xFF2C2C30) else Color(0xFF161C2B)
+    val householdBorder = if (colors.isDark) Color(0xFF525258) else Color(0xFF161C2B)
     val householdInk = MaterialTheme.colorScheme.primary
-    val smokeAccent = if (colors.isDark) Color(0xFF282A32) else Color(0xFF3E485C)
-    val smokeInk = if (colors.isDark) Color(0xFFD6D6DE) else Color(0xFF3E485C)
+    val smokeAccent = if (colors.isDark) Color(0xFF222225) else Color(0xFF3E485C)
+    val smokeInk = if (colors.isDark) Color(0xFFCECED4) else Color(0xFF3E485C)
     val householdTitle = if (householdCount != null) {
         tr(language, "Nyumbani", "Household")
     } else {
@@ -896,7 +895,7 @@ internal fun BillScopeSegmentedSwitcher(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (colors.isDark) Color(0xFF141418) else colors.subtleSurface,
+        color = colors.subtleSurface,
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = modifier.fillMaxWidth()
     ) {

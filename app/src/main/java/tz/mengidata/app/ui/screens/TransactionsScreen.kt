@@ -672,13 +672,12 @@ fun TransactionsScreen(
                             // Crisp Category Filter Pill on Pending Transactions Tab
                             val catActive = showPendingCategoryPop || pendingCategoryFilter != null
                             val catBg = when {
-                                catActive && colors.isDark -> Color(0xFF242429)
-                                catActive -> Color(0xFF454A56)
-                                colors.isDark -> Color(0xFF131316)
-                                else -> Color(0xFFFFFFFF)
+                                catActive && colors.isDark -> Color(0xFF2C2C30)
+                                catActive -> Color(0xFF161C2B)
+                                else -> MaterialTheme.colorScheme.surface
                             }
                             val catBorder = when {
-                                catActive -> Color(0xFF4C4C56)
+                                catActive -> MaterialTheme.colorScheme.primary
                                 else -> colors.cardBorder
                             }
                             val catFg = if (catActive) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -720,7 +719,7 @@ fun TransactionsScreen(
                                 Surface(
                                     onClick = { pendingCategoryFilter = null },
                                     shape = CircleShape,
-                                    color = if (colors.isDark) Color(0xFF222227) else Color(0xFFE7EAF0),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
                                     border = BorderStroke(1.dp, colors.cardBorder),
                                     modifier = Modifier.heightIn(min = 36.dp)
                                 ) {

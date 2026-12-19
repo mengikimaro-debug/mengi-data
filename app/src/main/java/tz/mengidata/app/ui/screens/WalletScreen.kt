@@ -1157,12 +1157,12 @@ private fun WalletChannelCard(
     val colors = LocalMengiColors.current
     val brandAccent = paymentBrandAccent(channel.channelKey)
     val bg = when {
-        selected && colors.isDark -> Color(0xFF1A1A1E)
-        selected -> Color(0xFF1B1B1F)
+        selected && colors.isDark -> Color(0xFF28282C)
+        selected -> Color(0xFF161C2B)
         else -> MaterialTheme.colorScheme.surface
     }
     val titleColor = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface
-    val subColor = if (selected) Color(0xFFC8C8D0) else MaterialTheme.colorScheme.onSurfaceVariant
+    val subColor = if (selected) Color(0xFFC8C8CE) else MaterialTheme.colorScheme.onSurfaceVariant
     val border = when {
         selected -> BorderStroke(1.5.dp, brandAccent)
         else -> BorderStroke(1.dp, colors.cardBorder)
@@ -1174,7 +1174,7 @@ private fun WalletChannelCard(
         color = bg,
         border = border,
         tonalElevation = 0.dp,
-        shadowElevation = if (colors.isDark) 0.dp else 3.dp,
+        shadowElevation = if (colors.isDark) 2.5.dp else 3.dp,
         modifier = Modifier
             .width(178.dp)
             .testTag("wallet_channel_${channel.channelKey.lowercase().replace(" ", "_")}")

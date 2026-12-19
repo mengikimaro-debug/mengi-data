@@ -170,7 +170,7 @@ fun MengiSidebarSheet(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, colors.cardBorder),
-                shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+                shadowElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(

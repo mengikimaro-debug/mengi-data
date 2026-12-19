@@ -4,5 +4,7 @@
     <color name="brand_emerald">#334B63</color>
     <color name="brand_lime">#56687A</color>
     <color name="brand_paper">#EDEFF2</color>
-    <color name="jet_black_canvas">#08080A</color>
+    <color name="porcelain_light_canvas">#F3F5F9</color>
+    <color name="dark_slate_canvas">#050506</color>
+    <color name="jet_black_canvas">#050506</color>
 </resources>
