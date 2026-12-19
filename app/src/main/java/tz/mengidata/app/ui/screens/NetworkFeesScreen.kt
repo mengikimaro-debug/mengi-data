@@ -220,11 +220,7 @@ fun NetworkFeesScreen(
                                 ) {
                                     HeroDashboardEyebrow(
                                         icon = Icons.Rounded.Percent,
-                                        text = if (selectedPeriod == PeriodFilter.ALL) {
-                                            tr(language, "MAKATO HADI SASA", "FEES DEDUCTED SO FAR")
-                                        } else {
-                                            tr(language, "MAKATO KWA KIPINDI", "PERIOD FEES")
-                                        },
+                                        text = tr(language, "MAKATO", "FEES"),
                                         modifier = Modifier.weight(1f)
                                     )
                                     HeroStatusCapsule(
@@ -295,7 +291,7 @@ fun NetworkFeesScreen(
                                         icon = Icons.Rounded.PhoneAndroid,
                                         iconTint = Color(0xFFE4E4EC),
                                         iconBg = Color(0xFF28262C),
-                                        label = tr(language, "Mitandao ya Simu", "Mobile Networks"),
+                                        label = tr(language, "Mitandao", "Mobile"),
                                         amount = summary.mobileNetworksTotal,
                                         count = summary.mobileNetworksCount,
                                         currency = currency,
@@ -307,7 +303,7 @@ fun NetworkFeesScreen(
                                         icon = Icons.Rounded.AccountBalance,
                                         iconTint = Color(0xFFE4E4EC),
                                         iconBg = Color(0xFF28262C),
-                                        label = tr(language, "Benki & Kadi", "Banks & Cards"),
+                                        label = tr(language, "Benki", "Banks"),
                                         amount = summary.banksTotal,
                                         count = summary.banksCount,
                                         currency = currency,
@@ -331,7 +327,7 @@ fun NetworkFeesScreen(
                                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.size(6.dp))
                                     Text(
-                                        text = tr(language, "Rekodi Makato ya Mtandao / Benki", "Record Network / Bank Fee"),
+                                        text = tr(language, "Rekodi Makato", "Record Fee"),
                                         fontWeight = FontWeight.ExtraBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -390,7 +386,7 @@ fun NetworkFeesScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = tr(language, "Makato kwa Kila Mtandao & Benki", "Fees by Network & Bank"),
+                                    text = tr(language, "Kwa Mtandao & Benki", "By Network & Bank"),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -452,8 +448,8 @@ fun NetworkFeesScreen(
                     ) {
                         listOf(
                             Triple("all", tr(language, "Zote", "All"), Icons.Rounded.Percent),
-                            Triple("mobile", tr(language, "Mitandao ya Simu", "Mobile Networks"), Icons.Rounded.PhoneAndroid),
-                            Triple("bank", tr(language, "Benki & Kadi", "Banks & Cards"), Icons.Rounded.AccountBalance)
+                            Triple("mobile", tr(language, "Mitandao", "Mobile"), Icons.Rounded.PhoneAndroid),
+                            Triple("bank", tr(language, "Benki", "Banks"), Icons.Rounded.AccountBalance)
                         ).forEach { (key, label, chipIcon) ->
                             FilterChip(
                                 selected = typeFilter == key,
@@ -504,12 +500,8 @@ fun NetworkFeesScreen(
                 item(key = "fees_empty") {
                     EmptyStateCard(
                         icon = Icons.Rounded.Percent,
-                        title = tr(language, "Hakuna makato yaliyorekodiwa bado", "No network or bank fees recorded yet"),
-                        subtitle = tr(
-                            language,
-                            "Ukitoa au kuhamisha pesa kupitia M-Pesa, Tigo Pesa, Airtel Money au Benki, makato yote yatakusanywa hapa.",
-                            "Whenever you withdraw or transfer via Mobile Money or Bank, all fees are automatically tracked here."
-                        ),
+                        title = tr(language, "Hakuna makato", "No fees"),
+                        subtitle = "",
                         actionLabel = tr(language, "Rekodi Makato", "Record Fee"),
                         onAction = { showRecordSheet = true }
                     )

@@ -255,14 +255,6 @@ fun SettingsScreen(
                                 }
                             }
 
-                            if (statsSummary.isNotBlank()) {
-                                Text(
-                                    text = statsSummary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2
-                                )
-                            }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -652,7 +644,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.size(8.dp))
-                                Text(tr(language, "Sajili Alama ya Kidole / Uso kwenye Simu", "Enroll Biometrics in Android Settings"))
+                                Text(tr(language, "Sajili Biometric", "Enroll Biometrics"))
                             }
                         }
                     }
@@ -750,33 +742,11 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                            Text(
-                                text = tr(language, "Ulinzi wa Kuondoa App", "Uninstall Protection"),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = when {
-                                    uninstallGuardStatus.isFullyProtected -> tr(
-                                        language,
-                                        "Ulinzi kamili umewashwa (Alama ya Kidole inahitajika)",
-                                        "Full shield active (Fingerprint required to uninstall)"
-                                    )
-                                    uninstallGuardStatus.isProtected -> tr(
-                                        language,
-                                        "Sehemu ya ulinzi imewashwa — kamilisha hatua iliyobaki",
-                                        "Partial guard active — finish remaining layer"
-                                    )
-                                    else -> tr(
-                                        language,
-                                        "Zuia mtu yeyote kufuta app bila kidole chako",
-                                        "Require your Fingerprint before anyone can uninstall"
-                                    )
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = tr(language, "Ulinzi wa Kuondoa App", "Uninstall Protection"),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f).padding(end = 10.dp)
+                        )
                         StatusPill(
                             text = if (uninstallGuardStatus.isProtected) {
                                 tr(language, "Imewashwa", "Active")
@@ -932,37 +902,9 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "${tr(language, "Nakala za siku", "Daily snapshots")}: ${phoneStorageStatus.dailySnapshotCount} · ${tr(language, "Kikapu cha urejeshaji", "Recovery vault")}: ${deletedRecords.size}",
+                                text = "${tr(language, "Nakala za siku", "Daily snapshots")}: ${phoneStorageStatus.dailySnapshotCount} · ${tr(language, "Kikapu", "Vault")}: ${deletedRecords.size}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "• Hifadhi ya ndani ya app imelindwa: wakati wa uninstall utaulizwa kama data zibaki au zifutwe",
-                                    "• In-app storage vault active: uninstalling always asks whether to keep or delete data"
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.income,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = if (phoneStorageStatus.storageAccessGranted) {
-                                    tr(
-                                        language,
-                                        "• Ruhusa ya Faili Zote: Imeruhusiwa (Documents/Mengidata iko tayari)",
-                                        "• All Files Access: Granted (Documents/Mengidata active)"
-                                    )
-                                } else {
-                                    tr(
-                                        language,
-                                        "• Ruhusa ya Faili Zote haijawashwa — washa ili backup za simu zihifadhiwe na kurejeshwa kiotomatiki",
-                                        "• All Files Access not granted — enable so phone backups save & auto-restore seamlessly"
-                                    )
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (phoneStorageStatus.storageAccessGranted) colors.income else colors.warning,
-                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -1084,8 +1026,8 @@ fun SettingsScreen(
                             Text(
                                 text = tr(
                                     language,
-                                    "Ondoa App (Chagua Data Zibaki / Zifutwe)",
-                                    "Uninstall App (Keep or Delete Data)"
+                                    "Ondoa App",
+                                    "Uninstall App"
                                 ),
                                 maxLines = 1
                             )
@@ -1101,8 +1043,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Storage,
                         iconBg = colors.warningSoft,
                         iconTint = colors.warning,
-                        title = tr(language, "Ripoti (Excel/CSV) & Hifadhi", "Reports (Excel/CSV) & Backups"),
-                        subtitle = statsSummary
+                        title = tr(language, "Ripoti & Hifadhi", "Reports & Backups")
                     )
                     Spacer(Modifier.height(12.dp))
 
@@ -1308,8 +1249,8 @@ fun SettingsScreen(
 
     if (showDemoConfirm) {
         ConfirmActionDialog(
-            title = tr(language, "Pakia data ya mfano?", "Load sample business data?"),
-            message = tr(language, "Data za sasa zitabadilishwa na miamala, ankara, bili na akiba ya mfano.", "Current records will be replaced with sample business data."),
+            title = tr(language, "Pakia data ya mfano?", "Load sample data?"),
+            message = tr(language, "Data za sasa zitabadilishwa.", "Current data will be replaced."),
             confirmLabel = tr(language, "Pakia", "Load"),
             cancelLabel = tr(language, "Ghairi", "Cancel"),
             onConfirm = { onLoadDemoData(); showDemoConfirm = false },
@@ -1331,11 +1272,11 @@ fun SettingsScreen(
 
     if (showClearConfirm) {
         TypedConfirmDangerDialog(
-            title = tr(language, "Futa data zote?", "Clear all financial data?"),
+            title = tr(language, "Futa data zote?", "Clear all data?"),
             message = tr(
                 language,
-                "Miamala, ankara, bili na akiba zote za sasa zitaondolewa. Nakala ya dharura itahifadhiwa kwenye hifadhi ya simu kabla ya kufuta.",
-                "All current transactions, invoices, bills, and savings will be cleared. An emergency backup will be saved to phone storage first."
+                "Data zote zitaondolewa. Nakala ya dharura itahifadhiwa kwanza.",
+                "All data will be cleared. An emergency backup is saved first."
             ),
             requiredKeyword = tr(language, "FUTA", "DELETE"),
             confirmLabel = tr(language, "Futa Yote", "Clear All"),

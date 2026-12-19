@@ -196,8 +196,8 @@ fun HighBillTodayAlertBanner(
                     Text(
                         text = tr(
                             language,
-                            "TAHADHARI · Bili ya leo imekuwa kubwa!",
-                            "ALERT · Today's bills are very high!"
+                            "Bili ya leo ni kubwa",
+                            "Today's bills are high"
                         ),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
@@ -252,7 +252,7 @@ fun ZeroLossAutoBreakdownCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = tr(language, "Uchambuzi wa Kiotomatiki", "Auto-Accounting Engine"),
+                    text = tr(language, "Uchambuzi", "Auto-Accounting"),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -295,8 +295,8 @@ fun ZeroLossAutoBreakdownCard(
                 Text(
                     text = tr(
                         language,
-                        "Uchambuzi Halisi (Kuingia vs Kutoka · Bila Akiba)",
-                        "Real Cashflow Analysis (In vs Out · Excl. Savings)"
+                        "Mzunguko Halisi",
+                        "Real Cashflow"
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
@@ -308,7 +308,7 @@ fun ZeroLossAutoBreakdownCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr(language, "Kiliingia Halisi", "Real In"),
+                            text = tr(language, "Kuingia", "In"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -324,7 +324,7 @@ fun ZeroLossAutoBreakdownCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr(language, "Kilichotoka Halisi", "Real Out"),
+                            text = tr(language, "Kutoka", "Out"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

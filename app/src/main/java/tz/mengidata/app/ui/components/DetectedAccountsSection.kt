@@ -132,31 +132,22 @@ fun DetectedBankAndMobileAccountsCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr(language, "Akaunti za Benki & Mitandao", "Bank & Mobile Accounts"),
+                            text = tr(language, "Benki & Mitandao", "Banks & Mobile"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = if (summary.accounts.isEmpty()) {
-                                tr(
-                                    language,
-                                    "Tambua pesa za Benki (CRDB, NMB, NBC...) na M-Pesa/Mixx/Airtel",
-                                    "Detect balances in Banks (CRDB, NMB, NBC...) & Mobile Money"
-                                )
-                            } else {
-                                tr(
-                                    language,
-                                    "Jumla iliyotambuliwa: ${if (masked) "••••••" else FormatUtils.formatMoney(summary.combinedTotal, currency)}",
-                                    "Total detected: ${if (masked) "••••••" else FormatUtils.formatMoney(summary.combinedTotal, currency)}"
-                                )
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (summary.accounts.isNotEmpty()) {
+                            Text(
+                                text = if (masked) "••••••" else FormatUtils.formatMoney(summary.combinedTotal, currency),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.income,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
                 Surface(
@@ -220,26 +211,16 @@ fun DetectedBankAndMobileAccountsCard(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Washa Utambuzi wa Moja kwa Moja",
-                                    "Turn On Automatic Balance Detection"
-                                ),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Ruhusu Notification Access ili VaultLedger isome kiotomatiki taarifa za salio kutoka M-Pesa, Mixx/Tigo Pesa, Airtel Money, CRDB, NMB na benki zote.",
-                                    "Grant Notification Access so VaultLedger reads balance alerts automatically from M-Pesa, Mixx/Tigo Pesa, Airtel Money, CRDB, NMB & all banks."
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = tr(
+                                language,
+                                "Washa Utambuzi Otomatiki",
+                                "Enable Live Detection"
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -302,22 +283,12 @@ fun DetectedBankAndMobileAccountsCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                text = tr(language, "Sawazisha na Wallet Kiotomatiki", "Auto-Sync to Wallet"),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Taarifa mpya ya benki/mtandao ikija, sasisha salio la Wallet kiotomatiki",
-                                    "Automatically reconcile Wallet channel when a new bank/mobile alert arrives"
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = tr(language, "Sawazisha Otomatiki", "Auto-Sync"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
                         Switch(
                             checked = autoSyncEnabled,
                             onCheckedChange = onToggleAutoSync,
@@ -382,11 +353,7 @@ fun DetectedBankAndMobileAccountsCard(
                     Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
                     Text(
-                        text = tr(
-                            language,
-                            "Sawazisha Akaunti Zote na Wallet",
-                            "Sync All Accounts to Wallet"
-                        ),
+                        text = tr(language, "Sawazisha Zote", "Sync All"),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -623,7 +590,7 @@ fun DashboardDetectedAccountsStrip(
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = tr(language, "Benki & Mitandao ya Simu", "Bank & Mobile Accounts"),
+                        text = tr(language, "Benki & Simu", "Banks & Mobile"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -632,20 +599,20 @@ fun DashboardDetectedAccountsStrip(
                     Text(
                         text = if (summary.accounts.isEmpty()) {
                             if (listenerEnabled) {
-                                tr(language, "Utambuzi Hai · Inasubiri taarifa ya Benki/Mtandao", "Live ON · Waiting for Bank/Mobile alert")
+                                tr(language, "Utambuzi Hai", "Live ON")
                             } else {
-                                tr(language, "Gusa kuchanganua SMS au kuwasha utambuzi wa salio", "Tap to scan SMS or enable live balance detection")
+                                tr(language, "Changanua SMS / Washa", "Scan SMS / Setup")
                             }
                         } else {
                             tr(
                                 language,
-                                "Benki: ${if (masked) "••••" else FormatUtils.formatCompactMoney(summary.bankTotal, currency)} · Mitandao: ${if (masked) "••••" else FormatUtils.formatCompactMoney(summary.mobileMoneyTotal, currency)}",
+                                "Benki: ${if (masked) "••••" else FormatUtils.formatCompactMoney(summary.bankTotal, currency)} · Simu: ${if (masked) "••••" else FormatUtils.formatCompactMoney(summary.mobileMoneyTotal, currency)}",
                                 "Banks: ${if (masked) "••••" else FormatUtils.formatCompactMoney(summary.bankTotal, currency)} · Mobile: ${if (masked) "••••" else FormatUtils.formatCompactMoney(summary.mobileMoneyTotal, currency)}"
                             )
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -702,34 +669,19 @@ fun ScanAccountAlertSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = tr(language, "Changanua SMS ya Benki / Mtandao", "Scan Bank / Mobile Money SMS"),
+                text = tr(language, "Changanua SMS", "Scan SMS"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = tr(
-                    language,
-                    "Bandika (Paste) SMS moja au nyingi kutoka M-Pesa, Mixx/Tigo Pesa, Airtel Money, HaloPesa, CRDB, NMB, NBC, Absa au benki yoyote — mfumo utatambua salio halisi moja kwa moja.",
-                    "Paste one or multiple SMS alerts from M-Pesa, Mixx/Tigo Pesa, Airtel Money, HaloPesa, CRDB, NMB, NBC, Absa or any bank — balances are extracted automatically."
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             OutlinedTextField(
                 value = rawText,
                 onValueChange = { rawText = it },
                 label = {
-                    Text(tr(language, "Bandika SMS ya Benki au Mtandao hapa", "Paste Bank or Mobile Money SMS here"))
+                    Text(tr(language, "Bandika SMS", "Paste SMS"))
                 },
                 placeholder = {
-                    Text(
-                        tr(
-                            language,
-                            "Mfano: M-Pesa: Umepokea Tsh 50,000... Salio lako jipya la M-Pesa ni Tsh 450,200.00",
-                            "Example: CRDB Bank A/C 0152****8912 Available Balance: TZS 1,250,000.00"
-                        )
-                    )
+                    Text("M-Pesa, Mixx, Airtel, CRDB, NMB...")
                 },
                 minLines = 4,
                 maxLines = 8,
@@ -754,8 +706,8 @@ fun ScanAccountAlertSheet(
                         Text(
                             text = tr(
                                 language,
-                                "Akaunti zilizotambuliwa (${liveMatches.size}):",
-                                "Recognized accounts (${liveMatches.size}):"
+                                "Zilizotambuliwa (${liveMatches.size})",
+                                "Detected (${liveMatches.size})"
                             ),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
@@ -800,11 +752,7 @@ fun ScanAccountAlertSheet(
                 }
             } else if (rawText.trim().length > 10) {
                 Text(
-                    text = tr(
-                        language,
-                        "Hakuna salio lililotambuliwa bado. Hakikisha ujumbe una jina la Benki/Mtandao na neno 'Salio' au 'Balance'.",
-                        "No balance detected yet. Make sure the message includes the Bank/Network name and 'Salio' or 'Balance'."
-                    ),
+                    text = tr(language, "Salio halijapatikana", "No balance found"),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.expense
                 )
@@ -816,7 +764,7 @@ fun ScanAccountAlertSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = tr(language, "Sawazisha salio na Wallet mara moja", "Sync balance to Wallet immediately"),
+                    text = tr(language, "Sawazisha na Wallet", "Sync to Wallet"),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
@@ -904,7 +852,7 @@ fun ManualAccountBalanceSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = tr(language, "Weka Salio la Benki / Mtandao", "Set Bank / Mobile Balance"),
+                text = tr(language, "Weka Akaunti", "Add Account"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -912,7 +860,7 @@ fun ManualAccountBalanceSheet(
             OneUiSegmentedTabs(
                 options = listOf(
                     tr(language, "Benki", "Banks"),
-                    tr(language, "Mitandao ya Simu", "Mobile Money")
+                    tr(language, "Mitandao", "Mobile")
                 ),
                 selectedIndex = kindTab,
                 onSelect = { kindTab = it },
@@ -952,11 +900,7 @@ fun ManualAccountBalanceSheet(
 
             if (selectedProvider.ussdHint.isNotBlank()) {
                 Text(
-                    text = tr(
-                        language,
-                        "Kidokezo cha kuangalia salio (${selectedProvider.displayName}): ${selectedProvider.ussdHint}",
-                        "Quick balance check USSD (${selectedProvider.displayName}): ${selectedProvider.ussdHint}"
-                    ),
+                    text = "USSD: ${selectedProvider.ussdHint}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -966,7 +910,7 @@ fun ManualAccountBalanceSheet(
                 value = balanceText,
                 onValueChange = { balanceText = it },
                 label = {
-                    Text(tr(language, "Salio lililopo ($currency)", "Current balance ($currency)"))
+                    Text(tr(language, "Salio ($currency)", "Balance ($currency)"))
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -981,7 +925,7 @@ fun ManualAccountBalanceSheet(
                 value = accountHint,
                 onValueChange = { accountHint = it.take(16) },
                 label = {
-                    Text(tr(language, "Namba fupi ya akaunti / simu (hiari)", "Last 4 digits / phone hint (optional)"))
+                    Text(tr(language, "Namba fupi (hiari)", "Account hint (optional)"))
                 },
                 singleLine = true,
                 shape = OneUiFieldShape,
@@ -997,7 +941,7 @@ fun ManualAccountBalanceSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = tr(language, "Sawazisha salio na Wallet mara moja", "Sync balance to Wallet immediately"),
+                    text = tr(language, "Sawazisha na Wallet", "Sync to Wallet"),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)

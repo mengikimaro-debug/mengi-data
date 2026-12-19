@@ -92,52 +92,11 @@ fun BillsComparisonOverviewCard(
     val householdPct = (summary.householdShare * 100f).roundToInt().coerceIn(0, 100)
     val personalPct = (100 - householdPct).coerceIn(0, 100)
 
-    val verdictChipText: String
-    val verdictLineText: String
-    val verdictAccent: Color
-    val verdictIcon: ImageVector
-
-    when (summary.higherOverall) {
-        HigherBillCategory.HOUSEHOLD -> {
-            verdictAccent = cherryAccent
-            verdictIcon = Icons.AutoMirrored.Rounded.TrendingUp
-            verdictChipText = tr(language, "Nyumbani juu $householdPct%", "Household $householdPct%")
-            verdictLineText = tr(
-                language,
-                "Bili ya Nyumbani iko juu kwa ${FormatUtils.formatCompactMoney(summary.overallDifference, currency)}",
-                "Household is higher by ${FormatUtils.formatCompactMoney(summary.overallDifference, currency)}"
-            )
-        }
-        HigherBillCategory.PERSONAL -> {
-            verdictAccent = smokeSilver
-            verdictIcon = Icons.AutoMirrored.Rounded.TrendingUp
-            verdictChipText = tr(language, "Binafsi juu $personalPct%", "Personal $personalPct%")
-            verdictLineText = tr(
-                language,
-                "Bili Binafsi iko juu kwa ${FormatUtils.formatCompactMoney(summary.overallDifference, currency)}",
-                "Personal is higher by ${FormatUtils.formatCompactMoney(summary.overallDifference, currency)}"
-            )
-        }
-        HigherBillCategory.EQUAL -> {
-            verdictAccent = Color(0xFFE0E0E8)
-            verdictIcon = Icons.Rounded.SwapHoriz
-            verdictChipText = tr(language, "Ziko sawa", "Equal")
-            verdictLineText = tr(
-                language,
-                "Bili ya Nyumbani na Binafsi ziko sawa",
-                "Household and Personal spending are equal"
-            )
-        }
-        HigherBillCategory.NONE -> {
-            verdictAccent = Color(0xFFE0E0E8)
-            verdictIcon = Icons.Rounded.AutoAwesome
-            verdictChipText = tr(language, "Hakuna bili", "No bills")
-            verdictLineText = tr(
-                language,
-                "Ongeza bili au matumizi kuanza ufuatiliaji",
-                "Add bills or expenses to track"
-            )
-        }
+    val verdictChipText: String = when (summary.higherOverall) {
+        HigherBillCategory.HOUSEHOLD -> tr(language, "Nyumbani juu $householdPct%", "Household $householdPct%")
+        HigherBillCategory.PERSONAL -> tr(language, "Binafsi juu $personalPct%", "Personal $personalPct%")
+        HigherBillCategory.EQUAL -> tr(language, "Ziko sawa", "Equal")
+        HigherBillCategory.NONE -> tr(language, "Hakuna bili", "No bills")
     }
 
     val monthSuffix = if (summary.activeMonthKey.isNotBlank()) {
@@ -185,28 +144,13 @@ fun BillsComparisonOverviewCard(
                         ),
                         color = Color.White
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = verdictIcon,
-                            contentDescription = null,
-                            tint = verdictAccent,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        val insightFull = if (summary.dueNowCount > 0) {
-                            "$verdictLineText · ${tr(language, "${summary.dueNowCount} zinadaiwa", "${summary.dueNowCount} due")}"
-                        } else {
-                            verdictLineText
-                        }
+                    if (summary.dueNowCount > 0) {
                         Text(
-                            text = insightFull,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFE4E0E8),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = tr(language, "${summary.dueNowCount} zinadaiwa", "${summary.dueNowCount} due"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF49AA8),
+                            maxLines = 1
                         )
                     }
                     if (summary.combinedTotal > 0.005) {
@@ -224,7 +168,7 @@ fun BillsComparisonOverviewCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${tr(language, "Zimetoka Wallet", "Paid (Out)")}: ${FormatUtils.formatCompactMoney(summary.paidTotal, currency)}",
+                                    text = "${tr(language, "Zimelipwa", "Paid")}: ${FormatUtils.formatCompactMoney(summary.paidTotal, currency)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFFFFFFFF),
@@ -233,7 +177,7 @@ fun BillsComparisonOverviewCard(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
-                                    text = "${tr(language, "Bado Kulipa", "Unpaid")}: ${FormatUtils.formatCompactMoney(summary.unpaidTotal, currency)}",
+                                    text = "${tr(language, "Bado", "Unpaid")}: ${FormatUtils.formatCompactMoney(summary.unpaidTotal, currency)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (summary.unpaidTotal > 0.005) Color(0xFFF49AA8) else Color(0xFFC8C8D4),

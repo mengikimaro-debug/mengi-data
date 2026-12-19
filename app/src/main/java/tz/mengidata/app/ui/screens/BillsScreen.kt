@@ -286,7 +286,7 @@ fun BillsScreen(
                                 Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(7.dp))
                                 Text(
-                                    text = tr(language, "Hamisha CSV", "Export CSV"),
+                                    text = "CSV",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -313,13 +313,7 @@ fun BillsScreen(
                             val isSelected = monthSummary.monthKey == activeMonthKey
                             val isCurrent = monthSummary.monthKey == currentMonthKey
                             val monthName = FormatUtils.monthYearLabel(monthSummary.monthKey, language)
-                            val pillLabel = buildString {
-                                append(monthName)
-                                if (isCurrent) {
-                                    append(" · ")
-                                    append(tr(language, "Mwezi Huu", "This Month"))
-                                }
-                            }
+                            val pillLabel = monthName
                             val bg = when {
                                 isSelected -> MaterialTheme.colorScheme.primary
                                 billColors.isDark -> Color(0xFF1A1A1F)

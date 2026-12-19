@@ -291,7 +291,7 @@ fun InvoicesScreen(
                                 ) {
                                     HeroDashboardEyebrow(
                                         icon = Icons.Rounded.Description,
-                                        text = tr(language, "ANKARA & UKUSANYAJI", "INVOICES & COLLECTION"),
+                                        text = tr(language, "ANKARA", "INVOICES"),
                                         modifier = Modifier.weight(1f)
                                     )
                                     HeroStatusCapsule(
@@ -344,7 +344,7 @@ fun InvoicesScreen(
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                                 Text(
-                                                    text = tr(language, "Zilizopokelewa", "Collected"),
+                                                    text = tr(language, "Imepokelewa", "Collected"),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = Color(0xFFD8D8E0),
@@ -383,7 +383,7 @@ fun InvoicesScreen(
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                                 Text(
-                                                    text = tr(language, "Salio Linalodaiwa", "Balance Due"),
+                                                    text = tr(language, "Bado", "Due"),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = Color(0xFFD8D8E0),
@@ -417,7 +417,7 @@ fun InvoicesScreen(
                                             verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Text(
-                                                text = tr(language, "Mgawanyo wa Ankara (Labour vs Vifaa)", "Invoice Split (Labour vs Materials)"),
+                                                text = tr(language, "Labour vs Vifaa", "Labour vs Materials"),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color(0xFFFFFFFF)
@@ -441,7 +441,7 @@ fun InvoicesScreen(
                                                             modifier = Modifier.size(14.dp)
                                                         )
                                                         Text(
-                                                            text = tr(language, "Labour (Pesa Yangu)", "Labour (My Earnings)"),
+                                                            text = "Labour",
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.Bold,
                                                             color = Color(0xFFFFFFFF)
@@ -454,11 +454,7 @@ fun InvoicesScreen(
                                                         color = Color(0xFFFFFFFF)
                                                     )
                                                     Text(
-                                                        text = tr(
-                                                            language,
-                                                            "Wallet: ${FormatUtils.formatCompactMoney(totalLabourCollected, currency)}",
-                                                            "Wallet: ${FormatUtils.formatCompactMoney(totalLabourCollected, currency)}"
-                                                        ),
+                                                        text = "Wallet: ${FormatUtils.formatCompactMoney(totalLabourCollected, currency)}",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = Color(0xFFD8D8E0)
@@ -480,7 +476,7 @@ fun InvoicesScreen(
                                                             modifier = Modifier.size(14.dp)
                                                         )
                                                         Text(
-                                                            text = tr(language, "Vifaa (Materials)", "Materials Cost"),
+                                                            text = tr(language, "Vifaa", "Materials"),
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.Bold,
                                                             color = Color(0xFFD8D8E0)
@@ -491,12 +487,6 @@ fun InvoicesScreen(
                                                         style = MaterialTheme.typography.titleSmall,
                                                         fontWeight = FontWeight.ExtraBold,
                                                         color = Color(0xFFFFFFFF)
-                                                    )
-                                                    Text(
-                                                        text = tr(language, "Siyo pesa yangu", "Project supplies"),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = Color(0xFFC8C8D2)
                                                     )
                                                 }
                                             }
@@ -537,11 +527,7 @@ fun InvoicesScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = tr(
-                                        language,
-                                        "Documents/Mengidata/Ankara · ${savedPublicPdfs.size} faili za PDF",
-                                        "Documents/Mengidata/Ankara · ${savedPublicPdfs.size} PDF files"
-                                    ),
+                                    text = "${savedPublicPdfs.size} PDF",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -560,7 +546,7 @@ fun InvoicesScreen(
                             Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
                             Text(
-                                text = tr(language, "PDF Zilizohifadhiwa (${savedPublicPdfs.size})", "Saved PDFs (${savedPublicPdfs.size})"),
+                                text = tr(language, "Fungua PDF", "Open PDFs"),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -574,7 +560,7 @@ fun InvoicesScreen(
                     ModernSearchBar(
                         value = search,
                         onValueChange = { search = it },
-                        placeholder = tr(language, "Tafuta mteja au namba ya ankara...", "Search customer or invoice #..."),
+                        placeholder = tr(language, "Tafuta ankara...", "Search invoices..."),
                         inputTestTag = "invoices_search_input",
                         clearContentDescription = tr(language, "Futa utafutaji", "Clear search"),
                         matchCount = filtered.size
@@ -587,7 +573,7 @@ fun InvoicesScreen(
                             "all" to "${tr(language, "Zote", "All")} (${invoices.size})",
                             "due" to "${tr(language, "Zinadaiwa", "Due")} ($dueCount)",
                             "overdue" to "${tr(language, "Zimechelewa", "Overdue")} ($overdueCount)",
-                            "paid" to "${tr(language, "Nyaraka · Zimelipwa", "Docs · Paid")} ($paidCount)",
+                            "paid" to "${tr(language, "Zimelipwa", "Paid")} ($paidCount)",
                             "draft" to "${tr(language, "Rasimu", "Draft")} ($draftCount)"
                         ).forEach { (key, label) ->
                             val selected = filter == key

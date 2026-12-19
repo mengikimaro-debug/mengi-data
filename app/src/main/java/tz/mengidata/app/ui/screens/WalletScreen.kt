@@ -264,15 +264,9 @@ fun WalletScreen(
                                     HeroDashboardEyebrow(
                                         icon = Icons.Rounded.AccountBalanceWallet,
                                         text = if (activeChannelBal != null) {
-                                            tr(
-                                                language,
-                                                "SALIO LA ${FormatUtils.localizedMethod(activeChannelBal.channelKey, language).uppercase()}",
-                                                "${FormatUtils.localizedMethod(activeChannelBal.channelKey, language).uppercase()} BALANCE"
-                                            )
-                                        } else if (selectedPeriod == PeriodFilter.ALL) {
-                                            tr(language, "SALIO LA WALLET (JUMLA YOTE)", "SYSTEM WALLET (ALL TIME)")
+                                            FormatUtils.localizedMethod(activeChannelBal.channelKey, language).uppercase()
                                         } else {
-                                            tr(language, "SALIO LA WALLET · MWEZI HURU", "WALLET BALANCE · INDEPENDENT MONTH")
+                                            tr(language, "WALLET", "WALLET")
                                         },
                                         modifier = Modifier.weight(1f)
                                     )
@@ -329,11 +323,7 @@ fun WalletScreen(
                                         icon = Icons.Rounded.ArrowDownward,
                                         iconTint = Color(0xFF7FD9B3),
                                         iconBg = Color(0xFF112920),
-                                        label = if (activeChannelBal != null) {
-                                            tr(language, "Zilizoingia Yote", "Total In")
-                                        } else {
-                                            tr(language, "Kiliingia Halisi", "Real Money In")
-                                        },
+                                        label = tr(language, "Kuingia", "Money In"),
                                         amount = heroInAmount,
                                         todayAmount = if (activeChannelBal != null) {
                                             activeChannelBal.todayIn
@@ -367,11 +357,7 @@ fun WalletScreen(
                                         icon = Icons.Rounded.ArrowUpward,
                                         iconTint = Color(0xFFFF96A8),
                                         iconBg = Color(0xFF34141D),
-                                        label = if (activeChannelBal != null) {
-                                            tr(language, "Zilizotoka Yote", "Total Out")
-                                        } else {
-                                            tr(language, "Kilichotoka Halisi", "Real Money Out")
-                                        },
+                                        label = tr(language, "Kutoka", "Money Out"),
                                         amount = heroOutAmount,
                                         todayAmount = if (activeChannelBal != null) {
                                             activeChannelBal.todayOut
@@ -424,12 +410,12 @@ fun WalletScreen(
                                         } else {
                                             if (!isAllTimeView) {
                                                 add(
-                                                    tr(language, "Baki la Kipindi (In − Out): ", "Period Net (In − Out): ") +
+                                                    tr(language, "Baki: ", "Net: ") +
                                                         FormatUtils.formatCompactMoney(snapshot.periodRealNet, currency)
                                                 )
                                             } else {
                                                 add(
-                                                    tr(language, "Baki Halisi (In − Out): ", "Real Net (In − Out): ") +
+                                                    tr(language, "Baki: ", "Net: ") +
                                                         FormatUtils.formatCompactMoney(snapshot.realNetOperatingBalance, currency)
                                                 )
                                             }
@@ -553,11 +539,11 @@ fun WalletScreen(
                                         text = if (unpaidHouseholdBills.isNotEmpty()) {
                                             tr(
                                                 language,
-                                                "Toa kwa Household Bill (${unpaidHouseholdBills.size} zinasubiri)",
-                                                "Pay Household Bill (${unpaidHouseholdBills.size} due)"
+                                                "Lipa Nyumbani (${unpaidHouseholdBills.size})",
+                                                "Pay Household (${unpaidHouseholdBills.size})"
                                             )
                                         } else {
-                                            tr(language, "Toa kwa Household Bill (Bili ya Nyumbani)", "Withdraw for Household Bill")
+                                            tr(language, "Lipa Bili ya Nyumbani", "Pay Household Bill")
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -581,30 +567,15 @@ fun WalletScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = tr(language, "Uhalisia Kamili wa Wallet", "Complete Wallet Audit"),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = tr(
-                                            language,
-                                            "Inasoma kila shillingi inayoingia na kutoka kwenye mfumo mzima",
-                                            "Reads every inflow, outflow & obligation across the entire system"
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = tr(language, "Muhtasari wa Wallet", "Wallet Summary"),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 StatusPill(
-                                    text = tr(language, "100% Sawa", "100% Synced"),
+                                    text = tr(language, "Sawa", "Synced"),
                                     containerColor = colors.incomeSoft,
                                     contentColor = colors.income
                                 )
@@ -622,25 +593,25 @@ fun WalletScreen(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     WalletAuditLine(
-                                        label = tr(language, "Zote Zilizoingia (Mapato + Akiba + Sync)", "All Cash In (Income + Savings + Sync)"),
+                                        label = tr(language, "Zilizoingia", "Total In"),
                                         amountText = if (privacyMaskEnabled) "••••" else "+" + FormatUtils.formatMoney(snapshot.allCashIn, currency),
                                         amountColor = colors.income
                                     )
                                     WalletAuditLine(
-                                        label = tr(language, "Zote Zilizotoka (Matumizi + Bili + Akiba + Sync)", "All Cash Out (Expenses + Bills + Savings + Sync)"),
+                                        label = tr(language, "Zilizotoka", "Total Out"),
                                         amountText = if (privacyMaskEnabled) "••••" else "-" + FormatUtils.formatMoney(snapshot.allCashOut, currency),
                                         amountColor = colors.expense
                                     )
                                     if (kotlin.math.abs(snapshot.dependsBalance) > 0.005) {
                                         WalletAuditLine(
-                                            label = tr(language, "Zilizowekwa Depends (Hifadhi Binafsi)", "Held in Depends (Personal Reserve)"),
+                                            label = "Depends",
                                             amountText = if (privacyMaskEnabled) "••••" else "-" + FormatUtils.formatMoney(snapshot.dependsBalance, currency),
                                             amountColor = colors.warning
                                         )
                                     }
                                     HorizontalDivider(color = colors.cardBorder)
                                     WalletAuditLine(
-                                        label = tr(language, "Salio Halisi la Wallet (= Jumla ya Akaunti)", "Verified Wallet Balance (= Sum of Accounts)"),
+                                        label = tr(language, "Salio la Wallet", "Wallet Balance"),
                                         amountText = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(snapshot.totalBalance, currency),
                                         amountColor = if (snapshot.totalBalance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
                                         bold = true
@@ -661,17 +632,17 @@ fun WalletScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         WalletSystemAwarenessTile(
-                                            label = tr(language, "Ankara Zinazodaiwa", "Unpaid Invoices"),
+                                            label = tr(language, "Ankara", "Invoices"),
                                             value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(snapshot.invoiceReceivablesTotal, currency),
-                                            sub = if (snapshot.unpaidInvoicesCount > 0) "${snapshot.unpaidInvoicesCount} ${tr(language, "ankara", "inv")}" else tr(language, "Safi", "Clear"),
+                                            sub = if (snapshot.unpaidInvoicesCount > 0) "${snapshot.unpaidInvoicesCount} ${tr(language, "wazi", "open")}" else tr(language, "Safi", "Clear"),
                                             accent = colors.income,
                                             onClick = onOpenInvoices,
                                             modifier = Modifier.weight(1f)
                                         )
                                         WalletSystemAwarenessTile(
-                                            label = tr(language, "Bili Zisizolipwa", "Unpaid Bills"),
+                                            label = tr(language, "Bili", "Bills"),
                                             value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(snapshot.unpaidBillsTotal, currency),
-                                            sub = if (snapshot.unpaidBillsCount > 0) "${snapshot.unpaidBillsCount} ${tr(language, "bili", "due")}" else tr(language, "Safi", "Clear"),
+                                            sub = if (snapshot.unpaidBillsCount > 0) "${snapshot.unpaidBillsCount} ${tr(language, "bado", "due")}" else tr(language, "Safi", "Clear"),
                                             accent = colors.expense,
                                             onClick = onOpenBills,
                                             modifier = Modifier.weight(1f)
@@ -682,7 +653,7 @@ fun WalletScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         WalletSystemAwarenessTile(
-                                            label = tr(language, "Inayosubiri (+/−)", "Pending (+/−)"),
+                                            label = tr(language, "Zinazosubiri", "Pending"),
                                             value = if (privacyMaskEnabled) "••••" else {
                                                 "+${FormatUtils.formatCompactMoney(snapshot.pendingReceivablesTotal, currency)} / -${FormatUtils.formatCompactMoney(snapshot.pendingPayablesTotal, currency)}"
                                             },
@@ -692,9 +663,9 @@ fun WalletScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                         WalletSystemAwarenessTile(
-                                            label = tr(language, "Akiba (Vault)", "Savings Vault"),
+                                            label = tr(language, "Akiba", "Savings"),
                                             value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(snapshot.savingsVaultTotal, currency),
-                                            sub = "${tr(language, "Jumla Mali", "Net Worth")}: ${if (privacyMaskEnabled) "•••" else FormatUtils.formatCompactMoney(snapshot.combinedNetWorth, currency)}",
+                                            sub = "${tr(language, "Mali", "Net")}: ${if (privacyMaskEnabled) "•••" else FormatUtils.formatCompactMoney(snapshot.combinedNetWorth, currency)}",
                                             accent = MaterialTheme.colorScheme.primary,
                                             onClick = onOpenSavings,
                                             modifier = Modifier.weight(1f)
@@ -739,21 +710,12 @@ fun WalletScreen(
                                             )
                                         }
                                     }
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = tr(language, "Depends", "Depends"),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = tr(language, "Inasubiri Matumizi Binafsi", "Awaiting Personal Spending"),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = "Depends",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                                 StatusPill(
                                     text = if (snapshot.dependsBalance > 0.005) {
@@ -798,7 +760,7 @@ fun WalletScreen(
                                             verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
                                             Text(
-                                                text = tr(language, "Jumla Iliyowekwa", "Total Allocated"),
+                                                text = tr(language, "Iliyowekwa", "Allocated"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -1133,9 +1095,9 @@ fun WalletScreen(
                                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                                     Text(
                                         text = if (sourceTabIndex == 0) {
-                                            tr(language, "Mapato Halisi", "Real Money In")
+                                            tr(language, "Kuingia", "Money In")
                                         } else {
-                                            tr(language, "Matumizi Halisi", "Real Money Out")
+                                            tr(language, "Kutoka", "Money Out")
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
@@ -1163,9 +1125,9 @@ fun WalletScreen(
                                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                                     Text(
                                         text = if (sourceTabIndex == 0) {
-                                            tr(language, "Toa Akiba (Ndani)", "From Savings")
+                                            tr(language, "Toa Akiba", "From Savings")
                                         } else {
-                                            tr(language, "Weka Akiba (Hifadhi)", "To Savings")
+                                            tr(language, "Weka Akiba", "To Savings")
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
@@ -1297,8 +1259,8 @@ fun WalletScreen(
                 item(key = "wallet_empty") {
                     EmptyStateCard(
                         icon = Icons.Rounded.AccountBalanceWallet,
-                        title = tr(language, "Hakuna miamala ya wallet", "No wallet activity"),
-                        subtitle = tr(language, "Pesa zote zinazoingia na kutoka kwenye mfumo zitaonekana hapa.", "All inflows and outflows across the system appear here.")
+                        title = tr(language, "Hakuna miamala", "No activity"),
+                        subtitle = ""
                     )
                 }
             } else {
@@ -1450,25 +1412,24 @@ fun WalletScreen(
         }
         val formattedAmt = FormatUtils.formatMoney(txn.amount, currency)
         val dialogTitle = when {
-            isTransfer && involvesCash -> tr(language, "Futa na Rudisha Pesa Wallet?", "Delete & Return to Wallet?")
-            isTransfer -> tr(language, "Batilisha na Rudisha Pesa?", "Reverse & Return Funds?")
-            else -> tr(language, "Futa muamala wa Wallet?", "Delete wallet entry?")
+            isTransfer -> tr(language, "Batilisha Uhamisho?", "Reverse Transfer?")
+            else -> tr(language, "Futa Muamala?", "Delete Entry?")
         }
         val dialogMessage = when {
             isTransfer && involvesCash -> tr(
                 language,
-                "Kiasi cha $formattedAmt kitarudishwa moja kwa moja kwenye ${FormatUtils.localizedMethod(sourceChannel, language)} na kuondolewa kwenye Cash (Taslimu) pamoja na makato yoyote ya kutoa.",
-                "$formattedAmt will be returned directly to ${FormatUtils.localizedMethod(sourceChannel, language)} and removed from Cash (Taslimu) along with any linked withdrawal fee."
+                "$formattedAmt itarudishwa ${FormatUtils.localizedMethod(sourceChannel, language)}.",
+                "$formattedAmt will return to ${FormatUtils.localizedMethod(sourceChannel, language)}."
             )
             isTransfer -> tr(
                 language,
-                "Uhamisho huu wa $formattedAmt utafutwa na pesa itarudishwa kwenye akaunti yake ya awali pamoja na makato yoyote.",
-                "This transfer of $formattedAmt will be reversed and funds returned to the original account along with any linked fee."
+                "Batilisha uhamisho wa $formattedAmt?",
+                "Reverse transfer of $formattedAmt?"
             )
             else -> tr(
                 language,
-                "Muamala huu wa $formattedAmt utafutwa na salio la Wallet litasasishwa kiotomatiki.",
-                "This entry of $formattedAmt will be deleted and your Wallet balance will update automatically."
+                "Futa muamala wa $formattedAmt?",
+                "Delete entry of $formattedAmt?"
             )
         }
         ConfirmActionDialog(

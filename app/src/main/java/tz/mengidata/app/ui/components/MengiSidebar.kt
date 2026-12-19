@@ -284,7 +284,7 @@ fun MengiSidebarSheet(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = tr(language, "SALIO LA WALLET (MFUMO)", "SYSTEM WALLET BALANCE"),
+                                text = "WALLET",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -430,7 +430,7 @@ fun MengiSidebarSheet(
                 NavigationDrawerItem(
                     label = {
                         Text(
-                            text = tr(language, "Makato ya Mitandao & Benki", "Network & Bank Fees"),
+                            text = tr(language, "Makato", "Fees"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (isNetworkFeesSelected) FontWeight.Bold else FontWeight.SemiBold,
                             maxLines = 1,
@@ -642,7 +642,7 @@ fun MengiSidebarSheet(
                 NavigationDrawerItem(
                     label = {
                         Text(
-                            text = tr(language, "Uchambuzi wa Kiotomatiki", "Auto-Accounting"),
+                            text = tr(language, "Uchambuzi", "Auto-Accounting"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
@@ -720,7 +720,7 @@ fun MengiSidebarSheet(
                 NavigationDrawerItem(
                     label = {
                         Text(
-                            text = tr(language, "Taarifa za Biashara & Ankara", "Business & Invoices"),
+                            text = tr(language, "Biashara", "Business"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,

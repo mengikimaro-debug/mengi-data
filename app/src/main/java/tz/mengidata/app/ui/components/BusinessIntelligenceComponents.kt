@@ -182,63 +182,37 @@ fun BusinessHealthScoreCard(
     val gradeTone: HealthTone
     val gradeIcon: ImageVector
     val verdictHeadline: String
-    val verdictDetail: String
     val activeZoneIndex: Int
 
     if (isEmptyLedger) {
         gradeTone = healthBlueTone(isDark)
         gradeIcon = Icons.Rounded.AutoAwesome
-        verdictHeadline = tr(language, "Tayari kuanza kupima", "Ready to measure")
-        verdictDetail = tr(
-            language,
-            "Ongeza muamala wako wa kwanza ili kuona afya halisi ya biashara yako.",
-            "Record your first entry to unlock your live business health score."
-        )
+        verdictHeadline = tr(language, "Tayari kuanza", "Ready")
         activeZoneIndex = -1
     } else {
         when (report.grade) {
             HealthGrade.EXCELLENT -> {
                 gradeTone = healthEmeraldTone(isDark)
                 gradeIcon = Icons.Rounded.Verified
-                verdictHeadline = tr(language, "Biashara iko imara sana!", "Business is thriving!")
-                verdictDetail = tr(
-                    language,
-                    "Faida, akiba na mzunguko wa fedha viko katika kiwango bora.",
-                    "Profit margin, cash reserve, and flow are in great shape."
-                )
+                verdictHeadline = tr(language, "Imara sana", "Thriving")
                 activeZoneIndex = 3
             }
             HealthGrade.GOOD -> {
                 gradeTone = healthBlueTone(isDark)
                 gradeIcon = Icons.Rounded.ThumbUp
-                verdictHeadline = tr(language, "Biashara inaenda vizuri", "Business is healthy")
-                verdictDetail = tr(
-                    language,
-                    "Mwenendo ni mzuri — endelea kudhibiti matumizi na ukusanyaji.",
-                    "Steady performance — keep tracking expenses and collections."
-                )
+                verdictHeadline = tr(language, "Inaenda vizuri", "Healthy")
                 activeZoneIndex = 2
             }
             HealthGrade.CAUTION -> {
                 gradeTone = healthAmberTone(isDark)
                 gradeIcon = Icons.Rounded.WarningAmber
-                verdictHeadline = tr(language, "Inahitaji uangalizi", "Needs close watch")
-                verdictDetail = tr(
-                    language,
-                    "Punguza matumizi yasiyo ya lazima na fuatilia bili au madai.",
-                    "Tighten spending and stay ahead of bills or overdue invoices."
-                )
+                verdictHeadline = tr(language, "Angalizo", "Caution")
                 activeZoneIndex = 1
             }
             HealthGrade.CRITICAL -> {
                 gradeTone = healthCrimsonTone(isDark)
                 gradeIcon = Icons.Rounded.ErrorOutline
-                verdictHeadline = tr(language, "Chukua hatua sasa", "Action needed now")
-                verdictDetail = tr(
-                    language,
-                    "Matumizi au bili zimelemea mapato — kagua ushauri hapa chini.",
-                    "Outflows or overdue items are pressuring cash — review tips below."
-                )
+                verdictHeadline = tr(language, "Chukua hatua", "Action needed")
                 activeZoneIndex = 0
             }
         }
@@ -276,27 +250,17 @@ fun BusinessHealthScoreCard(
                         )
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = tr(language, "Afya ya Biashara", "Business Health"),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
-                            lineHeight = 21.sp
-                        ),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = tr(language, "Tathmini ya moja kwa moja", "Live financial pulse"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = tr(language, "Afya ya Biashara", "Business Health"),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 17.sp,
+                        lineHeight = 21.sp
+                    ),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             Spacer(Modifier.width(8.dp))
@@ -455,42 +419,27 @@ fun BusinessHealthScoreCard(
                         }
                     }
 
-                    // Instant Plain-Language Verdict
-                    Column(
+                    // Concise Verdict Headline
+                    Row(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = gradeIcon,
-                                contentDescription = null,
-                                tint = gradeTone.accentInk,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = verdictHeadline,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 16.sp,
-                                    lineHeight = 20.sp
-                                ),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Icon(
+                            imageVector = gradeIcon,
+                            contentDescription = null,
+                            tint = gradeTone.accentInk,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Text(
-                            text = verdictDetail,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp
+                            text = verdictHeadline,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 17.sp,
+                                lineHeight = 21.sp
                             ),
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -654,8 +603,8 @@ fun BusinessHealthScoreCard(
                     HealthAlertChip(
                         text = tr(
                             language,
-                            "Bili zilizochelewa: ${report.overdueBillsCount}",
-                            "Overdue bills: ${report.overdueBillsCount}"
+                            "Bili: ${report.overdueBillsCount}",
+                            "Bills: ${report.overdueBillsCount}"
                         ),
                         tone = healthCrimsonTone(isDark)
                     )
@@ -664,8 +613,8 @@ fun BusinessHealthScoreCard(
                     HealthAlertChip(
                         text = tr(
                             language,
-                            "Ankara zilizochelewa: ${report.overdueInvoicesCount}",
-                            "Overdue invoices: ${report.overdueInvoicesCount}"
+                            "Ankara: ${report.overdueInvoicesCount}",
+                            "Invoices: ${report.overdueInvoicesCount}"
                         ),
                         tone = healthAmberTone(isDark)
                     )
@@ -674,8 +623,8 @@ fun BusinessHealthScoreCard(
                     HealthAlertChip(
                         text = tr(
                             language,
-                            "Bajeti zilizozidi: ${report.budgetAlertsCount}",
-                            "Over budget: ${report.budgetAlertsCount}"
+                            "Bajeti: ${report.budgetAlertsCount}",
+                            "Budget: ${report.budgetAlertsCount}"
                         ),
                         tone = healthAmberTone(isDark)
                     )
@@ -692,7 +641,7 @@ fun BusinessHealthScoreCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = tr(language, "Ushauri wa Haraka", "Actionable Insights"),
+                    text = tr(language, "Ushauri", "Insights"),
                     style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp),
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -749,9 +698,9 @@ fun BusinessHealthScoreCard(
                     ) {
                         Text(
                             text = if (insightsExpanded) {
-                                tr(language, "Funga ushauri", "Show less")
+                                tr(language, "Funga", "Less")
                             } else {
-                                tr(language, "Onyesha ushauri zaidi (+$hiddenCount)", "Show $hiddenCount more insights")
+                                tr(language, "+$hiddenCount zaidi", "+$hiddenCount more")
                             },
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold

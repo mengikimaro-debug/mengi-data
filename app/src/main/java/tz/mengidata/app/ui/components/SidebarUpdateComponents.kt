@@ -477,11 +477,7 @@ fun UpdateScreen(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
                                 Text(
-                                    text = tr(
-                                        language,
-                                        "Toleo v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                                        "Version v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
-                                    ),
+                                    text = "v${BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -539,8 +535,8 @@ fun UpdateScreen(
                             }
                             is UpdateUiState.ReadyToInstall -> tr(
                                 language,
-                                "APK imepakuliwa na kuthibitishwa saini yake. Data zako zote ziko salama.",
-                                "APK downloaded and signature-verified. All your data is safely backed up."
+                                "APK iko tayari.",
+                                "APK ready."
                             )
                             is UpdateUiState.Downloading -> {
                                 val done = formatCompactSize(updateState.downloadedBytes)
@@ -549,8 +545,8 @@ fun UpdateScreen(
                             }
                             is UpdateUiState.Installing -> tr(
                                 language,
-                                "Bonyeza 'Install / Update' kwenye dirisha la Android. Kama halijatokea, bonyeza kitufe hapa chini.",
-                                "Tap 'Install / Update' on the Android prompt. If it didn't appear, tap below."
+                                "Bonyeza 'Install' kukamilisha.",
+                                "Tap 'Install' to finish."
                             )
                             is UpdateUiState.PermissionRequired -> tr(
                                 language,
@@ -611,8 +607,8 @@ fun UpdateScreen(
                                         Text(
                                             text = tr(
                                                 language,
-                                                "Pakua na Sakinisha Sasa",
-                                                "Download and Install Now"
+                                                "Pakua & Sakinisha",
+                                                "Download & Install"
                                             ),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold
@@ -642,8 +638,8 @@ fun UpdateScreen(
                                         Text(
                                             text = tr(
                                                 language,
-                                                "Sakinisha Sasa (Imepakuliwa)",
-                                                "Install Now (Downloaded)"
+                                                "Sakinisha Sasa",
+                                                "Install Now"
                                             ),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold

@@ -236,11 +236,7 @@ fun DashboardScreen(
                                 ) {
                                     HeroDashboardEyebrow(
                                         icon = Icons.Rounded.AccountBalanceWallet,
-                                        text = if (isAllTimeView) {
-                                            tr(language, "SALIO LA WALLET (JUMLA YOTE)", "SYSTEM WALLET (ALL TIME)")
-                                        } else {
-                                            tr(language, "SALIO LA WALLET · MWEZI HURU", "WALLET BALANCE · INDEPENDENT MONTH")
-                                        },
+                                        text = tr(language, "WALLET", "WALLET"),
                                         modifier = Modifier.weight(1f)
                                     )
                                     HeroStatusCapsule(
@@ -271,12 +267,12 @@ fun DashboardScreen(
                                         val reconciliationParts = buildList {
                                             if (!isAllTimeView) {
                                                 add(
-                                                    tr(language, "Baki la Kipindi (In − Out): ", "Period Net (In − Out): ") +
+                                                    tr(language, "Baki: ", "Net: ") +
                                                         FormatUtils.formatCompactMoney(metrics.periodRealNet, currency)
                                                 )
                                             } else if (walletSnapshot.realMoneyIn > 0.005 || walletSnapshot.realMoneyOut > 0.005) {
                                                 add(
-                                                    tr(language, "Baki Halisi (In − Out): ", "Real Net (In − Out): ") +
+                                                    tr(language, "Baki: ", "Net: ") +
                                                         FormatUtils.formatCompactMoney(walletSnapshot.realNetOperatingBalance, currency)
                                                 )
                                             }
@@ -429,7 +425,7 @@ fun DashboardScreen(
                                         iconBg = Color(0xFF112920),
                                         containerColor = colors.heroTileBg,
                                         borderColor = colors.heroTileBorder,
-                                        label = tr(language, "Kiliingia Halisi", "Real Money In"),
+                                        label = tr(language, "Kuingia", "Money In"),
                                         amount = metrics.periodOperatingIncome,
                                         currency = currency,
                                         masked = privacyMaskEnabled,
@@ -445,7 +441,7 @@ fun DashboardScreen(
                                         iconBg = Color(0xFF34141D),
                                         containerColor = colors.heroTileBg,
                                         borderColor = colors.heroTileBorder,
-                                        label = tr(language, "Kimetumika Halisi", "Real Money Out"),
+                                        label = tr(language, "Kutoka", "Money Out"),
                                         amount = metrics.periodRealOutflow,
                                         currency = currency,
                                         masked = privacyMaskEnabled,
@@ -698,8 +694,7 @@ fun DashboardScreen(
                                         text = if (privacyMaskEnabled) {
                                             "••••••"
                                         } else {
-                                            val baseFlow = "+${FormatUtils.formatCompactMoney(walletSnapshot.realMoneyIn, currency)}  ·  -${FormatUtils.formatCompactMoney(walletSnapshot.realMoneyOut, currency)}"
-                                            "$baseFlow  ·  ${tr(language, "Halisi", "Real Net")}: ${FormatUtils.formatCompactMoney(walletSnapshot.realNetOperatingBalance, currency)}"
+                                            "+${FormatUtils.formatCompactMoney(walletSnapshot.realMoneyIn, currency)}  ·  -${FormatUtils.formatCompactMoney(walletSnapshot.realMoneyOut, currency)}"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -874,7 +869,7 @@ fun DashboardScreen(
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Text(
-                                            text = tr(language, "Malipo Yanayosubiri Kulipa", "Pending Outgoing Payments"),
+                                            text = tr(language, "Yanayosubiri", "Pending"),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -902,7 +897,7 @@ fun DashboardScreen(
                                     ) {
                                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                                             Text(
-                                                text = tr(language, "Bado Kulipa", "Remaining Out"),
+                                                text = tr(language, "Bado", "Remaining"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = colors.expense
@@ -924,7 +919,7 @@ fun DashboardScreen(
                                     ) {
                                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                                             Text(
-                                                text = tr(language, "Umelipa Tayari", "Paid So Far"),
+                                                text = tr(language, "Imelipwa", "Paid"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant

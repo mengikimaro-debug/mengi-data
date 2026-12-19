@@ -230,7 +230,7 @@ fun HubScreen(
                         ) {
                             Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text(tr(language, "Akiba CSV", "Savings CSV"), maxLines = 1)
+                            Text("CSV", maxLines = 1)
                         }
                     }
                 )
@@ -245,9 +245,9 @@ fun HubScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(
-                            "this_month" to tr(language, "Mwezi Huu ($currentMonthLabel)", "This Month ($currentMonthLabel)"),
-                            "past_months" to tr(language, "Miezi Iliyopita", "Previous Months"),
-                            "all" to tr(language, "Jumla Yote", "All Time")
+                            "this_month" to currentMonthLabel,
+                            "past_months" to tr(language, "Miezi Iliyopita", "Past Months"),
+                            "all" to tr(language, "Zote", "All")
                         ).forEach { (mode, label) ->
                             val selected = periodMode == mode
                             Surface(
@@ -553,8 +553,8 @@ fun HubScreen(
                     Text(
                         text = tr(
                             language,
-                            "Kwenye akiba, rekodi za nyuma (${summary.recordCount}) za \"${goal.title}\" lazima zibaki hadi lengo la ${FormatUtils.formatMoney(goal.targetAmount, currency)} litakapokamilika. Bado ${FormatUtils.formatMoney(summary.remainingAmount, currency)}.",
-                            "Past savings records (${summary.recordCount}) for \"${goal.title}\" must remain until the goal target of ${FormatUtils.formatMoney(goal.targetAmount, currency)} is completed. ${FormatUtils.formatMoney(summary.remainingAmount, currency)} remaining."
+                            "\"${goal.title}\" bado ${FormatUtils.formatMoney(summary.remainingAmount, currency)} kukamilika.",
+                            "\"${goal.title}\" still needs ${FormatUtils.formatMoney(summary.remainingAmount, currency)}."
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -595,8 +595,8 @@ fun HubScreen(
 
     deleteGoalId?.let { id ->
         ConfirmActionDialog(
-            title = tr(language, "Futa lengo la akiba?", "Delete savings goal?"),
-            message = tr(language, "Lengo hili limekamilika au halina rekodi; litahamishiwa kwenye Kikapu cha Urejeshaji.", "This completed or empty savings goal will be moved to the Recovery Vault."),
+            title = tr(language, "Futa lengo?", "Delete goal?"),
+            message = tr(language, "Litahamishiwa kwenye Kikapu cha Urejeshaji.", "Moves to Recovery Vault."),
             confirmLabel = tr(language, "Futa", "Delete"),
             cancelLabel = tr(language, "Ghairi", "Cancel"),
             isDanger = true,
@@ -640,9 +640,9 @@ private fun OneUiSavingsVaultSummaryCard(
         else -> totalSaved
     }
     val eyebrowText = when (periodMode) {
-        "this_month" -> tr(language, "AKIBA YA MWEZI HUU · ${currentMonthLabel.uppercase()}", "THIS MONTH SAVINGS · ${currentMonthLabel.uppercase()}")
-        "past_months" -> tr(language, "AKIBA YA ${selectedPastLabel.uppercase()}", "SAVINGS · ${selectedPastLabel.uppercase()}")
-        else -> tr(language, "JUMLA YA AKIBA YOTE", "TOTAL VAULT SAVINGS")
+        "this_month" -> tr(language, "AKIBA · ${currentMonthLabel.uppercase()}", "SAVINGS · ${currentMonthLabel.uppercase()}")
+        "past_months" -> tr(language, "AKIBA · ${selectedPastLabel.uppercase()}", "SAVINGS · ${selectedPastLabel.uppercase()}")
+        else -> tr(language, "AKIBA YOTE", "ALL SAVINGS")
     }
     val formattedTarget = remember(totalTarget, currency) {
         FormatUtils.formatCompactMoney(totalTarget, currency)
@@ -707,7 +707,7 @@ private fun OneUiSavingsVaultSummaryCard(
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Text(
-                            text = tr(language, "Mwezi Huu ($currentMonthLabel)", "This Month ($currentMonthLabel)"),
+                            text = currentMonthLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFFD8D8E0),

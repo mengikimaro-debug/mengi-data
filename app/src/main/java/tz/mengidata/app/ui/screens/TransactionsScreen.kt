@@ -633,11 +633,7 @@ fun TransactionsScreen(
                         ModernSearchBar(
                             value = pendingSearch,
                             onValueChange = { pendingSearch = it },
-                            placeholder = tr(
-                                language,
-                                "Tafuta jina, simu, eneo au maelezo...",
-                                "Search name, phone, location or details..."
-                            ),
+                            placeholder = tr(language, "Tafuta...", "Search..."),
                             inputTestTag = "pending_txns_search_input",
                             clearContentDescription = tr(language, "Futa utafutaji", "Clear search"),
                             matchCount = filteredPending.size
@@ -836,11 +832,11 @@ fun TransactionsScreen(
                     val isIncomeOnlyMode = typeFilter == "income"
 
                     val heroTitle = when {
-                        isTransferMode -> tr(language, "UHAMISHO & MAREKEBISHO", "TRANSFERS & BALANCE SYNC")
-                        isSavingsMode -> tr(language, "MZUNGUKO WA AKIBA (Weka − Toa)", "SAVINGS NET MOVEMENT")
-                        isOutOnlyMode -> tr(language, "KIASI HALISI KILICHOTOKA", "REAL MONEY OUT")
-                        isIncomeOnlyMode -> tr(language, "KIASI HALISI KILICHOINGIA", "REAL MONEY IN")
-                        else -> tr(language, "BAKI HALISI (KUINGIA − KUTOKA)", "REAL NET (IN − OUT)")
+                        isTransferMode -> tr(language, "UHAMISHO", "TRANSFERS")
+                        isSavingsMode -> tr(language, "AKIBA", "SAVINGS")
+                        isOutOnlyMode -> tr(language, "KUTOKA", "MONEY OUT")
+                        isIncomeOnlyMode -> tr(language, "KUINGIA", "MONEY IN")
+                        else -> tr(language, "BAKI HALISI", "NET BALANCE")
                     }
                     val heroAmount = when {
                         isTransferMode -> transferVol
@@ -947,7 +943,7 @@ fun TransactionsScreen(
                                             LedgerHeroStatTile(
                                                 icon = Icons.Rounded.ArrowDownward,
                                                 iconTint = Color(0xFF7FD9B3),
-                                                label = tr(language, "Kiliingia Halisi", "Real Money In"),
+                                                label = tr(language, "Kuingia", "Money In"),
                                                 value = "+" + FormatUtils.formatMoney(realIn, currency),
                                                 valueColor = Color(0xFFFFFFFF),
                                                 subtitle = if (savingsIn > 0.005) {
@@ -958,7 +954,7 @@ fun TransactionsScreen(
                                             LedgerHeroStatTile(
                                                 icon = Icons.Rounded.ArrowUpward,
                                                 iconTint = Color(0xFFF49AA8),
-                                                label = tr(language, "Kilichotoka Halisi", "Real Money Out"),
+                                                label = tr(language, "Kutoka", "Money Out"),
                                                 value = "-" + FormatUtils.formatMoney(realOut, currency),
                                                 valueColor = Color(0xFFFFFFFF),
                                                 subtitle = if (savingsOut > 0.005) {
@@ -1096,7 +1092,7 @@ fun TransactionsScreen(
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
-                                            text = tr(language, "Inayosubiri Kuingia · Mapato", "Pending Incoming · Income"),
+                                            text = tr(language, "Inayosubiri Kuingia", "Pending Incoming"),
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = MaterialTheme.colorScheme.onSurface

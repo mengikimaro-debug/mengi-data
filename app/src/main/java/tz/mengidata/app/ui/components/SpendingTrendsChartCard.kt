@@ -153,11 +153,11 @@ fun SpendingTrendsChartCard(
             verticalAlignment = Alignment.Top
         ) {
             Text(
-                text = tr(language, "Mwenendo wa Matumizi na Akiba", "Monthly Spending & Savings"),
+                text = tr(language, "Mwenendo", "Trends"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
@@ -464,11 +464,7 @@ fun SpendingTrendsChartCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = tr(
-                                language,
-                                "Mchanganuo · ${activePoint.label}",
-                                "Breakdown · ${activePoint.label}"
-                            ),
+                            text = activePoint.label,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface

@@ -255,33 +255,16 @@ fun NetworkBankFeeInputSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = tr(
-                            language,
-                            "Hakuna Makato (Bando / Intaneti & Simu)",
-                            "No Network Fee (Internet Bundle / Phone)"
-                        ),
-                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = tr(
-                            language,
-                            "Kununua bando la intaneti au kulipia Intaneti & Simu kwenye $localizedChannel hakuna makato yoyote.",
-                            "Buying internet bundles or paying Internet & Phone via $localizedChannel has zero fees."
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = tr(language, "Hakuna Makato", "No Fee"),
+                    style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
                 Spacer(Modifier.size(8.dp))
                 StatusPill(
-                    text = tr(language, "TSh 0 · BURE", "TSh 0 · FREE"),
+                    text = "TSh 0",
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.primary
                 )

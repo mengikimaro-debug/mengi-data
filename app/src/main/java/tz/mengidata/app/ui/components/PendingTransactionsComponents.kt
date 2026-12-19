@@ -150,12 +150,7 @@ fun PendingTransactionsSummaryCard(
                 ) {
                     HeroDashboardEyebrow(
                         icon = Icons.Rounded.Schedule,
-                        text = tr(language, "MIAMALA INAYOSUBIRI", "PENDING TRANSACTIONS"),
-                        subtitle = tr(
-                            language,
-                            "Salio Linalosubiri Kukamilika",
-                            "Total Remaining Balance"
-                        ),
+                        text = tr(language, "ZINAZOSUBIRI", "PENDING"),
                         iconTint = if (overdueCount > 0) Color(0xFFFF96A8) else Color(0xFFFFA8B8),
                         modifier = Modifier.weight(1f)
                     )
