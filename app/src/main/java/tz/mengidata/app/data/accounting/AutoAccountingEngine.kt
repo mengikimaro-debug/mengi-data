@@ -961,33 +961,83 @@ object AutoAccountingEngine {
         savingsGoals: List<SavingsGoalEntity>,
         savingsLogs: List<SavingsLogEntity>,
         currency: String = "TZS",
-        pendingTransactions: List<PendingTransactionEntity> = emptyList()
+        pendingTransactions: List<PendingTransactionEntity> = emptyList(),
+        period: tz.mengidata.app.i18n.PeriodFilter = tz.mengidata.app.i18n.PeriodFilter.ALL,
+        pastMonthKey: String = "",
+        referenceDateIso: String = FormatUtils.todayIso()
     ): ZeroLossLedgerSummary {
-        val today = FormatUtils.todayIso()
-        val txnsById = transactions.associateBy { it.id }
+        val today = tz.mengidata.app.system.SystemStabilityEngine.sanitizeIsoDate(referenceDateIso)
+        val referenceDate = runCatching { java.time.LocalDate.parse(today.take(10)) }
+            .getOrElse { java.time.LocalDate.now() }
+        val resolvedPastMonthKey = FormatUtils.resolvePastMonthKey(pastMonthKey, referenceDate)
+        val isAllTime = period == tz.mengidata.app.i18n.PeriodFilter.ALL
+        val isPastMonthView = period == tz.mengidata.app.i18n.PeriodFilter.LAST_MONTHS
+
+        val scopedTransactions = if (isAllTime) {
+            transactions
+        } else {
+            transactions.filter { FormatUtils.isDateInPeriod(it.date, period, resolvedPastMonthKey, referenceDate) }
+        }
+        val scopedBills = if (isAllTime) {
+            bills
+        } else {
+            bills.filter { b ->
+                val rawDate = when {
+                    b.paid && b.paidDate.isNotBlank() -> b.paidDate
+                    b.dueDate.isNotBlank() -> b.dueDate
+                    else -> b.createdAt
+                }
+                val billDate = BillsComparisonEngine.normalizeDayIso(rawDate, today)
+                FormatUtils.isDateInPeriod(billDate, period, resolvedPastMonthKey, referenceDate)
+            }
+        }
+        val scopedInvoices = if (isAllTime) {
+            invoices
+        } else {
+            invoices.filter { inv ->
+                val invDate = inv.invoice.issueDate.ifBlank { inv.invoice.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(invDate, period, resolvedPastMonthKey, referenceDate)
+            }
+        }
+        val scopedSavingsLogs = if (isAllTime) {
+            savingsLogs
+        } else {
+            savingsLogs.filter { FormatUtils.isDateInPeriod(it.date, period, resolvedPastMonthKey, referenceDate) }
+        }
+        val scopedPendingTransactions = if (isAllTime) {
+            pendingTransactions
+        } else {
+            pendingTransactions.filter { p ->
+                val pDate = p.expectedDate.ifBlank { p.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(pDate, period, resolvedPastMonthKey, referenceDate)
+            }
+        }
+
+        val txnsById = scopedTransactions.associateBy { it.id }
+        val allTxnsById = transactions.associateBy { it.id }
         val txnIds = txnsById.keys
 
         // Verify zero-loss sync integrity for paid bills, paid invoices & paid/partial pending transactions (including amount/type drift)
-        val missingBillLinks = bills.count { b ->
+        val missingBillLinks = scopedBills.count { b ->
             val amt = FinancialMathEngine.safeMoney(b.amount)
-            val linked = b.linkedTxnId?.let { txnsById[it] }
+            val linked = b.linkedTxnId?.let { allTxnsById[it] }
             b.paid && (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - amt) > 0.005)
         }
-        val missingInvoiceLinks = invoices.count { inv ->
+        val missingInvoiceLinks = scopedInvoices.count { inv ->
             val expectedIncomePaid = FinancialMathEngine.safeMoney(inv.effectiveLedgerIncomePaid)
-            val linked = inv.invoice.linkedTxnId?.let { txnsById[it] }
+            val linked = inv.invoice.linkedTxnId?.let { allTxnsById[it] }
             !inv.isDraft && expectedIncomePaid > 0.005 &&
                 (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - expectedIncomePaid) > 0.005)
         }
-        val missingPendingLinks = pendingTransactions.count { p ->
+        val missingPendingLinks = scopedPendingTransactions.count { p ->
             val paid = p.effectivePaidAmount
-            val linked = p.linkedTxnId?.let { txnsById[it] }
+            val linked = p.linkedTxnId?.let { allTxnsById[it] }
             (paid > 0.005 && (linked == null || abs(FinancialMathEngine.safeMoney(linked.amount) - paid) > 0.005 || linked.type != p.type)) ||
                 (paid <= 0.005 && linked != null && linked.source == "pending")
         }
-        val pendingPaidSynced = FinancialMathEngine.sumMoneyOf(pendingTransactions) { it.effectivePaidAmount }
-        val pendingIncomingItems = pendingTransactions.filter { it.isIncome }
-        val pendingOutgoingItems = pendingTransactions.filter { !it.isIncome }
+        val pendingPaidSynced = FinancialMathEngine.sumMoneyOf(scopedPendingTransactions) { it.effectivePaidAmount }
+        val pendingIncomingItems = scopedPendingTransactions.filter { it.isIncome }
+        val pendingOutgoingItems = scopedPendingTransactions.filter { !it.isIncome }
         val pendingIncomingTotal = FinancialMathEngine.sumMoneyOf(pendingIncomingItems) { it.amount }
         val pendingIncomingReceived = FinancialMathEngine.sumMoneyOf(pendingIncomingItems) { it.effectivePaidAmount }
         val pendingIncomingCount = pendingIncomingItems.count { !it.isFullyPaid }
@@ -1011,10 +1061,10 @@ object AutoAccountingEngine {
         var todayMoneyInDec = java.math.BigDecimal.ZERO
         var todayExpensesTotalDec = java.math.BigDecimal.ZERO
 
-        for (t in transactions) {
+        for (t in scopedTransactions) {
             val amtDec = FinancialMathEngine.toSafeDecimal(t.amount)
             if (amtDec.signum() <= 0) continue
-            val isToday = t.date == today
+            val isToday = !isPastMonthView && t.date == today
             when (classifyLedgerFlow(t)) {
                 LedgerFlowKind.WALLET_TRANSFER -> Unit
                 LedgerFlowKind.BALANCE_SYNC -> {
@@ -1063,19 +1113,23 @@ object AutoAccountingEngine {
         val totalMoneyIn = FinancialMathEngine.addMoney(operatingIncome, savingsWithdrawalsTxn)
 
         // Household Bills — clearly tagged and tracked (including any unsynced paid household bill)
-        val unsyncedPaidHouseholdBills = bills.filter {
+        val unsyncedPaidHouseholdBills = scopedBills.filter {
             it.paid && isHouseholdBill(it) && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds)
         }
         val totalHouseholdBills = FinancialMathEngine.addMoney(
             FinancialMathEngine.roundNonNegativeMoney(householdTxnDec),
             FinancialMathEngine.sumMoneyOf(unsyncedPaidHouseholdBills) { it.amount }
         )
-        val todayHouseholdBills = FinancialMathEngine.addMoney(
-            FinancialMathEngine.roundNonNegativeMoney(todayHouseholdTxnDec),
-            FinancialMathEngine.sumMoneyOf(
-                unsyncedPaidHouseholdBills.filter { it.paidDate == today || it.dueDate == today }
-            ) { it.amount }
-        )
+        val todayHouseholdBills = if (isPastMonthView) {
+            0.0
+        } else {
+            FinancialMathEngine.addMoney(
+                FinancialMathEngine.roundNonNegativeMoney(todayHouseholdTxnDec),
+                FinancialMathEngine.sumMoneyOf(
+                    unsyncedPaidHouseholdBills.filter { it.paidDate == today || it.dueDate == today }
+                ) { it.amount }
+            )
+        }
         val householdBillsCount = householdTxnCount + unsyncedPaidHouseholdBills.size
 
         val totalNetworkFees = FinancialMathEngine.roundNonNegativeMoney(totalNetworkFeesDec)
@@ -1086,13 +1140,29 @@ object AutoAccountingEngine {
         // Personal / Business Bills Paid (EXCLUDING household bills)
         val billsPaidViaTxns = FinancialMathEngine.roundNonNegativeMoney(billsPaidViaTxnsDec)
         val unsyncedPaidBills = FinancialMathEngine.sumMoneyOf(
-            bills.filter { it.paid && !isHouseholdBill(it) && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds) }
+            scopedBills.filter { it.paid && !isHouseholdBill(it) && (it.linkedTxnId.isNullOrBlank() || it.linkedTxnId !in txnIds) }
         ) { it.amount }
         val totalBillsPaid = FinancialMathEngine.addMoney(billsPaidViaTxns, unsyncedPaidBills)
-        val totalBillsUnpaid = FinancialMathEngine.sumMoneyOf(bills.filter { !it.paid }) { it.amount }
+        val totalBillsUnpaid = FinancialMathEngine.sumMoneyOf(scopedBills.filter { !it.paid }) { it.amount }
 
         val totalSavingsDeposited = FinancialMathEngine.roundNonNegativeMoney(totalSavingsDepositedDec)
-        val netSavingsBalance = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
+        val netSavingsBalance = if (isAllTime) {
+            FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
+        } else {
+            val activeGoalIds = savingsGoals.mapTo(HashSet()) { it.id }
+            val activeLogs = if (activeGoalIds.isNotEmpty()) {
+                scopedSavingsLogs.filter { it.savingsId in activeGoalIds }
+            } else {
+                scopedSavingsLogs
+            }
+            if (activeLogs.isNotEmpty()) {
+                val dep = FinancialMathEngine.sumMoneyOf(activeLogs.filter { it.type != "withdraw" }) { it.amount }
+                val wdr = FinancialMathEngine.sumMoneyOf(activeLogs.filter { it.type == "withdraw" }) { it.amount }
+                FinancialMathEngine.subtractNonNegative(dep, wdr)
+            } else {
+                FinancialMathEngine.subtractNonNegative(totalSavingsDeposited, savingsWithdrawalsTxn)
+            }
+        }
 
         // Real money out strictly excludes Savings deposits (internal vault reserve)
         val realMoneyOut = FinancialMathEngine.addAllMoney(
@@ -1118,9 +1188,13 @@ object AutoAccountingEngine {
         val todayExpensesTotal = FinancialMathEngine.roundNonNegativeMoney(todayExpensesTotalDec)
 
         // High Bill Today detection (for personal/business bills — excluding household bills)
-        val nonHouseholdBills = bills.filter { !isHouseholdBill(it) }
-        val todayBills = nonHouseholdBills.filter { b ->
-            b.dueDate == today || b.paidDate == today || (b.createdAt == today && !b.paid)
+        val nonHouseholdBills = scopedBills.filter { !isHouseholdBill(it) }
+        val todayBills = if (isPastMonthView) {
+            emptyList()
+        } else {
+            nonHouseholdBills.filter { b ->
+                b.dueDate == today || b.paidDate == today || (b.createdAt == today && !b.paid)
+            }
         }
         val todayBillsTotal = FinancialMathEngine.sumMoneyOf(todayBills) { it.amount }
         val averageBillAmount = if (nonHouseholdBills.isNotEmpty()) {
@@ -1136,7 +1210,7 @@ object AutoAccountingEngine {
         val highBillIds = mutableSetOf<String>()
         nonHouseholdBills.forEach { b ->
             val cleanAmt = FinancialMathEngine.safeMoney(b.amount)
-            val isToday = b.dueDate == today || b.paidDate == today || b.createdAt == today
+            val isToday = !isPastMonthView && (b.dueDate == today || b.paidDate == today || b.createdAt == today)
             if (isToday && (cleanAmt >= highBillThreshold || todayBillsTotal >= highBillThreshold)) {
                 highBillIds += b.id
             } else if (b.isOverdue && cleanAmt >= highBillThreshold) {
@@ -1144,7 +1218,7 @@ object AutoAccountingEngine {
             }
         }
 
-        val isTodayBillHigh = todayBills.isNotEmpty() && (
+        val isTodayBillHigh = !isPastMonthView && todayBills.isNotEmpty() && (
             todayBillsTotal >= highBillThreshold ||
                 (todayMoneyIn > 0.0 && todayBillsTotal > FinancialMathEngine.multiplyMoney(todayMoneyIn, 0.5))
             )
@@ -1201,7 +1275,7 @@ object AutoAccountingEngine {
             pendingOutgoingTotal = pendingOutgoingTotal,
             pendingOutgoingPaid = pendingOutgoingPaid,
             pendingOutgoingCount = pendingOutgoingCount,
-            totalRecordsCount = transactions.size + bills.size + invoices.size + savingsLogs.size + pendingTransactions.size,
+            totalRecordsCount = scopedTransactions.size + scopedBills.size + scopedInvoices.size + scopedSavingsLogs.size + scopedPendingTransactions.size,
             missingSyncCount = missingBillLinks + missingInvoiceLinks + missingPendingLinks
         )
     }

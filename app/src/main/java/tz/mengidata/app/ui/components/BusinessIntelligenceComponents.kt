@@ -445,60 +445,12 @@ fun BusinessHealthScoreCard(
                     }
                 }
 
-                // Slim 4-Zone Scale Bar (Clean Minimal Alignment)
-                val zones = listOf(
-                    Triple(tr(language, "Hatari", "Low"), healthCrimsonTone(isDark), 0),
-                    Triple(tr(language, "Angalizo", "Fair"), healthAmberTone(isDark), 1),
-                    Triple(tr(language, "Nzuri", "Good"), healthBlueTone(isDark), 2),
-                    Triple(tr(language, "Imara", "Great"), healthEmeraldTone(isDark), 3)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        zones.forEach { (_, zTone, zIdx) ->
-                            val isReached = activeZoneIndex >= zIdx
-                            val isCurrent = activeZoneIndex == zIdx
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(if (isCurrent) 7.dp else 5.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            isCurrent -> zTone.accentInk
-                                            isReached -> zTone.accentInk.copy(alpha = if (isDark) 0.45f else 0.38f)
-                                            else -> if (isDark) Color(0xFF2C2E36) else Color(0xFFDCE3EE)
-                                        }
-                                    )
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        zones.forEach { (zLabel, zTone, zIdx) ->
-                            val isCurrent = activeZoneIndex == zIdx
-                            Text(
-                                text = zLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                                fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = if (isCurrent) zTone.accentInk else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
-        // 3. Balanced 3-Column Executive KPI Grid (Scannable in one glance)
+        // 3. Clean 2-Column Single-Month KPI Grid (Zero Cross-Month Mixing)
         val marginStr = String.format(Locale.US, "%.0f%%", report.profitMarginPct)
         val marginTone = when {
             isEmptyLedger -> healthNeutralTone(isDark)
@@ -511,31 +463,6 @@ fun BusinessHealthScoreCard(
             report.profitMarginPct >= 20.0 -> tr(language, "Faida kubwa", "Strong")
             report.profitMarginPct >= 0.0 -> tr(language, "Kuna faida", "Positive")
             else -> tr(language, "Hasara", "Loss")
-        }
-
-        val momDelta = report.incomeMoMDeltaPct
-        val momStr = if (momDelta == null) {
-            "—"
-        } else {
-            val sign = if (momDelta >= 0) "+" else ""
-            "$sign${momDelta.roundToInt()}%"
-        }
-        val momTone = when {
-            momDelta == null -> healthNeutralTone(isDark)
-            momDelta > 0 -> healthEmeraldTone(isDark)
-            momDelta < 0 -> healthCrimsonTone(isDark)
-            else -> healthBlueTone(isDark)
-        }
-        val momIcon = when {
-            momDelta == null -> Icons.Rounded.Timeline
-            momDelta >= 0 -> Icons.AutoMirrored.Rounded.TrendingUp
-            else -> Icons.AutoMirrored.Rounded.TrendingDown
-        }
-        val momStatus = when {
-            momDelta == null -> tr(language, "Mwezi 1", "Month 1")
-            momDelta > 0 -> tr(language, "Inapanda", "Growing")
-            momDelta < 0 -> tr(language, "Imeshuka", "Declining")
-            else -> tr(language, "Imetulia", "Steady")
         }
 
         val runwayStr = String.format(Locale.US, "%.1f %s", report.cashRunwayMonths, tr(language, "m", "mo"))
@@ -556,7 +483,7 @@ fun BusinessHealthScoreCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             HealthKpiMiniCard(
                 title = tr(language, "Faida", "Margin"),
@@ -564,16 +491,6 @@ fun BusinessHealthScoreCard(
                 statusText = marginStatus,
                 icon = Icons.Rounded.AccountBalanceWallet,
                 tone = marginTone,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            HealthKpiMiniCard(
-                title = tr(language, "Mwenendo", "Trend"),
-                value = momStr,
-                statusText = momStatus,
-                icon = momIcon,
-                tone = momTone,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()

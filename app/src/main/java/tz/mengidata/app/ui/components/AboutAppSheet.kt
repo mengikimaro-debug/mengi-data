@@ -236,8 +236,13 @@ fun AboutAppSheet(
                     val highlights = listOf(
                         tr(
                             language,
-                            "Toleo Jipya v9.8 Uwiano wa 100% Kati ya Dashibodi na Wallet, Uhalisia Kamili wa Hesabu & Afya ya Biashara Mpya: Dashibodi na Wallet sasa zinasoma chanzo kimoja halisi cha hesabu (salio moja, pesa iliyoingia na iliyotoka sawa kwa kipindi kilichochaguliwa); Wallet ina kadi ya Uhalisia Kamili inayoonyesha mlinganyo halisi (Ingia − Toka = Salio) pamoja na Ankara zinazodaiwa, Bili zisizolipwa, Pesa inayosubiri na Akiba; pamoja na mwonekano mpya wa Afya ya Biashara wenye kipimo cha mduara (Arc Gauge) na kadi safi za uchambuzi",
-                            "New Version v9.8 100% Unified Dashboard & Wallet Accounting, Complete Wallet Audit & Redesigned Business Health: Dashboard and Wallet now share one exact single source of truth across every period (identical balance, Money In, and Money Out); added a Complete Wallet Audit card proving every shilling (In − Out = Balance) alongside live Unpaid Invoices, Unpaid Bills, Pending, and Savings Vault awareness; plus a redesigned Business Health card with a precision arc gauge and executive KPI grid"
+                            "Toleo Jipya v10.0.0 Uboreshaji Kamili wa Mfumo Mzima: Kila mwezi sasa unajitegemea kwa 100% kwenye Wallet, Dashibodi, Akiba, Bili, Ankara, Afya ya Biashara, na Utafutaji bila hesabu za mwezi mwingine kuingiliana; utambuzi wa moja kwa moja wa salio za Benki na Mitandao ya Simu (pamoja na MessagingStyle SMS za Android 13–16 na kuzuia taarifa zinazojirudia); hifadhidata mpya ya Room v10 yenye faharasa za kasi ya juu; dashibodi safi zisizo na marudio wala hesabu za ziada, na mwitikio laini wa mguso (Haptics)",
+                            "New Version v10.0.0 Full-System Upgrade: 100% strict single-month independence across Wallet, Dashboard, Savings, Bills, Invoices, Business Health, and Global Search with zero cross-month bleed; upgraded live Bank & Mobile Money detection (Android 13–16 MessagingStyle SMS support + duplicate alert suppression); Room v10 indexed database engine for faster queries; decluttered zero-duplication dashboards, plus tactile haptics and accessibility polish"
+                        ),
+                        tr(
+                            language,
+                            "Toleo la v9.8 Uwiano wa 100% Kati ya Dashibodi na Wallet & Afya ya Biashara Mpya: Dashibodi na Wallet zinatumia chanzo kimoja halisi cha hesabu kwa kipindi kilichochaguliwa pamoja na muonekano mpya wa Afya ya Biashara wenye kipimo cha mduara (Arc Gauge)",
+                            "v9.8 Unified Dashboard & Wallet Accounting & Redesigned Business Health: Dashboard and Wallet share one exact single source of truth across every period alongside a precision arc gauge for Business Health"
                         ),
                         tr(
                             language,

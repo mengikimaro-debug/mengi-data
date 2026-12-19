@@ -946,9 +946,6 @@ fun TransactionsScreen(
                                                 label = tr(language, "Kuingia", "Money In"),
                                                 value = "+" + FormatUtils.formatMoney(realIn, currency),
                                                 valueColor = Color(0xFFFFFFFF),
-                                                subtitle = if (savingsIn > 0.005) {
-                                                    "${tr(language, "Toa Akiba", "From Savings")}: +${FormatUtils.formatCompactMoney(savingsIn, currency)}"
-                                                } else null,
                                                 modifier = Modifier.weight(1f)
                                             )
                                             LedgerHeroStatTile(
@@ -957,57 +954,8 @@ fun TransactionsScreen(
                                                 label = tr(language, "Kutoka", "Money Out"),
                                                 value = "-" + FormatUtils.formatMoney(realOut, currency),
                                                 valueColor = Color(0xFFFFFFFF),
-                                                subtitle = if (savingsOut > 0.005) {
-                                                    "${tr(language, "Weka Akiba", "To Savings")}: ${FormatUtils.formatCompactMoney(savingsOut, currency)}"
-                                                } else null,
                                                 modifier = Modifier.weight(1f)
                                             )
-                                        }
-                                    }
-                                }
-
-                                // Compact granular breakdown of Real Outflows & Internal Movements
-                                val detailChips = buildList {
-                                    if (directOut > 0.005) add(tr(language, "Matumizi", "Expenses") to directOut)
-                                    if (billsOut > 0.005) add(tr(language, "Bili", "Bills") to billsOut)
-                                    if (householdOut > 0.005) add(tr(language, "Nyumbani", "Household") to householdOut)
-                                    if (feesOut > 0.005) add(tr(language, "Makato", "Fees") to feesOut)
-                                    if (dependsOut > 0.005) add("Depends" to dependsOut)
-                                    if (!isSavingsMode && savingsOut > 0.005) add(tr(language, "Akiba", "Savings") to savingsOut)
-                                    if (!isTransferMode && transferVol > 0.005) add(tr(language, "Uhamisho", "Transfers") to transferVol)
-                                }
-                                if (detailChips.isNotEmpty()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        detailChips.forEach { (chipLabel, chipAmt) ->
-                                            Surface(
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = colors.heroTileBg,
-                                                border = BorderStroke(1.dp, colors.heroTileBorder)
-                                            ) {
-                                                Column(
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                                                ) {
-                                                    Text(
-                                                        text = chipLabel,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = Color(0xFFD0D0DC),
-                                                        maxLines = 1
-                                                    )
-                                                    Text(
-                                                        text = FormatUtils.formatCompactMoney(chipAmt, currency),
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color(0xFFFFFFFF),
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                            }
                                         }
                                     }
                                 }

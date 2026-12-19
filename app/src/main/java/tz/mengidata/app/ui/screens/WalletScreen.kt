@@ -325,29 +325,8 @@ fun WalletScreen(
                                         iconBg = Color(0xFF112920),
                                         label = tr(language, "Kuingia", "Money In"),
                                         amount = heroInAmount,
-                                        todayAmount = if (activeChannelBal != null) {
-                                            activeChannelBal.todayIn
-                                        } else if (isAllTimeView) {
-                                            snapshot.realTodayIn
-                                        } else {
-                                            0.0
-                                        },
-                                        extraNote = if (activeChannelBal != null) {
-                                            val chParts = buildList {
-                                                if (activeChannelBal.transferIn > 0.005) {
-                                                    add("${tr(language, "Uhamisho", "Trf")}: +${FormatUtils.formatCompactMoney(activeChannelBal.transferIn, currency)}")
-                                                }
-                                                if (activeChannelBal.savingsIn > 0.005) {
-                                                    add("${tr(language, "Akiba", "Sav")}: +${FormatUtils.formatCompactMoney(activeChannelBal.savingsIn, currency)}")
-                                                }
-                                                if (activeChannelBal.balanceSyncIn > 0.005) {
-                                                    add("Sync: +${FormatUtils.formatCompactMoney(activeChannelBal.balanceSyncIn, currency)}")
-                                                }
-                                            }
-                                            chParts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
-                                        } else if (heroSavingsIn > 0.005) {
-                                            "${tr(language, "Toa Akiba", "From Savings")}: +${FormatUtils.formatCompactMoney(heroSavingsIn, currency)}"
-                                        } else null,
+                                        todayAmount = 0.0,
+                                        extraNote = null,
                                         currency = currency,
                                         language = language,
                                         masked = privacyMaskEnabled
@@ -359,98 +338,12 @@ fun WalletScreen(
                                         iconBg = Color(0xFF34141D),
                                         label = tr(language, "Kutoka", "Money Out"),
                                         amount = heroOutAmount,
-                                        todayAmount = if (activeChannelBal != null) {
-                                            activeChannelBal.todayOut
-                                        } else if (isAllTimeView) {
-                                            snapshot.realTodayOut
-                                        } else {
-                                            0.0
-                                        },
-                                        extraNote = if (activeChannelBal != null) {
-                                            val chParts = buildList {
-                                                if (activeChannelBal.transferOut > 0.005) {
-                                                    add("${tr(language, "Uhamisho", "Trf")}: -${FormatUtils.formatCompactMoney(activeChannelBal.transferOut, currency)}")
-                                                }
-                                                if (activeChannelBal.savingsOut > 0.005) {
-                                                    add("${tr(language, "Akiba", "Sav")}: -${FormatUtils.formatCompactMoney(activeChannelBal.savingsOut, currency)}")
-                                                }
-                                                if (activeChannelBal.balanceSyncOut > 0.005) {
-                                                    add("Sync: -${FormatUtils.formatCompactMoney(activeChannelBal.balanceSyncOut, currency)}")
-                                                }
-                                            }
-                                            chParts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
-                                        } else if (heroSavingsOut > 0.005) {
-                                            "${tr(language, "Weka Akiba", "To Savings")}: ${FormatUtils.formatCompactMoney(heroSavingsOut, currency)}"
-                                        } else null,
+                                        todayAmount = 0.0,
+                                        extraNote = null,
                                         currency = currency,
                                         language = language,
                                         masked = privacyMaskEnabled
                                     )
-                                }
-
-                                if (!privacyMaskEnabled && (
-                                    activeChannelBal != null ||
-                                        !isAllTimeView ||
-                                        snapshot.realMoneyIn > 0.005 ||
-                                        snapshot.realMoneyOut > 0.005 ||
-                                        snapshot.savingsVaultTotal > 0.005 ||
-                                        kotlin.math.abs(snapshot.dependsBalance) > 0.005 ||
-                                        kotlin.math.abs(snapshot.balanceSyncNetAdjustment) > 0.005
-                                    )
-                                ) {
-                                    val parts = buildList {
-                                        if (activeChannelBal != null) {
-                                            add(
-                                                "${tr(language, "Wallet ya Mfumo", "System Wallet")}: ${FormatUtils.formatCompactMoney(snapshot.totalBalance, currency)}"
-                                            )
-                                            if (kotlin.math.abs(activeChannelBal.balanceSyncNet) > 0.005) {
-                                                val sign = if (activeChannelBal.balanceSyncNet >= 0.0) "+" else ""
-                                                add("${tr(language, "Salio Halisi", "Sync")}: $sign${FormatUtils.formatCompactMoney(activeChannelBal.balanceSyncNet, currency)}")
-                                            }
-                                        } else {
-                                            if (!isAllTimeView) {
-                                                add(
-                                                    tr(language, "Baki: ", "Net: ") +
-                                                        FormatUtils.formatCompactMoney(snapshot.periodRealNet, currency)
-                                                )
-                                            } else {
-                                                add(
-                                                    tr(language, "Baki: ", "Net: ") +
-                                                        FormatUtils.formatCompactMoney(snapshot.realNetOperatingBalance, currency)
-                                                )
-                                            }
-                                            if (kotlin.math.abs(snapshot.savingsNetReserved) > 0.005) {
-                                                val sign = if (snapshot.savingsNetReserved > 0.0) "-" else "+"
-                                                add("${tr(language, "Akiba", "Savings")}: $sign${FormatUtils.formatCompactMoney(kotlin.math.abs(snapshot.savingsNetReserved), currency)}")
-                                            }
-                                            if (kotlin.math.abs(snapshot.dependsBalance) > 0.005) {
-                                                add("${tr(language, "Depends", "Depends")}: ${FormatUtils.formatCompactMoney(snapshot.dependsBalance, currency)} (${tr(language, "Jumla", "Total")}: ${FormatUtils.formatCompactMoney(snapshot.totalCashWithDepends, currency)})")
-                                            }
-                                            if (kotlin.math.abs(snapshot.balanceSyncNetAdjustment) > 0.005) {
-                                                val sign = if (snapshot.balanceSyncNetAdjustment >= 0.0) "+" else ""
-                                                add(
-                                                    tr(language, "Salio Halisi: ", "Sync: ") +
-                                                        "$sign${FormatUtils.formatCompactMoney(snapshot.balanceSyncNetAdjustment, currency)}"
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = colors.heroTileBg,
-                                        border = BorderStroke(1.dp, colors.heroTileBorder),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = parts.joinToString("  ·  "),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFFDCDCE4),
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                        )
-                                    }
                                 }
 
                                 // Primary Wallet Actions
@@ -512,168 +405,6 @@ fun WalletScreen(
                                         Text(tr(language, "Hamisha", "Transfer"), maxLines = 1, fontWeight = FontWeight.Bold)
                                     }
                                 }
-
-                                // Quick 1-Tap Household Bill Payout from Wallet
-                                FilledTonalButton(
-                                    onClick = { withdrawSheetMode = WalletWithdrawMode.HOUSEHOLD_BILL },
-                                    shape = CircleShape,
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = Color(0xB8111216),
-                                        contentColor = Color(0xFFFFFFFF)
-                                    ),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                                    contentPadding = PaddingValues(horizontal = 14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("wallet_household_bill_btn")
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Home,
-                                        contentDescription = null,
-                                        tint = Color(0xFFFFA8B8),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.size(8.dp))
-                                    Text(
-                                        text = if (unpaidHouseholdBills.isNotEmpty()) {
-                                            tr(
-                                                language,
-                                                "Lipa Nyumbani (${unpaidHouseholdBills.size})",
-                                                "Pay Household (${unpaidHouseholdBills.size})"
-                                            )
-                                        } else {
-                                            tr(language, "Lipa Bili ya Nyumbani", "Pay Household Bill")
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                    }
-                }
-            }
-
-            // Full-System Truth Mirror Card: Exact In - Out = Balance Proof + Bills/Invoices/Pending Awareness
-            item(key = "wallet_truth_mirror") {
-                PremiumReveal(delayMillis = 12) {
-                    MengiCard(
-                        contentPadding = 16.dp,
-                        modifier = Modifier.testTag("wallet_truth_mirror_card")
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = tr(language, "Muhtasari wa Wallet", "Wallet Summary"),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                StatusPill(
-                                    text = tr(language, "Sawa", "Synced"),
-                                    containerColor = colors.incomeSoft,
-                                    contentColor = colors.income
-                                )
-                            }
-
-                            // Exact Shilling-for-Shilling Cash Equation: All Cash In - All Cash Out - Depends = Wallet Balance
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = colors.subtleSurface,
-                                border = BorderStroke(1.dp, colors.cardBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    WalletAuditLine(
-                                        label = tr(language, "Zilizoingia", "Total In"),
-                                        amountText = if (privacyMaskEnabled) "••••" else "+" + FormatUtils.formatMoney(snapshot.allCashIn, currency),
-                                        amountColor = colors.income
-                                    )
-                                    WalletAuditLine(
-                                        label = tr(language, "Zilizotoka", "Total Out"),
-                                        amountText = if (privacyMaskEnabled) "••••" else "-" + FormatUtils.formatMoney(snapshot.allCashOut, currency),
-                                        amountColor = colors.expense
-                                    )
-                                    if (kotlin.math.abs(snapshot.dependsBalance) > 0.005) {
-                                        WalletAuditLine(
-                                            label = "Depends",
-                                            amountText = if (privacyMaskEnabled) "••••" else "-" + FormatUtils.formatMoney(snapshot.dependsBalance, currency),
-                                            amountColor = colors.warning
-                                        )
-                                    }
-                                    HorizontalDivider(color = colors.cardBorder)
-                                    WalletAuditLine(
-                                        label = tr(language, "Salio la Wallet", "Wallet Balance"),
-                                        amountText = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(snapshot.totalBalance, currency),
-                                        amountColor = if (snapshot.totalBalance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
-                                        bold = true
-                                    )
-                                }
-                            }
-
-                            // Full-System Open Obligations & Receivables Awareness (clickable jumps)
-                            val hasSystemObligations = snapshot.invoiceReceivablesTotal > 0.005 ||
-                                snapshot.unpaidBillsTotal > 0.005 ||
-                                snapshot.pendingReceivablesTotal > 0.005 ||
-                                snapshot.pendingPayablesTotal > 0.005 ||
-                                snapshot.savingsVaultTotal > 0.005
-                            if (hasSystemObligations) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        WalletSystemAwarenessTile(
-                                            label = tr(language, "Ankara", "Invoices"),
-                                            value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(snapshot.invoiceReceivablesTotal, currency),
-                                            sub = if (snapshot.unpaidInvoicesCount > 0) "${snapshot.unpaidInvoicesCount} ${tr(language, "wazi", "open")}" else tr(language, "Safi", "Clear"),
-                                            accent = colors.income,
-                                            onClick = onOpenInvoices,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        WalletSystemAwarenessTile(
-                                            label = tr(language, "Bili", "Bills"),
-                                            value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(snapshot.unpaidBillsTotal, currency),
-                                            sub = if (snapshot.unpaidBillsCount > 0) "${snapshot.unpaidBillsCount} ${tr(language, "bado", "due")}" else tr(language, "Safi", "Clear"),
-                                            accent = colors.expense,
-                                            onClick = onOpenBills,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        WalletSystemAwarenessTile(
-                                            label = tr(language, "Zinazosubiri", "Pending"),
-                                            value = if (privacyMaskEnabled) "••••" else {
-                                                "+${FormatUtils.formatCompactMoney(snapshot.pendingReceivablesTotal, currency)} / -${FormatUtils.formatCompactMoney(snapshot.pendingPayablesTotal, currency)}"
-                                            },
-                                            sub = if (snapshot.pendingOpenCount > 0) "${snapshot.pendingOpenCount} ${tr(language, "wazi", "open")}" else tr(language, "Safi", "Clear"),
-                                            accent = colors.warning,
-                                            onClick = onOpenPendingTransactions,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        WalletSystemAwarenessTile(
-                                            label = tr(language, "Akiba", "Savings"),
-                                            value = if (privacyMaskEnabled) "••••" else FormatUtils.formatCompactMoney(snapshot.savingsVaultTotal, currency),
-                                            sub = "${tr(language, "Mali", "Net")}: ${if (privacyMaskEnabled) "•••" else FormatUtils.formatCompactMoney(snapshot.combinedNetWorth, currency)}",
-                                            accent = MaterialTheme.colorScheme.primary,
-                                            onClick = onOpenSavings,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -950,24 +681,26 @@ fun WalletScreen(
                 }
             }
 
-            // Live Bank & Mobile Money Account Detection Card
-            item(key = "wallet_detected_accounts") {
-                DetectedBankAndMobileAccountsCard(
-                    summary = detectedAccountsSummary,
-                    walletChannels = snapshot.channels,
-                    listenerEnabled = notificationListenerEnabled,
-                    autoSyncEnabled = autoSyncDetectedBalances,
-                    currency = currency,
-                    language = language,
-                    masked = privacyMaskEnabled,
-                    onOpenListenerSettings = onOpenNotificationListenerSettings,
-                    onToggleAutoSync = onToggleAutoSyncDetectedBalances,
-                    onOpenScanSms = { showScanAlertSheet = true },
-                    onOpenAddManualAccount = { showManualAccountSheet = true },
-                    onSyncChannelToWallet = onSyncDetectedChannelToWallet,
-                    onSyncAllToWallet = onSyncAllDetectedAccountsToWallet,
-                    onDeleteAccount = onDeleteDetectedAccount
-                )
+            // Live Bank & Mobile Money Account Detection Card (current periods only — never mix live today balances into past months)
+            if (selectedPeriod != PeriodFilter.LAST_MONTHS) {
+                item(key = "wallet_detected_accounts") {
+                    DetectedBankAndMobileAccountsCard(
+                        summary = detectedAccountsSummary,
+                        walletChannels = snapshot.channels,
+                        listenerEnabled = notificationListenerEnabled,
+                        autoSyncEnabled = autoSyncDetectedBalances,
+                        currency = currency,
+                        language = language,
+                        masked = privacyMaskEnabled,
+                        onOpenListenerSettings = onOpenNotificationListenerSettings,
+                        onToggleAutoSync = onToggleAutoSyncDetectedBalances,
+                        onOpenScanSms = { showScanAlertSheet = true },
+                        onOpenAddManualAccount = { showManualAccountSheet = true },
+                        onSyncChannelToWallet = onSyncDetectedChannelToWallet,
+                        onSyncAllToWallet = onSyncAllDetectedAccountsToWallet,
+                        onDeleteAccount = onDeleteDetectedAccount
+                    )
+                }
             }
 
             // Wallet Channels Strip
@@ -1037,144 +770,6 @@ fun WalletScreen(
                                     reconcileChannelTarget = ch.channelKey
                                 }
                             )
-                        }
-                    }
-                }
-            }
-
-            // System-Wide Flow Card (Every Module Synced with Wallet)
-            item(key = "wallet_system_flow") {
-                MengiCard(contentPadding = 16.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = tr(language, "Mzunguko wa Mfumo", "System Flow"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (snapshot.transferCount > 0) {
-                                StatusPill(
-                                    text = "${tr(language, "Uhamisho", "Transfers")}: ${snapshot.transferCount}",
-                                    containerColor = colors.subtleSurface,
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        OneUiSegmentedTabs(
-                            options = listOf(
-                                tr(language, "Zilizoingia", "Money In"),
-                                tr(language, "Zilizotoka", "Money Out")
-                            ),
-                            selectedIndex = sourceTabIndex,
-                            onSelect = { sourceTabIndex = it },
-                            testTags = listOf("wallet_flow_tab_in", "wallet_flow_tab_out")
-                        )
-
-                        val activeSources = if (sourceTabIndex == 0) snapshot.inflowSources else snapshot.outflowSources
-                        val realDenominator = (if (sourceTabIndex == 0) snapshot.realMoneyIn else snapshot.realMoneyOut)
-                            .coerceAtLeast(1.0)
-                        val totalDenominator = (if (sourceTabIndex == 0) snapshot.totalMoneyIn else snapshot.totalMoneyOut)
-                            .coerceAtLeast(1.0)
-                        val barAccent = if (sourceTabIndex == 0) colors.income else colors.expense
-
-                        // Real Operating Flow vs Savings Reserve Strip
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (sourceTabIndex == 0) colors.incomeSoft else colors.expenseSoft,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                    Text(
-                                        text = if (sourceTabIndex == 0) {
-                                            tr(language, "Kuingia", "Money In")
-                                        } else {
-                                            tr(language, "Kutoka", "Money Out")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (sourceTabIndex == 0) colors.income else colors.expense,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(
-                                            if (sourceTabIndex == 0) snapshot.realMoneyIn else snapshot.realMoneyOut,
-                                            currency
-                                        ),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = colors.subtleSurface,
-                                border = BorderStroke(1.dp, colors.cardBorder),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                    Text(
-                                        text = if (sourceTabIndex == 0) {
-                                            tr(language, "Toa Akiba", "From Savings")
-                                        } else {
-                                            tr(language, "Weka Akiba", "To Savings")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(
-                                            if (sourceTabIndex == 0) snapshot.savingsInflow else snapshot.savingsOutflow,
-                                            currency
-                                        ),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            activeSources.forEach { src ->
-                                val denom = if (src.sourceKey == "savings") totalDenominator else realDenominator
-                                WalletSourceFlowRow(
-                                    flow = src,
-                                    ratio = (src.amount / denom).toFloat().coerceIn(0f, 1f),
-                                    accent = when (src.sourceKey) {
-                                        "depends" -> colors.warning
-                                        "savings" -> MaterialTheme.colorScheme.primary
-                                        else -> barAccent
-                                    },
-                                    currency = currency,
-                                    language = language,
-                                    masked = privacyMaskEnabled,
-                                    onClick = {
-                                        when (src.sourceKey) {
-                                            "depends" -> flowFilter = "depends"
-                                            "network_fee" -> onOpenNetworkFees()
-                                            "invoice" -> onOpenInvoices()
-                                            "bill", "household" -> onOpenBills()
-                                            "savings" -> onOpenSavings()
-                                            "manual", "pending" -> onOpenTransactions()
-                                            else -> flowFilter = if (src.isInflow) "in" else "out"
-                                        }
-                                    }
-                                )
-                            }
                         }
                     }
                 }

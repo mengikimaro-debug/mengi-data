@@ -44,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
@@ -97,13 +98,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.R
+import tz.mengidata.app.data.accounting.DetectedAccountBalance
+import tz.mengidata.app.data.accounting.DetectedAccountKind
+import tz.mengidata.app.data.accounting.SavingsRecordEngine
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
 import tz.mengidata.app.data.db.SavingsGoalEntity
+import tz.mengidata.app.data.db.SavingsLogEntity
 import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.data.prefs.PinSecurityHelper
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
+import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.security.AppBiometricStatus
 import tz.mengidata.app.ui.navigation.BillsRoute
@@ -141,6 +147,10 @@ fun GlobalSearchSheet(
     invoices: List<InvoiceWithItems>,
     bills: List<BillEntity>,
     savingsGoals: List<SavingsGoalEntity>,
+    savingsLogs: List<SavingsLogEntity> = emptyList(),
+    detectedAccounts: List<DetectedAccountBalance> = emptyList(),
+    selectedPeriod: PeriodFilter = PeriodFilter.MONTH,
+    selectedPastMonthKey: String = FormatUtils.previousMonthKey(),
     currency: String,
     language: AppLanguage,
     onNavigate: (Any) -> Unit,
@@ -163,23 +173,64 @@ fun GlobalSearchSheet(
     val billAccent = colors.expense
     val savingsAccent = colors.warning
 
-    val results = remember(query, scope, transactions, invoices, bills, savingsGoals, colors, language) {
+    val results = remember(
+        query,
+        scope,
+        transactions,
+        invoices,
+        bills,
+        savingsGoals,
+        savingsLogs,
+        detectedAccounts,
+        selectedPeriod,
+        selectedPastMonthKey,
+        colors,
+        language
+    ) {
         val q = query.trim().lowercase(Locale.ROOT)
         val out = mutableListOf<SearchResultRow>()
+        val resolvedPastKey = FormatUtils.resolvePastMonthKey(selectedPastMonthKey)
+        val isPastMonth = selectedPeriod == PeriodFilter.LAST_MONTHS
+        val activeMonthKey = if (isPastMonth) resolvedPastKey else FormatUtils.currentMonthKey()
+
+        // Live Bank & Mobile Money accounts (shown for current periods only)
+        if (!isPastMonth && (scope == "all" || scope == "accounts")) {
+            detectedAccounts.filter { acc ->
+                q.isEmpty() ||
+                    acc.displayName.lowercase(Locale.ROOT).contains(q) ||
+                    acc.walletChannel.lowercase(Locale.ROOT).contains(q) ||
+                    acc.providerKey.lowercase(Locale.ROOT).contains(q) ||
+                    acc.accountHint.lowercase(Locale.ROOT).contains(q) ||
+                    acc.kind.label(language).lowercase(Locale.ROOT).contains(q)
+            }.take(if (q.isEmpty()) 2 else 12).forEach { acc ->
+                out += SearchResultRow(
+                    id = "acc_${acc.id}",
+                    scope = "accounts",
+                    title = acc.displayName,
+                    subtitle = listOf(acc.kind.label(language), acc.accountHint).filter { it.isNotBlank() }.joinToString(" · "),
+                    amountText = FormatUtils.formatCompactMoney(acc.balance, currency),
+                    amountColor = colors.income,
+                    accentColor = colors.income,
+                    icon = if (acc.kind == DetectedAccountKind.BANK) Icons.Rounded.AccountBalance else Icons.Rounded.AccountBalanceWallet,
+                    route = WalletRoute
+                )
+            }
+        }
 
         if (scope == "all" || scope == "txns") {
             transactions.filter { t ->
-                val localizedCat = FormatUtils.localizedCategory(t.category, language)
-                val localizedMethod = FormatUtils.localizedMethod(t.method, language)
-                q.isEmpty() ||
-                    t.description.lowercase(Locale.ROOT).contains(q) ||
-                    t.notes.lowercase(Locale.ROOT).contains(q) ||
-                    t.party.lowercase(Locale.ROOT).contains(q) ||
-                    t.category.lowercase(Locale.ROOT).contains(q) ||
-                    localizedCat.lowercase(Locale.ROOT).contains(q) ||
-                    t.method.lowercase(Locale.ROOT).contains(q) ||
-                    localizedMethod.lowercase(Locale.ROOT).contains(q) ||
-                    t.reference.lowercase(Locale.ROOT).contains(q)
+                FormatUtils.isDateInPeriod(t.date, selectedPeriod, resolvedPastKey) && (
+                    q.isEmpty() ||
+                        t.description.lowercase(Locale.ROOT).contains(q) ||
+                        t.notes.lowercase(Locale.ROOT).contains(q) ||
+                        t.party.lowercase(Locale.ROOT).contains(q) ||
+                        t.category.lowercase(Locale.ROOT).contains(q) ||
+                        FormatUtils.localizedCategory(t.category, language).lowercase(Locale.ROOT).contains(q) ||
+                        t.method.lowercase(Locale.ROOT).contains(q) ||
+                        FormatUtils.localizedMethod(t.method, language).lowercase(Locale.ROOT).contains(q) ||
+                        t.reference.lowercase(Locale.ROOT).contains(q) ||
+                        t.date.contains(q)
+                    )
             }.take(if (q.isEmpty()) 2 else 20).forEach { t ->
                 val localizedCat = FormatUtils.localizedCategory(t.category, language)
                 out += SearchResultRow(
@@ -198,10 +249,14 @@ fun GlobalSearchSheet(
 
         if (scope == "all" || scope == "invoices") {
             invoices.filter { inv ->
-                q.isEmpty() ||
-                    inv.invoice.number.lowercase(Locale.ROOT).contains(q) ||
-                    inv.invoice.customerName.lowercase(Locale.ROOT).contains(q) ||
-                    inv.items.any { it.description.lowercase(Locale.ROOT).contains(q) }
+                val invDate = inv.invoice.issueDate.ifBlank { inv.invoice.dueDate }
+                FormatUtils.isDateInPeriod(invDate, selectedPeriod, resolvedPastKey) && (
+                    q.isEmpty() ||
+                        inv.invoice.number.lowercase(Locale.ROOT).contains(q) ||
+                        inv.invoice.customerName.lowercase(Locale.ROOT).contains(q) ||
+                        inv.invoice.issueDate.contains(q) ||
+                        inv.items.any { it.description.lowercase(Locale.ROOT).contains(q) }
+                    )
             }.take(if (q.isEmpty()) 1 else 15).forEach { inv ->
                 out += SearchResultRow(
                     id = "inv_${inv.invoice.id}",
@@ -219,13 +274,16 @@ fun GlobalSearchSheet(
 
         if (scope == "all" || scope == "bills") {
             bills.filter { b ->
-                val localizedCat = FormatUtils.localizedCategory(b.category, language)
-                q.isEmpty() ||
-                    b.name.lowercase(Locale.ROOT).contains(q) ||
-                    b.notes.lowercase(Locale.ROOT).contains(q) ||
-                    b.payee.lowercase(Locale.ROOT).contains(q) ||
-                    b.category.lowercase(Locale.ROOT).contains(q) ||
-                    localizedCat.lowercase(Locale.ROOT).contains(q)
+                val billDate = if (b.paid && b.paidDate.isNotBlank()) b.paidDate else b.dueDate
+                FormatUtils.isDateInPeriod(billDate, selectedPeriod, resolvedPastKey) && (
+                    q.isEmpty() ||
+                        b.name.lowercase(Locale.ROOT).contains(q) ||
+                        b.notes.lowercase(Locale.ROOT).contains(q) ||
+                        b.payee.lowercase(Locale.ROOT).contains(q) ||
+                        b.category.lowercase(Locale.ROOT).contains(q) ||
+                        FormatUtils.localizedCategory(b.category, language).lowercase(Locale.ROOT).contains(q) ||
+                        b.dueDate.contains(q)
+                    )
             }.take(if (q.isEmpty()) 1 else 15).forEach { b ->
                 val subtitleParts = listOf(
                     b.notes.trim().take(28),
@@ -248,17 +306,24 @@ fun GlobalSearchSheet(
         }
 
         if (scope == "all" || scope == "savings") {
+            val monthNetByGoal = savingsLogs
+                .filter { FormatUtils.monthKey(it.date) == activeMonthKey }
+                .groupBy { it.savingsId }
+                .mapValues { (_, goalLogs) ->
+                    goalLogs.sumOf { if (it.isDeposit) it.amount else -it.amount }.coerceAtLeast(0.0)
+                }
             savingsGoals.filter { g ->
                 q.isEmpty() ||
                     g.title.lowercase(Locale.ROOT).contains(q) ||
                     g.notes.lowercase(Locale.ROOT).contains(q)
             }.take(if (q.isEmpty()) 1 else 12).forEach { g ->
+                val monthSaved = monthNetByGoal[g.id] ?: 0.0
                 out += SearchResultRow(
                     id = "svg_${g.id}",
                     scope = "savings",
                     title = g.title,
-                    subtitle = "${g.progressPercent}% · ${FormatUtils.formatCompactMoney(g.targetAmount, currency)}",
-                    amountText = FormatUtils.formatCompactMoney(g.currentAmount, currency),
+                    subtitle = "${FormatUtils.shortMonthLabel(activeMonthKey, language)} · ${FormatUtils.formatCompactMoney(g.targetAmount, currency)}",
+                    amountText = FormatUtils.formatCompactMoney(monthSaved, currency),
                     amountColor = colors.savings,
                     accentColor = savingsAccent,
                     icon = Icons.Rounded.Savings,

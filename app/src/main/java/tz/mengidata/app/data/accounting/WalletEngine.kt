@@ -332,7 +332,7 @@ object WalletEngine {
             if (amtDec.signum() <= 0) continue
 
             val ch = FormatUtils.normalizePaymentMethod(t.method)
-            val isToday = t.date == todayIso
+            val isToday = period != PeriodFilter.LAST_MONTHS && t.date == todayIso
             val inPeriod = true
             val flowKind = AutoAccountingEngine.classifyLedgerFlow(t)
             val isDependsCh = AutoAccountingEngine.isDependsMethod(ch)

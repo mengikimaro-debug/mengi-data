@@ -1462,7 +1462,9 @@ class FinanceRepository(
             if (isPersonalCandidate) {
                 val explicitDepends = AutoAccountingEngine.isDependsMethod(clean.method) ||
                     clean.source == AutoAccountingEngine.DEPENDS_SOURCE
-                val liveDependsBalance = WalletEngine.computeDependsBalance(allTxns)
+                val txnMonthKey = FormatUtils.monthKey(clean.date)
+                val monthTxns = allTxns.filter { FormatUtils.monthKey(it.date) == txnMonthKey }
+                val liveDependsBalance = WalletEngine.computeDependsBalance(monthTxns)
 
                 when {
                     explicitDepends -> {
@@ -1971,7 +1973,9 @@ class FinanceRepository(
         nowTs: String
     ): Pair<Double, List<String>> {
         val allTxns = txnDao.getAll()
-        val snapshot = tz.mengidata.app.data.accounting.WalletEngine.computeSnapshot(allTxns, emptyList())
+        val targetMonthKey = FormatUtils.monthKey(cleanDate)
+        val monthTxns = allTxns.filter { FormatUtils.monthKey(it.date) == targetMonthKey }
+        val snapshot = tz.mengidata.app.data.accounting.WalletEngine.computeSnapshot(monthTxns, emptyList())
         val currentChannelBal = snapshot.channels
             .firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, targetChannel) }
             ?.balance ?: 0.0
@@ -2552,7 +2556,9 @@ class FinanceRepository(
 
         val result = db.withTransaction {
             val allTxns = txnDao.getAll()
-            val snapshot = tz.mengidata.app.data.accounting.WalletEngine.computeSnapshot(allTxns, emptyList())
+            val targetMonthKey = FormatUtils.monthKey(cleanDate)
+            val monthTxns = allTxns.filter { FormatUtils.monthKey(it.date) == targetMonthKey }
+            val snapshot = tz.mengidata.app.data.accounting.WalletEngine.computeSnapshot(monthTxns, emptyList())
             val currentBal = snapshot.channels
                 .firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, normalizedChannel) }
                 ?.balance ?: 0.0

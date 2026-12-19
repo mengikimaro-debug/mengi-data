@@ -288,7 +288,14 @@ object FormatUtils {
         val datePart = clean.substring(0, 10)
         return when (period) {
             PeriodFilter.DAY -> datePart == reference.format(isoDateFormatter)
-            PeriodFilter.WEEK -> datePart >= reference.minusDays(7).format(isoDateFormatter)
+            PeriodFilter.WEEK -> {
+                val monthPrefix = currentMonthKey(reference)
+                val weekStart = maxOf(reference.minusDays(7), reference.withDayOfMonth(1))
+                val refIso = reference.format(isoDateFormatter)
+                datePart.startsWith(monthPrefix) &&
+                    datePart >= weekStart.format(isoDateFormatter) &&
+                    datePart <= refIso
+            }
             PeriodFilter.MONTH -> {
                 val monthPrefix = currentMonthKey(reference)
                 datePart.startsWith(monthPrefix)

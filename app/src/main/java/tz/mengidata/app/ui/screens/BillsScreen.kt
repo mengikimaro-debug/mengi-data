@@ -402,33 +402,6 @@ fun BillsScreen(
                 }
             }
 
-            // Sleek single-row Scope Switcher directly above the list controls
-            item(key = "category_tabs", contentType = "category_tabs") {
-                PremiumReveal(delayMillis = 25) {
-                    BillScopeSegmentedSwitcher(
-                        isHouseholdSelected = selectedCategoryTab == BillCategoryTab.HOUSEHOLD,
-                        householdCount = comparison.householdCount,
-                        personalCount = comparison.personalCount,
-                        householdFirst = true,
-                        language = language,
-                        onSelectHousehold = {
-                            if (selectedCategoryTab != BillCategoryTab.HOUSEHOLD) {
-                                selectedCategoryTab = BillCategoryTab.HOUSEHOLD
-                                billCategoryFilter = null
-                            }
-                        },
-                        onSelectPersonal = {
-                            if (selectedCategoryTab != BillCategoryTab.PERSONAL) {
-                                selectedCategoryTab = BillCategoryTab.PERSONAL
-                                billCategoryFilter = null
-                            }
-                        },
-                        householdTestTag = "bills_cat_household",
-                        personalTestTag = "bills_cat_personal"
-                    )
-                }
-            }
-
             item(key = "search_and_filters", contentType = "search_and_filters") {
                 val billColors = LocalMengiColors.current
                 val catPillActive = showBillCategoryPop || billCategoryFilter != null

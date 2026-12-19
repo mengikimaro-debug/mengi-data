@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DeletedRecordEntity::class,
         PendingTransactionEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class MengiDatabase : RoomDatabase() {
@@ -343,6 +343,16 @@ abstract class MengiDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_date_type` ON `transactions` (`date`, `type`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_linkedId` ON `transactions` (`linkedId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_invoices_state_issueDate` ON `invoices` (`state`, `issueDate`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bills_paid_dueDate` ON `bills` (`paid`, `dueDate`)")
+                runCatching { db.execSQL("ANALYZE") }
+            }
+        }
+
         private val STABILITY_CALLBACK = object : Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 super.onOpen(db)
@@ -364,7 +374,17 @@ abstract class MengiDatabase : RoomDatabase() {
                     MengiDatabase::class.java,
                     DB_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8,
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
+                    )
                     .addCallback(STABILITY_CALLBACK)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()

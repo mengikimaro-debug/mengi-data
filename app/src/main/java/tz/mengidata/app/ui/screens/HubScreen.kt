@@ -156,17 +156,16 @@ fun HubScreen(
     var deleteGoalId by remember { mutableStateOf<String?>(null) }
     var blockedDeleteGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
     var goalFilter by rememberSaveable { mutableStateOf("all") }
-    var showAllPastMonthsTogether by rememberSaveable(selectedPastMonthKey) { mutableStateOf(false) }
 
-    val periodMode = when (selectedPeriod) {
-        PeriodFilter.ALL -> "all"
-        PeriodFilter.LAST_MONTHS -> "past_months"
-        else -> "this_month"
-    }
-    val effectivePastMonthKey = if (showAllPastMonthsTogether) {
-        ""
-    } else {
-        FormatUtils.resolvePastMonthKey(selectedPastMonthKey)
+    val periodMode = if (selectedPeriod == PeriodFilter.LAST_MONTHS) "past_months" else "this_month"
+    val effectivePastMonthKey = FormatUtils.resolvePastMonthKey(selectedPastMonthKey)
+    val defaultActionDateIso = remember(periodMode, effectivePastMonthKey) {
+        if (periodMode == "past_months") {
+            runCatching { java.time.YearMonth.parse(effectivePastMonthKey).atEndOfMonth().toString() }
+                .getOrElse { lastMonthEndIso() }
+        } else {
+            FormatUtils.todayIso()
+        }
     }
 
     val colors = LocalMengiColors.current
@@ -197,16 +196,55 @@ fun HubScreen(
             goal.id to SavingsRecordEngine.summarizeGoalHistory(goal, savingsLogs, todayIso)
         }
     }
-    val activeGoalsCount = remember(savingsGoals) {
-        savingsGoals.count { !SavingsRecordEngine.isGoalCompleted(it) }
+    val periodNetByGoalId = remember(savingsGoals, summaryByGoalId, periodMode, effectivePastMonthKey, todayIso) {
+        savingsGoals.associate { goal ->
+            val summary = summaryByGoalId[goal.id]
+            val net = if (periodMode == "all" || summary == null) {
+                goal.currentAmount
+            } else {
+                val periodLogs = SavingsRecordEngine.filterLogsForPeriodView(
+                    logs = summary.orderedLogs,
+                    periodMode = periodMode,
+                    selectedPastMonthKey = effectivePastMonthKey,
+                    referenceDateIso = todayIso
+                )
+                val dep = periodLogs.filter { it.type != "withdraw" }.sumOf { it.amount }
+                val wdr = periodLogs.filter { it.type == "withdraw" }.sumOf { it.amount }
+                (dep - wdr).coerceAtLeast(0.0)
+            }
+            goal.id to net
+        }
     }
-    val completedGoalsCount = remember(savingsGoals) {
-        savingsGoals.count { SavingsRecordEngine.isGoalCompleted(it) }
+    val activeGoalsCount = remember(savingsGoals, periodMode, periodNetByGoalId) {
+        savingsGoals.count { g ->
+            if (periodMode == "all") {
+                !SavingsRecordEngine.isGoalCompleted(g)
+            } else {
+                val amt = periodNetByGoalId[g.id] ?: 0.0
+                !(g.targetAmount > 0.005 && amt + 0.005 >= g.targetAmount)
+            }
+        }
     }
-    val filteredGoals = remember(savingsGoals, goalFilter) {
+    val completedGoalsCount = remember(savingsGoals, periodMode, periodNetByGoalId) {
+        savingsGoals.count { g ->
+            if (periodMode == "all") {
+                SavingsRecordEngine.isGoalCompleted(g)
+            } else {
+                val amt = periodNetByGoalId[g.id] ?: 0.0
+                g.targetAmount > 0.005 && amt + 0.005 >= g.targetAmount
+            }
+        }
+    }
+    val filteredGoals = remember(savingsGoals, goalFilter, periodMode, periodNetByGoalId) {
         when (goalFilter) {
-            "active" -> savingsGoals.filter { !SavingsRecordEngine.isGoalCompleted(it) }
-            "done" -> savingsGoals.filter { SavingsRecordEngine.isGoalCompleted(it) }
+            "active" -> savingsGoals.filter { g ->
+                if (periodMode == "all") !SavingsRecordEngine.isGoalCompleted(g)
+                else !(g.targetAmount > 0.005 && (periodNetByGoalId[g.id] ?: 0.0) + 0.005 >= g.targetAmount)
+            }
+            "done" -> savingsGoals.filter { g ->
+                if (periodMode == "all") SavingsRecordEngine.isGoalCompleted(g)
+                else g.targetAmount > 0.005 && (periodNetByGoalId[g.id] ?: 0.0) + 0.005 >= g.targetAmount
+            }
             else -> savingsGoals
         }
     }
@@ -246,25 +284,14 @@ fun HubScreen(
                     ) {
                         listOf(
                             "this_month" to currentMonthLabel,
-                            "past_months" to tr(language, "Miezi Iliyopita", "Past Months"),
-                            "all" to tr(language, "Zote", "All")
+                            "past_months" to tr(language, "Miezi Iliyopita", "Past Months")
                         ).forEach { (mode, label) ->
                             val selected = periodMode == mode
                             Surface(
                                 onClick = {
                                     when (mode) {
-                                        "this_month" -> {
-                                            showAllPastMonthsTogether = false
-                                            onSelectPeriod(PeriodFilter.MONTH)
-                                        }
-                                        "past_months" -> {
-                                            showAllPastMonthsTogether = false
-                                            onSelectPeriod(PeriodFilter.LAST_MONTHS)
-                                        }
-                                        else -> {
-                                            showAllPastMonthsTogether = false
-                                            onSelectPeriod(PeriodFilter.ALL)
-                                        }
+                                        "this_month" -> onSelectPeriod(PeriodFilter.MONTH)
+                                        else -> onSelectPeriod(PeriodFilter.LAST_MONTHS)
                                     }
                                 },
                                 shape = CircleShape,
@@ -298,12 +325,9 @@ fun HubScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             pastMonthChoices.forEach { monthKey ->
-                                val isSelected = !showAllPastMonthsTogether && effectivePastMonthKey == monthKey
+                                val isSelected = effectivePastMonthKey == monthKey
                                 Surface(
-                                    onClick = {
-                                        showAllPastMonthsTogether = false
-                                        onSelectPastMonth(monthKey)
-                                    },
+                                    onClick = { onSelectPastMonth(monthKey) },
                                     shape = CircleShape,
                                     color = if (isSelected) colors.savingsSoft else MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(
@@ -322,27 +346,6 @@ fun HubScreen(
                                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
                                     )
                                 }
-                            }
-                            val allPastSelected = showAllPastMonthsTogether
-                            Surface(
-                                onClick = { showAllPastMonthsTogether = true },
-                                shape = CircleShape,
-                                color = if (allPastSelected) colors.savingsSoft else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (allPastSelected) colors.savings else colors.cardBorder
-                                ),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("savings_past_month_all")
-                            ) {
-                                Text(
-                                    text = tr(language, "Miezi Yote Iliyopita", "All Past Months"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (allPastSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (allPastSelected) colors.savings else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-                                )
                             }
                         }
                     }
@@ -490,6 +493,8 @@ fun HubScreen(
         SavingsTransactionDialog(
             goal = goal,
             type = type,
+            displayedBalance = periodNetByGoalId[goal.id] ?: goal.currentAmount,
+            defaultDateIso = defaultActionDateIso,
             knownParties = knownParties,
             currency = currency,
             language = language,
@@ -509,6 +514,8 @@ fun HubScreen(
             SavingsHistorySheet(
                 goal = liveGoal,
                 historySummary = historySummary,
+                periodMode = periodMode,
+                selectedPastMonthKey = effectivePastMonthKey,
                 currentMonthKey = currentMonthKey,
                 currency = currency,
                 language = language,
@@ -618,12 +625,6 @@ private fun OneUiSavingsVaultSummaryCard(
     language: AppLanguage
 ) {
     val colors = LocalMengiColors.current
-    val totalSaved = vaultBreakdown.allTimeTotalSaved
-    val totalTarget = remember(goals) { goals.sumOf { it.targetAmount } }
-    val ratio = remember(totalSaved, totalTarget) {
-        if (totalTarget > 0.0) (totalSaved / totalTarget).toFloat().coerceIn(0f, 1f) else 0f
-    }
-    val pct = (ratio * 100f).toInt()
     val currentMonthLabel = remember(vaultBreakdown.currentMonthKey, language) {
         FormatUtils.monthYearLabel(vaultBreakdown.currentMonthKey, language)
     }
@@ -634,22 +635,15 @@ private fun OneUiSavingsVaultSummaryCard(
             tr(language, "Miezi Iliyopita", "Previous Months")
         }
     }
-    val headlineAmount = when (periodMode) {
-        "this_month" -> vaultBreakdown.thisMonthNet
-        "past_months" -> vaultBreakdown.selectedNet
-        else -> totalSaved
+    val headlineAmount = if (periodMode == "past_months") {
+        vaultBreakdown.selectedNet
+    } else {
+        vaultBreakdown.thisMonthNet
     }
-    val eyebrowText = when (periodMode) {
-        "this_month" -> tr(language, "AKIBA · ${currentMonthLabel.uppercase()}", "SAVINGS · ${currentMonthLabel.uppercase()}")
-        "past_months" -> tr(language, "AKIBA · ${selectedPastLabel.uppercase()}", "SAVINGS · ${selectedPastLabel.uppercase()}")
-        else -> tr(language, "AKIBA YOTE", "ALL SAVINGS")
-    }
-    val formattedTarget = remember(totalTarget, currency) {
-        FormatUtils.formatCompactMoney(totalTarget, currency)
-    }
-    val formattedRemaining = remember(totalTarget, totalSaved, currency) {
-        val remaining = (totalTarget - totalSaved).coerceAtLeast(0.0)
-        FormatUtils.formatCompactMoney(remaining, currency)
+    val eyebrowText = if (periodMode == "past_months") {
+        tr(language, "AKIBA · ${selectedPastLabel.uppercase()}", "SAVINGS · ${selectedPastLabel.uppercase()}")
+    } else {
+        tr(language, "AKIBA · ${currentMonthLabel.uppercase()}", "SAVINGS · ${currentMonthLabel.uppercase()}")
     }
 
     HeroDashboardCard(
@@ -667,11 +661,7 @@ private fun OneUiSavingsVaultSummaryCard(
                 modifier = Modifier.weight(1f)
             )
             HeroStatusCapsule(
-                text = if (periodMode == "all") {
-                    "$pct% · ${goals.size} ${tr(language, "malengo", "goals")}"
-                } else {
-                    "${vaultBreakdown.selectedCount} ${tr(language, "rekodi", "records")}"
-                }
+                text = "${vaultBreakdown.selectedCount} ${tr(language, "rekodi", "records")}"
             )
         }
 
@@ -682,269 +672,61 @@ private fun OneUiSavingsVaultSummaryCard(
             color = Color(0xFFFFFFFF)
         )
 
-        if (periodMode == "all") {
-            AnimatedMetricProgressBar(
-                targetFraction = ratio,
-                trackColor = Color.Black.copy(alpha = 0.36f),
-                fillColor = Color(0xFF7FD9B3),
-                height = 9.dp,
-                shimmerHighlight = ratio > 0.05f
-            )
-
-            // Strict monthly separation: This Month vs Previous Months
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.heroTileBg,
-                    border = BorderStroke(1.dp, colors.heroTileBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            text = currentMonthLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFD8D8E0),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = FormatUtils.formatCompactMoney(vaultBreakdown.thisMonthNet, currency),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF7FD9B3),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${vaultBreakdown.thisMonthCount} ${tr(language, "miamala", "entries")}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFBDBDC8),
-                            maxLines = 1
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.heroTileBg,
-                    border = BorderStroke(1.dp, colors.heroTileBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            text = tr(language, "Miezi Iliyopita", "Previous Months"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFD8D8E0),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = FormatUtils.formatCompactMoney(vaultBreakdown.previousMonthsNet, currency),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFFFFFF),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${vaultBreakdown.previousMonthsCount} ${tr(language, "miamala", "entries")}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFBDBDC8),
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.heroTileBg,
-                    border = BorderStroke(1.dp, colors.heroTileBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = tr(language, "Lengo la Akiba", "Savings Target"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFD8D8E0),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = formattedTarget,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFFFFFF),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.heroTileBg,
-                    border = BorderStroke(1.dp, colors.heroTileBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = tr(language, "Kilichobaki", "Remaining"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFD8D8E0),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = formattedRemaining,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFFB2C0),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.heroTileBg,
-                    border = BorderStroke(1.dp, colors.heroTileBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            text = tr(language, "Zilizowekwa", "Deposited"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFD8D8E0),
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "+${FormatUtils.formatCompactMoney(vaultBreakdown.selectedDeposited, currency)}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF7FD9B3),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.heroTileBg,
-                    border = BorderStroke(1.dp, colors.heroTileBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            text = tr(language, "Zilizotolewa", "Withdrawn"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFD8D8E0),
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "-${FormatUtils.formatCompactMoney(vaultBreakdown.selectedWithdrawn, currency)}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFFB2C0),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = colors.heroTileBg,
-            border = BorderStroke(1.dp, colors.heroTileBorder),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.heroTileBg,
+                border = BorderStroke(1.dp, colors.heroTileBorder),
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    modifier = Modifier.weight(1f)
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CalendarMonth,
-                        contentDescription = null,
-                        tint = Color(0xFFD6D6DE),
-                        modifier = Modifier.size(14.dp)
-                    )
                     Text(
-                        text = when (periodMode) {
-                            "this_month" -> tr(
-                                language,
-                                "Miezi iliyopita: ${FormatUtils.formatCompactMoney(vaultBreakdown.previousMonthsNet, currency)} · Jumla yote: ${FormatUtils.formatCompactMoney(totalSaved, currency)}",
-                                "Previous months: ${FormatUtils.formatCompactMoney(vaultBreakdown.previousMonthsNet, currency)} · All time: ${FormatUtils.formatCompactMoney(totalSaved, currency)}"
-                            )
-                            "past_months" -> tr(
-                                language,
-                                "Mwezi huu: ${FormatUtils.formatCompactMoney(vaultBreakdown.thisMonthNet, currency)} · Jumla yote: ${FormatUtils.formatCompactMoney(totalSaved, currency)}",
-                                "This month: ${FormatUtils.formatCompactMoney(vaultBreakdown.thisMonthNet, currency)} · All time: ${FormatUtils.formatCompactMoney(totalSaved, currency)}"
-                            )
-                            else -> tr(
-                                language,
-                                "Akiba imetenganishwa kwa mwezi · Haikati Wallet bila ruhusa yako",
-                                "Separated by month · Never deducts Wallet unless you choose"
-                            )
-                        },
+                        text = tr(language, "Zilizowekwa", "Deposited"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFDCD8E2),
-                        maxLines = 2,
+                        color = Color(0xFFD8D8E0),
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "+${FormatUtils.formatCompactMoney(vaultBreakdown.selectedDeposited, currency)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF7FD9B3),
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (goals.isNotEmpty() && periodMode == "all") {
+            }
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.heroTileBg,
+                border = BorderStroke(1.dp, colors.heroTileBorder),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Text(
-                        text = "$activeGoalsCount/$completedGoalsCount",
+                        text = tr(language, "Zilizotolewa", "Withdrawn"),
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFFFFFFFF),
-                        modifier = Modifier.padding(start = 8.dp)
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFD8D8E0),
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "-${FormatUtils.formatCompactMoney(vaultBreakdown.selectedWithdrawn, currency)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFFB2C0),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -969,16 +751,6 @@ private fun OneUiSavingsGoalCard(
     onDelete: () -> Unit
 ) {
     val colors = LocalMengiColors.current
-    val progress = remember(goal.currentAmount, goal.targetAmount) {
-        if (goal.targetAmount > 0.0) (goal.currentAmount / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f
-    }
-    val pct = (progress * 100f).toInt()
-    val formattedCurrent = remember(goal.currentAmount, currency) {
-        FormatUtils.formatMoney(goal.currentAmount, currency)
-    }
-    val formattedTarget = remember(goal.targetAmount, currency) {
-        "/ ${FormatUtils.formatCompactMoney(goal.targetAmount, currency)}"
-    }
     val periodFilteredLogs = remember(historySummary.orderedLogs, periodMode, selectedPastMonthKey, todayIso) {
         SavingsRecordEngine.filterLogsForPeriodView(
             logs = historySummary.orderedLogs,
@@ -987,21 +759,30 @@ private fun OneUiSavingsGoalCard(
             referenceDateIso = todayIso
         )
     }
-    val periodNetAmount = remember(periodFilteredLogs) {
-        val dep = periodFilteredLogs.filter { it.type != "withdraw" }.sumOf { it.amount }
-        val wdr = periodFilteredLogs.filter { it.type == "withdraw" }.sumOf { it.amount }
-        (dep - wdr).coerceAtLeast(0.0)
+    val periodDeposited = remember(periodFilteredLogs) {
+        periodFilteredLogs.filter { it.type != "withdraw" }.sumOf { it.amount }
     }
-    val formattedPrimaryAmount = remember(periodMode, periodNetAmount, goal.currentAmount, currency) {
-        val amountToShow = if (periodMode == "all") goal.currentAmount else periodNetAmount
-        FormatUtils.formatMoney(amountToShow, currency)
+    val periodWithdrawn = remember(periodFilteredLogs) {
+        periodFilteredLogs.filter { it.type == "withdraw" }.sumOf { it.amount }
     }
-    val secondaryTargetText = remember(periodMode, goal.currentAmount, goal.targetAmount, currency, language) {
-        if (periodMode == "all") {
-            "/ ${FormatUtils.formatCompactMoney(goal.targetAmount, currency)}"
-        } else {
-            "${tr(language, "Jumla", "Total")}: ${FormatUtils.formatCompactMoney(goal.currentAmount, currency)} / ${FormatUtils.formatCompactMoney(goal.targetAmount, currency)}"
-        }
+    val periodNetAmount = remember(periodDeposited, periodWithdrawn) {
+        (periodDeposited - periodWithdrawn).coerceAtLeast(0.0)
+    }
+    val effectiveAmount = if (periodMode == "all") goal.currentAmount else periodNetAmount
+    val progress = remember(effectiveAmount, goal.targetAmount) {
+        if (goal.targetAmount > 0.0) (effectiveAmount / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f
+    }
+    val pct = (progress * 100f).toInt()
+    val isEffectiveCompleted = if (periodMode == "all") {
+        historySummary.isCompleted
+    } else {
+        goal.targetAmount > 0.005 && effectiveAmount + 0.005 >= goal.targetAmount
+    }
+    val formattedPrimaryAmount = remember(effectiveAmount, currency) {
+        FormatUtils.formatMoney(effectiveAmount, currency)
+    }
+    val secondaryTargetText = remember(goal.targetAmount, currency) {
+        "/ ${FormatUtils.formatCompactMoney(goal.targetAmount, currency)}"
     }
     val recentLogs = remember(periodFilteredLogs) {
         periodFilteredLogs.take(3)
@@ -1049,13 +830,13 @@ private fun OneUiSavingsGoalCard(
                 }
             }
             StatusPill(
-                text = if (historySummary.isCompleted) {
+                text = if (isEffectiveCompleted) {
                     "$pct% · ${tr(language, "Imekamilika", "Completed")}"
                 } else {
                     "$pct% · ${tr(language, "Inaendelea", "Active")}"
                 },
-                containerColor = if (historySummary.isCompleted) colors.incomeSoft else colors.savingsSoft,
-                contentColor = if (historySummary.isCompleted) colors.income else colors.savings
+                containerColor = if (isEffectiveCompleted) colors.incomeSoft else colors.savingsSoft,
+                contentColor = if (isEffectiveCompleted) colors.income else colors.savings
             )
         }
 
@@ -1084,74 +865,129 @@ private fun OneUiSavingsGoalCard(
         AnimatedMetricProgressBar(
             targetFraction = progress,
             trackColor = colors.subtleSurface,
-            fillColor = if (historySummary.isCompleted) colors.income else MaterialTheme.colorScheme.primary,
+            fillColor = if (isEffectiveCompleted) colors.income else MaterialTheme.colorScheme.primary,
             height = 8.dp,
             shimmerHighlight = progress > 0.08f
         )
 
         Spacer(Modifier.height(10.dp))
 
-        // Monthly breakdown pills inside every goal card so This Month & Previous Months never mix
+        // Strict per-month breakdown: in single-month view show ONLY this month's In/Out; in All view show This Month vs Previous Months
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = colors.subtleSurface,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier.weight(1f)
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+            if (periodMode == "all") {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.subtleSurface,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = tr(language, "Mwezi Huu", "This Month"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = FormatUtils.formatCompactMoney(historySummary.thisMonthNet, currency),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = if (historySummary.thisMonthNet >= 0.0) colors.income else colors.expense,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = tr(language, "Mwezi Huu", "This Month"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = FormatUtils.formatCompactMoney(historySummary.thisMonthNet, currency),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (historySummary.thisMonthNet >= 0.0) colors.income else colors.expense,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = colors.subtleSurface,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier.weight(1f)
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.subtleSurface,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = tr(language, "Miezi Iliyopita", "Previous Months"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = FormatUtils.formatCompactMoney(historySummary.previousMonthsNet, currency),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = tr(language, "Miezi Iliyopita", "Previous Months"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = FormatUtils.formatCompactMoney(historySummary.previousMonthsNet, currency),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.subtleSurface,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = tr(language, "Zilizowekwa", "Deposited"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "+${FormatUtils.formatCompactMoney(periodDeposited, currency)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.income,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.subtleSurface,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = tr(language, "Zilizotolewa", "Withdrawn"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "-${FormatUtils.formatCompactMoney(periodWithdrawn, currency)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.expense,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
 
         val remainingGoal = historySummary.remainingAmount
-        if (remainingGoal > 0.0 && goal.targetDate.isNotBlank()) {
+        if (periodMode == "all" && remainingGoal > 0.0 && goal.targetDate.isNotBlank()) {
             val daysLeft = remember(goal.targetDate) {
                 runCatching {
                     val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
@@ -1167,19 +1003,8 @@ private fun OneUiSavingsGoalCard(
                 Text(
                     text = tr(
                         language,
-                        "Kasi ya kufikia lengo: ${FormatUtils.formatCompactMoney(monthlyPace, currency)}/mwezi · siku $daysLeft zimebaki",
-                        "Target pace: ${FormatUtils.formatCompactMoney(monthlyPace, currency)}/mo · $daysLeft days left"
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.savings
-                )
-            } else {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = tr(
-                        language,
-                        "Lengo linaendelea · rekodi zote za miezi iliyopita zipo hadi litimie",
-                        "Goal stays active · all past months' records remain until completed"
+                        "Kasi: ${FormatUtils.formatCompactMoney(monthlyPace, currency)}/mwezi · siku $daysLeft",
+                        "Pace: ${FormatUtils.formatCompactMoney(monthlyPace, currency)}/mo · $daysLeft days"
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.savings
@@ -1663,6 +1488,8 @@ private fun SavingsGoalEditorSheet(
 private fun SavingsTransactionDialog(
     goal: SavingsGoalEntity,
     type: String,
+    displayedBalance: Double,
+    defaultDateIso: String,
     knownParties: List<PartySummary>,
     currency: String,
     language: AppLanguage,
@@ -1684,7 +1511,7 @@ private fun SavingsTransactionDialog(
     var note by rememberSaveable(goal.id, type) { mutableStateOf("") }
     var syncWithWallet by rememberSaveable(goal.id, type) { mutableStateOf(false) }
     var walletMethod by rememberSaveable(goal.id, type) { mutableStateOf("M-Pesa") }
-    var dateIso by rememberSaveable(goal.id, type) { mutableStateOf(todayIso) }
+    var dateIso by rememberSaveable(goal.id, type, defaultDateIso) { mutableStateOf(defaultDateIso) }
     val hasUnsavedInput = amountText.isNotBlank() || partyName.isNotBlank() || note.isNotBlank()
     val isDeposit = type != "withdraw"
 
@@ -1730,7 +1557,7 @@ private fun SavingsTransactionDialog(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "${goal.title} (${FormatUtils.formatMoney(goal.currentAmount, currency)})",
+                            "${goal.title} (${FormatUtils.formatMoney(displayedBalance, currency)})",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -2067,6 +1894,8 @@ private fun SavingsMonthQuickPicker(
 private fun SavingsHistorySheet(
     goal: SavingsGoalEntity,
     historySummary: SavingsGoalHistorySummary,
+    periodMode: String,
+    selectedPastMonthKey: String,
     currentMonthKey: String,
     currency: String,
     language: AppLanguage,
@@ -2074,7 +1903,22 @@ private fun SavingsHistorySheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = LocalMengiColors.current
-    val monthlyGroups = historySummary.monthlyGroups
+    val monthlyGroups = remember(historySummary.monthlyGroups, periodMode, selectedPastMonthKey, currentMonthKey) {
+        when (periodMode) {
+            "this_month" -> historySummary.monthlyGroups.filter { it.monthKey == currentMonthKey }
+            "past_months" -> historySummary.monthlyGroups.filter { it.monthKey == selectedPastMonthKey }
+            else -> historySummary.monthlyGroups
+        }
+    }
+    val sheetDeposited = remember(monthlyGroups) { monthlyGroups.sumOf { it.totalDeposited } }
+    val sheetWithdrawn = remember(monthlyGroups) { monthlyGroups.sumOf { it.totalWithdrawn } }
+    val sheetNet = remember(sheetDeposited, sheetWithdrawn) { (sheetDeposited - sheetWithdrawn).coerceAtLeast(0.0) }
+    val sheetRecordCount = remember(monthlyGroups) { monthlyGroups.sumOf { it.recordCount } }
+    val sheetTitleSub = when (periodMode) {
+        "this_month" -> "${FormatUtils.monthYearLabel(currentMonthKey, language)} · $sheetRecordCount ${tr(language, "rekodi", "records")}"
+        "past_months" -> "${FormatUtils.monthYearLabel(selectedPastMonthKey, language)} · $sheetRecordCount ${tr(language, "rekodi", "records")}"
+        else -> tr(language, "Historia kwa Mwezi ($sheetRecordCount rekodi)", "Monthly History ($sheetRecordCount records)")
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -2100,69 +1944,68 @@ private fun SavingsHistorySheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(goal.title, style = MaterialTheme.typography.headlineMedium)
                             Text(
-                                tr(
-                                    language,
-                                    "Historia kwa Mwezi (${historySummary.recordCount} rekodi)",
-                                    "Monthly History (${historySummary.recordCount} records)"
-                                ),
+                                sheetTitleSub,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        StatusPill(
-                            text = if (historySummary.isCompleted) {
-                                tr(language, "Imekamilika", "Completed")
-                            } else {
-                                tr(language, "Inaendelea", "In Progress")
-                            },
-                            containerColor = if (historySummary.isCompleted) colors.incomeSoft else colors.savingsSoft,
-                            contentColor = if (historySummary.isCompleted) colors.income else colors.savings
-                        )
+                        if (periodMode == "all") {
+                            StatusPill(
+                                text = if (historySummary.isCompleted) {
+                                    tr(language, "Imekamilika", "Completed")
+                                } else {
+                                    tr(language, "Inaendelea", "In Progress")
+                                },
+                                containerColor = if (historySummary.isCompleted) colors.incomeSoft else colors.savingsSoft,
+                                contentColor = if (historySummary.isCompleted) colors.income else colors.savings
+                            )
+                        }
                     }
 
-                    // Strict This Month vs Previous Months strip inside history sheet
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.subtleSurface,
-                            border = BorderStroke(1.dp, colors.cardBorder),
-                            modifier = Modifier.weight(1f)
+                    if (periodMode == "all") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                                Text(
-                                    tr(language, "Mwezi Huu", "This Month"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    FormatUtils.formatMoney(historySummary.thisMonthNet, currency),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (historySummary.thisMonthNet >= 0.0) colors.income else colors.expense
-                                )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.subtleSurface,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                                    Text(
+                                        tr(language, "Mwezi Huu", "This Month"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        FormatUtils.formatMoney(historySummary.thisMonthNet, currency),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (historySummary.thisMonthNet >= 0.0) colors.income else colors.expense
+                                    )
+                                }
                             }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.subtleSurface,
-                            border = BorderStroke(1.dp, colors.cardBorder),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                                Text(
-                                    tr(language, "Miezi Iliyopita", "Previous Months"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    FormatUtils.formatMoney(historySummary.previousMonthsNet, currency),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.subtleSurface,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                                    Text(
+                                        tr(language, "Miezi Iliyopita", "Previous Months"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        FormatUtils.formatMoney(historySummary.previousMonthsNet, currency),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
@@ -2186,7 +2029,7 @@ private fun SavingsHistorySheet(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    "+${FormatUtils.formatMoney(historySummary.totalDeposited, currency)}",
+                                    "+${FormatUtils.formatMoney(sheetDeposited, currency)}",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.income
@@ -2199,7 +2042,7 @@ private fun SavingsHistorySheet(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    "-${FormatUtils.formatMoney(historySummary.totalWithdrawn, currency)}",
+                                    "-${FormatUtils.formatMoney(sheetWithdrawn, currency)}",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.expense
@@ -2207,15 +2050,19 @@ private fun SavingsHistorySheet(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    tr(language, "Baki kufikia lengo", "Left to target"),
+                                    if (periodMode == "all") tr(language, "Baki lengo", "Left")
+                                    else tr(language, "Salio", "Balance"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    FormatUtils.formatMoney(historySummary.remainingAmount, currency),
+                                    FormatUtils.formatMoney(
+                                        if (periodMode == "all") historySummary.remainingAmount else sheetNet,
+                                        currency
+                                    ),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (historySummary.isCompleted) colors.income else MaterialTheme.colorScheme.onSurface
+                                    color = if (periodMode == "all" && historySummary.isCompleted) colors.income else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }

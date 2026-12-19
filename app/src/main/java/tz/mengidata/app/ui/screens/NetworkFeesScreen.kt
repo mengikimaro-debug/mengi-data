@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -245,41 +245,6 @@ fun NetworkFeesScreen(
                                         style = MaterialTheme.typography.displayLarge,
                                         color = Color(0xFFFFFFFF)
                                     )
-                                }
-
-                                if (!privacyMaskEnabled) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = colors.heroTileBg,
-                                        border = BorderStroke(1.dp, colors.heroTileBorder),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "${tr(language, "Mwezi Huu", "This Month")}: ${FormatUtils.formatCompactMoney(summary.thisMonthTotal, currency)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFFFFFFF),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Text(
-                                                text = "${tr(language, "Leo", "Today")}: ${FormatUtils.formatCompactMoney(summary.todayTotal, currency)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFFFB2C0),
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
                                 }
 
                                 Row(
@@ -818,7 +783,7 @@ private fun ServiceFeeBreakdownCard(
                 )
                 ServiceFeeMiniTile(
                     modifier = Modifier.weight(1f),
-                    icon = Icons.Rounded.Send,
+                    icon = Icons.AutoMirrored.Rounded.Send,
                     tint = MaterialTheme.colorScheme.primary,
                     softBg = MaterialTheme.colorScheme.primaryContainer,
                     label = tr(language, "Kutuma", "Send Money"),
@@ -1040,7 +1005,7 @@ private fun RecordNetworkFeeSheet(
                         val opIcon = when (op) {
                             FeeOperationType.CASH_OUT -> Icons.Rounded.Payments
                             FeeOperationType.PAY_LIPA_NAMBA -> Icons.Rounded.QrCode2
-                            else -> Icons.Rounded.Send
+                            else -> Icons.AutoMirrored.Rounded.Send
                         }
                         FilterChip(
                             selected = selectedOpType == op,

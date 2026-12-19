@@ -32,21 +32,51 @@ class BankMobileMoneyNotificationService : NotificationListenerService() {
             if (pkg.isBlank() || pkg == applicationContext.packageName) return
             val extras = sbn.notification?.extras ?: return
 
-            val title = buildString {
-                extras.getCharSequence(Notification.EXTRA_TITLE)?.let { append(it) }
-                extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.let {
-                    if (isNotEmpty()) append(' ')
-                    append(it)
-                }
-            }.trim()
+            val title = listOfNotNull(
+                extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
+                extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+                extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+            )
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(" ")
+                .trim()
 
             val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
             val normalText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
             val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-                ?.joinToString(" ") { it?.toString().orEmpty() }
+                ?.joinToString("\n") { it?.toString().orEmpty() }
                 .orEmpty()
 
-            val body = listOf(bigText, normalText, textLines)
+            // Android 13-16 MessagingStyle (Google Messages, Samsung Messages) packs SMS in EXTRA_MESSAGES
+            val messagingBundles = runCatching {
+                extras.getParcelableArray(Notification.EXTRA_MESSAGES, android.os.Bundle::class.java)
+            }.getOrNull()
+            val latestMessagingText = messagingBundles
+                ?.lastOrNull()
+                ?.getCharSequence("text")
+                ?.toString()
+                .orEmpty()
+            val latestMessagingSender = messagingBundles
+                ?.lastOrNull()
+                ?.let { bundle ->
+                    bundle.getCharSequence("sender")?.toString()
+                        ?: runCatching {
+                            bundle.getParcelable("sender_person", android.app.Person::class.java)?.name?.toString()
+                        }.getOrNull()
+                }
+                .orEmpty()
+
+            val effectiveTitle = listOf(title, latestMessagingSender)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(" ")
+                .trim()
+
+            val body = listOf(latestMessagingText, bigText, normalText, textLines)
+                .map { it.trim() }
                 .filter { it.isNotBlank() }
                 .distinct()
                 .joinToString("\n")
@@ -55,7 +85,7 @@ class BankMobileMoneyNotificationService : NotificationListenerService() {
             if (body.isBlank()) return
 
             val parsed = AccountAlertParser.parseAlert(
-                senderOrTitle = title,
+                senderOrTitle = effectiveTitle,
                 body = body,
                 packageName = pkg
             ) ?: return

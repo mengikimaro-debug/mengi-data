@@ -132,10 +132,29 @@ object AccountBalanceVault {
         }
     }
 
+    private const val DUPLICATE_ALERT_WINDOW_MS = 60_000L
+
+    internal fun isDuplicateAlert(
+        existing: DetectedAccountBalance?,
+        incoming: DetectedAccountBalance,
+        windowMs: Long = DUPLICATE_ALERT_WINDOW_MS
+    ): Boolean {
+        if (existing == null || incoming.sourceLabel != "auto_notification") return false
+        val sameBalance = kotlin.math.abs(existing.balance - incoming.balance) <= 0.005
+        val sameRef = existing.lastReference.equals(incoming.lastReference, ignoreCase = true)
+        val sameTxnAmt = existing.lastTxnAmount == incoming.lastTxnAmount
+        val deltaMs = kotlin.math.abs(incoming.updatedAtMillis - existing.updatedAtMillis)
+        return sameBalance && sameRef && sameTxnAmt && deltaMs <= windowMs
+    }
+
     private fun upsertRecord(context: Context, record: DetectedAccountBalance, emitAlert: Boolean) {
         synchronized(lock) {
             val list = _accounts.value.toMutableList()
             val idx = list.indexOfFirst { it.id == record.id }
+            val existing = if (idx >= 0) list[idx] else null
+            if (emitAlert && isDuplicateAlert(existing, record)) {
+                return
+            }
             if (idx >= 0) {
                 list[idx] = record
             } else {

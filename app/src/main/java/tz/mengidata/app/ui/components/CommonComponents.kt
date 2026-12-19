@@ -82,6 +82,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -414,6 +416,7 @@ fun OneUiFloatingNavBar(
     if (tabs.isEmpty()) return
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
+    val haptics = LocalHapticFeedback.current
     val animationsActive = perf.animationScale > 0.01f
     val dockHorizontalPad = when {
         tabs.size >= 6 -> 8.dp
@@ -508,7 +511,12 @@ fun OneUiFloatingNavBar(
                                 .clickable(
                                     interactionSource = interactionSource,
                                     indication = null,
-                                    onClick = tab.onClick
+                                    onClick = {
+                                        if (!tab.selected) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        tab.onClick()
+                                    }
                                 )
                                 .padding(vertical = 6.dp, horizontal = 4.dp)
                                 .testTag(tab.testTag),
@@ -690,15 +698,24 @@ fun PeriodSelectorRow(
 ) {
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
+    val haptics = LocalHapticFeedback.current
     val animationsActive = perf.animationScale > 0.01f
     val chipShape = CircleShape
+    val visiblePeriods = remember {
+        listOf(
+            PeriodFilter.DAY,
+            PeriodFilter.WEEK,
+            PeriodFilter.MONTH,
+            PeriodFilter.LAST_MONTHS
+        )
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        PeriodFilter.entries.forEach { period ->
+        visiblePeriods.forEach { period ->
             val isSelected = period == selected
             val interactionSource = remember { MutableInteractionSource() }
             val isPressed by interactionSource.collectIsPressedAsState()
@@ -731,7 +748,12 @@ fun PeriodSelectorRow(
                 BorderStroke(1.dp, colors.cardBorder)
             }
             Surface(
-                onClick = { onSelect(period) },
+                onClick = {
+                    if (!isSelected) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    onSelect(period)
+                },
                 interactionSource = interactionSource,
                 shape = chipShape,
                 color = bg,
@@ -739,6 +761,7 @@ fun PeriodSelectorRow(
                 tonalElevation = 0.dp,
                 shadowElevation = if (isSelected || colors.isDark) 0.dp else 1.5.dp,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .heightIn(min = 38.dp)
                     .graphicsLayer {
                         scaleX = chipScale
@@ -776,6 +799,7 @@ fun PastMonthSelectorRow(
     if (months.isEmpty()) return
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
+    val haptics = LocalHapticFeedback.current
     val animationsActive = perf.animationScale > 0.01f
     val chipShape = CircleShape
     Row(
@@ -819,7 +843,12 @@ fun PastMonthSelectorRow(
                 BorderStroke(1.dp, colors.cardBorder)
             }
             Surface(
-                onClick = { onSelectMonth(month.monthKey) },
+                onClick = {
+                    if (!isSelected) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    onSelectMonth(month.monthKey)
+                },
                 interactionSource = interactionSource,
                 shape = chipShape,
                 color = bg,
@@ -827,6 +856,7 @@ fun PastMonthSelectorRow(
                 tonalElevation = 0.dp,
                 shadowElevation = if (isSelected || colors.isDark) 0.dp else 1.5.dp,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .heightIn(min = 38.dp)
                     .graphicsLayer {
                         scaleX = chipScale

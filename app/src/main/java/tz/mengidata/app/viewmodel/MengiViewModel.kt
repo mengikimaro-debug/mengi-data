@@ -719,24 +719,16 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             FinancialMathEngine.subtractNonNegative(dep, wdr)
         }
         val totalSavingsTarget = FinancialMathEngine.sumMoneyOf(goals) { it.targetAmount }
-        val runningCumulative = DoubleArray(monthKeys.size)
-        var cursorSavings = allTimeVaultSavings
-        for (i in monthKeys.indices.reversed()) {
-            val key = monthKeys[i]
-            runningCumulative[i] = FinancialMathEngine.safeMoney(cursorSavings)
+        val spendingTrends = monthKeys.map { key ->
             val dep = FinancialMathEngine.roundNonNegativeMoney(monthSavingsDep[key] ?: BigDecimal.ZERO)
             val wdr = FinancialMathEngine.roundNonNegativeMoney(monthSavingsWdr[key] ?: BigDecimal.ZERO)
-            val netMonthSavings = FinancialMathEngine.subtractMoney(dep, wdr)
-            cursorSavings = FinancialMathEngine.safeMoney(FinancialMathEngine.subtractMoney(cursorSavings, netMonthSavings))
-        }
-        val spendingTrends = monthKeys.mapIndexed { idx, key ->
             MonthlyTrendPoint(
                 monthKey = key,
                 label = FormatUtils.shortMonthLabel(key, lang),
                 householdBills = FinancialMathEngine.roundNonNegativeMoney(monthHousehold[key] ?: BigDecimal.ZERO),
                 personalExpenses = FinancialMathEngine.roundNonNegativeMoney(monthPersonal[key] ?: BigDecimal.ZERO),
-                savingsDeposited = FinancialMathEngine.roundNonNegativeMoney(monthSavingsDep[key] ?: BigDecimal.ZERO),
-                cumulativeSavings = runningCumulative[idx]
+                savingsDeposited = dep,
+                cumulativeSavings = FinancialMathEngine.subtractNonNegative(dep, wdr)
             )
         }
 
@@ -809,7 +801,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             periodSavingsOutflow = periodSavingsOutflow,
             periodRealOutflow = realOutflow,
             periodTotalOutflow = totalOutflow,
-            todayHouseholdBills = todayHousehold,
+            todayHouseholdBills = if (period == PeriodFilter.LAST_MONTHS) 0.0 else todayHousehold,
             netProfit = FinancialMathEngine.subtractMoney(income, totalOutflow),
             periodRealNet = FinancialMathEngine.subtractMoney(operatingIncome, realOutflow),
             periodTransfersCount = periodTransfersCount,
@@ -921,7 +913,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         savingsGoals,
         savingsLogs,
         pendingTransactions,
-        settings
+        settings,
+        selectedPeriod,
+        selectedPastMonthKey
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val txns = values[0] as List<TransactionEntity>
@@ -936,6 +930,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         @Suppress("UNCHECKED_CAST")
         val pendings = values[5] as List<PendingTransactionEntity>
         val s = values[6] as BusinessSettingsEntity
+        val period = values[7] as PeriodFilter
+        val pastMonthKey = FormatUtils.resolvePastMonthKey(values[8] as String)
         AutoAccountingEngine.computeZeroLossSummary(
             transactions = txns,
             bills = bls,
@@ -943,7 +939,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             savingsGoals = goals,
             savingsLogs = logs,
             pendingTransactions = pendings,
-            currency = s.currency.ifBlank { "TZS" }
+            currency = s.currency.ifBlank { "TZS" },
+            period = period,
+            pastMonthKey = pastMonthKey
         )
     }
         .catch { emit(ZeroLossLedgerSummary()) }
@@ -957,6 +955,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         invoices,
         bills,
         savingsGoals,
+        savingsLogs,
         categoryAnalytics,
         pendingTransactions,
         settings,
@@ -971,12 +970,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val bls = values[2] as List<BillEntity>
         @Suppress("UNCHECKED_CAST")
         val goals = values[3] as List<SavingsGoalEntity>
-        val catReport = values[4] as CategoryAnalyticsReport
         @Suppress("UNCHECKED_CAST")
-        val pendings = values[5] as List<PendingTransactionEntity>
-        val s = values[6] as BusinessSettingsEntity
-        val period = values[7] as PeriodFilter
-        val pastMonthKey = FormatUtils.resolvePastMonthKey(values[8] as String)
+        val logs = values[4] as List<SavingsLogEntity>
+        val catReport = values[5] as CategoryAnalyticsReport
+        @Suppress("UNCHECKED_CAST")
+        val pendings = values[6] as List<PendingTransactionEntity>
+        val s = values[7] as BusinessSettingsEntity
+        val period = values[8] as PeriodFilter
+        val pastMonthKey = FormatUtils.resolvePastMonthKey(values[9] as String)
         BusinessHealthEngine.evaluate(
             transactions = txns,
             invoices = invs,
@@ -986,7 +987,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             currency = s.currency.ifBlank { "TZS" },
             pendingTransactions = pendings,
             period = period,
-            pastMonthKey = pastMonthKey
+            pastMonthKey = pastMonthKey,
+            savingsLogs = logs
         )
     }
         .catch { emit(BusinessHealthReport()) }
@@ -1001,7 +1003,9 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         bills,
         savingsGoals,
         savingsLogs,
-        pendingTransactions
+        pendingTransactions,
+        selectedPeriod,
+        selectedPastMonthKey
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val txns = values[0] as List<TransactionEntity>
@@ -1015,7 +1019,33 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val logs = values[4] as List<SavingsLogEntity>
         @Suppress("UNCHECKED_CAST")
         val pendings = values[5] as List<PendingTransactionEntity>
-        PartyDirectoryEngine.buildDirectory(txns, invs, bls, goals, logs, pendings)
+        val period = values[6] as PeriodFilter
+        val pastMonthKey = FormatUtils.resolvePastMonthKey(values[7] as String)
+        if (period == PeriodFilter.ALL) {
+            PartyDirectoryEngine.buildDirectory(txns, invs, bls, goals, logs, pendings)
+        } else {
+            val today = FormatUtils.todayIso()
+            val scopedTxns = txns.filter { FormatUtils.isDateInPeriod(it.date, period, pastMonthKey) }
+            val scopedInvs = invs.filter { inv ->
+                val d = inv.invoice.issueDate.ifBlank { inv.invoice.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(d, period, pastMonthKey)
+            }
+            val scopedBls = bls.filter { b ->
+                val raw = when {
+                    b.paid && b.paidDate.isNotBlank() -> b.paidDate
+                    b.dueDate.isNotBlank() -> b.dueDate
+                    else -> b.createdAt
+                }
+                val d = BillsComparisonEngine.normalizeDayIso(raw, today)
+                FormatUtils.isDateInPeriod(d, period, pastMonthKey)
+            }
+            val scopedLogs = logs.filter { FormatUtils.isDateInPeriod(it.date, period, pastMonthKey) }
+            val scopedPendings = pendings.filter { p ->
+                val d = p.expectedDate.ifBlank { p.createdAt.take(10) }
+                FormatUtils.isDateInPeriod(d, period, pastMonthKey)
+            }
+            PartyDirectoryEngine.buildDirectory(scopedTxns, scopedInvs, scopedBls, goals, scopedLogs, scopedPendings)
+        }
     }
         .catch { emit(emptyList()) }
         .conflate()
@@ -1189,7 +1219,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 // Enforce Tanzanian Shilling (TSh TZ) if any legacy non-TZS currency was previously stored
                 runCatching {
                     val savedSettings = repository.settingsFlow.first()
-                    if (savedSettings != null && !savedSettings.currency.equals("TZS", ignoreCase = true)) {
+                    if (!savedSettings.currency.equals("TZS", ignoreCase = true)) {
                         repository.saveSettings(savedSettings.copy(currency = "TZS"))
                     }
                 }
@@ -1319,14 +1349,23 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleLanguage() = prefs.toggleLanguage()
 
     fun setSelectedPeriod(period: PeriodFilter) {
-        if (period == PeriodFilter.LAST_MONTHS) {
+        val safePeriod = when (period) {
+            PeriodFilter.DAY,
+            PeriodFilter.WEEK,
+            PeriodFilter.MONTH,
+            PeriodFilter.LAST_MONTHS -> period
+            PeriodFilter.MONTHS_6,
+            PeriodFilter.YEAR,
+            PeriodFilter.ALL -> PeriodFilter.MONTH
+        }
+        if (safePeriod == PeriodFilter.LAST_MONTHS) {
             val resolved = FormatUtils.resolvePastMonthKey(_selectedPastMonthKey.value)
             _selectedPastMonthKey.value = resolved
             _selectedBillMonthKey.value = resolved
         } else {
             _selectedBillMonthKey.value = FormatUtils.currentMonthKey()
         }
-        _selectedPeriod.value = period
+        _selectedPeriod.value = safePeriod
     }
 
     fun setSelectedPastMonthKey(monthKey: String) {

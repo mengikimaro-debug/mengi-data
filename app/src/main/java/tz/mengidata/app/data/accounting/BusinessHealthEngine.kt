@@ -131,7 +131,8 @@ object BusinessHealthEngine {
         todayIso: String = FormatUtils.todayIso(),
         pendingTransactions: List<PendingTransactionEntity> = emptyList(),
         period: PeriodFilter = PeriodFilter.ALL,
-        pastMonthKey: String = ""
+        pastMonthKey: String = "",
+        savingsLogs: List<tz.mengidata.app.data.db.SavingsLogEntity>? = null
     ): BusinessHealthReport {
         val referenceDate = runCatching { LocalDate.parse(todayIso.trim().take(10)) }.getOrElse { LocalDate.now() }
         val resolvedPastMonthKey = FormatUtils.resolvePastMonthKey(pastMonthKey, referenceDate)
@@ -212,20 +213,29 @@ object BusinessHealthEngine {
         val totalExpense = FinancialMathEngine.sumMoneyOf(operationalTxns.filter { !it.isIncome }) { it.amount }
         val netCash = FinancialMathEngine.subtractMoney(totalIncome, totalExpense)
 
-        val currentMonthTxns = allOperationalTxns.filter { FormatUtils.monthKey(it.date) == activeMonthKey }
-        val prevMonthTxns = allOperationalTxns.filter { FormatUtils.monthKey(it.date) == prevMonthKey }
-
-        val curIncome = FinancialMathEngine.sumMoneyOf(currentMonthTxns.filter { it.isIncome }) { it.amount }
-        val prevIncome = FinancialMathEngine.sumMoneyOf(prevMonthTxns.filter { it.isIncome }) { it.amount }
-        val curExpense = FinancialMathEngine.sumMoneyOf(currentMonthTxns.filter { !it.isIncome }) { it.amount }
-        val prevExpense = FinancialMathEngine.sumMoneyOf(prevMonthTxns.filter { !it.isIncome }) { it.amount }
-
-        val incomeMoM = if (prevIncome > 0.0) {
-            FinancialMathEngine.percentageOf(FinancialMathEngine.subtractMoney(curIncome, prevIncome), prevIncome)
-        } else null
-        val expenseMoM = if (prevExpense > 0.0) {
-            FinancialMathEngine.percentageOf(FinancialMathEngine.subtractMoney(curExpense, prevExpense), prevExpense)
-        } else null
+        val curIncome: Double
+        val curExpense: Double
+        val incomeMoM: Double?
+        val expenseMoM: Double?
+        if (isAllTime) {
+            val currentMonthTxns = allOperationalTxns.filter { FormatUtils.monthKey(it.date) == activeMonthKey }
+            val prevMonthTxns = allOperationalTxns.filter { FormatUtils.monthKey(it.date) == prevMonthKey }
+            curIncome = FinancialMathEngine.sumMoneyOf(currentMonthTxns.filter { it.isIncome }) { it.amount }
+            val prevIncome = FinancialMathEngine.sumMoneyOf(prevMonthTxns.filter { it.isIncome }) { it.amount }
+            curExpense = FinancialMathEngine.sumMoneyOf(currentMonthTxns.filter { !it.isIncome }) { it.amount }
+            val prevExpense = FinancialMathEngine.sumMoneyOf(prevMonthTxns.filter { !it.isIncome }) { it.amount }
+            incomeMoM = if (prevIncome > 0.0) {
+                FinancialMathEngine.percentageOf(FinancialMathEngine.subtractMoney(curIncome, prevIncome), prevIncome)
+            } else null
+            expenseMoM = if (prevExpense > 0.0) {
+                FinancialMathEngine.percentageOf(FinancialMathEngine.subtractMoney(curExpense, prevExpense), prevExpense)
+            } else null
+        } else {
+            curIncome = totalIncome
+            curExpense = totalExpense
+            incomeMoM = null
+            expenseMoM = null
+        }
 
         val profitMarginPct = if (totalIncome > 0.0) {
             FinancialMathEngine.percentageOf(netCash, totalIncome)
@@ -264,8 +274,27 @@ object BusinessHealthEngine {
         val unpaidBills = scopedBills.filter { !it.paid }
         val overdueBills = unpaidBills.filter { it.isOverdue }
 
-        // Savings progress
-        val totalSaved = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
+        // Savings progress (strictly scoped to active period when not viewing ALL)
+        val totalSaved = if (isAllTime) {
+            FinancialMathEngine.sumMoneyOf(savingsGoals) { it.currentAmount }
+        } else if (savingsLogs != null) {
+            val activeGoalIds = savingsGoals.mapTo(HashSet()) { it.id }
+            val periodLogs = savingsLogs.filter { log ->
+                (activeGoalIds.isEmpty() || log.savingsId in activeGoalIds) &&
+                    FormatUtils.isDateInPeriod(log.date, period, resolvedPastMonthKey, referenceDate)
+            }
+            val dep = FinancialMathEngine.sumMoneyOf(periodLogs.filter { it.type != "withdraw" }) { it.amount }
+            val wdr = FinancialMathEngine.sumMoneyOf(periodLogs.filter { it.type == "withdraw" }) { it.amount }
+            FinancialMathEngine.subtractNonNegative(dep, wdr)
+        } else {
+            val dep = FinancialMathEngine.sumMoneyOf(
+                operationalTxns.filter { AutoAccountingEngine.classifyLedgerFlow(it) == LedgerFlowKind.SAVINGS_DEPOSIT_OUT }
+            ) { it.amount }
+            val wdr = FinancialMathEngine.sumMoneyOf(
+                operationalTxns.filter { AutoAccountingEngine.classifyLedgerFlow(it) == LedgerFlowKind.SAVINGS_WITHDRAWAL_IN }
+            ) { it.amount }
+            FinancialMathEngine.subtractNonNegative(dep, wdr)
+        }
         val totalSavingsTarget = FinancialMathEngine.sumMoneyOf(savingsGoals) { it.targetAmount }
         val savingsProgressRatio = if (totalSavingsTarget > 0.0) {
             FinancialMathEngine.ratioOf(totalSaved, totalSavingsTarget).toDouble()
@@ -273,12 +302,16 @@ object BusinessHealthEngine {
             0.5
         }
 
-        // Cash runway in months (using 3-month average expense or current expense)
-        val last3MonthKeys = (-2..0).map { FormatUtils.monthKey(FormatUtils.addMonthsIso(todayIso, it)) }.toSet()
-        val recent3MonthExpense = FinancialMathEngine.sumMoneyOf(
-            operationalTxns.filter { !it.isIncome && FormatUtils.monthKey(it.date) in last3MonthKeys }
-        ) { it.amount }
-        val monthlyBurn = max(FinancialMathEngine.divideMoney(recent3MonthExpense, 3.0), curExpense)
+        // Cash runway in months (strictly independent per period when not ALL)
+        val monthlyBurn = if (isAllTime) {
+            val last3MonthKeys = (-2..0).map { FormatUtils.monthKey(FormatUtils.addMonthsIso(todayIso, it)) }.toSet()
+            val recent3MonthExpense = FinancialMathEngine.sumMoneyOf(
+                operationalTxns.filter { !it.isIncome && FormatUtils.monthKey(it.date) in last3MonthKeys }
+            ) { it.amount }
+            max(FinancialMathEngine.divideMoney(recent3MonthExpense, 3.0), curExpense)
+        } else {
+            totalExpense
+        }
         val availableLiquidBuffer = FinancialMathEngine.addMoney(max(netCash, 0.0), totalSaved)
         val runwayMonths = if (monthlyBurn > 0.0) {
             FinancialMathEngine.divideMoney(availableLiquidBuffer, monthlyBurn).coerceIn(0.0, 36.0)

@@ -119,6 +119,7 @@ import tz.mengidata.app.R
 import tz.mengidata.app.backup.AndroidSystemBackupScheduler
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
 import tz.mengidata.app.i18n.AppLanguage
+import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.security.UninstallAuthActivity
 import tz.mengidata.app.ui.components.AboutAppSheet
@@ -844,8 +845,21 @@ fun MengiApp(viewModel: MengiViewModel) {
                 val drawerUpdateState by viewModel.updateState.collectAsStateWithLifecycle()
                 val drawerParties by viewModel.partyDirectory.collectAsStateWithLifecycle()
                 val drawerInvoices by viewModel.invoices.collectAsStateWithLifecycle()
+                val drawerPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
+                val drawerPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
                 val drawerNetworkFees by viewModel.networkFeeSummary.collectAsStateWithLifecycle()
                 val isConvertingCurrency by viewModel.isConvertingCurrency.collectAsStateWithLifecycle()
+                val drawerScopedInvoicesCount = remember(drawerInvoices, drawerPeriod, drawerPastMonthKey) {
+                    if (drawerPeriod == tz.mengidata.app.i18n.PeriodFilter.ALL) {
+                        drawerInvoices.size
+                    } else {
+                        val resolvedPast = FormatUtils.resolvePastMonthKey(drawerPastMonthKey)
+                        drawerInvoices.count { inv ->
+                            val invDate = inv.invoice.issueDate.ifBlank { inv.invoice.createdAt.take(10) }
+                            FormatUtils.isDateInPeriod(invDate, drawerPeriod, resolvedPast)
+                        }
+                    }
+                }
                 MengiSidebarSheet(
                     settings = settings,
                     zeroLossLedger = drawerLedger,
@@ -859,7 +873,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                     privacyMaskEnabled = privacyMaskEnabled,
                     isConvertingCurrency = isConvertingCurrency,
                     partyCount = drawerParties.size,
-                    invoicesCount = drawerInvoices.size,
+                    invoicesCount = drawerScopedInvoicesCount,
                     networkFeesTotal = drawerNetworkFees.totalInPeriod,
                     selectedRouteMatch = { route -> currentDestination?.hasRoute(route::class) == true },
                     isNetworkFeesSelected = isNetworkFeesScreen,
@@ -1440,8 +1454,22 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
                                         val selectedPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
                                         val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
-                                        val unpaidHouseholdBills = remember(allBills) {
-                                            allBills.filter { !it.paid && AutoAccountingEngine.isHouseholdBill(it) }
+                                        val unpaidHouseholdBills = remember(allBills, selectedPeriod, selectedPastMonthKey) {
+                                            val resolvedPast = FormatUtils.resolvePastMonthKey(selectedPastMonthKey)
+                                            val todayIso = FormatUtils.todayIso()
+                                            allBills.filter { b ->
+                                                !b.paid && AutoAccountingEngine.isHouseholdBill(b) && (
+                                                    selectedPeriod == tz.mengidata.app.i18n.PeriodFilter.ALL ||
+                                                        FormatUtils.isDateInPeriod(
+                                                            tz.mengidata.app.data.accounting.BillsComparisonEngine.normalizeDayIso(
+                                                                b.dueDate.ifBlank { b.createdAt },
+                                                                todayIso
+                                                            ),
+                                                            selectedPeriod,
+                                                            resolvedPast
+                                                        )
+                                                    )
+                                            }
                                         }
                                         WalletScreen(
                                             snapshot = walletSnapshot,
@@ -1488,7 +1516,15 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 viewModel.transferBetweenWallets(from, to, amt, note, feeAmount = fee)
                                             },
                                             onReconcileWalletBalance = { ch, actualBal, note ->
-                                                viewModel.reconcileWalletChannelBalance(ch, actualBal, note)
+                                                val reconcileDate = if (selectedPeriod == tz.mengidata.app.i18n.PeriodFilter.LAST_MONTHS) {
+                                                    val resolvedPast = FormatUtils.resolvePastMonthKey(selectedPastMonthKey)
+                                                    runCatching {
+                                                        java.time.YearMonth.parse(resolvedPast).atEndOfMonth().toString()
+                                                    }.getOrElse { FormatUtils.todayIso() }
+                                                } else {
+                                                    FormatUtils.todayIso()
+                                                }
+                                                viewModel.reconcileWalletChannelBalance(ch, actualBal, note, reconcileDate)
                                             },
                                             onDeleteTransaction = viewModel::deleteTransaction,
                                             onOpenNetworkFees = { openNetworkFees() },
@@ -1947,11 +1983,19 @@ fun MengiApp(viewModel: MengiViewModel) {
             val invoices by viewModel.invoices.collectAsStateWithLifecycle()
             val bills by viewModel.bills.collectAsStateWithLifecycle()
             val savingsGoals by viewModel.savingsGoals.collectAsStateWithLifecycle()
+            val savingsLogs by viewModel.savingsLogs.collectAsStateWithLifecycle()
+            val detectedAccountsSummary by viewModel.detectedAccountsSummary.collectAsStateWithLifecycle()
+            val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
+            val selectedPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
             GlobalSearchSheet(
                 transactions = transactions,
                 invoices = invoices,
                 bills = bills,
                 savingsGoals = savingsGoals,
+                savingsLogs = savingsLogs,
+                detectedAccounts = detectedAccountsSummary.accounts,
+                selectedPeriod = selectedPeriod,
+                selectedPastMonthKey = selectedPastMonthKey,
                 currency = settings.currency.ifBlank { "TZS" },
                 language = language,
                 onNavigate = { route -> navigateTopLevel(route) },

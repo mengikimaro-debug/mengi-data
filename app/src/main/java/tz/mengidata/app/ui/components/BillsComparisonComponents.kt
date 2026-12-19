@@ -131,7 +131,7 @@ fun BillsComparisonOverviewCard(
                     )
                 }
 
-                // Row 2: Hero Combined Figure + Single Concise Insight Line
+                // Row 2: Hero Combined Figure
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AnimatedMoneyText(
                         amount = summary.combinedTotal,
@@ -153,43 +153,9 @@ fun BillsComparisonOverviewCard(
                             maxLines = 1
                         )
                     }
-                    if (summary.combinedTotal > 0.005) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.heroTileBg,
-                            border = BorderStroke(1.dp, colors.heroTileBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${tr(language, "Zimelipwa", "Paid")}: ${FormatUtils.formatCompactMoney(summary.paidTotal, currency)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFFFFFFF),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "${tr(language, "Bado", "Unpaid")}: ${FormatUtils.formatCompactMoney(summary.unpaidTotal, currency)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (summary.unpaidTotal > 0.005) Color(0xFFF49AA8) else Color(0xFFC8C8D4),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
                 }
 
-                // Row 3: Two Crisp Side-by-Side Tiles (No nested dividers or stacked clutter)
+                // Row 3: Two Crisp Side-by-Side Tiles (tap to switch Household vs Personal)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -199,11 +165,7 @@ fun BillsComparisonOverviewCard(
                     ComparisonCategoryTile(
                         title = tr(language, "Nyumbani", "Household"),
                         totalText = FormatUtils.formatCompactMoney(summary.householdTotal, currency),
-                        metaText = tr(
-                            language,
-                            "${summary.householdCount} bili · Leo ${FormatUtils.formatCompactMoney(summary.householdTodayTotal, currency)}",
-                            "${summary.householdCount} bills · Today ${FormatUtils.formatCompactMoney(summary.householdTodayTotal, currency)}"
-                        ),
+                        metaText = tr(language, "${summary.householdCount} bili", "${summary.householdCount} bills"),
                         icon = Icons.Rounded.Home,
                         accentColor = cherryAccent,
                         selected = selectedTab == BillCategoryTab.HOUSEHOLD,
@@ -213,17 +175,13 @@ fun BillsComparisonOverviewCard(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .testTag("bills_compare_tile_household")
+                            .testTag("bills_cat_household")
                     )
 
                     ComparisonCategoryTile(
                         title = tr(language, "Binafsi", "Personal"),
                         totalText = FormatUtils.formatCompactMoney(summary.personalTotal, currency),
-                        metaText = tr(
-                            language,
-                            "${summary.personalCount} bili · Leo ${FormatUtils.formatCompactMoney(summary.personalTodayTotal, currency)}",
-                            "${summary.personalCount} bills · Today ${FormatUtils.formatCompactMoney(summary.personalTodayTotal, currency)}"
-                        ),
+                        metaText = tr(language, "${summary.personalCount} bili", "${summary.personalCount} bills"),
                         icon = Icons.Rounded.Person,
                         accentColor = smokeSilver,
                         selected = selectedTab == BillCategoryTab.PERSONAL,
@@ -233,11 +191,11 @@ fun BillsComparisonOverviewCard(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .testTag("bills_compare_tile_personal")
+                            .testTag("bills_cat_personal")
                     )
                 }
 
-                // Row 4: Slim Integrated Proportional Bar + Clean Legend
+                // Row 4: Slim Integrated Proportional Bar
                 if (summary.combinedTotal > 0.005) {
                     val animHouseholdShare by animateFloatAsState(
                         targetValue = summary.householdShare.coerceIn(0f, 1f),
@@ -249,73 +207,31 @@ fun BillsComparisonOverviewCard(
                         animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
                         label = "bills_personal_share"
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.36f)),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            if (animHouseholdShare > 0.005f) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(animHouseholdShare.coerceAtLeast(0.03f))
-                                        .fillMaxHeight()
-                                        .clip(CircleShape)
-                                        .background(cherryAccent)
-                                )
-                            }
-                            if (animPersonalShare > 0.005f) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(animPersonalShare.coerceAtLeast(0.03f))
-                                        .fillMaxHeight()
-                                        .clip(CircleShape)
-                                        .background(smokeSilver)
-                                )
-                            }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.36f)),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (animHouseholdShare > 0.005f) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(animHouseholdShare.coerceAtLeast(0.03f))
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(cherryAccent)
+                            )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(cherryAccent)
-                                )
-                                Text(
-                                    text = tr(language, "Nyumbani $householdPct%", "Household $householdPct%"),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFEAE8EE)
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = tr(language, "Binafsi $personalPct%", "Personal $personalPct%"),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFEAE8EE)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(smokeSilver)
-                                )
-                            }
+                        if (animPersonalShare > 0.005f) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(animPersonalShare.coerceAtLeast(0.03f))
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(smokeSilver)
+                            )
                         }
                     }
                 }

@@ -30,7 +30,11 @@ data class BusinessSettingsEntity(
 
 @Entity(
     tableName = "transactions",
-    indices = [Index(value = ["date"])]
+    indices = [
+        Index(value = ["date"]),
+        Index(value = ["date", "type"]),
+        Index(value = ["linkedId"])
+    ]
 )
 data class TransactionEntity(
     @PrimaryKey val id: String,
@@ -52,7 +56,10 @@ data class TransactionEntity(
 
 @Entity(
     tableName = "invoices",
-    indices = [Index(value = ["issueDate"])]
+    indices = [
+        Index(value = ["issueDate"]),
+        Index(value = ["state", "issueDate"])
+    ]
 )
 data class InvoiceEntity(
     @PrimaryKey val id: String,
@@ -163,7 +170,10 @@ data class InvoiceWithItems(
 
 @Entity(
     tableName = "bills",
-    indices = [Index(value = ["dueDate"])]
+    indices = [
+        Index(value = ["dueDate"]),
+        Index(value = ["paid", "dueDate"])
+    ]
 )
 data class BillEntity(
     @PrimaryKey val id: String,

@@ -184,7 +184,7 @@ fun DashboardScreen(
             }
 
             // High Bill Today Soft Alert Banner
-            if (zeroLossLedger.isTodayBillHigh) {
+            if (selectedPeriod != PeriodFilter.LAST_MONTHS && zeroLossLedger.isTodayBillHigh) {
                 item(key = "high_bill_alert") {
                     HighBillTodayAlertBanner(
                         ledger = zeroLossLedger,
@@ -247,85 +247,19 @@ fun DashboardScreen(
                                 }
 
                                 // Calm Matte Balance Display — ALWAYS 1:1 identical with WalletScreen
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (privacyMaskEnabled) {
-                                        Text(
-                                            text = "••••••",
-                                            style = MaterialTheme.typography.displayLarge,
-                                            color = Color(0xFFFFFFFF)
-                                        )
-                                    } else {
-                                        AnimatedMoneyText(
-                                            amount = walletSnapshot.totalBalance,
-                                            currency = currency,
-                                            style = MaterialTheme.typography.displayLarge,
-                                            color = Color(0xFFFFFFFF)
-                                        )
-                                    }
-
-                                    if (!privacyMaskEnabled) {
-                                        val reconciliationParts = buildList {
-                                            if (!isAllTimeView) {
-                                                add(
-                                                    tr(language, "Baki: ", "Net: ") +
-                                                        FormatUtils.formatCompactMoney(metrics.periodRealNet, currency)
-                                                )
-                                            } else if (walletSnapshot.realMoneyIn > 0.005 || walletSnapshot.realMoneyOut > 0.005) {
-                                                add(
-                                                    tr(language, "Baki: ", "Net: ") +
-                                                        FormatUtils.formatCompactMoney(walletSnapshot.realNetOperatingBalance, currency)
-                                                )
-                                            }
-                                            if (kotlin.math.abs(walletSnapshot.savingsNetReserved) > 0.005) {
-                                                val sign = if (walletSnapshot.savingsNetReserved > 0.0) "-" else "+"
-                                                add(
-                                                    tr(language, "Akiba: ", "Savings: ") +
-                                                        "$sign${FormatUtils.formatCompactMoney(kotlin.math.abs(walletSnapshot.savingsNetReserved), currency)}"
-                                                )
-                                            }
-                                            if (kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005) {
-                                                add(
-                                                    tr(language, "Depends: ", "Depends: ") +
-                                                        FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency) +
-                                                        " (${tr(language, "Jumla", "Total")}: ${FormatUtils.formatCompactMoney(walletSnapshot.totalCashWithDepends, currency)})"
-                                                )
-                                            }
-                                            if (kotlin.math.abs(walletSnapshot.balanceSyncNetAdjustment) > 0.005) {
-                                                val sign = if (walletSnapshot.balanceSyncNetAdjustment >= 0.0) "+" else ""
-                                                add(
-                                                    tr(language, "Salio Halisi: ", "Sync: ") +
-                                                        "$sign${FormatUtils.formatCompactMoney(walletSnapshot.balanceSyncNetAdjustment, currency)}"
-                                                )
-                                            }
-                                            if (!isAllTimeView && metrics.periodTransfersCount > 0) {
-                                                add(
-                                                    tr(language, "Uhamisho: ", "Transfers: ") +
-                                                        FormatUtils.formatCompactMoney(metrics.periodTransfersVolume, currency)
-                                                )
-                                            }
-                                        }
-                                        if (reconciliationParts.isNotEmpty()) {
-                                            Surface(
-                                                onClick = onOpenWallet,
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = colors.heroTileBg,
-                                                border = BorderStroke(1.dp, colors.heroTileBorder),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .testTag("dashboard_hero_wallet_sync_pill")
-                                            ) {
-                                                Text(
-                                                    text = reconciliationParts.joinToString("  ·  "),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = Color(0xFFDCDCE4),
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                                )
-                                            }
-                                        }
-                                    }
+                                if (privacyMaskEnabled) {
+                                    Text(
+                                        text = "••••••",
+                                        style = MaterialTheme.typography.displayLarge,
+                                        color = Color(0xFFFFFFFF)
+                                    )
+                                } else {
+                                    AnimatedMoneyText(
+                                        amount = walletSnapshot.totalBalance,
+                                        currency = currency,
+                                        style = MaterialTheme.typography.displayLarge,
+                                        color = Color(0xFFFFFFFF)
+                                    )
                                 }
 
                                 // Animated Matte 4-Segment Cashflow Proportion Track (aligned with Real Operating Flow)
@@ -413,7 +347,7 @@ fun DashboardScreen(
                                     }
                                 }
 
-                                // Primary Real Cashflow Pair: Kiliingia Halisi vs Kimetumika Halisi (Savings shown separately)
+                                // Clean 2-Tile Cashflow Pair (Money In vs Money Out for active month)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -429,10 +363,7 @@ fun DashboardScreen(
                                         amount = metrics.periodOperatingIncome,
                                         currency = currency,
                                         masked = privacyMaskEnabled,
-                                        compact = false,
-                                        subtitle = if (!privacyMaskEnabled && metrics.periodSavingsWithdrawals > 0.005) {
-                                            "${tr(language, "Toa Akiba", "From Savings")}: +${FormatUtils.formatCompactMoney(metrics.periodSavingsWithdrawals, currency)}"
-                                        } else null
+                                        compact = false
                                     )
                                     HeroStatChip(
                                         modifier = Modifier.weight(1f),
@@ -445,109 +376,14 @@ fun DashboardScreen(
                                         amount = metrics.periodRealOutflow,
                                         currency = currency,
                                         masked = privacyMaskEnabled,
-                                        compact = false,
-                                        subtitle = if (!privacyMaskEnabled && metrics.periodSavingsOutflow > 0.005) {
-                                            "${tr(language, "Weka Akiba", "To Savings")}: ${FormatUtils.formatCompactMoney(metrics.periodSavingsOutflow, currency)}"
-                                        } else null
+                                        compact = false
                                     )
                                 }
 
-                                // Exact Breakdown of Real Outflows + Savings & Real Net
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = colors.heroTileBg,
-                                    border = BorderStroke(1.dp, colors.heroTileBorder),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            HeroBreakdownCell(
-                                                modifier = Modifier.weight(1f),
-                                                label = tr(language, "Matumizi", "Expenses"),
-                                                amount = tz.mengidata.app.data.accounting.FinancialMathEngine.addMoney(
-                                                    metrics.periodDirectExpenses,
-                                                    metrics.periodDependsSpent
-                                                ),
-                                                currency = currency,
-                                                masked = privacyMaskEnabled,
-                                                subtitle = if (!privacyMaskEnabled && metrics.periodDependsSpent > 0.005) {
-                                                    "Depends: ${FormatUtils.formatCompactMoney(metrics.periodDependsSpent, currency)}"
-                                                } else null
-                                            )
-                                            HeroBreakdownCell(
-                                                modifier = Modifier.weight(1f),
-                                                label = tr(language, "Bili Zangu", "My Bills"),
-                                                amount = metrics.periodBillsPaid,
-                                                currency = currency,
-                                                masked = privacyMaskEnabled
-                                            )
-                                            HeroBreakdownCell(
-                                                modifier = Modifier.weight(1f),
-                                                label = tr(language, "Nyumbani", "Household"),
-                                                amount = metrics.periodHouseholdBills,
-                                                currency = currency,
-                                                masked = privacyMaskEnabled
-                                            )
-                                        }
-                                        if (
-                                            metrics.periodNetworkFees > 0.005 ||
-                                            metrics.periodSavingsOutflow > 0.005 ||
-                                            metrics.totalSavings > 0.005 ||
-                                            metrics.periodOperatingIncome > 0.005 ||
-                                            metrics.periodRealOutflow > 0.005
-                                        ) {
-                                            HorizontalDivider(
-                                                thickness = 0.6.dp,
-                                                color = Color(0xFF2B2B33)
-                                            )
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                HeroBreakdownCell(
-                                                    modifier = Modifier.weight(1f),
-                                                    label = tr(language, "Makato", "Fees"),
-                                                    amount = metrics.periodNetworkFees,
-                                                    currency = currency,
-                                                    masked = privacyMaskEnabled
-                                                )
-                                                HeroBreakdownCell(
-                                                    modifier = Modifier.weight(1f),
-                                                    label = tr(language, "Akiba", "Savings"),
-                                                    amount = metrics.periodSavingsOutflow,
-                                                    currency = currency,
-                                                    masked = privacyMaskEnabled,
-                                                    subtitle = if (!privacyMaskEnabled &&
-                                                        metrics.totalSavings > 0.005 &&
-                                                        kotlin.math.abs(metrics.totalSavings - metrics.periodSavingsOutflow) > 0.005
-                                                    ) {
-                                                        "${tr(language, "Jumla", "Vault")}: ${FormatUtils.formatCompactMoney(metrics.totalSavings, currency)}"
-                                                    } else null
-                                                )
-                                                HeroBreakdownCell(
-                                                    modifier = Modifier.weight(1f),
-                                                    label = tr(language, "Baki Halisi", "Real Net"),
-                                                    amount = metrics.periodRealNet,
-                                                    currency = currency,
-                                                    masked = privacyMaskEnabled
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Crisp Quick-Action Pill Dock inside Hero
+                                // Clean Primary Actions (No repeated nav shortcuts)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Button(
                                         onClick = onQuickAddTransaction,
@@ -558,12 +394,12 @@ fun DashboardScreen(
                                         ),
                                         contentPadding = PaddingValues(horizontal = 14.dp),
                                         modifier = Modifier
-                                            .weight(1.25f)
+                                            .weight(1.2f)
                                             .height(48.dp)
                                             .testTag("dashboard_add_txn_btn")
                                     ) {
                                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.size(4.dp))
+                                        Spacer(Modifier.size(6.dp))
                                         Text(tr(language, "Rekodi", "New Entry"), maxLines = 1, fontWeight = FontWeight.ExtraBold)
                                     }
                                     FilledTonalButton(
@@ -574,259 +410,33 @@ fun DashboardScreen(
                                             contentColor = Color(0xFFFFFFFF)
                                         ),
                                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp),
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
                                             .testTag("dashboard_smart_auto_btn")
                                     ) {
                                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.size(4.dp))
+                                        Spacer(Modifier.size(6.dp))
                                         Text(tr(language, "Haraka", "Smart"), maxLines = 1, fontWeight = FontWeight.Bold)
                                     }
-                                    FilledTonalButton(
-                                        onClick = onOpenInvoices,
-                                        shape = CircleShape,
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = Color(0xB8111216),
-                                            contentColor = Color(0xFFFFFFFF)
-                                        ),
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                                        contentPadding = PaddingValues(horizontal = 12.dp),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .testTag("dashboard_invoices_btn")
-                                    ) {
-                                        Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.size(4.dp))
-                                        Text(tr(language, "Ankara", "Invoices"), maxLines = 1, fontWeight = FontWeight.Bold)
-                                    }
                                 }
                     }
                 }
             }
 
-            // Live Bank & Mobile Money Detected Accounts Strip (1-Tap to Wallet)
-            item(key = "dashboard_detected_accounts") {
-                PremiumReveal(delayMillis = 10) {
-                    DashboardDetectedAccountsStrip(
-                        summary = detectedAccountsSummary,
-                        listenerEnabled = notificationListenerEnabled,
-                        currency = currency,
-                        language = language,
-                        masked = privacyMaskEnabled,
-                        onOpenWallet = onOpenWallet
-                    )
-                }
-            }
-
-            // Live System-Wide Wallet Bar (1-Tap to Wallet)
-            item(key = "dashboard_wallet_bar") {
-                PremiumReveal(delayMillis = 15) {
-                    Surface(
-                        onClick = onOpenWallet,
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, colors.cardBorder),
-                        tonalElevation = 0.dp,
-                        shadowElevation = if (colors.isDark) 0.dp else 3.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("dashboard_wallet_bar")
-                    ) {
-                        val activeAccounts = remember(walletSnapshot.channels) {
-                            walletSnapshot.channels
-                                .filter { it.transactionCount > 0 || kotlin.math.abs(it.balance) > 0.005 }
-                                .sortedByDescending { kotlin.math.abs(it.balance) }
-                                .take(4)
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                                    modifier = Modifier.size(44.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AccountBalanceWallet,
-                                            contentDescription = tr(language, "Wallet", "Wallet"),
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = tr(language, "Wallet", "Wallet"),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                        StatusPill(
-                                            text = if (walletSnapshot.dependsBalance > 0.005 && !privacyMaskEnabled) {
-                                                "Depends: ${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}"
-                                            } else {
-                                                "${walletSnapshot.activeChannelsCount.coerceAtLeast(1)} ${tr(language, "njia", "accts")}"
-                                            },
-                                            containerColor = if (walletSnapshot.dependsBalance > 0.005) colors.warningSoft else colors.subtleSurface,
-                                            contentColor = if (walletSnapshot.dependsBalance > 0.005) colors.warning else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(
-                                        text = if (privacyMaskEnabled) {
-                                            "••••••"
-                                        } else {
-                                            "+${FormatUtils.formatCompactMoney(walletSnapshot.realMoneyIn, currency)}  ·  -${FormatUtils.formatCompactMoney(walletSnapshot.realMoneyOut, currency)}"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(walletSnapshot.totalBalance, currency),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (walletSnapshot.totalBalance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = if (!privacyMaskEnabled && kotlin.math.abs(walletSnapshot.dependsBalance) > 0.005) {
-                                            "${tr(language, "Jumla", "Total")}: ${FormatUtils.formatCompactMoney(walletSnapshot.totalCashWithDepends, currency)}"
-                                        } else {
-                                            tr(language, "Fungua →", "Open →")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            if (activeAccounts.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    activeAccounts.forEach { acc ->
-                                        Surface(
-                                            shape = ReUiButtonShape,
-                                            color = colors.subtleSurface,
-                                            border = BorderStroke(1.dp, colors.cardBorder)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                PaymentBrandBadge(
-                                                    channelKey = acc.channelKey,
-                                                    size = 18.dp
-                                                )
-                                                Text(
-                                                    text = FormatUtils.localizedMethod(acc.channelKey, language),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1
-                                                )
-                                                Text(
-                                                    text = if (privacyMaskEnabled) "•••" else FormatUtils.formatCompactMoney(acc.balance, currency),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (acc.balance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Live System Quick Command Grid (1-Tap to Core Modules)
-            item(key = "dashboard_quick_hub_grid") {
-                PremiumReveal(delayMillis = 30) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("dashboard_quick_hub_grid"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val quickItems = listOf(
-                            Triple(Icons.Rounded.SwapHoriz, tr(language, "Miamala", "Ledger"), onOpenTransactions),
-                            Triple(Icons.Rounded.Home, tr(language, "Bili", "Bills"), onOpenBills),
-                            Triple(Icons.Rounded.Savings, tr(language, "Akiba", "Savings"), onOpenHub),
-                            Triple(Icons.Rounded.TableChart, tr(language, "Excel", "Report"), onExportColorExcel)
+            // Live Bank & Mobile Money Detected Accounts Strip (1-Tap to Wallet — current periods only)
+            if (selectedPeriod != PeriodFilter.LAST_MONTHS) {
+                item(key = "dashboard_detected_accounts") {
+                    PremiumReveal(delayMillis = 10) {
+                        DashboardDetectedAccountsStrip(
+                            summary = detectedAccountsSummary,
+                            listenerEnabled = notificationListenerEnabled,
+                            currency = currency,
+                            language = language,
+                            masked = privacyMaskEnabled,
+                            onOpenWallet = onOpenWallet
                         )
-                        quickItems.forEachIndexed { index, (icon, label, action) ->
-                            Surface(
-                                onClick = action,
-                                shape = MaterialTheme.shapes.large,
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, colors.cardBorder),
-                                tonalElevation = 0.dp,
-                                shadowElevation = if (colors.isDark) 0.dp else 3.dp,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 68.dp)
-                                    .testTag("dashboard_quick_tile_$index")
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Surface(
-                                        shape = ReUiButtonShape,
-                                        color = colors.subtleSurface,
-                                        border = BorderStroke(1.dp, colors.cardBorder),
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = icon,
-                                                contentDescription = label,
-                                                tint = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -939,20 +549,6 @@ fun DashboardScreen(
                 }
             }
 
-            // Interactive Monthly Spending & Savings Trends Chart (Household vs Personal vs Savings)
-            item(key = "spending_trends_chart_card") {
-                PremiumReveal(delayMillis = 150) {
-                    SpendingTrendsChartCard(
-                        points = metrics.spendingTrendPoints,
-                        totalSavings = metrics.totalSavings,
-                        totalSavingsTarget = metrics.totalSavingsTarget,
-                        currency = currency,
-                        language = language,
-                        privacyMaskEnabled = privacyMaskEnabled,
-                        onOpenSavings = onOpenHub
-                    )
-                }
-            }
         }
     }
 

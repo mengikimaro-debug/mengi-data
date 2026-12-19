@@ -297,23 +297,6 @@ fun MengiSidebarSheet(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (!privacyMaskEnabled && (walletRealIn > 0.005 || walletRealOut > 0.005 || kotlin.math.abs(dependsBalance) > 0.005)) {
-                                val flowSummary = buildList {
-                                    add("+${FormatUtils.formatCompactMoney(walletRealIn, currency)}")
-                                    add("-${FormatUtils.formatCompactMoney(walletRealOut, currency)}")
-                                    if (kotlin.math.abs(dependsBalance) > 0.005) {
-                                        add("${tr(language, "Na Depends", "Incl. Depends")}: ${FormatUtils.formatCompactMoney(totalCashWithDepends, currency)}")
-                                    }
-                                }.joinToString(" · ")
-                                Text(
-                                    text = flowSummary,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                         }
                     }
                 }

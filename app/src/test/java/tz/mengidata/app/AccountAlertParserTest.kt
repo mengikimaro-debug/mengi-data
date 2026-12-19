@@ -209,4 +209,33 @@ class AccountAlertParserTest {
         assertNull(randomChat)
         assertFalse(AccountAlertParser.parseBatch("Hello world").isNotEmpty())
     }
+
+    @Test
+    fun suppressesDuplicateAutoNotificationsWithinWindow() {
+        val baseTime = 1_700_000_000_000L
+        val existing = DetectedAccountBalance(
+            id = "mpesa",
+            providerKey = "mpesa",
+            displayName = "M-Pesa",
+            kind = DetectedAccountKind.MOBILE_MONEY,
+            walletChannel = "M-Pesa",
+            balance = 450_200.0,
+            lastTxnAmount = 150_000.0,
+            lastReference = "BL94K82Q1X",
+            sourceLabel = "auto_notification",
+            updatedAtMillis = baseTime
+        )
+
+        val duplicateRepost = existing.copy(updatedAtMillis = baseTime + 15_000L)
+        assertTrue(tz.mengidata.app.data.accounting.AccountBalanceVault.isDuplicateAlert(existing, duplicateRepost))
+
+        val differentBalance = existing.copy(balance = 400_200.0, updatedAtMillis = baseTime + 15_000L)
+        assertFalse(tz.mengidata.app.data.accounting.AccountBalanceVault.isDuplicateAlert(existing, differentBalance))
+
+        val laterSameBalance = existing.copy(updatedAtMillis = baseTime + 120_000L)
+        assertFalse(tz.mengidata.app.data.accounting.AccountBalanceVault.isDuplicateAlert(existing, laterSameBalance))
+
+        val manualUpdate = existing.copy(sourceLabel = "manual", updatedAtMillis = baseTime + 5_000L)
+        assertFalse(tz.mengidata.app.data.accounting.AccountBalanceVault.isDuplicateAlert(existing, manualUpdate))
+    }
 }
