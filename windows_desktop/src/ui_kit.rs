@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use egui::{Color32, FontData, FontDefinitions, FontFamily, Margin, RichText, Rounding, Sense, Stroke, Vec2};
 
 use crate::theme::Palette;
@@ -20,20 +18,22 @@ pub fn app_viewport_icon() -> egui::IconData {
 
 pub fn draw_app_brand_icon(ui: &mut egui::Ui, size: f32, fallback_accent: Color32) {
     let tex_id_key = egui::Id::new("vaultledger_brand_icon_handle");
-    let tex: egui::TextureHandle = ui.ctx().data_mut(|d| {
-        if let Some(existing) = d.get_temp::<egui::TextureHandle>(tex_id_key) {
-            existing
-        } else {
+    let existing: Option<egui::TextureHandle> =
+        ui.ctx().data(|d| d.get_temp::<egui::TextureHandle>(tex_id_key));
+    let tex = match existing {
+        Some(handle) => handle,
+        None => {
             let img = egui::ColorImage::from_rgba_unmultiplied([128, 128], APP_ICON_128_RGBA);
             let handle = ui.ctx().load_texture(
                 "vaultledger_brand_icon",
                 img,
                 egui::TextureOptions::LINEAR,
             );
-            d.insert_temp(tex_id_key, handle.clone());
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(tex_id_key, handle.clone()));
             handle
         }
-    });
+    };
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     if tex.size()[0] > 0 {
         ui.painter().image(
@@ -54,11 +54,11 @@ pub fn install_fonts(ctx: &egui::Context) {
 
     fonts.font_data.insert(
         "plus_jakarta".to_owned(),
-        Arc::new(FontData::from_static(PLUS_JAKARTA_TTF)),
+        FontData::from_static(PLUS_JAKARTA_TTF),
     );
     fonts.font_data.insert(
         "jetbrains_mono".to_owned(),
-        Arc::new(FontData::from_static(JETBRAINS_MONO_TTF)),
+        FontData::from_static(JETBRAINS_MONO_TTF),
     );
 
     if let Some(fam) = fonts.families.get_mut(&FontFamily::Proportional) {
@@ -77,7 +77,7 @@ pub fn install_fonts(ctx: &egui::Context) {
             if let Ok(bytes) = std::fs::read(path) {
                 fonts
                     .font_data
-                    .insert(key.to_owned(), Arc::new(FontData::from_owned(bytes)));
+                    .insert(key.to_owned(), FontData::from_owned(bytes));
                 if let Some(fam) = fonts.families.get_mut(&FontFamily::Proportional) {
                     fam.push(key.to_owned());
                 }

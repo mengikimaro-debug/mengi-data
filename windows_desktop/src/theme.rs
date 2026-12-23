@@ -181,7 +181,7 @@ impl Palette {
                 cherry: Color32::from_rgb(0xE1, 0x1D, 0x48),
                 cherry_soft: Color32::from_rgb(0xFF, 0xE4, 0xE6),
                 emerald: Color32::from_rgb(0x04, 0x78, 0x57),
-                emerald_soft: Color32::from_rgb(0xDC, 0xFCE7),
+                emerald_soft: Color32::from_rgb(0xDC, 0xFC, 0xE7),
                 emerald_border: Color32::from_rgb(0x6E, 0xE7, 0xB7),
                 amber: Color32::from_rgb(0xB4, 0x53, 0x09),
                 amber_soft: Color32::from_rgb(0xFE, 0xF3, 0xC7),
