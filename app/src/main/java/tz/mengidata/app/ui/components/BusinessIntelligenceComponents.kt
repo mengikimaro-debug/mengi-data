@@ -3,8 +3,13 @@ package tz.mengidata.app.ui.components
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -79,8 +84,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -147,6 +156,16 @@ private fun healthMutedTone(isDark: Boolean): HealthTone = HealthTone(
     borderColor = if (isDark) Color(0xFF323236) else Color(0xFFD5DCE8)
 )
 
+private fun healthLetterGrade(score: Int, isEmpty: Boolean): String = when {
+    isEmpty -> "—"
+    score >= 90 -> "A+"
+    score >= 80 -> "A"
+    score >= 70 -> "B+"
+    score >= 60 -> "B"
+    score >= 45 -> "C"
+    else -> "D"
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BusinessHealthScoreCard(
@@ -157,27 +176,32 @@ fun BusinessHealthScoreCard(
     val colors = LocalMengiColors.current
     val isDark = colors.isDark
     val perf = LocalDevicePerformance.current
+    val animationsActive = perf.enableChartAnimations && perf.animationScale > 0.01f
     val isEmptyLedger = report.score == 0 && report.insights.any { it.id == "empty_ledger" }
-    val animSpecFloat = if (!perf.enableChartAnimations || perf.animationScale <= 0.01f) {
+
+    val animSpecFloat = if (!animationsActive) {
         snap<Float>()
     } else {
-        tween(durationMillis = perf.scaledDuration(680), easing = FastOutSlowInEasing)
+        tween(durationMillis = perf.scaledDuration(720), easing = FastOutSlowInEasing)
     }
-    val animSpecInt = if (!perf.enableChartAnimations || perf.animationScale <= 0.01f) {
+    val animSpecInt = if (!animationsActive) {
         snap<Int>()
     } else {
-        tween(durationMillis = perf.scaledDuration(680), easing = FastOutSlowInEasing)
+        tween(durationMillis = perf.scaledDuration(720), easing = FastOutSlowInEasing)
     }
-    val animatedProgress by animateFloatAsState(
-        targetValue = (report.score / 100f).coerceIn(0f, 1f),
-        animationSpec = animSpecFloat,
-        label = "health_gauge"
-    )
+
+    val targetMarginFrac = if (isEmptyLedger) 0f else (report.profitMarginPct.toFloat() / 40f).coerceIn(0f, 1f)
+    val targetCollectFrac = if (isEmptyLedger) 0f else (report.collectionRatePct.toFloat() / 100f).coerceIn(0f, 1f)
+    val targetRunwayFrac = if (isEmptyLedger) 0f else (report.cashRunwayMonths.toFloat() / 6f).coerceIn(0f, 1f)
+
     val animatedScore by animateIntAsState(
         targetValue = report.score,
         animationSpec = animSpecInt,
         label = "health_score_int"
     )
+    val animMargin by animateFloatAsState(targetMarginFrac, animSpecFloat, label = "health_margin_f")
+    val animCollect by animateFloatAsState(targetCollectFrac, animSpecFloat, label = "health_collect_f")
+    val animRunway by animateFloatAsState(targetRunwayFrac, animSpecFloat, label = "health_runway_f")
 
     val gradeTone = if (isEmptyLedger) {
         healthMutedTone(isDark)
@@ -194,412 +218,469 @@ fun BusinessHealthScoreCard(
     } else {
         report.grade.label(language)
     }
+    val letterGrade = healthLetterGrade(report.score, isEmptyLedger)
+    val verdictLine = if (isEmptyLedger) {
+        tr(language, "Rekodi muamala kupata ramani", "Log an entry to map health")
+    } else {
+        when (report.grade) {
+            HealthGrade.EXCELLENT -> tr(language, "Mtiririko imara na makusanyo safi", "Strong flow & steady collections")
+            HealthGrade.GOOD -> tr(language, "Mwenendo mzuri — dumisha nidhamu", "Balanced pulse — stay consistent")
+            HealthGrade.CAUTION -> tr(language, "Angalia gharama na madeni ya nje", "Watch burn & open receivables")
+            HealthGrade.CRITICAL -> tr(language, "Inahitaji hatua za haraka sasa", "Immediate cash attention needed")
+        }
+    }
+
+    val marginStr = String.format(Locale.US, "%.0f%%", report.profitMarginPct)
+    val marginTone = when {
+        isEmptyLedger -> healthMutedTone(isDark)
+        report.profitMarginPct >= 20.0 -> healthEmeraldTone(isDark)
+        report.profitMarginPct >= 0.0 -> healthNeutralActiveTone(isDark)
+        else -> healthCrimsonTone(isDark)
+    }
+    val marginStatus = when {
+        isEmptyLedger -> "—"
+        report.profitMarginPct >= 20.0 -> tr(language, "Juu", "Strong")
+        report.profitMarginPct >= 0.0 -> tr(language, "Wastani", "Fair")
+        else -> tr(language, "Hasara", "Loss")
+    }
+
+    val collectStr = String.format(Locale.US, "%.0f%%", report.collectionRatePct)
+    val collectTone = when {
+        isEmptyLedger -> healthMutedTone(isDark)
+        report.collectionRatePct >= 85.0 -> healthEmeraldTone(isDark)
+        report.collectionRatePct >= 55.0 -> healthNeutralActiveTone(isDark)
+        else -> healthAmberTone(isDark)
+    }
+    val collectStatus = when {
+        isEmptyLedger -> "—"
+        report.collectionRatePct >= 85.0 -> tr(language, "Safi", "High")
+        report.collectionRatePct >= 55.0 -> tr(language, "Wastani", "Fair")
+        else -> tr(language, "Chini", "Low")
+    }
+
+    val runwayStr = String.format(Locale.US, "%.1fm", report.cashRunwayMonths)
+    val runwayTone = when {
+        isEmptyLedger -> healthMutedTone(isDark)
+        report.cashRunwayMonths >= 3.0 -> healthEmeraldTone(isDark)
+        report.cashRunwayMonths >= 1.0 -> healthNeutralActiveTone(isDark)
+        else -> healthAmberTone(isDark)
+    }
+    val runwayStatus = when {
+        isEmptyLedger -> "—"
+        report.cashRunwayMonths >= 3.0 -> tr(language, "Salama", "Safe")
+        report.cashRunwayMonths >= 1.0 -> tr(language, "Wastani", "Fair")
+        else -> tr(language, "Chini", "Low")
+    }
 
     var insightsExpanded by remember { mutableStateOf(false) }
 
-    MengiCard(
-        modifier = modifier.testTag("business_health_card"),
-        contentPadding = 18.dp
+    val cardBg = MaterialTheme.colorScheme.surface
+    val cardBorderColor = if (isDark) Color(0xFF323236) else Color(0xFFD5DCE8)
+    val recessedTileBg = if (isDark) Color(0xFF0C0C0D) else Color(0xFFF3F6FB)
+    val recessedTileBorder = if (isDark) Color(0xFF28282C) else Color(0xFFE0E6F0)
+    val inactiveDotColor = if (isDark) Color(0xFF2E2E33) else Color(0xFFD7DFEC)
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("business_health_card"),
+        shape = RoundedCornerShape(26.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, cardBorderColor),
+        shadowElevation = if (isDark) 0.dp else 2.dp
     ) {
-        // 1. Minimal Executive Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(gradeTone.accentInk)
-                )
-                Text(
-                    text = tr(language, "Afya ya Biashara", "Business Health"),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        letterSpacing = (-0.2).sp
-                    ),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                text = "0–100",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.5.sp,
-                    letterSpacing = 0.4.sp,
-                    fontFeatureSettings = "tnum"
-                ),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // 2. Centered Architectural Precision Tick-Arc Dial
-        val trackColor = if (isDark) Color(0xFF2A2A2E) else Color(0xFFE3E8F1)
-        val unlitTickColor = if (isDark) Color(0xFF2F2F34) else Color(0xFFD5DCE8)
-        val beadCoreColor = MaterialTheme.colorScheme.surface
-        val activeArcColor = gradeTone.accentInk
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(150.dp),
-            contentAlignment = Alignment.BottomCenter
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Subtle architectural dot-grid + ambient wash anchored top-right behind radar
             Canvas(
                 modifier = Modifier
-                    .width(244.dp)
-                    .height(148.dp)
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(26.dp))
             ) {
-                val startAngle = 172f
-                val totalSweep = 196f
-                val cx = size.width / 2f
-                val cy = size.height * 0.80f
-                val radius = size.width * 0.375f
-                val strokePx = 10.dp.toPx()
-                val arcSize = Size(radius * 2f, radius * 2f)
-                val arcTopLeft = Offset(cx - radius, cy - radius)
-
-                // Outer precision chronograph ticks (37 notches)
-                val tickCount = 36
-                val tickInner = radius + strokePx * 0.5f + 5.5.dp.toPx()
-                for (i in 0..tickCount) {
-                    val frac = i.toFloat() / tickCount.toFloat()
-                    val isMajor = i % 9 == 0
-                    val tickOuter = tickInner + if (isMajor) 7.dp.toPx() else 4.dp.toPx()
-                    val angleRad = (startAngle + totalSweep * frac) * (PI / 180.0)
-                    val cosA = cos(angleRad).toFloat()
-                    val sinA = sin(angleRad).toFloat()
-                    val isLit = frac <= animatedProgress && animatedProgress > 0.005f
-                    drawLine(
-                        color = if (isLit) activeArcColor.copy(alpha = if (isMajor) 0.95f else 0.72f) else unlitTickColor,
-                        start = Offset(cx + tickInner * cosA, cy + tickInner * sinA),
-                        end = Offset(cx + tickOuter * cosA, cy + tickOuter * sinA),
-                        strokeWidth = if (isMajor) 2.dp.toPx() else 1.2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
-
-                // Base neutral track arc
-                drawArc(
-                    color = trackColor,
-                    startAngle = startAngle,
-                    sweepAngle = totalSweep,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                if (size.width <= 1f || size.height <= 1f) return@Canvas
+                // Soft ambient radial tint anchored around the radar side (upper right)
+                val radarOrigin = Offset(size.width * 0.80f, size.height * 0.24f)
+                val washRadius = (size.width * 0.56f).coerceAtLeast(12f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            gradeTone.accentInk.copy(alpha = if (isDark) 0.13f else 0.09f),
+                            Color.Transparent
+                        ),
+                        center = radarOrigin,
+                        radius = washRadius
+                    ),
+                    center = radarOrigin,
+                    radius = washRadius
                 )
-
-                val sweep = totalSweep * animatedProgress
-                if (sweep > 0.6f) {
-                    // Subtle ambient halo behind active arc
-                    drawArc(
-                        color = activeArcColor.copy(alpha = if (isDark) 0.14f else 0.11f),
-                        startAngle = startAngle,
-                        sweepAngle = sweep,
-                        useCenter = false,
-                        topLeft = arcTopLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokePx + 6.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                    // Sharp active progress arc
-                    drawArc(
-                        color = activeArcColor,
-                        startAngle = startAngle,
-                        sweepAngle = sweep,
-                        useCenter = false,
-                        topLeft = arcTopLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                    )
-                    // Precision endpoint bead
-                    val endAngleRad = (startAngle + sweep) * (PI / 180.0)
-                    val bx = cx + radius * cos(endAngleRad).toFloat()
-                    val by = cy + radius * sin(endAngleRad).toFloat()
-                    drawCircle(
-                        color = activeArcColor,
-                        radius = 7.dp.toPx(),
-                        center = Offset(bx, by)
-                    )
-                    drawCircle(
-                        color = beadCoreColor,
-                        radius = 3.dp.toPx(),
-                        center = Offset(bx, by)
-                    )
+                // Top razor accent highlight bar
+                val hairlineW = (size.width * 0.36f).coerceAtLeast(24f)
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            gradeTone.accentInk.copy(alpha = if (isDark) 0.72f else 0.60f),
+                            Color.Transparent
+                        ),
+                        startX = 24.dp.toPx(),
+                        endX = 24.dp.toPx() + hairlineW
+                    ),
+                    start = Offset(24.dp.toPx(), 1.dp.toPx()),
+                    end = Offset(24.dp.toPx() + hairlineW, 1.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                // Precision architectural micro-dot matrix on upper-right quadrant
+                val step = 16.dp.toPx()
+                val dotColor = if (isDark) {
+                    Color.White.copy(alpha = 0.045f)
+                } else {
+                    Color(0xFF161C2B).copy(alpha = 0.04f)
+                }
+                val startX = (size.width * 0.52f)
+                val maxY = (size.height * 0.52f).coerceAtMost(185.dp.toPx())
+                var y = 18.dp.toPx()
+                while (y < maxY) {
+                    var x = startX
+                    while (x < size.width - 14.dp.toPx()) {
+                        drawCircle(color = dotColor, radius = 1.dp.toPx(), center = Offset(x, y))
+                        x += step
+                    }
+                    y += step
                 }
             }
 
-            // Centered Score Display + Status Pill nestled cleanly inside the arch
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(bottom = 12.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        text = "$animatedScore",
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            fontSize = 48.sp,
-                            lineHeight = 48.sp,
-                            letterSpacing = (-1.6).sp,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "/100",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 13.sp,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 7.dp)
-                    )
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = gradeTone.softBg,
-                    border = BorderStroke(1.dp, gradeTone.borderColor)
-                ) {
-                    Text(
-                        text = gradeBadgeText,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 12.sp,
-                            letterSpacing = 0.2.sp
-                        ),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = gradeTone.accentInk,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        // 3. Single Hairline-Divided 3-Column Metric Strip (Zero Nested Boxes)
-        val marginStr = String.format(Locale.US, "%.0f%%", report.profitMarginPct)
-        val marginTone = when {
-            isEmptyLedger -> healthMutedTone(isDark)
-            report.profitMarginPct >= 20.0 -> healthEmeraldTone(isDark)
-            report.profitMarginPct >= 0.0 -> healthNeutralActiveTone(isDark)
-            else -> healthCrimsonTone(isDark)
-        }
-        val marginStatus = when {
-            isEmptyLedger -> "—"
-            report.profitMarginPct >= 20.0 -> tr(language, "Juu", "Strong")
-            report.profitMarginPct >= 0.0 -> tr(language, "Wastani", "Fair")
-            else -> tr(language, "Hasara", "Loss")
-        }
-
-        val collectStr = String.format(Locale.US, "%.0f%%", report.collectionRatePct)
-        val collectTone = when {
-            isEmptyLedger -> healthMutedTone(isDark)
-            report.collectionRatePct >= 85.0 -> healthEmeraldTone(isDark)
-            report.collectionRatePct >= 55.0 -> healthNeutralActiveTone(isDark)
-            else -> healthAmberTone(isDark)
-        }
-        val collectStatus = when {
-            isEmptyLedger -> "—"
-            report.collectionRatePct >= 85.0 -> tr(language, "Safi", "High")
-            report.collectionRatePct >= 55.0 -> tr(language, "Wastani", "Fair")
-            else -> tr(language, "Chini", "Low")
-        }
-
-        val runwayStr = String.format(Locale.US, "%.1f%s", report.cashRunwayMonths, tr(language, "m", "m"))
-        val runwayTone = when {
-            isEmptyLedger -> healthMutedTone(isDark)
-            report.cashRunwayMonths >= 3.0 -> healthEmeraldTone(isDark)
-            report.cashRunwayMonths >= 1.0 -> healthNeutralActiveTone(isDark)
-            else -> healthAmberTone(isDark)
-        }
-        val runwayStatus = when {
-            isEmptyLedger -> "—"
-            report.cashRunwayMonths >= 3.0 -> tr(language, "Salama", "Safe")
-            report.cashRunwayMonths >= 1.0 -> tr(language, "Wastani", "Fair")
-            else -> tr(language, "Chini", "Low")
-        }
-
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Max)
-                    .padding(vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(18.dp)
             ) {
-                HealthMetricColumn(
-                    label = tr(language, "Faida", "Margin"),
-                    value = marginStr,
-                    status = marginStatus,
-                    accent = marginTone.accentInk,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .fillMaxHeight(0.72f)
-                        .background(colors.cardBorder)
-                )
-                HealthMetricColumn(
-                    label = tr(language, "Makusanyo", "Collected"),
-                    value = collectStr,
-                    status = collectStatus,
-                    accent = collectTone.accentInk,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .fillMaxHeight(0.72f)
-                        .background(colors.cardBorder)
-                )
-                HealthMetricColumn(
-                    label = tr(language, "Uhimilivu", "Runway"),
-                    value = runwayStr,
-                    status = runwayStatus,
-                    accent = runwayTone.accentInk,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
+                // 1. TOP STAGE: Asymmetric Monumental Index (Left) + Live 3-Axis Radar Triangle (Right)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // Micro-kicker with live pulsing sonar dot
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            PulsingStatusDot(
+                                color = gradeTone.accentInk,
+                                size = 7.dp
+                            )
+                            Text(
+                                text = tr(language, "FAHIRISI YA AFYA", "HEALTH INDEX"),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    letterSpacing = 1.25.sp
+                                ),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
-        // 4. Compact Neutral Risk Badges (Only surfaced when overdue/budget alerts exist)
-        val hasAlerts = report.overdueBillsCount > 0 || report.overdueInvoicesCount > 0 || report.budgetAlertsCount > 0
-        if (hasAlerts) {
-            Spacer(Modifier.height(10.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (report.overdueBillsCount > 0) {
-                    HealthAlertChip(
-                        text = tr(language, "Bili · ${report.overdueBillsCount}", "Bills · ${report.overdueBillsCount}"),
-                        tone = healthCrimsonTone(isDark)
-                    )
-                }
-                if (report.overdueInvoicesCount > 0) {
-                    HealthAlertChip(
-                        text = tr(language, "Ankara · ${report.overdueInvoicesCount}", "Invoices · ${report.overdueInvoicesCount}"),
-                        tone = healthAmberTone(isDark)
-                    )
-                }
-                if (report.budgetAlertsCount > 0) {
-                    HealthAlertChip(
-                        text = tr(language, "Bajeti · ${report.budgetAlertsCount}", "Budget · ${report.budgetAlertsCount}"),
-                        tone = healthAmberTone(isDark)
-                    )
-                }
-            }
-        }
+                        // Monumental tabular score + /100 + Geometric Letter Grade Stamp
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "$animatedScore",
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = 52.sp,
+                                    lineHeight = 52.sp,
+                                    letterSpacing = (-2.6).sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                            Column(
+                                modifier = Modifier.padding(bottom = 5.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalAlignment = Alignment.Start
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = gradeTone.accentInk,
+                                    border = BorderStroke(0.5.dp, gradeTone.borderColor)
+                                ) {
+                                    Text(
+                                        text = letterGrade,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 12.sp,
+                                            lineHeight = 14.sp,
+                                            letterSpacing = 0.2.sp
+                                        ),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (isDark) Color(0xFF0A0A0B) else Color.White,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "/100",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
 
-        // 5. Minimal Accent-Bar Insights List (Flat, Hairline-Separated)
-        if (report.insights.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
-            Spacer(Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = tr(language, "USHAURI", "INSIGHTS"),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        letterSpacing = 0.9.sp
-                    ),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "${report.insights.size}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.5.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            val visibleInsights = if (insightsExpanded || report.insights.size <= 2) {
-                report.insights
-            } else {
-                report.insights.take(2)
-            }
-
-            Column(modifier = Modifier.fillMaxWidth()) {
-                visibleInsights.forEachIndexed { idx, insight ->
-                    InsightRowItem(insight = insight, language = language)
-                    if (idx < visibleInsights.lastIndex) {
-                        HorizontalDivider(
-                            color = colors.cardBorder.copy(alpha = 0.65f),
-                            thickness = 0.75.dp,
-                            modifier = Modifier.padding(start = 13.dp)
+                        // Verdict line
+                        Text(
+                            text = verdictLine,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            ),
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
+
+                        Spacer(Modifier.height(1.dp))
+
+                        // Grade pill + optional real MoM delta pill
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = gradeTone.softBg,
+                                border = BorderStroke(1.dp, gradeTone.borderColor)
+                            ) {
+                                Text(
+                                    text = gradeBadgeText,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        letterSpacing = 0.2.sp
+                                    ),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = gradeTone.accentInk,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            report.incomeMoMDeltaPct?.let { delta ->
+                                if (delta.isFinite()) {
+                                    val up = delta >= 0.0
+                                    val deltaTone = if (up) healthEmeraldTone(isDark) else healthCrimsonTone(isDark)
+                                    val sign = if (up) "+" else ""
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = deltaTone.softBg,
+                                        border = BorderStroke(0.8.dp, deltaTone.borderColor)
+                                    ) {
+                                        Text(
+                                            text = "$sign${String.format(Locale.US, "%.0f%%", delta)} MoM",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.5.sp,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = deltaTone.accentInk,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.width(10.dp))
+
+                    // Signature Live 3-Axis Balance Triangle Radar
+                    HealthRadarTriangle(
+                        marginFrac = animMargin,
+                        collectFrac = animCollect,
+                        runwayFrac = animRunway,
+                        accent = gradeTone.accentInk,
+                        ringColor = if (isDark) Color(0xFF3A3A40) else Color(0xFFD0D8E5),
+                        nodeRingColor = cardBg,
+                        isDark = isDark,
+                        isEmpty = isEmptyLedger,
+                        animationsActive = animationsActive,
+                        topLabel = tr(language, "F", "M"),
+                        rightLabel = tr(language, "M", "C"),
+                        leftLabel = tr(language, "U", "R")
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                // 2. MIDDLE STAGE: 3-Column Bento Pillar Strip with 5-Dot Signal Strength Meters
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HealthBentoPillarTile(
+                        label = tr(language, "FAIDA", "MARGIN"),
+                        value = marginStr,
+                        status = marginStatus,
+                        fraction = animMargin,
+                        accent = marginTone.accentInk,
+                        bgColor = recessedTileBg,
+                        borderColor = recessedTileBorder,
+                        inactiveDotColor = inactiveDotColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                    HealthBentoPillarTile(
+                        label = tr(language, "MAKUSANYO", "COLLECT"),
+                        value = collectStr,
+                        status = collectStatus,
+                        fraction = animCollect,
+                        accent = collectTone.accentInk,
+                        bgColor = recessedTileBg,
+                        borderColor = recessedTileBorder,
+                        inactiveDotColor = inactiveDotColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                    HealthBentoPillarTile(
+                        label = tr(language, "UHIMILIVU", "RUNWAY"),
+                        value = runwayStr,
+                        status = runwayStatus,
+                        fraction = animRunway,
+                        accent = runwayTone.accentInk,
+                        bgColor = recessedTileBg,
+                        borderColor = recessedTileBorder,
+                        inactiveDotColor = inactiveDotColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // 3. Compact Risk Alert Badges (only when overdue/alerts exist)
+                val hasAlerts = report.overdueBillsCount > 0 || report.overdueInvoicesCount > 0 || report.budgetAlertsCount > 0
+                if (hasAlerts) {
+                    Spacer(Modifier.height(12.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (report.overdueBillsCount > 0) {
+                            HealthAlertChip(
+                                text = tr(language, "Bili · ${report.overdueBillsCount}", "Bills · ${report.overdueBillsCount}"),
+                                tone = healthCrimsonTone(isDark)
+                            )
+                        }
+                        if (report.overdueInvoicesCount > 0) {
+                            HealthAlertChip(
+                                text = tr(language, "Ankara · ${report.overdueInvoicesCount}", "Invoices · ${report.overdueInvoicesCount}"),
+                                tone = healthAmberTone(isDark)
+                            )
+                        }
+                        if (report.budgetAlertsCount > 0) {
+                            HealthAlertChip(
+                                text = tr(language, "Bajeti · ${report.budgetAlertsCount}", "Budget · ${report.budgetAlertsCount}"),
+                                tone = healthAmberTone(isDark)
+                            )
+                        }
                     }
                 }
-            }
 
-            if (report.insights.size > 2) {
-                val hiddenCount = report.insights.size - 2
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TextButton(
-                        onClick = { insightsExpanded = !insightsExpanded },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("business_health_toggle_insights_btn")
+                // 4. Editorial Insights Feed with Semantic Icon Badges
+                if (report.insights.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (insightsExpanded) {
-                                tr(language, "Funga", "Less")
-                            } else {
-                                tr(language, "+$hiddenCount zaidi", "+$hiddenCount more")
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = tr(language, "USHAURI", "INSIGHTS"),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                letterSpacing = 1.2.sp
+                            ),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            imageVector = if (insightsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = recessedTileBg,
+                            border = BorderStroke(0.8.dp, recessedTileBorder)
+                        ) {
+                            Text(
+                                text = "${report.insights.size}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    val visibleInsights = if (insightsExpanded || report.insights.size <= 2) {
+                        report.insights
+                    } else {
+                        report.insights.take(2)
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        visibleInsights.forEach { insight ->
+                            InsightRowItem(
+                                insight = insight,
+                                language = language,
+                                tileBg = recessedTileBg,
+                                tileBorder = recessedTileBorder
+                            )
+                        }
+                    }
+
+                    if (report.insights.size > 2) {
+                        val hiddenCount = report.insights.size - 2
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            TextButton(
+                                onClick = { insightsExpanded = !insightsExpanded },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("business_health_toggle_insights_btn")
+                            ) {
+                                Text(
+                                    text = if (insightsExpanded) {
+                                        tr(language, "Funga", "Less")
+                                    } else {
+                                        tr(language, "+$hiddenCount zaidi", "+$hiddenCount more")
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = if (insightsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -608,56 +689,328 @@ fun BusinessHealthScoreCard(
 }
 
 @Composable
-private fun HealthMetricColumn(
+private fun HealthRadarTriangle(
+    marginFrac: Float,
+    collectFrac: Float,
+    runwayFrac: Float,
+    accent: Color,
+    ringColor: Color,
+    nodeRingColor: Color,
+    isDark: Boolean,
+    isEmpty: Boolean,
+    animationsActive: Boolean,
+    topLabel: String,
+    rightLabel: String,
+    leftLabel: String,
+    modifier: Modifier = Modifier
+) {
+    val breathPhase: Float
+    val sweepAngle: Float
+    if (animationsActive) {
+        val transition = rememberInfiniteTransition(label = "bh_radar_motion")
+        val bp by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "bh_radar_breath"
+        )
+        val sa by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 7200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "bh_radar_sweep"
+        )
+        breathPhase = bp
+        sweepAngle = sa
+    } else {
+        breathPhase = 0f
+        sweepAngle = -90f
+    }
+
+    val safeM = if (marginFrac.isFinite()) marginFrac.coerceIn(0f, 1f) else 0f
+    val safeC = if (collectFrac.isFinite()) collectFrac.coerceIn(0f, 1f) else 0f
+    val safeR = if (runwayFrac.isFinite()) runwayFrac.coerceIn(0f, 1f) else 0f
+
+    Box(
+        modifier = modifier.size(134.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(18.dp)
+        ) {
+            if (size.width <= 4f || size.height <= 4f) return@Canvas
+            val cx = size.width / 2f
+            val cy = size.height * 0.54f
+            val maxR = (size.minDimension * 0.49f).coerceAtLeast(8f)
+
+            val anglesRad = floatArrayOf(
+                (-90f * PI / 180f).toFloat(),
+                (30f * PI / 180f).toFloat(),
+                (150f * PI / 180f).toFloat()
+            )
+
+            fun vertex(angle: Float, scale: Float): Offset = Offset(
+                x = cx + cos(angle) * maxR * scale,
+                y = cy + sin(angle) * maxR * scale
+            )
+
+            // 1. Subtle ambient circular radar dial outline
+            drawCircle(
+                color = ringColor.copy(alpha = if (isDark) 0.25f else 0.35f),
+                radius = maxR * 1.06f,
+                center = Offset(cx, cy),
+                style = Stroke(width = 0.8.dp.toPx())
+            )
+
+            // 2. Three concentric equilateral triangle grids
+            for (level in listOf(0.36f, 0.68f, 1.0f)) {
+                val triPath = Path().apply {
+                    val p0 = vertex(anglesRad[0], level)
+                    val p1 = vertex(anglesRad[1], level)
+                    val p2 = vertex(anglesRad[2], level)
+                    moveTo(p0.x, p0.y)
+                    lineTo(p1.x, p1.y)
+                    lineTo(p2.x, p2.y)
+                    close()
+                }
+                drawPath(
+                    path = triPath,
+                    color = ringColor.copy(alpha = if (level == 1.0f) 0.90f else 0.48f),
+                    style = Stroke(width = if (level == 1.0f) 1.1.dp.toPx() else 0.75.dp.toPx())
+                )
+            }
+
+            // 3. Radial axis spokes
+            for (a in anglesRad) {
+                drawLine(
+                    color = ringColor.copy(alpha = 0.55f),
+                    start = Offset(cx, cy),
+                    end = vertex(a, 1.0f),
+                    strokeWidth = 0.8.dp.toPx()
+                )
+            }
+
+            // 4. Whisper-thin rotating radar sweep hand
+            if (animationsActive && !isEmpty) {
+                val sweepRad = (sweepAngle * PI / 180f).toFloat()
+                val sweepEnd = vertex(sweepRad, 1.0f)
+                drawLine(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, accent.copy(alpha = 0.40f)),
+                        start = Offset(cx, cy),
+                        end = sweepEnd
+                    ),
+                    start = Offset(cx, cy),
+                    end = sweepEnd,
+                    strokeWidth = 1.4.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // 5. Data Polygon or Empty Dashed Triangle
+            if (isEmpty) {
+                val dashPath = Path().apply {
+                    val p0 = vertex(anglesRad[0], 0.46f)
+                    val p1 = vertex(anglesRad[1], 0.46f)
+                    val p2 = vertex(anglesRad[2], 0.46f)
+                    moveTo(p0.x, p0.y)
+                    lineTo(p1.x, p1.y)
+                    lineTo(p2.x, p2.y)
+                    close()
+                }
+                drawPath(
+                    path = dashPath,
+                    color = accent.copy(alpha = 0.5f),
+                    style = Stroke(
+                        width = 1.4.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                    )
+                )
+                drawCircle(color = accent.copy(alpha = 0.5f), radius = 2.5.dp.toPx(), center = Offset(cx, cy))
+            } else {
+                val pulseBoost = if (animationsActive) (breathPhase * 0.03f) else 0f
+                val v0 = vertex(anglesRad[0], (0.14f + safeM * 0.86f + pulseBoost).coerceIn(0.14f, 1.0f))
+                val v1 = vertex(anglesRad[1], (0.14f + safeC * 0.86f + pulseBoost).coerceIn(0.14f, 1.0f))
+                val v2 = vertex(anglesRad[2], (0.14f + safeR * 0.86f + pulseBoost).coerceIn(0.14f, 1.0f))
+
+                val dataPath = Path().apply {
+                    moveTo(v0.x, v0.y)
+                    lineTo(v1.x, v1.y)
+                    lineTo(v2.x, v2.y)
+                    close()
+                }
+
+                // Translucent radial fill inside polygon
+                drawPath(
+                    path = dataPath,
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            accent.copy(alpha = if (isDark) 0.42f else 0.30f),
+                            accent.copy(alpha = if (isDark) 0.14f else 0.10f)
+                        ),
+                        center = Offset(cx, cy),
+                        radius = maxR
+                    )
+                )
+                // Crisp outer polygon stroke
+                drawPath(
+                    path = dataPath,
+                    color = accent,
+                    style = Stroke(
+                        width = 2.0.dp.toPx(),
+                        join = StrokeJoin.Round,
+                        cap = StrokeCap.Round
+                    )
+                )
+
+                // Subtle sonar ring around top vertex node
+                if (animationsActive) {
+                    drawCircle(
+                        color = accent.copy(alpha = (1f - breathPhase) * 0.38f),
+                        radius = 4.5.dp.toPx() + breathPhase * 5.dp.toPx(),
+                        center = v0
+                    )
+                }
+
+                // Luminous vertex anchor nodes
+                for (pt in listOf(v0, v1, v2)) {
+                    drawCircle(color = nodeRingColor, radius = 4.6.dp.toPx(), center = pt)
+                    drawCircle(color = accent, radius = 3.0.dp.toPx(), center = pt)
+                }
+            }
+        }
+
+        // Crisp typographic axis labels pinned cleanly outside the 3 triangle points
+        Text(
+            text = topLabel,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.4.sp),
+            fontWeight = FontWeight.ExtraBold,
+            color = accent,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 0.dp)
+        )
+        Text(
+            text = leftLabel,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.4.sp),
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 6.dp, bottom = 6.dp)
+        )
+        Text(
+            text = rightLabel,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.4.sp),
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 6.dp, bottom = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun HealthBentoPillarTile(
     label: String,
     value: String,
     status: String,
+    fraction: Float,
     accent: Color,
+    bgColor: Color,
+    borderColor: Color,
+    inactiveDotColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.padding(horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+    val safeFrac = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
+    val litDots = (safeFrac * 5f).roundToInt().coerceIn(0, 5)
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 17.5.sp,
-                lineHeight = 21.sp,
-                letterSpacing = (-0.4).sp,
-                fontFeatureSettings = "tnum"
-            ),
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            softWrap = false
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(5.5.dp)
-                    .clip(CircleShape)
-                    .background(accent)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 3.dp, height = 10.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        letterSpacing = 0.55.sp
+                    ),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
             Text(
-                text = status,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                fontWeight = FontWeight.Bold,
-                color = accent,
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 19.sp,
+                    lineHeight = 22.sp,
+                    letterSpacing = (-0.6).sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 softWrap = false
+            )
+
+            // 5-Dot Tactile Signal Strength Meter
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(3.5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (i in 0 until 5) {
+                    val active = i < litDots
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(if (active) accent else inactiveDotColor)
+                    )
+                }
+            }
+
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    letterSpacing = 0.1.sp
+                ),
+                fontWeight = FontWeight.ExtraBold,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -686,7 +1039,7 @@ private fun HealthAlertChip(
             )
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
                 fontWeight = FontWeight.Bold,
                 color = tone.accentInk,
                 maxLines = 1,
@@ -699,7 +1052,9 @@ private fun HealthAlertChip(
 @Composable
 private fun InsightRowItem(
     insight: BusinessInsight,
-    language: AppLanguage
+    language: AppLanguage,
+    tileBg: Color,
+    tileBorder: Color
 ) {
     val isDark = LocalMengiColors.current.isDark
     val tone = when (insight.severity) {
@@ -708,47 +1063,67 @@ private fun InsightRowItem(
         InsightSeverity.WARNING -> healthAmberTone(isDark)
         InsightSeverity.ACTION -> healthCrimsonTone(isDark)
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp)
+    val icon = when (insight.severity) {
+        InsightSeverity.POSITIVE -> Icons.AutoMirrored.Rounded.TrendingUp
+        InsightSeverity.INFO -> Icons.Rounded.Info
+        InsightSeverity.WARNING -> Icons.Rounded.WarningAmber
+        InsightSeverity.ACTION -> Icons.Rounded.ErrorOutline
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = tileBg,
+        border = BorderStroke(0.9.dp, tileBorder),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .clip(CircleShape)
-                .background(tone.accentInk)
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = insight.title(language),
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 13.5.sp,
-                    lineHeight = 18.sp
-                ),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = insight.detail(language),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    lineHeight = 16.5.sp
-                ),
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(tone.softBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tone.accentInk,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = insight.title(language),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = insight.detail(language),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp
+                    ),
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

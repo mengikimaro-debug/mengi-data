@@ -149,7 +149,7 @@ pub fn draw_hero_backdrop(painter: &Painter, rect: Rect, time: f64, accent: Colo
         clipped.circle_stroke(
             center,
             base_r * factor,
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, a)),
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, a)),
         );
     }
 
@@ -184,7 +184,7 @@ pub fn draw_hero_backdrop(painter: &Painter, rect: Rect, time: f64, accent: Colo
     let top_r = Pos2::new(rect.right() - 24.0, rect.top() + 1.0);
     clipped.line_segment(
         [top_l, top_r],
-        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 36)),
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 36)),
     );
 }
 

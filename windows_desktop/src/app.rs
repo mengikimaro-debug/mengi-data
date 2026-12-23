@@ -405,7 +405,7 @@ impl VaultLedgerApp {
 
         let frame_resp = egui::Frame::none()
             .fill(p.hero_start)
-            .stroke(Stroke::new(1.0, p.cherry))
+            .stroke(Stroke::new(1.0_f32, p.cherry))
             .rounding(Rounding::same(22.0))
             .inner_margin(Margin::same(22.0))
             .show(ui, |ui| {
@@ -549,7 +549,7 @@ impl VaultLedgerApp {
         if open_pending_in > 0 {
             egui::Frame::none()
                 .fill(p.amber_soft)
-                .stroke(Stroke::new(1.0, p.amber_border))
+                .stroke(Stroke::new(1.0_f32, p.amber_border))
                 .rounding(Rounding::same(16.0))
                 .inner_margin(Margin::symmetric(16.0, 12.0))
                 .show(ui, |ui| {
@@ -1333,7 +1333,7 @@ impl VaultLedgerApp {
                 badge_rect,
                 Rounding::same(12.0),
                 soft_bg,
-                Stroke::new(1.0, border_col),
+                Stroke::new(1.0_f32, border_col),
             );
             ui.painter().text(
                 badge_rect.center(),
@@ -1412,7 +1412,7 @@ impl eframe::App for VaultLedgerApp {
             .frame(
                 egui::Frame::none()
                     .fill(p.card_low)
-                    .stroke(Stroke::new(1.0, p.border))
+                    .stroke(Stroke::new(1.0_f32, p.border))
                     .inner_margin(Margin::same(14.0)),
             )
             .show(ctx, |ui| {
@@ -1428,7 +1428,7 @@ impl eframe::App for VaultLedgerApp {
                 // Live Wallet Truth Card inside Sidebar with breathing status pulse
                 egui::Frame::none()
                     .fill(p.card)
-                    .stroke(Stroke::new(1.0, p.border))
+                    .stroke(Stroke::new(1.0_f32, p.border))
                     .rounding(Rounding::same(14.0))
                     .inner_margin(Margin::same(12.0))
                     .show(ui, |ui| {
@@ -1501,7 +1501,7 @@ impl eframe::App for VaultLedgerApp {
             .frame(
                 egui::Frame::none()
                     .fill(p.canvas)
-                    .stroke(Stroke::new(1.0, p.border))
+                    .stroke(Stroke::new(1.0_f32, p.border))
                     .inner_margin(Margin::symmetric(20.0, 10.0)),
             )
             .show(ctx, |ui| {
@@ -1575,7 +1575,7 @@ impl eframe::App for VaultLedgerApp {
                     };
                     egui::Frame::none()
                         .fill(bg)
-                        .stroke(Stroke::new(1.0, bd))
+                        .stroke(Stroke::new(1.0_f32, bd))
                         .rounding(Rounding::same(12.0))
                         .inner_margin(Margin::symmetric(12.0, 8.0))
                         .show(ui, |ui| {

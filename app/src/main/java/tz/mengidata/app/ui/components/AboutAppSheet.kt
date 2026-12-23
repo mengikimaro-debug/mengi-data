@@ -234,6 +234,7 @@ fun AboutAppSheet(
                     }
 
                     val highlights = listOf(
+                        tr(language, "v10.4.0 · Afya ya Biashara mpya: Radar ya mhimili 3, daraja la herufi (A+–D) & kadi za Bento", "v10.4.0 · Redesigned Business Health: Live 3-axis radar, letter grade (A+–D) & Bento telemetry"),
                         tr(language, "v10.3.0 · Animation za kipekee (Android & Windows) · Ledger mpya & fonti kali", "v10.3.0 · Signature animations (Android & Windows) · Upgraded Ledger & crisp fonts"),
                         tr(language, "v10.2.0 · Afya ya Biashara mpya · Maandishi mafupi · Windows x64", "v10.2.0 · New Business Health dial · Cleaner copy · Windows x64"),
                         tr(language, "v10.1.0 · Dark Mode: Jet Black 60% · Smoke Grey 30% · Jet Grey 10%", "v10.1.0 · Dark Mode: 60% Jet Black · 30% Smoke Grey · 10% Jet Grey"),

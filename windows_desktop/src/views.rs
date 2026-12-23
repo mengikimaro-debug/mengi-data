@@ -22,7 +22,7 @@ const RELEASES_API_URL: &str =
 pub(crate) fn pill(ui: &mut egui::Ui, text: &str, ink: Color32, bg: Color32, border: Color32) {
     egui::Frame::none()
         .fill(bg)
-        .stroke(Stroke::new(1.0, border))
+        .stroke(Stroke::new(1.0_f32, border))
         .rounding(Rounding::same(12.0))
         .inner_margin(Margin::symmetric(9.0, 3.0))
         .show(ui, |ui| {
@@ -414,7 +414,8 @@ impl VaultLedgerApp {
         let lang = self.lang;
         let currency = self.currency.clone();
         let masked = self.hide_amounts;
-        let past_opt = Some(self.selected_past_month.as_str());
+        let past_owned = self.selected_past_month.clone();
+        let past_opt = Some(past_owned.as_str());
 
         let mut totals: BTreeMap<String, (i64, usize)> = BTreeMap::new();
         let mut grand_total = 0i64;
@@ -575,7 +576,7 @@ impl VaultLedgerApp {
                     };
                     egui::Frame::none()
                         .fill(bg)
-                        .stroke(Stroke::new(1.0, bd))
+                        .stroke(Stroke::new(1.0_f32, bd))
                         .rounding(Rounding::same(12.0))
                         .inner_margin(Margin::symmetric(8.0, 4.0))
                         .show(ui, |ui| {
@@ -765,7 +766,8 @@ impl VaultLedgerApp {
         let currency = self.currency.clone();
         let masked = self.hide_amounts;
         let today_iso = self.today_iso.clone();
-        let past_opt = Some(self.selected_past_month.as_str());
+        let past_owned = self.selected_past_month.clone();
+        let past_opt = Some(past_owned.as_str());
 
         let scoped: Vec<BillRecord> = self
             .bills
@@ -925,7 +927,8 @@ impl VaultLedgerApp {
         let currency = self.currency.clone();
         let masked = self.hide_amounts;
         let today_iso = self.today_iso.clone();
-        let past_opt = Some(self.selected_past_month.as_str());
+        let past_owned = self.selected_past_month.clone();
+        let past_opt = Some(past_owned.as_str());
 
         let scoped: Vec<InvoiceRecord> = self
             .invoices
@@ -1145,7 +1148,8 @@ impl VaultLedgerApp {
         let lang = self.lang;
         let currency = self.currency.clone();
         let masked = self.hide_amounts;
-        let past_opt = Some(self.selected_past_month.as_str());
+        let past_owned = self.selected_past_month.clone();
+        let past_opt = Some(past_owned.as_str());
 
         let mut month_saved: BTreeMap<i64, i64> = BTreeMap::new();
         for l in &self.savings_logs {
@@ -1353,7 +1357,8 @@ impl VaultLedgerApp {
         let lang = self.lang;
         let currency = self.currency.clone();
         let masked = self.hide_amounts;
-        let past_opt = Some(self.selected_past_month.as_str());
+        let past_owned = self.selected_past_month.clone();
+        let past_opt = Some(past_owned.as_str());
 
         let scoped: Vec<_> = self
             .network_fees
@@ -1618,6 +1623,15 @@ impl VaultLedgerApp {
                 egui::RichText::new(format!("VaultLedger Windows x64 · v{}", env!("CARGO_PKG_VERSION")))
                     .size(13.0)
                     .color(p.ink_muted),
+            );
+            ui.label(
+                egui::RichText::new(tr(
+                    lang,
+                    "Toleo jipya: Radar ya Afya ya Biashara, kadi za Bento na animation za kipekee.",
+                    "Latest upgrade: 3-axis Business Health radar, Bento telemetry & signature motion.",
+                ))
+                .size(12.0)
+                .color(p.ink_muted),
             );
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {

@@ -106,18 +106,18 @@ pub fn apply_theme(ctx: &egui::Context, p: Palette) {
     visuals.faint_bg_color = p.card_low;
     visuals.override_text_color = Some(p.ink);
     visuals.widgets.noninteractive.bg_fill = p.card;
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, p.border);
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, p.ink);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.border);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.ink);
     visuals.widgets.inactive.bg_fill = p.card_high;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, p.border);
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, p.ink);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.ink);
     visuals.widgets.inactive.rounding = Rounding::same(10.0);
     visuals.widgets.hovered.bg_fill = p.card_high;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, p.ink_muted);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.ink_muted);
     visuals.widgets.hovered.rounding = Rounding::same(10.0);
     visuals.widgets.active.bg_fill = p.neutral_active;
     visuals.widgets.active.fg_stroke = Stroke::new(
-        1.0,
+        1.0_f32,
         if p.is_dark {
             Color32::from_rgb(0x0A, 0x0A, 0x0B)
         } else {
@@ -131,7 +131,7 @@ pub fn apply_theme(ctx: &egui::Context, p: Palette) {
 pub fn card_frame(p: Palette) -> egui::Frame {
     egui::Frame::none()
         .fill(p.card)
-        .stroke(Stroke::new(1.0, p.border))
+        .stroke(Stroke::new(1.0_f32, p.border))
         .rounding(Rounding::same(20.0))
         .inner_margin(egui::Margin::same(18.0))
 }
