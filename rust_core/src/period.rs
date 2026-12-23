@@ -7,6 +7,9 @@ pub enum PeriodFilter {
     Week,
     Month,
     LastMonth,
+    Months6,
+    Year,
+    All,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -51,6 +54,18 @@ impl SimpleDate {
         }
     }
 
+    pub fn minus_months(self, months: u32) -> Self {
+        let total = self.year * 12 + (self.month as i32 - 1) - (months as i32);
+        let new_year = total.div_euclid(12);
+        let new_month = (total.rem_euclid(12) + 1) as u32;
+        let clamped_day = self.day.min(days_in_month(new_year, new_month));
+        Self {
+            year: new_year,
+            month: new_month,
+            day: clamped_day,
+        }
+    }
+
     /// Clamps 7-day lookback to day 1 of the current month so `PeriodFilter::Week`
     /// never pulls previous-month records into the current month.
     pub fn week_start_clamped_to_month(self) -> Self {
@@ -85,13 +100,16 @@ pub fn resolve_past_month_key(selected: Option<&str>, reference: SimpleDate) -> 
     }
 }
 
-/// Strict single-month check mirroring `FormatUtils.isDateInPeriod`.
+/// Strict single-month check for `Day`/`Week`/`Month`/`LastMonth`, plus multi-month `Months6`/`Year`/`All`.
 pub fn is_date_in_period(
     iso_date: &str,
     period: PeriodFilter,
     selected_past_month: Option<&str>,
     reference: SimpleDate,
 ) -> bool {
+    if period == PeriodFilter::All {
+        return !iso_date.trim().is_empty();
+    }
     let date = match SimpleDate::parse_iso(iso_date) {
         Some(d) => d,
         None => return false,
@@ -107,6 +125,12 @@ pub fn is_date_in_period(
             let target = resolve_past_month_key(selected_past_month, reference);
             date.month_key() == target
         }
+        PeriodFilter::Months6 => {
+            let start = reference.minus_months(6);
+            date >= start && date <= reference
+        }
+        PeriodFilter::Year => date.year == reference.year,
+        PeriodFilter::All => true,
     }
 }
 
@@ -144,5 +168,15 @@ mod tests {
         assert_eq!(resolve_past_month_key(Some("2026-01"), ref_date), (2025, 12));
         assert_eq!(resolve_past_month_key(Some("2026-06"), ref_date), (2025, 12));
         assert_eq!(resolve_past_month_key(Some("2025-10"), ref_date), (2025, 10));
+    }
+
+    #[test]
+    fn months6_year_and_all_behave_accurately() {
+        let ref_date = SimpleDate { year: 2026, month: 3, day: 15 };
+        assert!(is_date_in_period("2025-09-15", PeriodFilter::Months6, None, ref_date));
+        assert!(!is_date_in_period("2025-09-14", PeriodFilter::Months6, None, ref_date));
+        assert!(is_date_in_period("2026-01-01", PeriodFilter::Year, None, ref_date));
+        assert!(!is_date_in_period("2025-12-31", PeriodFilter::Year, None, ref_date));
+        assert!(is_date_in_period("2021-05-01", PeriodFilter::All, None, ref_date));
     }
 }

@@ -12,8 +12,8 @@ use vaultledger_core::{
 use crate::health::evaluate_business_health;
 use crate::models::{
     format_compact_cents, format_money_cents, parse_major_to_cents, tr, AppLanguage, BillRecord,
-    BusinessProfile, CategoryRecord, DesktopThemeMode, InvoiceRecord, NavTab, NetworkFeeRecord,
-    PendingRecord, SavingsGoal, SavingsLogRecord, TxnRecord, PAYMENT_CHANNELS,
+    BusinessProfile, CategoryRecord, DeletedRecord, DesktopThemeMode, InvoiceRecord, NavTab,
+    NetworkFeeRecord, PendingRecord, SavingsGoal, SavingsLogRecord, TxnRecord, PAYMENT_CHANNELS,
 };
 use crate::motion::{draw_active_nav_bar, draw_hero_backdrop, draw_pulse_dot, MotionState};
 use crate::storage::VaultStorage;
@@ -81,6 +81,16 @@ pub struct VaultLedgerApp {
     pub(crate) savings_goals: Vec<SavingsGoal>,
     pub(crate) savings_logs: Vec<SavingsLogRecord>,
     pub(crate) network_fees: Vec<NetworkFeeRecord>,
+    pub(crate) deleted_records: Vec<DeletedRecord>,
+
+    // PIN Lock state
+    pub(crate) pin_enabled: bool,
+    pub(crate) app_locked: bool,
+    pub(crate) pin_unlock_input: String,
+    pub(crate) pin_unlock_err: String,
+    pub(crate) pin_new_input: String,
+    pub(crate) pin_confirm_input: String,
+    pub(crate) pin_current_input: String,
 
     // Ledger (Transactions) state
     pub(crate) txn_search: String,
@@ -94,6 +104,15 @@ pub struct VaultLedgerApp {
     txn_note: String,
     txn_date: String,
     txn_is_household: bool,
+    txn_editing_id: Option<i64>,
+    edit_is_income: bool,
+    edit_amount: String,
+    edit_category: String,
+    edit_party: String,
+    edit_channel: String,
+    edit_note: String,
+    edit_date: String,
+    edit_is_household: bool,
 
     // Wallet state
     wallet_selected_channel: Option<String>,
@@ -202,6 +221,8 @@ impl VaultLedgerApp {
             .cloned()
             .unwrap_or_else(|| format!("{:04}-{:02}", today.year, today.month));
 
+        let pin_enabled = store.has_pin();
+
         let mut app = Self {
             store,
             lang,
@@ -226,6 +247,15 @@ impl VaultLedgerApp {
             savings_goals: Vec::new(),
             savings_logs: Vec::new(),
             network_fees: Vec::new(),
+            deleted_records: Vec::new(),
+
+            pin_enabled,
+            app_locked: pin_enabled,
+            pin_unlock_input: String::new(),
+            pin_unlock_err: String::new(),
+            pin_new_input: String::new(),
+            pin_confirm_input: String::new(),
+            pin_current_input: String::new(),
 
             txn_search: String::new(),
             txn_filter_mode: TxnFilterMode::All,
@@ -238,6 +268,15 @@ impl VaultLedgerApp {
             txn_note: String::new(),
             txn_date: today_iso.clone(),
             txn_is_household: false,
+            txn_editing_id: None,
+            edit_is_income: true,
+            edit_amount: String::new(),
+            edit_category: String::new(),
+            edit_party: String::new(),
+            edit_channel: "M-Pesa".into(),
+            edit_note: String::new(),
+            edit_date: today_iso.clone(),
+            edit_is_household: false,
 
             wallet_selected_channel: None,
             wallet_action_mode: WalletActionMode::Deposit,
@@ -328,6 +367,8 @@ impl VaultLedgerApp {
         self.savings_goals = self.store.list_savings_goals().unwrap_or_default();
         self.savings_logs = self.store.list_savings_logs().unwrap_or_default();
         self.network_fees = self.store.list_network_fees().unwrap_or_default();
+        self.deleted_records = self.store.list_deleted_records().unwrap_or_default();
+        self.pin_enabled = self.store.has_pin();
         self.profile = self.store.load_profile();
         self.currency = self.store.load_currency();
     }
@@ -483,6 +524,9 @@ impl VaultLedgerApp {
             PeriodFilter::Week => tr(self.lang, "Wiki", "Week"),
             PeriodFilter::Month => tr(self.lang, "Mwezi Huu", "This Month"),
             PeriodFilter::LastMonth => tr(self.lang, "Mwezi Uliopita", "Past Month"),
+            PeriodFilter::Months6 => tr(self.lang, "Miezi 6", "6 Months"),
+            PeriodFilter::Year => tr(self.lang, "Mwaka Huu", "This Year"),
+            PeriodFilter::All => tr(self.lang, "Muda Wote", "All Time"),
         }
     }
 
@@ -654,7 +698,7 @@ impl VaultLedgerApp {
                     );
                 }
                 for t in recent {
-                    self.draw_ledger_row(ui, t, p, false);
+                    let _ = self.draw_ledger_row(ui, t, p, false);
                 }
             });
         });
@@ -1130,6 +1174,90 @@ impl VaultLedgerApp {
             });
         });
 
+        if let Some(editing_id) = self.txn_editing_id {
+            ui.add_space(12.0);
+            card_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(tr(lang, "Hariri Muamala", "Edit Ledger Entry"))
+                            .size(15.0)
+                            .strong()
+                            .color(p.amber),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(tr(lang, "Ghairi", "Cancel")).clicked() {
+                            self.txn_editing_id = None;
+                        }
+                    });
+                });
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.selectable_value(&mut self.edit_is_income, true, tr(lang, "Mapato", "Income"));
+                    ui.selectable_value(&mut self.edit_is_income, false, tr(lang, "Matumizi", "Expense"));
+                    ui.add(egui::TextEdit::singleline(&mut self.edit_amount).desired_width(115.0).hint_text(tr(lang, "Kiasi", "Amount")));
+                    ui.add(egui::TextEdit::singleline(&mut self.edit_party).desired_width(150.0).hint_text(tr(lang, "Mteja / Mpokeaji", "Party")));
+                    ui.add(egui::TextEdit::singleline(&mut self.edit_category).desired_width(135.0).hint_text(tr(lang, "Kategoria", "Category")));
+                    channel_picker(ui, "edit_chan", &mut self.edit_channel);
+                    ui.add(egui::TextEdit::singleline(&mut self.edit_date).desired_width(105.0));
+                    if !self.edit_is_income {
+                        ui.checkbox(&mut self.edit_is_household, tr(lang, "Nyumbani", "Home"));
+                    }
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.edit_note)
+                            .desired_width(340.0)
+                            .hint_text(tr(lang, "Maelezo...", "Note...")),
+                    );
+                    if ui.button(tr(lang, "Hifadhi Mabadiliko", "Save Changes")).clicked() {
+                        if let Some(amt) = parse_major_to_cents(&self.edit_amount) {
+                            if amt > 0 {
+                                let updated = TxnRecord {
+                                    id: editing_id,
+                                    is_income: self.edit_is_income,
+                                    amount_cents: amt,
+                                    category: if self.edit_category.trim().is_empty() {
+                                        if self.edit_is_income { "Mapato mengine" } else { "Matumizi mengine" }.into()
+                                    } else {
+                                        self.edit_category.trim().into()
+                                    },
+                                    party: if self.edit_party.trim().is_empty() {
+                                        self.edit_channel.clone()
+                                    } else {
+                                        self.edit_party.trim().into()
+                                    },
+                                    channel: self.edit_channel.clone(),
+                                    note: self.edit_note.trim().into(),
+                                    date_iso: if self.edit_date.trim().is_empty() {
+                                        self.today_iso.clone()
+                                    } else {
+                                        self.edit_date.trim().into()
+                                    },
+                                    is_household: !self.edit_is_income && self.edit_is_household,
+                                    flow_kind: "normal".into(),
+                                    reference: String::new(),
+                                    linked_id: None,
+                                    source: "manual".into(),
+                                };
+                                match self.store.update_transaction(&updated) {
+                                    Ok(_) => {
+                                        self.txn_editing_id = None;
+                                        self.reload();
+                                        self.set_ok(tr(lang, "Muamala umesasishwa.", "Entry updated."));
+                                    }
+                                    Err(e) => self.set_err(e.to_string()),
+                                }
+                            }
+                        } else {
+                            self.set_err(tr(lang, "Weka kiasi sahihi.", "Enter a valid amount."));
+                        }
+                    }
+                });
+            });
+        }
+
         ui.add_space(12.0);
 
         // Filter & Day-Grouped Ledger List
@@ -1165,7 +1293,8 @@ impl VaultLedgerApp {
             ui.add_space(10.0);
 
             let q = self.txn_search.trim().to_lowercase();
-            let past_opt = Some(self.selected_past_month.as_str());
+            let past_owned = self.selected_past_month.clone();
+            let past_opt = Some(past_owned.as_str());
             let mut by_day: BTreeMap<String, Vec<TxnRecord>> = BTreeMap::new();
             for t in &self.transactions {
                 if !is_date_in_period(&t.date_iso, self.period, past_opt, self.today) {
@@ -1211,6 +1340,7 @@ impl VaultLedgerApp {
             }
 
             let mut del_id: Option<i64> = None;
+            let mut edit_target: Option<TxnRecord> = None;
             for (date, items) in by_day.into_iter().rev() {
                 let day_net: i64 = items
                     .iter()
@@ -1245,22 +1375,42 @@ impl VaultLedgerApp {
                 });
                 ui.add_space(4.0);
                 for t in &items {
-                    if self.draw_ledger_row(ui, t, p, true) {
+                    let (want_edit, want_del) = self.draw_ledger_row(ui, t, p, true);
+                    if want_edit {
+                        edit_target = Some(t.clone());
+                    }
+                    if want_del {
                         del_id = Some(t.id);
                     }
                 }
             }
 
-            if let Some(id) = del_id {
+            if let Some(t) = edit_target {
+                self.txn_editing_id = Some(t.id);
+                self.edit_is_income = t.is_income;
+                self.edit_amount = if t.amount_cents % 100 == 0 {
+                    format!("{}", t.amount_cents / 100)
+                } else {
+                    format!("{:.2}", (t.amount_cents as f64) / 100.0)
+                };
+                self.edit_category = t.category;
+                self.edit_party = t.party;
+                self.edit_channel = t.channel;
+                self.edit_note = t.note;
+                self.edit_date = t.date_iso;
+                self.edit_is_household = t.is_household;
+            } else if let Some(id) = del_id {
                 let _ = self.store.delete_transaction(id);
                 self.reload();
-                self.set_ok(tr(lang, "Imefutwa.", "Deleted."));
+                self.set_ok(tr(lang, "Imehamishiwa Kikapuni (Trash).", "Moved to Trash."));
             }
         });
     }
 
     /// Upgraded modern Ledger row matching the Android app's crisp new typography and visual hierarchy.
-    fn draw_ledger_row(&self, ui: &mut egui::Ui, t: &TxnRecord, p: Palette, show_delete: bool) -> bool {
+    /// Returns `(edit_clicked, delete_clicked)`.
+    fn draw_ledger_row(&self, ui: &mut egui::Ui, t: &TxnRecord, p: Palette, show_actions: bool) -> (bool, bool) {
+        let mut edited = false;
         let mut deleted = false;
         let fk = t.parsed_flow_kind();
         let (accent, soft_bg, border_col, glyph, tag_text) = match fk {
@@ -1359,8 +1509,11 @@ impl VaultLedgerApp {
             });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if show_delete && ui.small_button("🗑").clicked() {
+                if show_actions && ui.small_button("🗑").clicked() {
                     deleted = true;
+                }
+                if show_actions && ui.small_button("✏").clicked() {
+                    edited = true;
                 }
                 let sign = if fk == FlowKind::Transfer {
                     ""
@@ -1386,7 +1539,7 @@ impl VaultLedgerApp {
             });
         });
 
-        deleted
+        (edited, deleted)
     }
 }
 
@@ -1411,6 +1564,68 @@ impl eframe::App for VaultLedgerApp {
             snap.all_cash_out.cents() as i64,
         );
         let lang = self.lang;
+
+        if self.app_locked {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::none().fill(p.canvas).inner_margin(Margin::same(24.0)))
+                .show(ctx, |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(ui.available_height() * 0.22);
+                        card_frame(p).show(ui, |ui| {
+                            ui.set_max_width(360.0);
+                            ui.label(
+                                egui::RichText::new("VaultLedger · PIN")
+                                    .size(20.0)
+                                    .strong()
+                                    .color(p.ink),
+                            );
+                            ui.add_space(6.0);
+                            ui.label(
+                                egui::RichText::new(tr(
+                                    lang,
+                                    "Weka PIN yako kufungua daftari la fedha.",
+                                    "Enter your PIN to unlock your ledger.",
+                                ))
+                                .size(12.5)
+                                .color(p.ink_muted),
+                            );
+                            ui.add_space(12.0);
+                            let resp = ui.add(
+                                egui::TextEdit::singleline(&mut self.pin_unlock_input)
+                                    .password(true)
+                                    .desired_width(220.0)
+                                    .hint_text("••••"),
+                            );
+                            let enter_hit = resp.lost_focus()
+                                && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+                            ui.add_space(10.0);
+                            if ui.button(tr(lang, "Fungua", "Unlock")).clicked() || enter_hit {
+                                if self.store.verify_pin(&self.pin_unlock_input) {
+                                    self.app_locked = false;
+                                    self.pin_unlock_input.clear();
+                                    self.pin_unlock_err.clear();
+                                } else {
+                                    self.pin_unlock_err = tr(
+                                        lang,
+                                        "PIN si sahihi. Jaribu tena.",
+                                        "Incorrect PIN. Try again.",
+                                    )
+                                    .to_string();
+                                }
+                            }
+                            if !self.pin_unlock_err.is_empty() {
+                                ui.add_space(8.0);
+                                ui.label(
+                                    egui::RichText::new(&self.pin_unlock_err)
+                                        .size(12.0)
+                                        .color(p.crimson),
+                                );
+                            }
+                        });
+                    });
+                });
+            return;
+        }
 
         // Left Navigation Sidebar
         egui::SidePanel::left("nav_sidebar")
@@ -1468,18 +1683,28 @@ impl eframe::App for VaultLedgerApp {
                     });
                 ui.add_space(12.0);
 
-                let nav_items = [
-                    (NavTab::Dashboard, tr(lang, "Mwanzo", "Dashboard")),
-                    (NavTab::Wallet, tr(lang, "Wallet & Transfer", "Wallet & Transfer")),
-                    (NavTab::Transactions, tr(lang, "Ledger (Miamala)", "Ledger")),
-                    (NavTab::Pending, tr(lang, "Zinazosubiri", "Pending")),
-                    (NavTab::Analytics, tr(lang, "Takwimu & Kategoria", "Analytics")),
-                    (NavTab::Parties, tr(lang, "Wateja & Wadai", "Parties")),
-                    (NavTab::Bills, tr(lang, "Bili", "Bills")),
-                    (NavTab::Invoices, tr(lang, "Ankara", "Invoices")),
-                    (NavTab::Savings, tr(lang, "Akiba", "Savings")),
-                    (NavTab::NetworkFees, tr(lang, "Makato ya Mtandao", "Network Fees")),
-                    (NavTab::Settings, tr(lang, "Mipangilio", "Settings")),
+                let trash_label = if self.deleted_records.is_empty() {
+                    tr(lang, "Kikapu (Trash)", "Trash").to_string()
+                } else {
+                    format!(
+                        "{} ({})",
+                        tr(lang, "Kikapu", "Trash"),
+                        self.deleted_records.len()
+                    )
+                };
+                let nav_items: Vec<(NavTab, String)> = vec![
+                    (NavTab::Dashboard, tr(lang, "Mwanzo", "Dashboard").to_string()),
+                    (NavTab::Wallet, tr(lang, "Wallet & Transfer", "Wallet & Transfer").to_string()),
+                    (NavTab::Transactions, tr(lang, "Ledger (Miamala)", "Ledger").to_string()),
+                    (NavTab::Pending, tr(lang, "Zinazosubiri", "Pending").to_string()),
+                    (NavTab::Analytics, tr(lang, "Takwimu & Kategoria", "Analytics").to_string()),
+                    (NavTab::Parties, tr(lang, "Wateja & Wadai", "Parties").to_string()),
+                    (NavTab::Bills, tr(lang, "Bili", "Bills").to_string()),
+                    (NavTab::Invoices, tr(lang, "Ankara", "Invoices").to_string()),
+                    (NavTab::Savings, tr(lang, "Akiba", "Savings").to_string()),
+                    (NavTab::NetworkFees, tr(lang, "Makato ya Mtandao", "Network Fees").to_string()),
+                    (NavTab::Trash, trash_label),
+                    (NavTab::Settings, tr(lang, "Mipangilio", "Settings").to_string()),
                 ];
 
                 egui::ScrollArea::vertical().show(ui, |ui| {
@@ -1518,6 +1743,9 @@ impl eframe::App for VaultLedgerApp {
                         (PeriodFilter::Week, tr(lang, "Wiki", "Week")),
                         (PeriodFilter::Month, tr(lang, "Mwezi", "Month")),
                         (PeriodFilter::LastMonth, tr(lang, "Uliopita", "Past")),
+                        (PeriodFilter::Months6, tr(lang, "Miezi 6", "6M")),
+                        (PeriodFilter::Year, tr(lang, "Mwaka", "Year")),
+                        (PeriodFilter::All, tr(lang, "Zote", "All")),
                     ];
                     for (pf, lbl) in periods {
                         ui.selectable_value(&mut self.period, pf, lbl);
@@ -1565,6 +1793,11 @@ impl eframe::App for VaultLedgerApp {
                             .clicked()
                         {
                             self.hide_amounts = !self.hide_amounts;
+                        }
+                        if self.pin_enabled && ui.button(tr(lang, "Funga 🔒", "Lock 🔒")).clicked() {
+                            self.app_locked = true;
+                            self.pin_unlock_input.clear();
+                            self.pin_unlock_err.clear();
                         }
                     });
                 });
@@ -1641,6 +1874,7 @@ impl eframe::App for VaultLedgerApp {
                         NavTab::Invoices => self.draw_invoices(ui, p),
                         NavTab::Savings => self.draw_savings(ui, p),
                         NavTab::NetworkFees => self.draw_network_fees(ui, p),
+                        NavTab::Trash => self.draw_trash(ui, p),
                         NavTab::Settings => self.draw_settings(ui, ctx, p),
                     }
                     ui.add_space(24.0);

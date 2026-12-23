@@ -66,6 +66,7 @@ pub enum NavTab {
     Invoices,
     Savings,
     NetworkFees,
+    Trash,
     Settings,
 }
 
@@ -289,6 +290,18 @@ pub struct NetworkFeeRecord {
     pub date_iso: String,
     #[serde(default)]
     pub linked_txn_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeletedRecord {
+    pub id: i64,
+    pub entity_type: String,
+    pub original_id: i64,
+    pub title: String,
+    pub subtitle: String,
+    pub amount_cents: i64,
+    pub payload_json: String,
+    pub deleted_at: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -8,9 +8,12 @@ use vaultledger_core::{
     compute_full_wallet_snapshot, PeriodFilter, RichLedgerTxn, SimpleDate, DEPENDS_CHANNEL,
 };
 
+use crate::compat_backup::{
+    build_android_v4_json, hash_pin, is_android_v4_value, parse_android_v4_to_bundle,
+};
 use crate::models::{
     default_categories, AppLanguage, BackupBundle, BillRecord, BusinessProfile, CategoryRecord,
-    DesktopThemeMode, InvoiceRecord, NetworkFeeRecord, PendingRecord, SavingsGoal,
+    DeletedRecord, DesktopThemeMode, InvoiceRecord, NetworkFeeRecord, PendingRecord, SavingsGoal,
     SavingsLogRecord, TxnRecord,
 };
 
@@ -153,6 +156,18 @@ impl VaultStorage {
                 linked_txn_id INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_fees_date ON network_fees(date_iso);
+
+            CREATE TABLE IF NOT EXISTS deleted_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                entity_type TEXT NOT NULL,
+                original_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                subtitle TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL DEFAULT 0,
+                payload_json TEXT NOT NULL,
+                deleted_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_deleted_at ON deleted_records(deleted_at DESC, id DESC);
             "#,
         )?;
 
@@ -249,6 +264,184 @@ impl VaultStorage {
         Ok(())
     }
 
+    // --- Desktop App PIN Lock (SHA-256 hashed in SQLite prefs) ---
+
+    pub fn has_pin(&self) -> bool {
+        self.get_pref("desktop_pin_hash")
+            .map(|h| !h.trim().is_empty())
+            .unwrap_or(false)
+    }
+
+    pub fn set_pin(&self, pin: &str) -> Result<(), String> {
+        let trimmed = pin.trim();
+        if trimmed.len() < 4 || trimmed.len() > 8 || !trimmed.chars().all(|c| c.is_ascii_digit()) {
+            return Err("PIN must be 4 to 8 digits.".to_string());
+        }
+        let digest = hash_pin(trimmed);
+        self.set_pref("desktop_pin_hash", &digest)
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn verify_pin(&self, pin: &str) -> bool {
+        match self.get_pref("desktop_pin_hash") {
+            Some(saved) if !saved.trim().is_empty() => hash_pin(pin) == saved.trim(),
+            _ => true,
+        }
+    }
+
+    pub fn clear_pin(&self) -> SqlResult<()> {
+        self.conn
+            .execute("DELETE FROM prefs WHERE key = 'desktop_pin_hash'", [])?;
+        Ok(())
+    }
+
+    // --- Recycle Bin / Trash helpers ---
+
+    fn archive_deleted(
+        &self,
+        entity_type: &str,
+        original_id: i64,
+        title: &str,
+        subtitle: &str,
+        amount_cents: i64,
+        payload_json: &str,
+    ) {
+        let today = Local::now().format("%Y-%m-%d").to_string();
+        let _ = self.conn.execute(
+            "INSERT INTO deleted_records(entity_type, original_id, title, subtitle, amount_cents, payload_json, deleted_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                entity_type,
+                original_id,
+                title,
+                subtitle,
+                amount_cents.max(0),
+                payload_json,
+                today
+            ],
+        );
+    }
+
+    pub fn list_deleted_records(&self) -> SqlResult<Vec<DeletedRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, entity_type, original_id, title, subtitle, amount_cents, payload_json, deleted_at
+             FROM deleted_records ORDER BY id DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(DeletedRecord {
+                id: r.get(0)?,
+                entity_type: r.get(1)?,
+                original_id: r.get(2)?,
+                title: r.get(3)?,
+                subtitle: r.get(4)?,
+                amount_cents: r.get(5)?,
+                payload_json: r.get(6)?,
+                deleted_at: r.get(7)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn purge_deleted_record(&self, trash_id: i64) -> SqlResult<()> {
+        self.conn
+            .execute("DELETE FROM deleted_records WHERE id = ?1", params![trash_id])?;
+        Ok(())
+    }
+
+    pub fn empty_trash(&self) -> SqlResult<()> {
+        self.conn.execute("DELETE FROM deleted_records", [])?;
+        Ok(())
+    }
+
+    pub fn restore_deleted_record(&self, trash_id: i64) -> Result<(), String> {
+        let (entity_type, payload): (String, String) = self
+            .conn
+            .query_row(
+                "SELECT entity_type, payload_json FROM deleted_records WHERE id = ?1",
+                params![trash_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|e| e.to_string())?;
+
+        match entity_type.as_str() {
+            "transaction" => {
+                let txn: TxnRecord = serde_json::from_str(&payload).map_err(|e| e.to_string())?;
+                self.add_transaction(&txn).map_err(|e| e.to_string())?;
+            }
+            "pending" => {
+                let p: PendingRecord = serde_json::from_str(&payload).map_err(|e| e.to_string())?;
+                self.add_pending(&p).map_err(|e| e.to_string())?;
+            }
+            "bill" => {
+                let b: BillRecord = serde_json::from_str(&payload).map_err(|e| e.to_string())?;
+                let was_paid = b.paid;
+                let paid_date = b.paid_date.clone();
+                let mut clean = b;
+                clean.paid = false;
+                clean.paid_date = String::new();
+                clean.linked_txn_id = None;
+                let new_id = self.add_bill(&clean).map_err(|e| e.to_string())?;
+                if was_paid {
+                    let d = if paid_date.trim().is_empty() {
+                        Local::now().format("%Y-%m-%d").to_string()
+                    } else {
+                        paid_date
+                    };
+                    self.toggle_bill_paid(new_id, true, &d)
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            "invoice" => {
+                let inv: InvoiceRecord =
+                    serde_json::from_str(&payload).map_err(|e| e.to_string())?;
+                self.conn
+                    .execute(
+                        "INSERT INTO invoices(number, customer, subtotal_cents, labour_cents, discount_cents,
+                                              vat_rate_pct, total_cents, paid_cents, issue_date, due_date, notes)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                        params![
+                            inv.number,
+                            inv.customer,
+                            inv.subtotal_cents.max(0),
+                            inv.labour_cents.max(0),
+                            inv.discount_cents.max(0),
+                            inv.vat_rate_pct.clamp(0.0, 100.0),
+                            inv.total_cents.max(0),
+                            inv.paid_cents.clamp(0, inv.total_cents.max(0)),
+                            inv.issue_date,
+                            inv.due_date,
+                            inv.notes
+                        ],
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+            "savings_log" => {
+                let l: SavingsLogRecord =
+                    serde_json::from_str(&payload).map_err(|e| e.to_string())?;
+                let title: String = self
+                    .conn
+                    .query_row(
+                        "SELECT title FROM savings_goals WHERE id = ?1",
+                        params![l.goal_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or_else(|_| "Akiba".to_string());
+                self.add_savings_log(&l, &title)
+                    .map_err(|e| e.to_string())?;
+            }
+            "network_fee" => {
+                let f: NetworkFeeRecord =
+                    serde_json::from_str(&payload).map_err(|e| e.to_string())?;
+                self.add_network_fee_with_ledger(&f.channel, f.fee_cents, &f.note, &f.date_iso)
+                    .map_err(|e| e.to_string())?;
+            }
+            other => return Err(format!("Unsupported trash entity: {other}")),
+        }
+
+        self.purge_deleted_record(trash_id)
+            .map_err(|e| e.to_string())
+    }
+
     // --- Transactions (Single Source of Truth for Ledger & Wallet) ---
 
     pub fn list_transactions(&self) -> SqlResult<Vec<TxnRecord>> {
@@ -300,7 +493,67 @@ impl VaultStorage {
         Ok(self.conn.last_insert_rowid())
     }
 
+    pub fn update_transaction(&self, txn: &TxnRecord) -> SqlResult<()> {
+        self.conn.execute(
+            "UPDATE transactions
+             SET is_income = ?1, amount_cents = ?2, category = ?3, party = ?4,
+                 channel = ?5, note = ?6, date_iso = ?7, is_household = ?8
+             WHERE id = ?9",
+            params![
+                if txn.is_income { 1 } else { 0 },
+                txn.amount_cents.max(0),
+                txn.category,
+                txn.party,
+                txn.channel,
+                txn.note,
+                txn.date_iso,
+                if txn.is_household { 1 } else { 0 },
+                txn.id
+            ],
+        )?;
+        Ok(())
+    }
+
     pub fn delete_transaction(&self, id: i64) -> SqlResult<()> {
+        if let Ok(rec) = self.conn.query_row(
+            "SELECT id, is_income, amount_cents, category, party, channel, note, date_iso,
+                    is_household, flow_kind, reference, linked_id, source
+             FROM transactions WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok(TxnRecord {
+                    id: r.get(0)?,
+                    is_income: r.get::<_, i64>(1)? != 0,
+                    amount_cents: r.get(2)?,
+                    category: r.get(3)?,
+                    party: r.get(4)?,
+                    channel: r.get(5)?,
+                    note: r.get(6)?,
+                    date_iso: r.get(7)?,
+                    is_household: r.get::<_, i64>(8)? != 0,
+                    flow_kind: r.get::<_, String>(9).unwrap_or_else(|_| "normal".into()),
+                    reference: r.get::<_, String>(10).unwrap_or_default(),
+                    linked_id: r.get(11)?,
+                    source: r.get::<_, String>(12).unwrap_or_else(|_| "manual".into()),
+                })
+            },
+        ) {
+            if let Ok(json) = serde_json::to_string(&rec) {
+                let title = if rec.party.trim().is_empty() {
+                    rec.category.clone()
+                } else {
+                    rec.party.clone()
+                };
+                self.archive_deleted(
+                    "transaction",
+                    rec.id,
+                    &title,
+                    &format!("{} · {} · {}", rec.date_iso, rec.category, rec.channel),
+                    rec.amount_cents,
+                    &json,
+                );
+            }
+        }
         let linked: Option<i64> = self
             .conn
             .query_row(
@@ -567,6 +820,39 @@ impl VaultStorage {
     }
 
     pub fn delete_pending(&self, id: i64) -> SqlResult<()> {
+        if let Ok(rec) = self.conn.query_row(
+            "SELECT id, is_income, amount_cents, paid_cents, category, party, phone, location,
+                    expected_date, note, channel, linked_txn_id
+             FROM pending_transactions WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok(PendingRecord {
+                    id: r.get(0)?,
+                    is_income: r.get::<_, i64>(1)? != 0,
+                    amount_cents: r.get(2)?,
+                    paid_cents: r.get(3)?,
+                    category: r.get(4)?,
+                    party: r.get(5)?,
+                    phone: r.get(6)?,
+                    location: r.get(7)?,
+                    expected_date: r.get(8)?,
+                    note: r.get(9)?,
+                    channel: r.get(10)?,
+                    linked_txn_id: r.get(11)?,
+                })
+            },
+        ) {
+            if let Ok(json) = serde_json::to_string(&rec) {
+                self.archive_deleted(
+                    "pending",
+                    rec.id,
+                    &rec.party,
+                    &format!("Pending · {} · {}", rec.expected_date, rec.category),
+                    rec.amount_cents,
+                    &json,
+                );
+            }
+        }
         self.conn
             .execute("DELETE FROM pending_transactions WHERE id = ?1", params![id])?;
         Ok(())
@@ -704,6 +990,36 @@ impl VaultStorage {
     }
 
     pub fn delete_bill(&self, id: i64) -> SqlResult<()> {
+        if let Ok(rec) = self.conn.query_row(
+            "SELECT id, payee, category, amount_cents, due_date, paid, paid_date, is_household, channel, linked_txn_id
+             FROM bills WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok(BillRecord {
+                    id: r.get(0)?,
+                    payee: r.get(1)?,
+                    category: r.get(2)?,
+                    amount_cents: r.get(3)?,
+                    due_date: r.get(4)?,
+                    paid: r.get::<_, i64>(5)? != 0,
+                    paid_date: r.get(6)?,
+                    is_household: r.get::<_, i64>(7)? != 0,
+                    channel: r.get(8)?,
+                    linked_txn_id: r.get(9)?,
+                })
+            },
+        ) {
+            if let Ok(json) = serde_json::to_string(&rec) {
+                self.archive_deleted(
+                    "bill",
+                    rec.id,
+                    &rec.payee,
+                    &format!("Bill · {} · {}", rec.due_date, rec.category),
+                    rec.amount_cents,
+                    &json,
+                );
+            }
+        }
         let linked: Option<i64> = self
             .conn
             .query_row("SELECT linked_txn_id FROM bills WHERE id = ?1", params![id], |r| {
@@ -835,6 +1151,39 @@ impl VaultStorage {
     }
 
     pub fn delete_invoice(&self, id: i64) -> SqlResult<()> {
+        if let Ok(inv) = self.conn.query_row(
+            "SELECT id, number, customer, subtotal_cents, labour_cents, discount_cents, vat_rate_pct,
+                    total_cents, paid_cents, issue_date, due_date, notes
+             FROM invoices WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok(InvoiceRecord {
+                    id: r.get(0)?,
+                    number: r.get(1)?,
+                    customer: r.get(2)?,
+                    subtotal_cents: r.get(3)?,
+                    labour_cents: r.get(4)?,
+                    discount_cents: r.get(5)?,
+                    vat_rate_pct: r.get(6)?,
+                    total_cents: r.get(7)?,
+                    paid_cents: r.get(8)?,
+                    issue_date: r.get(9)?,
+                    due_date: r.get(10)?,
+                    notes: r.get(11)?,
+                })
+            },
+        ) {
+            if let Ok(json) = serde_json::to_string(&inv) {
+                self.archive_deleted(
+                    "invoice",
+                    inv.id,
+                    &format!("{} · {}", inv.number, inv.customer),
+                    &format!("Invoice · {}", inv.issue_date),
+                    inv.total_cents,
+                    &json,
+                );
+            }
+        }
         self.conn
             .execute("DELETE FROM invoices WHERE id = ?1", params![id])?;
         Ok(())
@@ -943,6 +1292,35 @@ impl VaultStorage {
     }
 
     pub fn delete_savings_log(&self, id: i64) -> SqlResult<()> {
+        if let Ok(log) = self.conn.query_row(
+            "SELECT id, goal_id, is_deposit, amount_cents, note, date_iso, channel, is_external, linked_txn_id
+             FROM savings_logs WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok(SavingsLogRecord {
+                    id: r.get(0)?,
+                    goal_id: r.get(1)?,
+                    is_deposit: r.get::<_, i64>(2)? != 0,
+                    amount_cents: r.get(3)?,
+                    note: r.get(4)?,
+                    date_iso: r.get(5)?,
+                    channel: r.get(6)?,
+                    is_external: r.get::<_, i64>(7)? != 0,
+                    linked_txn_id: r.get(8)?,
+                })
+            },
+        ) {
+            if let Ok(json) = serde_json::to_string(&log) {
+                self.archive_deleted(
+                    "savings_log",
+                    log.id,
+                    &format!("Savings ({})", log.channel),
+                    &format!("{} · {}", log.date_iso, log.note),
+                    log.amount_cents,
+                    &json,
+                );
+            }
+        }
         let linked: Option<i64> = self
             .conn
             .query_row(
@@ -1017,6 +1395,32 @@ impl VaultStorage {
     }
 
     pub fn delete_network_fee(&self, id: i64) -> SqlResult<()> {
+        if let Ok(fee) = self.conn.query_row(
+            "SELECT id, channel, fee_cents, note, date_iso, linked_txn_id
+             FROM network_fees WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok(NetworkFeeRecord {
+                    id: r.get(0)?,
+                    channel: r.get(1)?,
+                    fee_cents: r.get(2)?,
+                    note: r.get(3)?,
+                    date_iso: r.get(4)?,
+                    linked_txn_id: r.get(5)?,
+                })
+            },
+        ) {
+            if let Ok(json) = serde_json::to_string(&fee) {
+                self.archive_deleted(
+                    "network_fee",
+                    fee.id,
+                    &format!("Ada ({})", fee.channel),
+                    &format!("{} · {}", fee.date_iso, fee.note),
+                    fee.fee_cents,
+                    &json,
+                );
+            }
+        }
         let linked: Option<i64> = self
             .conn
             .query_row(
@@ -1038,8 +1442,8 @@ impl VaultStorage {
 
     // --- Backup, Restore & Reports ---
 
-    pub fn export_backup_json(&self, currency: &str) -> Result<String, String> {
-        let bundle = BackupBundle {
+    fn build_bundle(&self, currency: &str) -> Result<BackupBundle, String> {
+        Ok(BackupBundle {
             version: env!("CARGO_PKG_VERSION").to_string(),
             exported_at: Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
             currency: currency.to_string(),
@@ -1052,12 +1456,26 @@ impl VaultStorage {
             savings_goals: self.list_savings_goals().map_err(|e| e.to_string())?,
             savings_logs: self.list_savings_logs().map_err(|e| e.to_string())?,
             network_fees: self.list_network_fees().map_err(|e| e.to_string())?,
-        };
+        })
+    }
+
+    pub fn export_backup_json(&self, currency: &str) -> Result<String, String> {
+        let bundle = self.build_bundle(currency)?;
         serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())
     }
 
+    pub fn export_android_compat_json(&self, currency: &str) -> Result<String, String> {
+        let bundle = self.build_bundle(currency)?;
+        build_android_v4_json(&bundle)
+    }
+
     pub fn import_backup_json(&mut self, json: &str) -> Result<(), String> {
-        let bundle: BackupBundle = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let val: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let bundle: BackupBundle = if is_android_v4_value(&val) {
+            parse_android_v4_to_bundle(&val)?
+        } else {
+            serde_json::from_value(val).map_err(|e| e.to_string())?
+        };
         let tx = self.conn.transaction().map_err(|e| e.to_string())?;
         tx.execute_batch(
             "DELETE FROM savings_logs;

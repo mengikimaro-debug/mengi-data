@@ -1450,6 +1450,131 @@ impl VaultLedgerApp {
         });
     }
 
+    pub(crate) fn draw_trash(&mut self, ui: &mut egui::Ui, p: Palette) {
+        let lang = self.lang;
+        let currency = self.currency.clone();
+        let masked = self.hide_amounts;
+
+        card_frame(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(tr(
+                        lang,
+                        "Kikapu cha Rekodi Zilizofutwa (Trash)",
+                        "Recycle Bin / Trash",
+                    ))
+                    .size(16.0)
+                    .strong(),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !self.deleted_records.is_empty()
+                        && ui
+                            .button(tr(lang, "Safisha Kikapu Chote", "Empty Trash"))
+                            .clicked()
+                    {
+                        let _ = self.store.empty_trash();
+                        self.reload();
+                        self.set_ok(tr(lang, "Kikapu kimesafishwa.", "Trash emptied."));
+                    }
+                });
+            });
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new(tr(
+                    lang,
+                    "Rekodi zinazofutwa huhifadhiwa hapa ili uweze kuzirejesha au kuzifuta kabisa.",
+                    "Deleted items stay here so you can restore them or delete them permanently.",
+                ))
+                .size(12.0)
+                .color(p.ink_muted),
+            );
+            ui.add_space(10.0);
+
+            if self.deleted_records.is_empty() {
+                ui.label(
+                    egui::RichText::new(tr(lang, "Kikapu ni tupu.", "Trash is empty."))
+                        .color(p.ink_muted),
+                );
+                return;
+            }
+
+            let items = self.deleted_records.clone();
+            let mut restore_id: Option<i64> = None;
+            let mut purge_id: Option<i64> = None;
+            for item in &items {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(&item.title)
+                                    .size(14.0)
+                                    .strong()
+                                    .color(p.ink),
+                            );
+                            pill(
+                                ui,
+                                &item.entity_type,
+                                p.amber,
+                                p.amber_soft,
+                                p.amber_border,
+                            );
+                        });
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{} · {}: {}",
+                                item.subtitle,
+                                tr(lang, "Ilifutwa", "Deleted"),
+                                item.deleted_at
+                            ))
+                            .size(11.5)
+                            .color(p.ink_muted),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .small_button(tr(lang, "Futa Kabisa", "Delete Forever"))
+                            .clicked()
+                        {
+                            purge_id = Some(item.id);
+                        }
+                        if ui
+                            .small_button(tr(lang, "Rejesha", "Restore"))
+                            .clicked()
+                        {
+                            restore_id = Some(item.id);
+                        }
+                        ui.label(
+                            egui::RichText::new(format_money_cents(
+                                item.amount_cents,
+                                &currency,
+                                masked,
+                            ))
+                            .size(13.5)
+                            .strong()
+                            .color(p.ink),
+                        );
+                    });
+                });
+            }
+
+            if let Some(id) = restore_id {
+                match self.store.restore_deleted_record(id) {
+                    Ok(_) => {
+                        self.reload();
+                        self.set_ok(tr(lang, "Rekodi imerejeshwa kikamilifu.", "Record restored."));
+                    }
+                    Err(e) => self.set_err(e),
+                }
+            } else if let Some(id) = purge_id {
+                let _ = self.store.purge_deleted_record(id);
+                self.reload();
+                self.set_ok(tr(lang, "Imefutwa kabisa.", "Permanently deleted."));
+            }
+        });
+    }
+
     pub(crate) fn draw_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, p: Palette) {
         let lang = self.lang;
 
@@ -1549,10 +1674,79 @@ impl VaultLedgerApp {
 
         ui.add_space(12.0);
 
-        // Data & Backup
+        // Security / PIN Lock
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(egui::RichText::new(tr(lang, "Hifadhi & Ripoti", "Backup & Data")).size(16.0).strong());
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(tr(lang, "Usalama wa PIN", "PIN Lock Security")).size(16.0).strong());
+                if self.pin_enabled {
+                    pill(ui, tr(lang, "Imewashwa", "Enabled"), p.emerald, p.emerald_soft, p.emerald_border);
+                } else {
+                    pill(ui, tr(lang, "Imezimwa", "Off"), p.ink_muted, p.neutral_soft, p.neutral_border);
+                }
+            });
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                if self.pin_enabled {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.pin_current_input)
+                            .password(true)
+                            .desired_width(120.0)
+                            .hint_text(tr(lang, "PIN ya sasa", "Current PIN")),
+                    );
+                }
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.pin_new_input)
+                        .password(true)
+                        .desired_width(130.0)
+                        .hint_text(tr(lang, "PIN mpya (4-8)", "New PIN (4-8)")),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.pin_confirm_input)
+                        .password(true)
+                        .desired_width(130.0)
+                        .hint_text(tr(lang, "Thibitisha PIN", "Confirm PIN")),
+                );
+                if ui.button(tr(lang, "Weka / Badili PIN", "Save PIN")).clicked() {
+                    if self.pin_enabled && !self.store.verify_pin(&self.pin_current_input) {
+                        self.set_err(tr(lang, "PIN ya sasa si sahihi.", "Current PIN is incorrect."));
+                    } else if self.pin_new_input != self.pin_confirm_input {
+                        self.set_err(tr(lang, "PIN hazifanani.", "PINs do not match."));
+                    } else {
+                        match self.store.set_pin(&self.pin_new_input) {
+                            Ok(_) => {
+                                self.pin_current_input.clear();
+                                self.pin_new_input.clear();
+                                self.pin_confirm_input.clear();
+                                self.reload();
+                                self.set_ok(tr(lang, "PIN imehifadhiwa.", "PIN saved."));
+                            }
+                            Err(e) => self.set_err(e),
+                        }
+                    }
+                }
+                if self.pin_enabled && ui.button(tr(lang, "Ondoa PIN", "Remove PIN")).clicked() {
+                    if !self.store.verify_pin(&self.pin_current_input) {
+                        self.set_err(tr(lang, "Weka PIN ya sasa kwanza.", "Enter current PIN first."));
+                    } else {
+                        let _ = self.store.clear_pin();
+                        self.pin_current_input.clear();
+                        self.pin_new_input.clear();
+                        self.pin_confirm_input.clear();
+                        self.app_locked = false;
+                        self.reload();
+                        self.set_ok(tr(lang, "PIN imeondolewa.", "PIN removed."));
+                    }
+                }
+            });
+        });
+
+        ui.add_space(12.0);
+
+        // Data & Cross-Platform Backup
+        card_frame(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(egui::RichText::new(tr(lang, "Hifadhi & Ripoti (Simu / PC)", "Backup & Data (Android / PC)")).size(16.0).strong());
             ui.add_space(4.0);
             ui.label(
                 egui::RichText::new(format!("SQLite: {}", self.store.db_path().display()))
@@ -1561,11 +1755,11 @@ impl VaultLedgerApp {
             );
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
-                if ui.button(tr(lang, "Hifadhi JSON Backup", "Export JSON Backup")).clicked() {
+                if ui.button(tr(lang, "Backup ya PC (JSON)", "Export PC JSON")).clicked() {
                     match self.store.export_backup_json(&self.currency) {
                         Ok(json) => {
                             if let Some(path) = rfd::FileDialog::new()
-                                .set_file_name("vaultledger_backup.json")
+                                .set_file_name("vaultledger_pc_backup.json")
                                 .save_file()
                             {
                                 match fs::write(&path, json) {
@@ -1577,13 +1771,29 @@ impl VaultLedgerApp {
                         Err(e) => self.set_err(e),
                     }
                 }
-                if ui.button(tr(lang, "Rejesha JSON Backup", "Restore JSON Backup")).clicked() {
+                if ui.button(tr(lang, "Backup ya Simu (Android JSON)", "Export Android JSON")).clicked() {
+                    match self.store.export_android_compat_json(&self.currency) {
+                        Ok(json) => {
+                            if let Some(path) = rfd::FileDialog::new()
+                                .set_file_name("mengidata_android_backup.json")
+                                .save_file()
+                            {
+                                match fs::write(&path, json) {
+                                    Ok(_) => self.set_ok(format!("Android JSON: {}", path.display())),
+                                    Err(e) => self.set_err(e.to_string()),
+                                }
+                            }
+                        }
+                        Err(e) => self.set_err(e),
+                    }
+                }
+                if ui.button(tr(lang, "Rejesha Backup (Simu/PC)", "Restore JSON (Android/PC)")).clicked() {
                     if let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
                         match fs::read_to_string(&path) {
                             Ok(json) => match self.store.import_backup_json(&json) {
                                 Ok(_) => {
                                     self.reload();
-                                    self.set_ok(tr(lang, "Backup imerejeshwa.", "Backup restored."));
+                                    self.set_ok(tr(lang, "Backup imerejeshwa kikamilifu.", "Backup restored."));
                                 }
                                 Err(e) => self.set_err(e),
                             },
@@ -1627,8 +1837,8 @@ impl VaultLedgerApp {
             ui.label(
                 egui::RichText::new(tr(
                     lang,
-                    "Toleo jipya: Rangi za tahadhari za matumizi, Radar ya Afya ya Biashara & Bento UI.",
-                    "Latest upgrade: Spending-alert adaptive themes, 3-axis Business Health radar & Bento UI.",
+                    "Toleo jipya: Backup ya Simu↔PC (Android JSON), Kikapu (Trash), PIN Lock, Hariri Muamala & Vichujio vya Miezi 6/Mwaka/Zote.",
+                    "Latest upgrade: Android↔Windows JSON backup compatibility, Recycle Bin, PIN Lock, Ledger editing & 6M/Year/All filters.",
                 ))
                 .size(12.0)
                 .color(p.ink_muted),
