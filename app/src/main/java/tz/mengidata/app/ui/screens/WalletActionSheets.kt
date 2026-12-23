@@ -682,8 +682,8 @@ fun NetworkBankFeeInputSection(
                 Text(
                     text = tr(
                         language,
-                        "Kikomo cha muamala mmoja ($localizedChannel) ni ${FormatUtils.formatMoney(quote.maxTransactionLimit.toDouble(), currency)} — makato yamehesabiwa kiotomatiki kwa miamala ${quote.chunksCount}.",
-                        "Single limit for $localizedChannel is ${FormatUtils.formatMoney(quote.maxTransactionLimit.toDouble(), currency)} — fee auto-calculated across ${quote.chunksCount} transactions."
+                        "Kikomo ($localizedChannel): ${FormatUtils.formatMoney(quote.maxTransactionLimit.toDouble(), currency)} · Miamala ${quote.chunksCount}.",
+                        "Limit ($localizedChannel): ${FormatUtils.formatMoney(quote.maxTransactionLimit.toDouble(), currency)} · ${quote.chunksCount} txns."
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
@@ -870,23 +870,23 @@ fun WalletWithdrawSheet(
                         text = when (modeIndex) {
                             0 -> tr(
                                 language,
-                                "Pesa inatoka moja kwa moja kwenye ${FormatUtils.localizedMethod(selectedChannel, language)} na kupunguza Wallet ya Mfumo (${FormatUtils.formatMoney(totalWalletBalance, currency)}). Itahesabika kwenye Kilichotoka Halisi katika Bar zote.",
-                                "Withdraws real money from ${FormatUtils.localizedMethod(selectedChannel, language)} and deducts from System Wallet (${FormatUtils.formatMoney(totalWalletBalance, currency)}). Counts in Real Money Out across all bars."
+                                "Wallet: ${FormatUtils.formatMoney(totalWalletBalance, currency)}",
+                                "Wallet: ${FormatUtils.formatMoney(totalWalletBalance, currency)}"
                             )
                             1 -> tr(
                                 language,
-                                "Kutoa Cash kunahamisha pesa kutoka ${FormatUtils.localizedMethod(selectedChannel, language)} kwenda Cash (Taslimu — Salio sasa: ${FormatUtils.formatMoney(cashBalance, currency)}). Jumla ya salio la Wallet linabaki vilevile (si matumizi).",
-                                "Cash-Out moves money from ${FormatUtils.localizedMethod(selectedChannel, language)} into Cash (Taslimu — Current: ${FormatUtils.formatMoney(cashBalance, currency)}). Your total Wallet balance stays the same (not counted as spending)."
+                                "Hamisha kwenda Cash (${FormatUtils.formatMoney(cashBalance, currency)}).",
+                                "Move to Cash (${FormatUtils.formatMoney(cashBalance, currency)})."
                             )
                             2 -> tr(
                                 language,
-                                "Pesa inatoka Wallet na kuwekwa kwenye Depends kusubiri matumizi binafsi (Salio sasa: ${FormatUtils.formatMoney(dependsBalance, currency)}). Matumizi binafsi yatakatwa kwenye Depends na siyo Wallet.",
-                                "Moves cash from Wallet into Depends awaiting personal spending (Current: ${FormatUtils.formatMoney(dependsBalance, currency)}). Personal expenses will deduct from Depends instead of Wallet."
+                                "Hamisha kwenda Depends (${FormatUtils.formatMoney(dependsBalance, currency)}).",
+                                "Move to Depends (${FormatUtils.formatMoney(dependsBalance, currency)})."
                             )
                             else -> tr(
                                 language,
-                                "Pesa inatoka Wallet moja kwa moja kwenda Bili ya Nyumbani (Household Bill) na kusawazishwa kiotomatiki kwenye Bili, Miamala na Dashibodi.",
-                                "Deducts from Wallet directly into Household Bills and syncs automatically with Bills, Transactions, and Dashboard."
+                                "Lipa Bili ya Nyumbani kutoka Wallet.",
+                                "Pay Household Bill from Wallet."
                             )
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -1073,8 +1073,8 @@ fun WalletWithdrawSheet(
                             Text(
                                 text = tr(
                                     language,
-                                    "Salio la ${FormatUtils.localizedMethod(selectedChannel, language)} halitoshi; ${FormatUtils.formatMoney(coverableAmount, currency)} itajumuishwa kiotomatiki kutoka akaunti zingine za Wallet ya Mfumo.",
-                                    "${FormatUtils.localizedMethod(selectedChannel, language)} balance is short; ${FormatUtils.formatMoney(coverableAmount, currency)} will be drawn automatically from other System Wallet accounts."
+                                    "Ongeza ${FormatUtils.formatMoney(coverableAmount, currency)} kutoka akaunti zingine.",
+                                    "Draw ${FormatUtils.formatMoney(coverableAmount, currency)} from other accounts."
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

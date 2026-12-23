@@ -31,12 +31,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
@@ -1330,11 +1330,7 @@ private fun EmptySheetNoticeRow(
             .padding(horizontal = 18.dp, vertical = 22.dp)
     ) {
         Text(
-            text = tr(
-                language,
-                "Hakuna kumbukumbu bado kwenye ukurasa huu. Rekodi mpya zitaonekana hapa kiotomatiki.",
-                "No entries recorded in this category yet. New items will appear here automatically."
-            ),
+            text = tr(language, "Hakuna rekodi bado.", "No records yet."),
             style = MaterialTheme.typography.bodySmall,
             color = ExcelEditorialTokens.InkMuted
         )
@@ -1344,7 +1340,7 @@ private fun EmptySheetNoticeRow(
 private fun sheetTabIcon(idx: Int): ImageVector = when (idx) {
     0 -> Icons.Rounded.Assessment
     1 -> Icons.Rounded.SwapHoriz
-    2 -> Icons.Rounded.ReceiptLong
+    2 -> Icons.AutoMirrored.Rounded.ReceiptLong
     3 -> Icons.Rounded.Savings
     4 -> Icons.Rounded.Home
     else -> Icons.Rounded.Schedule

@@ -1,0 +1,16 @@
+[package]
+name = "vaultledger_core"
+version = "10.2.0"
+edition = "2021"
+description = "Zero-dependency Rust accounting, strict single-month isolation, and Bank/Mobile Money alert parsing core for VaultLedger."
+
+[lib]
+name = "vaultledger_core"
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

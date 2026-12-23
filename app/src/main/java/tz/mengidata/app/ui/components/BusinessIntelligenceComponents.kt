@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -111,42 +112,39 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private data class HealthTone(
-    val badgeBg: Color,
     val accentInk: Color,
-    val softBg: Color
-) {
-    val onBadge: Color
-        get() = if (badgeBg.luminance() > 0.42f) Color(0xFF0A0F1A) else Color.White
-}
-
-private fun healthEmeraldTone(isDark: Boolean): HealthTone = HealthTone(
-    badgeBg = if (isDark) Color(0xFF1F7A59) else Color(0xFF047857),
-    accentInk = if (isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
-    softBg = if (isDark) Color(0xFF132920) else Color(0xFFE7F8F1)
+    val softBg: Color,
+    val borderColor: Color
 )
 
-private fun healthBlueTone(isDark: Boolean): HealthTone = HealthTone(
-    badgeBg = if (isDark) Color(0xFF2563EB) else Color(0xFF1D4ED8),
-    accentInk = if (isDark) Color(0xFF82B8FF) else Color(0xFF1D4ED8),
-    softBg = if (isDark) Color(0xFF132136) else Color(0xFFEAF2FF)
+private fun healthEmeraldTone(isDark: Boolean): HealthTone = HealthTone(
+    accentInk = if (isDark) Color(0xFF4ADE9B) else Color(0xFF0E7A55),
+    softBg = if (isDark) Color(0xFF141C18) else Color(0xFFEAF7F1),
+    borderColor = if (isDark) Color(0xFF284237) else Color(0xFFBEE3D2)
+)
+
+private fun healthNeutralActiveTone(isDark: Boolean): HealthTone = HealthTone(
+    accentInk = if (isDark) Color(0xFFE8E8EC) else Color(0xFF161C2B),
+    softBg = if (isDark) Color(0xFF242428) else Color(0xFFEBEFF6),
+    borderColor = if (isDark) Color(0xFF3A3A40) else Color(0xFFCFD8E6)
 )
 
 private fun healthAmberTone(isDark: Boolean): HealthTone = HealthTone(
-    badgeBg = if (isDark) Color(0xFFB4781F) else Color(0xFFB45309),
-    accentInk = if (isDark) Color(0xFFF3C978) else Color(0xFFB45309),
-    softBg = if (isDark) Color(0xFF2A2112) else Color(0xFFFEF4DE)
+    accentInk = if (isDark) Color(0xFFE8B968) else Color(0xFFA6620C),
+    softBg = if (isDark) Color(0xFF201C14) else Color(0xFFFCF3E3),
+    borderColor = if (isDark) Color(0xFF423826) else Color(0xFFE8D1A3)
 )
 
 private fun healthCrimsonTone(isDark: Boolean): HealthTone = HealthTone(
-    badgeBg = if (isDark) Color(0xFFA82C46) else Color(0xFFBE123C),
-    accentInk = if (isDark) Color(0xFFFF96A8) else Color(0xFFBE123C),
-    softBg = if (isDark) Color(0xFF2D151B) else Color(0xFFFDECEF)
+    accentInk = if (isDark) Color(0xFFF26D85) else Color(0xFFB82940),
+    softBg = if (isDark) Color(0xFF221518) else Color(0xFFFCECEF),
+    borderColor = if (isDark) Color(0xFF46282F) else Color(0xFFEBC3CB)
 )
 
-private fun healthNeutralTone(isDark: Boolean): HealthTone = HealthTone(
-    badgeBg = if (isDark) Color(0xFF3E3E46) else Color(0xFF475569),
-    accentInk = if (isDark) Color(0xFFC4C6D2) else Color(0xFF475569),
-    softBg = if (isDark) Color(0xFF202127) else Color(0xFFEEF2F7)
+private fun healthMutedTone(isDark: Boolean): HealthTone = HealthTone(
+    accentInk = if (isDark) Color(0xFF9A9AA2) else Color(0xFF5A6478),
+    softBg = if (isDark) Color(0xFF202024) else Color(0xFFEDF1F7),
+    borderColor = if (isDark) Color(0xFF323236) else Color(0xFFD5DCE8)
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -160,62 +158,41 @@ fun BusinessHealthScoreCard(
     val isDark = colors.isDark
     val perf = LocalDevicePerformance.current
     val isEmptyLedger = report.score == 0 && report.insights.any { it.id == "empty_ledger" }
+    val animSpecFloat = if (!perf.enableChartAnimations || perf.animationScale <= 0.01f) {
+        snap<Float>()
+    } else {
+        tween(durationMillis = perf.scaledDuration(680), easing = FastOutSlowInEasing)
+    }
+    val animSpecInt = if (!perf.enableChartAnimations || perf.animationScale <= 0.01f) {
+        snap<Int>()
+    } else {
+        tween(durationMillis = perf.scaledDuration(680), easing = FastOutSlowInEasing)
+    }
     val animatedProgress by animateFloatAsState(
         targetValue = (report.score / 100f).coerceIn(0f, 1f),
-        animationSpec = if (!perf.enableChartAnimations || perf.animationScale <= 0.01f) {
-            snap()
-        } else {
-            tween(durationMillis = perf.scaledDuration(620), easing = FastOutSlowInEasing)
-        },
+        animationSpec = animSpecFloat,
         label = "health_gauge"
     )
     val animatedScore by animateIntAsState(
         targetValue = report.score,
-        animationSpec = if (!perf.enableChartAnimations || perf.animationScale <= 0.01f) {
-            snap()
-        } else {
-            tween(durationMillis = perf.scaledDuration(620), easing = FastOutSlowInEasing)
-        },
+        animationSpec = animSpecInt,
         label = "health_score_int"
     )
 
-    val gradeTone: HealthTone
-    val gradeIcon: ImageVector
-    val verdictHeadline: String
-    val activeZoneIndex: Int
-
-    if (isEmptyLedger) {
-        gradeTone = healthBlueTone(isDark)
-        gradeIcon = Icons.Rounded.AutoAwesome
-        verdictHeadline = tr(language, "Tayari kuanza", "Ready")
-        activeZoneIndex = -1
+    val gradeTone = if (isEmptyLedger) {
+        healthMutedTone(isDark)
     } else {
         when (report.grade) {
-            HealthGrade.EXCELLENT -> {
-                gradeTone = healthEmeraldTone(isDark)
-                gradeIcon = Icons.Rounded.Verified
-                verdictHeadline = tr(language, "Imara sana", "Thriving")
-                activeZoneIndex = 3
-            }
-            HealthGrade.GOOD -> {
-                gradeTone = healthBlueTone(isDark)
-                gradeIcon = Icons.Rounded.ThumbUp
-                verdictHeadline = tr(language, "Inaenda vizuri", "Healthy")
-                activeZoneIndex = 2
-            }
-            HealthGrade.CAUTION -> {
-                gradeTone = healthAmberTone(isDark)
-                gradeIcon = Icons.Rounded.WarningAmber
-                verdictHeadline = tr(language, "Angalizo", "Caution")
-                activeZoneIndex = 1
-            }
-            HealthGrade.CRITICAL -> {
-                gradeTone = healthCrimsonTone(isDark)
-                gradeIcon = Icons.Rounded.ErrorOutline
-                verdictHeadline = tr(language, "Chukua hatua", "Action needed")
-                activeZoneIndex = 0
-            }
+            HealthGrade.EXCELLENT -> healthEmeraldTone(isDark)
+            HealthGrade.GOOD -> healthNeutralActiveTone(isDark)
+            HealthGrade.CAUTION -> healthAmberTone(isDark)
+            HealthGrade.CRITICAL -> healthCrimsonTone(isDark)
         }
+    }
+    val gradeBadgeText = if (isEmptyLedger) {
+        tr(language, "Tayari", "Ready")
+    } else {
+        report.grade.label(language)
     }
 
     var insightsExpanded by remember { mutableStateOf(false) }
@@ -224,7 +201,7 @@ fun BusinessHealthScoreCard(
         modifier = modifier.testTag("business_health_card"),
         contentPadding = 18.dp
     ) {
-        // 1. Clean Minimal Executive Header + Tonal Status Capsule
+        // 1. Minimal Executive Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -232,29 +209,21 @@ fun BusinessHealthScoreCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = gradeTone.softBg,
-                    border = BorderStroke(1.dp, gradeTone.accentInk.copy(alpha = if (isDark) 0.30f else 0.22f)),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoGraph,
-                            contentDescription = null,
-                            tint = gradeTone.accentInk,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(gradeTone.accentInk)
+                )
                 Text(
                     text = tr(language, "Afya ya Biashara", "Business Health"),
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 17.sp,
-                        lineHeight = 21.sp
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                        letterSpacing = (-0.2).sp
                     ),
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -262,32 +231,165 @@ fun BusinessHealthScoreCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            Text(
+                text = "0–100",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.5.sp,
+                    letterSpacing = 0.4.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
-            Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.height(10.dp))
 
-            Surface(
-                shape = CircleShape,
-                color = gradeTone.softBg,
-                border = BorderStroke(1.dp, gradeTone.accentInk.copy(alpha = if (isDark) 0.34f else 0.24f))
+        // 2. Centered Architectural Precision Tick-Arc Dial
+        val trackColor = if (isDark) Color(0xFF2A2A2E) else Color(0xFFE3E8F1)
+        val unlitTickColor = if (isDark) Color(0xFF2F2F34) else Color(0xFFD5DCE8)
+        val beadCoreColor = MaterialTheme.colorScheme.surface
+        val activeArcColor = gradeTone.accentInk
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .width(244.dp)
+                    .height(148.dp)
+            ) {
+                val startAngle = 172f
+                val totalSweep = 196f
+                val cx = size.width / 2f
+                val cy = size.height * 0.80f
+                val radius = size.width * 0.375f
+                val strokePx = 10.dp.toPx()
+                val arcSize = Size(radius * 2f, radius * 2f)
+                val arcTopLeft = Offset(cx - radius, cy - radius)
+
+                // Outer precision chronograph ticks (37 notches)
+                val tickCount = 36
+                val tickInner = radius + strokePx * 0.5f + 5.5.dp.toPx()
+                for (i in 0..tickCount) {
+                    val frac = i.toFloat() / tickCount.toFloat()
+                    val isMajor = i % 9 == 0
+                    val tickOuter = tickInner + if (isMajor) 7.dp.toPx() else 4.dp.toPx()
+                    val angleRad = (startAngle + totalSweep * frac) * (PI / 180.0)
+                    val cosA = cos(angleRad).toFloat()
+                    val sinA = sin(angleRad).toFloat()
+                    val isLit = frac <= animatedProgress && animatedProgress > 0.005f
+                    drawLine(
+                        color = if (isLit) activeArcColor.copy(alpha = if (isMajor) 0.95f else 0.72f) else unlitTickColor,
+                        start = Offset(cx + tickInner * cosA, cy + tickInner * sinA),
+                        end = Offset(cx + tickOuter * cosA, cy + tickOuter * sinA),
+                        strokeWidth = if (isMajor) 2.dp.toPx() else 1.2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                // Base neutral track arc
+                drawArc(
+                    color = trackColor,
+                    startAngle = startAngle,
+                    sweepAngle = totalSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+
+                val sweep = totalSweep * animatedProgress
+                if (sweep > 0.6f) {
+                    // Subtle ambient halo behind active arc
+                    drawArc(
+                        color = activeArcColor.copy(alpha = if (isDark) 0.14f else 0.11f),
+                        startAngle = startAngle,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx + 6.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    // Sharp active progress arc
+                    drawArc(
+                        color = activeArcColor,
+                        startAngle = startAngle,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                    // Precision endpoint bead
+                    val endAngleRad = (startAngle + sweep) * (PI / 180.0)
+                    val bx = cx + radius * cos(endAngleRad).toFloat()
+                    val by = cy + radius * sin(endAngleRad).toFloat()
+                    drawCircle(
+                        color = activeArcColor,
+                        radius = 7.dp.toPx(),
+                        center = Offset(bx, by)
+                    )
+                    drawCircle(
+                        color = beadCoreColor,
+                        radius = 3.dp.toPx(),
+                        center = Offset(bx, by)
+                    )
+                }
+            }
+
+            // Centered Score Display + Status Pill nestled cleanly inside the arch
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(bottom = 12.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(gradeTone.accentInk)
+                    Text(
+                        text = "$animatedScore",
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontSize = 48.sp,
+                            lineHeight = 48.sp,
+                            letterSpacing = (-1.6).sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (isEmptyLedger) tr(language, "Mpya", "New") else report.grade.label(language),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = "/100",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 13.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 7.dp)
+                    )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = gradeTone.softBg,
+                    border = BorderStroke(1.dp, gradeTone.borderColor)
+                ) {
+                    Text(
+                        text = gradeBadgeText,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            letterSpacing = 0.2.sp
+                        ),
                         fontWeight = FontWeight.ExtraBold,
                         color = gradeTone.accentInk,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -295,219 +397,99 @@ fun BusinessHealthScoreCard(
 
         Spacer(Modifier.height(14.dp))
 
-        // 2. Recessed Score Showcase: 240-Degree Precision Arc Gauge + Verdict + Slim 4-Zone Meter
+        // 3. Single Hairline-Divided 3-Column Metric Strip (Zero Nested Boxes)
+        val marginStr = String.format(Locale.US, "%.0f%%", report.profitMarginPct)
+        val marginTone = when {
+            isEmptyLedger -> healthMutedTone(isDark)
+            report.profitMarginPct >= 20.0 -> healthEmeraldTone(isDark)
+            report.profitMarginPct >= 0.0 -> healthNeutralActiveTone(isDark)
+            else -> healthCrimsonTone(isDark)
+        }
+        val marginStatus = when {
+            isEmptyLedger -> "—"
+            report.profitMarginPct >= 20.0 -> tr(language, "Juu", "Strong")
+            report.profitMarginPct >= 0.0 -> tr(language, "Wastani", "Fair")
+            else -> tr(language, "Hasara", "Loss")
+        }
+
+        val collectStr = String.format(Locale.US, "%.0f%%", report.collectionRatePct)
+        val collectTone = when {
+            isEmptyLedger -> healthMutedTone(isDark)
+            report.collectionRatePct >= 85.0 -> healthEmeraldTone(isDark)
+            report.collectionRatePct >= 55.0 -> healthNeutralActiveTone(isDark)
+            else -> healthAmberTone(isDark)
+        }
+        val collectStatus = when {
+            isEmptyLedger -> "—"
+            report.collectionRatePct >= 85.0 -> tr(language, "Safi", "High")
+            report.collectionRatePct >= 55.0 -> tr(language, "Wastani", "Fair")
+            else -> tr(language, "Chini", "Low")
+        }
+
+        val runwayStr = String.format(Locale.US, "%.1f%s", report.cashRunwayMonths, tr(language, "m", "m"))
+        val runwayTone = when {
+            isEmptyLedger -> healthMutedTone(isDark)
+            report.cashRunwayMonths >= 3.0 -> healthEmeraldTone(isDark)
+            report.cashRunwayMonths >= 1.0 -> healthNeutralActiveTone(isDark)
+            else -> healthAmberTone(isDark)
+        }
+        val runwayStatus = when {
+            isEmptyLedger -> "—"
+            report.cashRunwayMonths >= 3.0 -> tr(language, "Salama", "Safe")
+            report.cashRunwayMonths >= 1.0 -> tr(language, "Wastani", "Fair")
+            else -> tr(language, "Chini", "Low")
+        }
+
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .height(IntrinsicSize.Max)
+                    .padding(vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // 240-degree precision open-arc gauge
-                    Box(
-                        modifier = Modifier.size(110.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val trackColor = if (isDark) Color(0xFF282A32) else Color(0xFFE2E8F2)
-                        val arcColor = gradeTone.accentInk
-                        val tipInner = if (isDark) Color(0xFF101216) else Color.White
-                        Canvas(modifier = Modifier.size(110.dp)) {
-                            val startAngle = 150f
-                            val totalSweep = 240f
-                            val strokePx = 9.5.dp.toPx()
-                            val pad = strokePx / 2f + 2.dp.toPx()
-                            val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
-
-                            // Subtle inner precision guide ring
-                            drawArc(
-                                color = trackColor.copy(alpha = 0.50f),
-                                startAngle = startAngle,
-                                sweepAngle = totalSweep,
-                                useCenter = false,
-                                topLeft = Offset(pad + 9.dp.toPx(), pad + 9.dp.toPx()),
-                                size = Size(
-                                    (arcSize.width - 18.dp.toPx()).coerceAtLeast(1f),
-                                    (arcSize.height - 18.dp.toPx()).coerceAtLeast(1f)
-                                ),
-                                style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round)
-                            )
-
-                            // Base track arc
-                            drawArc(
-                                color = trackColor,
-                                startAngle = startAngle,
-                                sweepAngle = totalSweep,
-                                useCenter = false,
-                                topLeft = Offset(pad, pad),
-                                size = arcSize,
-                                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                            )
-
-                            val sweep = totalSweep * animatedProgress
-                            if (sweep > 0.5f) {
-                                // Soft ambient outer ring
-                                drawArc(
-                                    color = arcColor.copy(alpha = if (isDark) 0.22f else 0.16f),
-                                    startAngle = startAngle,
-                                    sweepAngle = sweep,
-                                    useCenter = false,
-                                    topLeft = Offset(pad, pad),
-                                    size = arcSize,
-                                    style = Stroke(width = strokePx + 5.dp.toPx(), cap = StrokeCap.Round)
-                                )
-                                // Crisp active progress arc
-                                drawArc(
-                                    color = arcColor,
-                                    startAngle = startAngle,
-                                    sweepAngle = sweep,
-                                    useCenter = false,
-                                    topLeft = Offset(pad, pad),
-                                    size = arcSize,
-                                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                                )
-                                // Crisp endpoint bead
-                                val endAngleRad = (startAngle + sweep) * (PI / 180.0)
-                                val radius = arcSize.width / 2f
-                                val cx = size.width / 2f + (radius * cos(endAngleRad)).toFloat()
-                                val cy = size.height / 2f + (radius * sin(endAngleRad)).toFloat()
-                                drawCircle(
-                                    color = arcColor,
-                                    radius = strokePx * 0.58f,
-                                    center = Offset(cx, cy)
-                                )
-                                drawCircle(
-                                    color = tipInner,
-                                    radius = strokePx * 0.26f,
-                                    center = Offset(cx, cy)
-                                )
-                            }
-                        }
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
-                        ) {
-                            Text(
-                                text = "$animatedScore",
-                                style = MaterialTheme.typography.headlineLarge.copy(
-                                    fontSize = 31.sp,
-                                    lineHeight = 33.sp,
-                                    letterSpacing = (-0.8).sp
-                                ),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "/ 100",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 13.sp
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = gradeTone.accentInk
-                            )
-                        }
-                    }
-
-                    // Concise Verdict Headline
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = gradeIcon,
-                            contentDescription = null,
-                            tint = gradeTone.accentInk,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = verdictHeadline,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 17.sp,
-                                lineHeight = 21.sp
-                            ),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
+                HealthMetricColumn(
+                    label = tr(language, "Faida", "Margin"),
+                    value = marginStr,
+                    status = marginStatus,
+                    accent = marginTone.accentInk,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight(0.72f)
+                        .background(colors.cardBorder)
+                )
+                HealthMetricColumn(
+                    label = tr(language, "Makusanyo", "Collected"),
+                    value = collectStr,
+                    status = collectStatus,
+                    accent = collectTone.accentInk,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight(0.72f)
+                        .background(colors.cardBorder)
+                )
+                HealthMetricColumn(
+                    label = tr(language, "Uhimilivu", "Runway"),
+                    value = runwayStr,
+                    status = runwayStatus,
+                    accent = runwayTone.accentInk,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        // 3. Clean 2-Column Single-Month KPI Grid (Zero Cross-Month Mixing)
-        val marginStr = String.format(Locale.US, "%.0f%%", report.profitMarginPct)
-        val marginTone = when {
-            isEmptyLedger -> healthNeutralTone(isDark)
-            report.profitMarginPct >= 20.0 -> healthEmeraldTone(isDark)
-            report.profitMarginPct >= 0.0 -> healthBlueTone(isDark)
-            else -> healthCrimsonTone(isDark)
-        }
-        val marginStatus = when {
-            isEmptyLedger -> tr(language, "Subiri", "Pending")
-            report.profitMarginPct >= 20.0 -> tr(language, "Faida kubwa", "Strong")
-            report.profitMarginPct >= 0.0 -> tr(language, "Kuna faida", "Positive")
-            else -> tr(language, "Hasara", "Loss")
-        }
-
-        val runwayStr = String.format(Locale.US, "%.1f %s", report.cashRunwayMonths, tr(language, "m", "mo"))
-        val runwayTone = when {
-            isEmptyLedger -> healthNeutralTone(isDark)
-            report.cashRunwayMonths >= 3.0 -> healthEmeraldTone(isDark)
-            report.cashRunwayMonths >= 1.0 -> healthBlueTone(isDark)
-            else -> healthAmberTone(isDark)
-        }
-        val runwayStatus = when {
-            isEmptyLedger -> tr(language, "Subiri", "Pending")
-            report.cashRunwayMonths >= 3.0 -> tr(language, "Salama", "Safe")
-            report.cashRunwayMonths >= 1.0 -> tr(language, "Wastani", "Fair")
-            else -> tr(language, "Ongeza", "Low")
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            HealthKpiMiniCard(
-                title = tr(language, "Faida", "Margin"),
-                value = marginStr,
-                statusText = marginStatus,
-                icon = Icons.Rounded.AccountBalanceWallet,
-                tone = marginTone,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            HealthKpiMiniCard(
-                title = tr(language, "Uhimilivu", "Runway"),
-                value = runwayStr,
-                statusText = runwayStatus,
-                icon = Icons.Rounded.Shield,
-                tone = runwayTone,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-        }
-
-        // 4. Compact Risk Chips (Surfaced only when overdue bills/invoices or budget alerts exist)
+        // 4. Compact Neutral Risk Badges (Only surfaced when overdue/budget alerts exist)
         val hasAlerts = report.overdueBillsCount > 0 || report.overdueInvoicesCount > 0 || report.budgetAlertsCount > 0
         if (hasAlerts) {
             Spacer(Modifier.height(10.dp))
@@ -518,89 +500,77 @@ fun BusinessHealthScoreCard(
             ) {
                 if (report.overdueBillsCount > 0) {
                     HealthAlertChip(
-                        text = tr(
-                            language,
-                            "Bili: ${report.overdueBillsCount}",
-                            "Bills: ${report.overdueBillsCount}"
-                        ),
+                        text = tr(language, "Bili · ${report.overdueBillsCount}", "Bills · ${report.overdueBillsCount}"),
                         tone = healthCrimsonTone(isDark)
                     )
                 }
                 if (report.overdueInvoicesCount > 0) {
                     HealthAlertChip(
-                        text = tr(
-                            language,
-                            "Ankara: ${report.overdueInvoicesCount}",
-                            "Invoices: ${report.overdueInvoicesCount}"
-                        ),
+                        text = tr(language, "Ankara · ${report.overdueInvoicesCount}", "Invoices · ${report.overdueInvoicesCount}"),
                         tone = healthAmberTone(isDark)
                     )
                 }
                 if (report.budgetAlertsCount > 0) {
                     HealthAlertChip(
-                        text = tr(
-                            language,
-                            "Bajeti: ${report.budgetAlertsCount}",
-                            "Budget: ${report.budgetAlertsCount}"
-                        ),
+                        text = tr(language, "Bajeti · ${report.budgetAlertsCount}", "Budget · ${report.budgetAlertsCount}"),
                         tone = healthAmberTone(isDark)
                     )
                 }
             }
         }
 
-        // 5. Clean Grouped Insights Panel (Single sleek container + Expandable overflow)
+        // 5. Minimal Accent-Bar Insights List (Flat, Hairline-Separated)
         if (report.insights.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
+            Spacer(Modifier.height(12.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = tr(language, "Ushauri", "Insights"),
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp),
+                    text = tr(language, "USHAURI", "INSIGHTS"),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        letterSpacing = 0.9.sp
+                    ),
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    Text(
-                        text = "${report.insights.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
+                Text(
+                    text = "${report.insights.size}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.5.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+
             Spacer(Modifier.height(8.dp))
+
             val visibleInsights = if (insightsExpanded || report.insights.size <= 2) {
                 report.insights
             } else {
                 report.insights.take(2)
             }
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    visibleInsights.forEachIndexed { idx, insight ->
-                        InsightRowItem(insight = insight, language = language)
-                        if (idx < visibleInsights.lastIndex) {
-                            HorizontalDivider(
-                                color = colors.cardBorder.copy(alpha = 0.72f),
-                                thickness = 0.8.dp,
-                                modifier = Modifier.padding(horizontal = 14.dp)
-                            )
-                        }
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                visibleInsights.forEachIndexed { idx, insight ->
+                    InsightRowItem(insight = insight, language = language)
+                    if (idx < visibleInsights.lastIndex) {
+                        HorizontalDivider(
+                            color = colors.cardBorder.copy(alpha = 0.65f),
+                            thickness = 0.75.dp,
+                            modifier = Modifier.padding(start = 13.dp)
+                        )
                     }
                 }
             }
+
             if (report.insights.size > 2) {
                 val hiddenCount = report.insights.size - 2
                 Box(
@@ -620,12 +590,14 @@ fun BusinessHealthScoreCard(
                                 tr(language, "+$hiddenCount zaidi", "+$hiddenCount more")
                             },
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(Modifier.width(4.dp))
                         Icon(
                             imageVector = if (insightsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -636,79 +608,57 @@ fun BusinessHealthScoreCard(
 }
 
 @Composable
-private fun HealthKpiMiniCard(
-    title: String,
+private fun HealthMetricColumn(
+    label: String,
     value: String,
-    statusText: String,
-    icon: ImageVector,
-    tone: HealthTone,
+    status: String,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
-    val colors = LocalMengiColors.current
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.cardBorder),
-        modifier = modifier
+    Column(
+        modifier = modifier.padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 11.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 17.5.sp,
+                lineHeight = 21.sp,
+                letterSpacing = (-0.4).sp,
+                fontFeatureSettings = "tnum"
+            ),
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tone.accentInk,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 17.sp,
-                    lineHeight = 20.sp,
-                    letterSpacing = (-0.3).sp
-                ),
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Box(
+                modifier = Modifier
+                    .size(5.5.dp)
+                    .clip(CircleShape)
+                    .background(accent)
             )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(tone.accentInk)
-                )
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = tone.accentInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
@@ -718,29 +668,29 @@ private fun HealthAlertChip(
     text: String,
     tone: HealthTone
 ) {
-    val isDark = LocalMengiColors.current.isDark
     Surface(
         shape = CircleShape,
         color = tone.softBg,
-        border = BorderStroke(0.9.dp, tone.accentInk.copy(alpha = if (isDark) 0.38f else 0.28f))
+        border = BorderStroke(1.dp, tone.borderColor)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.WarningAmber,
-                contentDescription = null,
-                tint = tone.accentInk,
-                modifier = Modifier.size(15.dp)
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(tone.accentInk)
             )
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                 fontWeight = FontWeight.Bold,
                 color = tone.accentInk,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -752,34 +702,27 @@ private fun InsightRowItem(
     language: AppLanguage
 ) {
     val isDark = LocalMengiColors.current.isDark
-    val (icon, tone) = when (insight.severity) {
-        InsightSeverity.POSITIVE -> Icons.Rounded.CheckCircle to healthEmeraldTone(isDark)
-        InsightSeverity.INFO -> Icons.Rounded.Info to healthBlueTone(isDark)
-        InsightSeverity.WARNING -> Icons.Rounded.WarningAmber to healthAmberTone(isDark)
-        InsightSeverity.ACTION -> Icons.Rounded.NotificationsActive to healthCrimsonTone(isDark)
+    val tone = when (insight.severity) {
+        InsightSeverity.POSITIVE -> healthEmeraldTone(isDark)
+        InsightSeverity.INFO -> healthNeutralActiveTone(isDark)
+        InsightSeverity.WARNING -> healthAmberTone(isDark)
+        InsightSeverity.ACTION -> healthCrimsonTone(isDark)
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
+            .height(IntrinsicSize.Min)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp)
     ) {
-        Surface(
-            shape = CircleShape,
-            color = tone.softBg,
-            border = BorderStroke(0.9.dp, tone.accentInk.copy(alpha = if (isDark) 0.30f else 0.20f)),
-            modifier = Modifier.size(34.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tone.accentInk,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-        }
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(tone.accentInk)
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -787,20 +730,24 @@ private fun InsightRowItem(
             Text(
                 text = insight.title(language),
                 style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp
+                    fontSize = 13.5.sp,
+                    lineHeight = 18.sp
                 ),
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = insight.detail(language),
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.5.sp,
-                    lineHeight = 17.5.sp
+                    fontSize = 12.sp,
+                    lineHeight = 16.5.sp
                 ),
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

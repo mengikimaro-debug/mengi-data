@@ -1887,8 +1887,8 @@ private fun ConfirmInvoicePaidDialog(
                         Text(
                             text = tr(
                                 language,
-                                "Ankara hii itabaki daima kama Nyaraka ya Kumbukumbu (Paid Document) na nakala yake ya PDF itahifadhiwa moja kwa moja.",
-                                "This invoice stays archived permanently as a Paid Reference Document and its PDF copy will be saved automatically."
+                                "Ankara itahifadhiwa kama PDF ya kumbukumbu.",
+                                "Saved permanently as a paid PDF."
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface
@@ -2040,8 +2040,8 @@ private fun PartialInvoicePaymentDialog(
                     Text(
                         text = tr(
                             language,
-                            "Mfumo utatambua sehemu ya Labour Charge (${split.labourSharePercent}%) na kuipeleka moja kwa moja kwenye ${FormatUtils.localizedMethod(selectedChannel, language)}.",
-                            "System automatically routes the Labour Charge share (${split.labourSharePercent}%) straight to ${FormatUtils.localizedMethod(selectedChannel, language)}."
+                            "Labour Charge: ${split.labourSharePercent}% → ${FormatUtils.localizedMethod(selectedChannel, language)}.",
+                            "Labour Charge: ${split.labourSharePercent}% → ${FormatUtils.localizedMethod(selectedChannel, language)}."
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

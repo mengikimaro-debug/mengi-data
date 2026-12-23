@@ -723,7 +723,9 @@ fun WalletScreen(
                             TextButton(
                                 onClick = { reconcileChannelTarget = selectedChannel ?: "M-Pesa" },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.testTag("wallet_reconcile_header_btn")
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("wallet_reconcile_header_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Tune,
@@ -741,7 +743,9 @@ fun WalletScreen(
                                 TextButton(
                                     onClick = { selectedChannel = null },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier.testTag("wallet_clear_channel_btn")
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("wallet_clear_channel_btn")
                                 ) {
                                     Text(tr(language, "Zote", "All"))
                                 }

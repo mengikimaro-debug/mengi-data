@@ -2518,8 +2518,8 @@ private fun TransactionEditorSheet(
                             Text(
                                 text = tr(
                                     language,
-                                    "Depends (${FormatUtils.formatMoney(dependsBalance, currency)}): Matumizi binafsi yatakatwa kwenye Depends kiotomatiki — siyo Wallet.",
-                                    "Depends (${FormatUtils.formatMoney(dependsBalance, currency)}): Personal spending auto-deducts from Depends — not Wallet."
+                                    "Depends: ${FormatUtils.formatMoney(dependsBalance, currency)}",
+                                    "Depends: ${FormatUtils.formatMoney(dependsBalance, currency)}"
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,

@@ -224,8 +224,8 @@ fun AboutAppSheet(
                             Text(
                                 text = tr(
                                     language,
-                                    "Uboreshaji kamili wa mfumo mzima na kasi ya programu",
-                                    "Full-system financial, visual, and performance upgrade"
+                                    "Muonekano mpya, kasi, na toleo la Windows x64",
+                                    "Refreshed design, speed, and Windows x64 build"
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -234,121 +234,17 @@ fun AboutAppSheet(
                     }
 
                     val highlights = listOf(
-                        tr(
-                            language,
-                            "Toleo Jipya v10.1.0 Dark Mode Mpya (60% Jet Black · 30% Smoke Grey · 10% Jet Grey): Mpangilio mpya wa Dark Mode unaofanana na layout ya Light Mode ukiwa na background ya Jet Black, kadi za Smoke Grey zilizoinuka wazi zenye kivuli na mipaka ya Jet Grey bila rangi ya bluu",
-                            "New Version v10.1.0 Upgraded Dark Mode (60% Jet Black · 30% Smoke Grey · 10% Jet Grey): Pure neutral Dark Mode mirroring Light Mode's crisp layered layout with Jet Black canvas, elevated Smoke Grey cards with subtle shadows, and sharp Jet Grey borders"
-                        ),
-                        tr(
-                            language,
-                            "Toleo la v10.0.0 Uboreshaji Kamili wa Mfumo Mzima: Kila mwezi unajitegemea kwa 100% kwenye Wallet, Dashibodi, Akiba, Bili, Ankara, Afya ya Biashara, na Utafutaji bila hesabu za mwezi mwingine kuingiliana; utambuzi wa moja kwa moja wa salio za Benki na Mitandao ya Simu (MessagingStyle SMS + kuzuia marudio); hifadhidata ya Room v10 na dashibodi safi zisizo na marudio",
-                            "v10.0.0 Full-System Upgrade: 100% strict single-month independence across Wallet, Dashboard, Savings, Bills, Invoices, Business Health, and Global Search; upgraded live Bank & Mobile Money detection (Android 13–16 MessagingStyle SMS + duplicate suppression); Room v10 indexed database engine and decluttered dashboards"
-                        ),
-                        tr(
-                            language,
-                            "Toleo la v9.8 Uwiano wa 100% Kati ya Dashibodi na Wallet & Afya ya Biashara Mpya: Dashibodi na Wallet zinatumia chanzo kimoja halisi cha hesabu kwa kipindi kilichochaguliwa pamoja na muonekano mpya wa Afya ya Biashara wenye kipimo cha mduara (Arc Gauge)",
-                            "v9.8 Unified Dashboard & Wallet Accounting & Redesigned Business Health: Dashboard and Wallet share one exact single source of truth across every period alongside a precision arc gauge for Business Health"
-                        ),
-                        tr(
-                            language,
-                            "Toleo la v9.7 Mwonekano Mpya wa Dashboard Zote (70% Smoke Grey + 30% Cherry Red), Uchambuzi Halisi wa Fedha & Pop-View ya Wallet: Dashboard zote 9 sasa zina muundo mmoja wa kisasa na fonti zinazoonekana wazi bila kuathiri rangi za kurasa zingine; hesabu halisi za kiasi kilichoingia na kutoka kwenye Wallet na bar zote (pamoja na kutoa pesa kujumuisha salio la Wallet ya mfumo mzima); pop-view za haraka za Depends na Spend kwenye Wallet, pamoja na mpangilio nadhifu wa Bill Bar",
-                            "v9.7 Executive 70% Smoke Grey + 30% Cherry Red Dashboards, Real Cashflow Accounting & Wallet Pop-Views: Upgraded all 9 dashboards into a cohesive high-contrast executive layout while keeping non-dashboard screens clean; accurate Real Money In/Out analysis across Wallet and all summary bars (including cross-channel system wallet cash-out coverage); floating pop-view dialogs for Depends and Spend in Wallet, plus a cleaner high-legibility Bill Bar"
-                        ),
-                        tr(
-                            language,
-                            "Toleo la v9.6 Rangi Tulivu (Matte) Bila Mng'ao, Mfumo Imara wa Update & Utafutaji wa Pop-View: Rangi zote za mng'ao, neon na shimmer zimeondolewa kwa muonekano tulivu unaosomeka vizuri; mfumo wa update umeongezewa ulinzi wa muda (timeout), ugunduzi wa kukwama (stall recovery) na kisakinishi cha moja kwa moja ili usikwame tena; utafutaji mpya wa pop-view, aikoni za ada za mitandao, na kufuta muamala wa kutoa pesa hurudisha salio kwenye Wallet",
-                            "v9.6 Pure Matte Palette, Anti-Stuck Updater & Pop-View Search: Removed all neon glows, halos, and specular shimmers for a calm matte aesthetic; hardened the update engine with strict timeouts, stall detection & auto-fallback, and direct installer recovery so updates never get stuck; plus floating pop-view search, network fee operator icons, and full Wallet reversal when deleting cash-out history"
-                        ),
-                        tr(
-                            language,
-                            "Toleo la v9.5 Rangi ya Kipekee kwa Kila Aikoni & Mpangilio Mpya wa Bili: Kila kundi na kila aikoni kati ya 185 sasa ina rangi yake binafsi isiyojirudia, bar ya makundi iliyopanuliwa yenye rangi 76, pamoja na muundo mpya nadhifu wa Bill Bar (miezi, vichupo vya Nyumbani vs Binafsi, utafutaji, hali za bili na vichujio vya makundi) wenye fonti kali zinazoonekana wazi",
-                            "v9.5 Unique Color per Icon & Redesigned Bill Bar: Every category and all 185 icons now have their own distinct non-repeating color alongside an expanded 76-color Category Bar, plus a completely redesigned Bill Bar (month pills, Household vs Personal switcher, comparison overview, and unified search/status/category control bar) with crisp bold typography"
-                        ),
-                        tr(
-                            language,
-                            "Toleo la v9.4 Light Mode Mpya & Fonti Kali Zinazoonekana Vizuri: Marekebisho kamili ya fonti kwenye app yote ili vichwa, salio, lebo na vitufe vionekane kwa unene na uwazi halisi (Bold/SemiBold), pamoja na muonekano mpya wa Light Mode (Porcelain & Snow White) wenye kadi nyeupe safi, mipaka yenye utofauti wa juu, rangi ang'avu za mapato/matumizi na dock ya chini inayosomeka kwa urahisi",
-                            "v9.4 Redesigned Light Mode & Razor-Sharp Typography: Fixed app-wide bold/semibold font rendering so headings, balances, labels, and buttons stand out crisply, paired with a fresh Porcelain & Snow White Light Mode featuring pure white elevated cards, high-contrast borders, vivid semantic colors, and a high-contrast floating navigation dock"
-                        ),
-                        tr(
-                            language,
-                            "Toleo la v9.3 Muonekano Asili wa One UI 8.5 & Android 17: Tumerudisha kikamilifu muonekano wa awali uliopendwa — Jet Black Matte (Giza), Smoke Grey tulivu, mwangaza mwembamba wa Cherry Red unaoteleza robo duara, dock ya kuelea ya capsule na vichupo laini",
-                            "v9.3 Restored Signature One UI 8.5 & Android 17 Design: Full return of the beloved visual identity — Jet Black Matte (Dark), calm Smoke Grey chrome, serene quarter-circle Cherry Red ambient edge, floating capsule dock, and expressive Outfit typography"
-                        ),
-                        tr(
-                            language,
-                            "Toleo la v9.1 Hesabu Halisi & Lipa Namba Sahihi: Usahihi kamili wa hesabu za Pesa Iliyoingia na Iliyotoka (ukiondoa marudio ya transfer/akiba/malipo ya ndani), viwango halisi vya Tanzania vya Lipa Namba (BURE TSh 0 kwa malipo ya bidhaa na ada rasmi za Wakala kwa kutoa pesa), na kitufe cha 'Weka Ada Halisi' cha kuandika ada halisi kutoka SMS",
-                            "v9.1 Exact Money In/Out & True Lipa Namba Tariffs: 100% accurate Money In/Out ledger totals (preventing double-counting from internal transfers, savings & deposits), true Tanzania Lipa Namba tariffs (FREE TZS 0 merchant payments and official Wakala cash-out rates), plus a 'Custom Fee' field to enter exact SMS/agent fees"
-                        ),
-                        tr(
-                            language,
-                            "Toleo la v9.0 Full System Upgrade: Backup ya nyuma isiyokatizwa hata ukifunga app haraka, afya ya mfumo ya moja kwa moja (live), vidhibiti kamili vya Ulinzi wa Kuondoa App (Device Admin + Interceptor) na All Files Access moja kwa moja kwenye Mipangilio, pamoja na ukaguzi wa toleo jipya kwa mguso 1",
-                            "v9.0 Full System Upgrade: Non-cancellable process-level background WAL flush & vault backup, live synchronized System Health telemetry, complete in-Settings Uninstall Guard & All Files Access controls, and 1-tap update check from the System Control Center"
-                        ),
-                        tr(
-                            language,
-                            "Toleo la v8.2 Hifadhi ya Ndani ya App & Chaguo la Uninstall: Wakati wa kuondoa app, mfumo unakuuliza wazi kama unafuta app pekee huku data zikibaki salama au unafuta app na data zote kabisa, pamoja na chaguo rasmi la Android 'Keep app data'",
-                            "v8.2 Dedicated App Storage & Uninstall Choice: Uninstalling now explicitly asks whether to keep all data safely or wipe both app and backups permanently, backed by Android's native 'Keep app data' prompt"
-                        ),
-                        tr(
-                            language,
-                            "Toleo la v8.1 Zero-Loss Vault & Motion Upgrade: Ulinzi kamili wa data kuzuia backup tupu/ndogo kufuta rekodi zako, urejeshaji wa kiotomatiki wa miamala, bili, ankara, akiba na pending zote kutoka historia ya simu bila kufuta rekodi mpya, animation laini za mfumo mzima, na Light Mode ya White Milk 60% yenye Neon Cherry Red",
-                            "v8.1 Zero-Loss Vault & Motion Upgrade: Full anti-shrink backup shield preventing empty or smaller snapshots from overwriting your data, automatic multi-table recovery (transactions, bills, invoices, savings & pending) from phone backup history without clobbering live entries, upgraded app-wide animations, and 60% White Milk Light Mode with Neon Cherry Red edge glow"
-                        ),
-                        tr(
-                            language,
-                            "Udhibiti Kamili wa Bili (Binafsi vs Nyumbani): Chagua na ubadilishe kwa urahisi kati ya Bili Binafsi na Bili ya Nyumbani wakati wa kuongeza au kuhariri bili bila kulazimishwa na mfumo",
-                            "Full Bill Scope Control (Personal vs Household): Explicitly choose or edit whether any bill is Personal or Household without forced auto-routing"
-                        ),
-                        tr(
-                            language,
-                            "Kituo cha Mfumo v8: Uboreshaji kamili wa hatua 5 (Cache, Urejeshaji Salio & Akiba, SQLite WAL, Backup ya Simu & RAM) pamoja na uthibitisho wa papo hapo, na Settings fupi safi bila marudio",
-                            "v8 System Center: Deep 5-stage System Optimizer (Cache, Ledger & Savings Recovery, SQLite WAL, Phone Backup & RAM) with instant verification banner, interactive Auto/Eco/Balanced/High performance modes, and streamlined clutter-free Settings"
-                        ),
-                        tr(
-                            language,
-                            "Akiba Endelevu & Bili nadhifu: Rekodi zote za Akiba za miezi iliyopita zinahifadhiwa na kurejeshwa kiotomatiki hadi lengo litimie; kadi mpya za Bili ya Nyumbani na Bili Binafsi zenye urefu sawa na maandishi angavu",
-                            "Continuous Akiba & Upgraded Bills: Past months' savings records auto-recover and stay intact until goal completion, plus equal-height Household & Personal Bill switcher/cards with sharp, readable typography"
-                        ),
-                        tr(
-                            language,
-                            "Neon Tulivu ya Robo Duara: Mwangaza mwembamba sana wa Cherry Red unaoteleza taratibu (sekunde 20) kutoka kushoto juu na kufifia kulia chini",
-                            "Slow Serene Quarter-Circle Neon: Ultra-thin Cherry Red ambient filament drifting serenely (20s) from top-left to vanish at bottom-right"
-                        ),
-                        tr(
-                            language,
-                            "Hesabu Halisi Kiotomatiki: Kiliingia, Kimetumika na Kimebaki (Salio) vinafuata 100% miamala uliyoiweka kwa shilingi halisi bila makato ya kimyakimya au takwimu za uongo",
-                            "Exact Auto-Accounting: Money In, Total Spent, and Remaining Balance strictly follow 100% of your recorded transactions down to the exact shilling with zero silent fees or fabricated stats"
-                        ),
-                        tr(
-                            language,
-                            "Muonekano wa Jet Black Matte: Background halisi ya kawaida ya Jet Black safi bila 3D, ikipambwa na Smoke Grey tulivu na mwangaza mwembamba sana wa Cherry Red",
-                            "Jet Black Matte Design: Clean true Jet Black default background with flat matte Smoke Grey surfaces and serene ultra-thin Cherry Red edge backlight"
-                        ),
-                        tr(
-                            language,
-                            "Ulinzi wa Uthabiti (Stability Shield): Ukurasa wa Akiba (Savings) na animation/Canvas zote zimeimarishwa kuzuia app kujifunga kwenye simu yoyote",
-                            "Stability Shield: Hardened Savings screen, progress shimmers & Canvas backdrops across every screen for crash-free smoothness"
-                        ),
-                        tr(
-                            language,
-                            "Kituo cha Mfumo (Settings Control Center) chenye afya ya mfumo 0–100, hali ya ulinzi/hifadhi na kitufe cha kuboresha mfumo & kukagua salio papo hapo",
-                            "New Settings System Control Center with live 0–100 health score, security/backup/engine status, and 1-tap Optimize & Ledger Verification"
-                        ),
-                        tr(
-                            language,
-                            "Utafutaji & Amri za Haraka (Global Command Palette) unaotafuta hadi njia za malipo (M-Pesa/Tigo Pesa) na kuruka kwenda ukurasa wowote kwa mguso 1",
-                            "Upgraded Global Search & Quick Commands supporting payment-channel search (M-Pesa/Tigo Pesa) and 1-tap module jumping"
-                        ),
-                        tr(
-                            language,
-                            "Salio Halisi la Akaunti za Wallet, Ankara zilizolipwa kama Nyaraka za Kumbukumbu (PDF) na Labour Charge kuingia moja kwa moja Wallet",
-                            "Exact Wallet Account Balance Reconciliation, permanent Paid Invoice PDF archive, and direct-to-Wallet Labour Charge recognition"
-                        ),
-                        tr(
-                            language,
-                            "Dashboard Quick Hub (Miamala, Bili, Akiba, Excel), kipimo cha Afya ya Biashara chenye mwendo na baa za maendeleo zinazojijaza laini mfumo mzima",
-                            "Dashboard Quick Command Grid, animated Business Health gauge, and smooth metric progress bars across every module"
-                        )
+                        tr(language, "v10.2.0 · Afya ya Biashara mpya · Maandishi mafupi · Windows x64", "v10.2.0 · New Business Health dial · Cleaner copy · Windows x64"),
+                        tr(language, "v10.1.0 · Dark Mode: Jet Black 60% · Smoke Grey 30% · Jet Grey 10%", "v10.1.0 · Dark Mode: 60% Jet Black · 30% Smoke Grey · 10% Jet Grey"),
+                        tr(language, "v10.0.0 · Kila mwezi unajitegemea · Room v10 · Utambuzi SMS", "v10.0.0 · Strict monthly isolation · Room v10 · Live SMS detection"),
+                        tr(language, "v9.8 · Uwiano wa Dashibodi & Wallet · Afya ya Biashara", "v9.8 · Unified Dashboard & Wallet · Business Health gauge"),
+                        tr(language, "v9.7 · Pop-view za Wallet · Hesabu halisi ya fedha", "v9.7 · Wallet pop-views · Real cashflow ledger"),
+                        tr(language, "v9.6 · Mwonekano wa Matte · Update imara", "v9.6 · Matte UI · Hardened updater"),
+                        tr(language, "v9.5 · Rangi kwa kila aikoni · Bill Bar mpya", "v9.5 · Unique icon colors · Redesigned Bill Bar"),
+                        tr(language, "v9.4 · Light Mode mpya · Fonti kali", "v9.4 · Refreshed Light Mode · Crisp typography"),
+                        tr(language, "v9.1 · Viwango halisi vya Lipa Namba & Ada", "v9.1 · Exact Lipa Namba tariffs & custom fee"),
+                        tr(language, "v9.0 · Backup ya nyuma · Uninstall Guard", "v9.0 · Background WAL backup · Uninstall Guard"),
+                        tr(language, "v8.1 · Ulinzi wa data · Urejeshaji wa rekodi", "v8.1 · Anti-shrink backup · Multi-table recovery")
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         highlights.forEach { itemText ->

@@ -507,8 +507,8 @@ fun NetworkFeesScreen(
             title = tr(language, "Futa rekodi ya makato?", "Delete fee record?"),
             message = tr(
                 language,
-                "Makato haya yataondolewa na salio la Wallet litasasishwa kiotomatiki.",
-                "This fee record will be removed and your Wallet balance will update automatically."
+                "Salio la Wallet litasasishwa.",
+                "Wallet balance will update."
             ),
             confirmLabel = tr(language, "Futa", "Delete"),
             cancelLabel = tr(language, "Ghairi", "Cancel"),
@@ -1166,8 +1166,8 @@ private fun RecordNetworkFeeSheet(
                     Text(
                         tr(
                             language,
-                            "Maelezo (Hiari · Itajazwa kiotomatiki)",
-                            "Note (Optional · Auto-filled by service)"
+                            "Maelezo (Hiari)",
+                            "Note (Optional)"
                         )
                     )
                 },

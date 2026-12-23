@@ -440,14 +440,14 @@ fun UpdateCenterCard(
                                             text = if (state.isApkDownloaded) {
                                                 tr(
                                                     language,
-                                                    "Toleo v${state.info.version} limeshapakuliwa kiotomatiki! Ruhusu usakinishaji kwa VaultLedger ili kukamilisha.",
-                                                    "Version v${state.info.version} is already downloaded! Allow 'Install unknown apps' for VaultLedger to finish."
+                                                    "v${state.info.version} iko tayari. Ruhusu usakinishaji.",
+                                                    "v${state.info.version} ready. Allow installation."
                                                 )
                                             } else {
                                                 tr(
                                                     language,
-                                                    "Ruhusu usakinishaji wa programu kwa VaultLedger ili kuendelea na v${state.info.version}.",
-                                                    "Allow 'Install unknown apps' for VaultLedger to install v${state.info.version}."
+                                                    "Ruhusu usakinishaji wa v${state.info.version}.",
+                                                    "Allow installation for v${state.info.version}."
                                                 )
                                             },
                                             style = MaterialTheme.typography.bodySmall,

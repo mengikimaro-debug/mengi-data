@@ -1132,9 +1132,9 @@ private fun OneUiSavingsGoalCard(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = if (periodMode == "this_month") {
-                    tr(language, "Hakuna muamala wa akiba mwezi huu bado.", "No savings entries recorded this month yet.")
+                    tr(language, "Hakuna akiba mwezi huu.", "No savings this month.")
                 } else {
-                    tr(language, "Hakuna muamala kwenye kipindi hiki cha nyuma.", "No savings entries in this past month.")
+                    tr(language, "Hakuna akiba kipindi hiki.", "No savings in this month.")
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2075,7 +2075,7 @@ private fun SavingsHistorySheet(
             if (monthlyGroups.isEmpty()) {
                 item(key = "history_empty") {
                     Text(
-                        tr(language, "Hakuna miamala ya akiba bado.", "No savings activity recorded yet."),
+                        tr(language, "Hakuna miamala.", "No entries yet."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 16.dp)

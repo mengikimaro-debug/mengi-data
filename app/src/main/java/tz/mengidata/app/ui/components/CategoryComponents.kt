@@ -45,6 +45,7 @@ import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -226,7 +227,6 @@ import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material.icons.rounded.Villa
 import androidx.compose.material.icons.rounded.VolunteerActivism
@@ -919,11 +919,6 @@ private fun AnalyticsHeroSummaryPanel(
                     HeroDashboardEyebrow(
                         icon = Icons.Rounded.Category,
                         text = tr(language, "UCHAMBUZI WA MAKUNDI", "CATEGORY ANALYTICS"),
-                        subtitle = tr(
-                            language,
-                            "Gusa aikoni au rangi kubadilisha mwonekano",
-                            "Tap any icon or color to customize"
-                        ),
                         modifier = Modifier.weight(1f)
                     )
 
@@ -2977,7 +2972,7 @@ fun CompactCategoryGridPopDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val viewModes = listOf(
-                        Triple("list", tr(language, "Orodha", "List"), Icons.Rounded.ViewList),
+                        Triple("list", tr(language, "Orodha", "List"), Icons.AutoMirrored.Rounded.ViewList),
                         Triple("grid", tr(language, "Gridi", "Grid"), Icons.Rounded.GridView),
                         Triple("horizontal", tr(language, "Mstari", "Bar"), Icons.Rounded.ViewStream)
                     )
@@ -3428,17 +3423,9 @@ fun UniqueHandleStatusBar(
             )
             Text(
                 text = if (autoResolveMode) {
-                    tr(
-                        language,
-                        "Ulinzi wa jina otomatiki: Mfumo unahakikisha $entityTypeSw halijirudii kiotomatiki.",
-                        "Auto unique name: The system automatically guarantees no duplicate $entityTypeEn."
-                    )
+                    tr(language, "Jina la kipekee otomatiki.", "Unique name applied automatically.")
                 } else {
-                    tr(
-                        language,
-                        "Sheria ya @username: Marufuku $entityTypeSw kujirudia ndani ya mfumo ili kulinda hesabu.",
-                        "@username rule: Duplicate $entityTypeEn names are strictly forbidden to protect accounting accuracy."
-                    )
+                    tr(language, "Jina la $entityTypeSw halipaswi kujirudia.", "Duplicate $entityTypeEn names not allowed.")
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -1,0 +1,34 @@
+name: Build Windows x64 EXE
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "rust_core/**"
+      - "windows_desktop/**"
+      - ".github/workflows/build-windows-exe.yml"
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable (x86_64-pc-windows-msvc)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Test Rust Core
+        working-directory: rust_core
+        run: cargo test --locked || cargo test
+
+      - name: Build VaultLedger Windows x64 EXE
+        working-directory: windows_desktop
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Upload VaultLedger.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VaultLedger-Windows-x64
+          path: windows_desktop/target/x86_64-pc-windows-msvc/release/VaultLedger.exe

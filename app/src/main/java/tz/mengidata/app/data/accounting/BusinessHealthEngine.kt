@@ -200,10 +200,10 @@ object BusinessHealthEngine {
                 insights = listOf(
                     BusinessInsight(
                         id = "empty_ledger",
-                        titleSw = "Hakuna miamala kwenye kipindi hiki",
-                        titleEn = "No entries recorded in this period",
-                        detailSw = "Ongeza muamala (pesa iliyoingia au iliyotumika) ili hesabu za mwezi huu zifanyike kiotomatiki.",
-                        detailEn = "Add a transaction (money in or spent) so this month's health updates automatically.",
+                        titleSw = "Hakuna miamala",
+                        titleEn = "No entries yet",
+                        detailSw = "Ongeza muamala kuanza hesabu.",
+                        detailEn = "Add an entry to calculate health.",
                         severity = InsightSeverity.INFO
                     )
                 )
@@ -361,8 +361,8 @@ object BusinessHealthEngine {
                 id = "overdue_bills",
                 titleSw = "Bili ${overdueBills.size} zimechelewa kulipwa",
                 titleEn = "${overdueBills.size} overdue bill(s) need payment",
-                detailSw = "Jumla ${FormatUtils.formatCompactMoney(sum, currency)} inasubiri malipo kuepuka adhabu.",
-                detailEn = "Total ${FormatUtils.formatCompactMoney(sum, currency)} pending to avoid late penalties.",
+                detailSw = "Jumla ${FormatUtils.formatCompactMoney(sum, currency)}.",
+                detailEn = "Total ${FormatUtils.formatCompactMoney(sum, currency)}.",
                 severity = InsightSeverity.ACTION
             )
         }
@@ -381,8 +381,8 @@ object BusinessHealthEngine {
                 } else {
                     "All pending incoming funds received"
                 },
-                detailSw = "Umepokea ${FormatUtils.formatCompactMoney(pendingIncomingReceived, currency)} hadi sasa · Bado kuingia ${FormatUtils.formatCompactMoney(pendingIncomingRemaining, currency)}.",
-                detailEn = "Received ${FormatUtils.formatCompactMoney(pendingIncomingReceived, currency)} so far · Still incoming ${FormatUtils.formatCompactMoney(pendingIncomingRemaining, currency)}.",
+                detailSw = "Imepokelewa ${FormatUtils.formatCompactMoney(pendingIncomingReceived, currency)} · Bado ${FormatUtils.formatCompactMoney(pendingIncomingRemaining, currency)}",
+                detailEn = "Received ${FormatUtils.formatCompactMoney(pendingIncomingReceived, currency)} · Left ${FormatUtils.formatCompactMoney(pendingIncomingRemaining, currency)}",
                 severity = if (overduePendingIn.isNotEmpty()) InsightSeverity.WARNING else InsightSeverity.INFO
             )
         }
@@ -393,8 +393,8 @@ object BusinessHealthEngine {
                 id = "pending_outgoing_tracker",
                 titleSw = "Malipo yanayosubiri kutoka ($openOutCount)",
                 titleEn = "Pending outgoing payments ($openOutCount)",
-                detailSw = "Umeshalipa ${FormatUtils.formatCompactMoney(pendingOutgoingPaid, currency)} · Bado kulipa ${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}.",
-                detailEn = "Paid ${FormatUtils.formatCompactMoney(pendingOutgoingPaid, currency)} so far · Remaining ${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}.",
+                detailSw = "Imelipwa ${FormatUtils.formatCompactMoney(pendingOutgoingPaid, currency)} · Bado ${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}",
+                detailEn = "Paid ${FormatUtils.formatCompactMoney(pendingOutgoingPaid, currency)} · Left ${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}",
                 severity = if (overduePendingOut.isNotEmpty()) InsightSeverity.ACTION else InsightSeverity.WARNING
             )
         }
@@ -406,8 +406,8 @@ object BusinessHealthEngine {
                 id = "receivables_followup",
                 titleSw = "Fuatilia madai ya ankara ($dueCount)",
                 titleEn = "Follow up on $dueCount unpaid invoice(s)",
-                detailSw = "Kuna ${FormatUtils.formatCompactMoney(openInvoiceReceivables, currency)} nje kwa wateja.",
-                detailEn = "${FormatUtils.formatCompactMoney(openInvoiceReceivables, currency)} waiting to be collected.",
+                detailSw = "Madai: ${FormatUtils.formatCompactMoney(openInvoiceReceivables, currency)}",
+                detailEn = "Due: ${FormatUtils.formatCompactMoney(openInvoiceReceivables, currency)}",
                 severity = if (overdueInvoices.isNotEmpty()) InsightSeverity.WARNING else InsightSeverity.INFO
             )
         }
@@ -420,8 +420,8 @@ object BusinessHealthEngine {
                 id = "budget_overage",
                 titleSw = "Bajeti ya \"$catSw\" imevuka",
                 titleEn = "\"$catEn\" exceeded budget",
-                detailSw = "Matumizi ${FormatUtils.formatCompactMoney(topOver.totalAmount, currency)} dhidi ya bajeti ${FormatUtils.formatCompactMoney(topOver.monthlyBudget, currency)}.",
-                detailEn = "Spent ${FormatUtils.formatCompactMoney(topOver.totalAmount, currency)} vs ${FormatUtils.formatCompactMoney(topOver.monthlyBudget, currency)} budget.",
+                detailSw = "${FormatUtils.formatCompactMoney(topOver.totalAmount, currency)} / ${FormatUtils.formatCompactMoney(topOver.monthlyBudget, currency)}",
+                detailEn = "${FormatUtils.formatCompactMoney(topOver.totalAmount, currency)} / ${FormatUtils.formatCompactMoney(topOver.monthlyBudget, currency)}",
                 severity = InsightSeverity.WARNING
             )
         }
@@ -431,19 +431,19 @@ object BusinessHealthEngine {
             if (incomeMoM >= 5.0) {
                 insights += BusinessInsight(
                     id = "income_growth",
-                    titleSw = "Mapato yamekua kwa +$rounded% mwezi huu",
-                    titleEn = "Revenue grew +$rounded% vs last month",
-                    detailSw = "Mwenendo mzuri! Tenga angalau 15% kwenye Mfuko wa Akiba.",
-                    detailEn = "Strong momentum! Consider sweeping 15% into your Savings Vault.",
+                    titleSw = "Mapato +$rounded%",
+                    titleEn = "Revenue +$rounded%",
+                    detailSw = "Tenga 15% kwenye Akiba.",
+                    detailEn = "Set aside 15% in Savings.",
                     severity = InsightSeverity.POSITIVE
                 )
             } else if (incomeMoM <= -15.0) {
                 insights += BusinessInsight(
                     id = "income_dip",
-                    titleSw = "Mapato yameshuka kwa -$rounded% mwezi huu",
-                    titleEn = "Revenue dipped -$rounded% vs last month",
-                    detailSw = "Kagua ankara zinazodaiwa na punguza matumizi yasiyo ya lazima.",
-                    detailEn = "Review outstanding invoices and trim non-essential spending.",
+                    titleSw = "Mapato -$rounded%",
+                    titleEn = "Revenue -$rounded%",
+                    detailSw = "Kagua ankara na matumizi.",
+                    detailEn = "Review unpaid invoices and spending.",
                     severity = InsightSeverity.WARNING
                 )
             }
@@ -457,8 +457,8 @@ object BusinessHealthEngine {
                 id = "top_revenue_driver",
                 titleSw = "Chanzo kikuu: $catSw",
                 titleEn = "Top revenue driver: $catEn",
-                detailSw = "Kinachangia ${topIncomeCat.sharePercent}% (${FormatUtils.formatCompactMoney(topIncomeCat.totalAmount, currency)}) ya mapato.",
-                detailEn = "Generates ${topIncomeCat.sharePercent}% (${FormatUtils.formatCompactMoney(topIncomeCat.totalAmount, currency)}) of total income.",
+                detailSw = "${topIncomeCat.sharePercent}% · ${FormatUtils.formatCompactMoney(topIncomeCat.totalAmount, currency)}",
+                detailEn = "${topIncomeCat.sharePercent}% · ${FormatUtils.formatCompactMoney(topIncomeCat.totalAmount, currency)}",
                 severity = InsightSeverity.POSITIVE
             )
         }

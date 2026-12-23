@@ -926,7 +926,7 @@ fun UpdateScreen(
 
             // 2. Formatted Release Notes Card (with clean circular bullet items + publish date)
             val remoteNotesBody = activeInfo?.releaseNotes?.trim()?.takeIf { it.isNotBlank() }
-            if (remoteNotesBody != null && activeInfo != null) {
+            if (remoteNotesBody != null) {
                 item {
                     val formattedBullets = remember(remoteNotesBody) {
                         AppUpdateManager.formatReleaseNotesLines(remoteNotesBody)

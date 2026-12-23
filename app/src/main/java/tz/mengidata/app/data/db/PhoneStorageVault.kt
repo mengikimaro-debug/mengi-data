@@ -205,8 +205,8 @@ class PhoneStorageVault(private val context: Context) {
         val hasDownloadMirror = directDownload != null || mediaDownloadsInfo != null
 
         val customUri = customFolderTreeUri
-        val hasCustom = customUri != null && hasPersistedTreePermission(customUri)
-        val customLabel = if (hasCustom && customUri != null) formatTreeLabel(customUri) else ""
+        val customLabel = customUri?.takeIf { hasPersistedTreePermission(it) }?.let { formatTreeLabel(it) }.orEmpty()
+        val hasCustom = customLabel.isNotEmpty()
 
         val latestPublicMod = listOfNotNull(
             directPrimary?.lastModified(),
