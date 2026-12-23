@@ -1,4 +1,4 @@
-use vaultledger_core::{is_date_in_period, PeriodFilter, SimpleDate};
+use vaultledger_core::{is_date_in_period, FlowKind, PeriodFilter, SimpleDate};
 
 use crate::models::{
     format_compact_cents, BillRecord, BusinessHealthSnapshot, HealthGrade, InsightItem,
@@ -59,12 +59,18 @@ pub fn evaluate_business_health(
 
     let income_cents: i64 = p_txns
         .iter()
-        .filter(|t| t.is_income)
+        .filter(|t| t.is_income && t.parsed_flow_kind() == FlowKind::Normal)
         .map(|t| t.amount_cents.max(0))
         .sum();
     let expense_cents: i64 = p_txns
         .iter()
-        .filter(|t| !t.is_income)
+        .filter(|t| {
+            !t.is_income
+                && matches!(
+                    t.parsed_flow_kind(),
+                    FlowKind::Normal | FlowKind::DependsSpend | FlowKind::NetworkFee
+                )
+        })
         .map(|t| t.amount_cents.max(0))
         .sum();
     let net_cents = income_cents - expense_cents;

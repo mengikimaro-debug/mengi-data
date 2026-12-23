@@ -210,7 +210,8 @@ fun AnimatedMoneyText(
 }
 
 /**
- * Crisp matte status dot (zero halo/glow).
+ * Signature breathing live-status indicator dot with a crisp expanding sonar ring.
+ * Respects OS animation scale and stays matte/refined without heavy glow bloat.
  */
 @Composable
 fun PulsingStatusDot(
@@ -218,15 +219,41 @@ fun PulsingStatusDot(
     size: Dp = 9.dp,
     modifier: Modifier = Modifier
 ) {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val pulseFraction = if (animationsActive) {
+        val transition = rememberInfiniteTransition(label = "vault_status_pulse")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = MengiMotion.EmphasizedDecelerate),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "vault_status_pulse_frac"
+        )
+        value
+    } else {
+        0f
+    }
+
     Canvas(modifier = modifier.size(size)) {
         if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
         val coreRadius = (this.size.minDimension / 2f).coerceAtLeast(0.5f)
+        if (animationsActive) {
+            val ringRadius = coreRadius * (1.0f + pulseFraction * 1.15f)
+            val ringAlpha = (1f - pulseFraction) * 0.42f
+            drawCircle(
+                color = color.copy(alpha = ringAlpha),
+                radius = ringRadius
+            )
+        }
         drawCircle(color = color, radius = coreRadius)
     }
 }
 
 /**
- * Calm matte accent indicator dot (zero ambient glow).
+ * Signature breathing cherry-red heartbeat dot for active executive hero headers.
  */
 @Composable
 fun AnimatedCherryPulseDot(
@@ -234,11 +261,82 @@ fun AnimatedCherryPulseDot(
     isDark: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val core = if (isDark) Color(0xFFD47484) else Color(0xFFB3394D)
+    val core = if (isDark) Color(0xFFE8486A) else Color(0xFFB3394D)
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val pulse = if (animationsActive) {
+        val transition = rememberInfiniteTransition(label = "vault_cherry_pulse")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "vault_cherry_pulse_frac"
+        )
+        value
+    } else {
+        0f
+    }
+
     Canvas(modifier = modifier.size(size)) {
         if (this.size.width <= 0f || this.size.height <= 0f) return@Canvas
         val coreR = (this.size.minDimension / 2f).coerceAtLeast(0.5f)
+        if (animationsActive) {
+            val ringR = coreR * (1.0f + pulse * 1.35f)
+            val ringA = (1f - pulse) * 0.45f
+            drawCircle(color = core.copy(alpha = ringA), radius = ringR)
+        }
         drawCircle(color = core, radius = coreR)
+    }
+}
+
+/**
+ * Silky staggered entrance animation designed for Ledger list rows and card stacks.
+ * Caps delay so long scrolling lists remain fast and responsive while initial rows cascade smoothly.
+ */
+@Composable
+fun VaultListRowReveal(
+    index: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val progress = remember { Animatable(if (animationsActive) 0f else 1f) }
+    var done by remember { mutableStateOf(!animationsActive) }
+
+    LaunchedEffect(animationsActive) {
+        if (!animationsActive) {
+            progress.snapTo(1f)
+            done = true
+        } else if (!done) {
+            val stepDelay = ((index.coerceIn(0, 8)) * 34L * perf.animationScale).toLong()
+            if (stepDelay > 0L) delay(stepDelay)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = if (perf.animationScale < 0.85f) 480f else 360f
+                )
+            )
+            done = true
+        }
+    }
+
+    val p = progress.value.coerceIn(0f, 1.04f)
+    val a = p.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = a
+            translationY = (1f - p) * 20f
+            val sc = 0.975f + (0.025f * p)
+            scaleX = sc
+            scaleY = sc
+        }
+    ) {
+        content()
     }
 }
 
@@ -342,6 +440,22 @@ fun AnimatedMetricProgressBar(
         }
     }
 
+    val sheenPos = if (shimmerHighlight && animationsActive && clamped > 0.02f) {
+        val transition = rememberInfiniteTransition(label = "vault_metric_sheen")
+        val value by transition.animateFloat(
+            initialValue = -0.3f,
+            targetValue = 1.3f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "vault_metric_sheen_pos"
+        )
+        value
+    } else {
+        -1f
+    }
+
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -351,8 +465,8 @@ fun AnimatedMetricProgressBar(
             width = size.width,
             height = size.height,
             animProgress = animProgress.value,
-            shimmerHighlight = false,
-            sheenPos = -1f
+            shimmerHighlight = shimmerHighlight && animationsActive,
+            sheenPos = sheenPos
         )
         if (!geom.shouldDraw) return@Canvas
         val h = size.height
@@ -368,6 +482,21 @@ fun AnimatedMetricProgressBar(
                 size = androidx.compose.ui.geometry.Size(geom.fillWidth, h),
                 cornerRadius = corner
             )
+            if (geom.drawShimmer) {
+                drawRoundRect(
+                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.36f),
+                            Color.Transparent
+                        ),
+                        startX = geom.shimmerStartX,
+                        endX = geom.shimmerEndX
+                    ),
+                    size = androidx.compose.ui.geometry.Size(geom.fillWidth, h),
+                    cornerRadius = corner
+                )
+            }
         }
     }
 }

@@ -177,6 +177,107 @@ object WalletEngine {
         return FinancialMathEngine.roundMoney(inDec.subtract(outDec))
     }
 
+    /**
+     * Exact single-pass BigDecimal summary derived directly from a list of Ledger transactions.
+     * Guarantees 1:1 mathematical equality between Ledger, Wallet, and Dashboard hero totals.
+     *
+     * Identities:
+     * - allCashIn = realIn + savingsIn + balanceSyncIn
+     * - allCashOut = realOut + savingsOut + balanceSyncOut
+     * - totalCashWithDepends = allCashIn - allCashOut + unpairedTransferDelta
+     * - walletBalance = totalCashWithDepends - dependsBalance (== sum(channels.balance))
+     */
+    data class LedgerHeroTotals(
+        val realIn: Double = 0.0,
+        val savingsIn: Double = 0.0,
+        val balanceSyncIn: Double = 0.0,
+        val allCashIn: Double = 0.0,
+        val realOut: Double = 0.0,
+        val savingsOut: Double = 0.0,
+        val balanceSyncOut: Double = 0.0,
+        val allCashOut: Double = 0.0,
+        val transferVolume: Double = 0.0,
+        val unpairedTransferDelta: Double = 0.0,
+        val balanceSyncNet: Double = 0.0,
+        val dependsBalance: Double = 0.0,
+        val totalCashWithDepends: Double = 0.0,
+        val walletBalance: Double = 0.0
+    )
+
+    fun computeLedgerHeroTotals(transactions: List<TransactionEntity>): LedgerHeroTotals {
+        var realInDec = BigDecimal.ZERO
+        var savingsInDec = BigDecimal.ZERO
+        var syncInDec = BigDecimal.ZERO
+        var realOutDec = BigDecimal.ZERO
+        var savingsOutDec = BigDecimal.ZERO
+        var syncOutDec = BigDecimal.ZERO
+        var transferInDec = BigDecimal.ZERO
+        var transferOutDec = BigDecimal.ZERO
+        var dependsInDec = BigDecimal.ZERO
+        var dependsOutDec = BigDecimal.ZERO
+
+        for (t in transactions) {
+            val amtDec = FinancialMathEngine.toSafeDecimal(t.amount)
+            if (amtDec.signum() <= 0) continue
+
+            if (AutoAccountingEngine.isDependsMethod(t.method)) {
+                if (t.isIncome) dependsInDec = dependsInDec.add(amtDec)
+                else dependsOutDec = dependsOutDec.add(amtDec)
+            }
+
+            when (AutoAccountingEngine.classifyLedgerFlow(t)) {
+                LedgerFlowKind.WALLET_TRANSFER -> {
+                    if (t.isIncome) transferInDec = transferInDec.add(amtDec)
+                    else transferOutDec = transferOutDec.add(amtDec)
+                }
+                LedgerFlowKind.BALANCE_SYNC -> {
+                    if (t.isIncome) syncInDec = syncInDec.add(amtDec)
+                    else syncOutDec = syncOutDec.add(amtDec)
+                }
+                LedgerFlowKind.OPERATING_INCOME -> {
+                    realInDec = realInDec.add(amtDec)
+                }
+                LedgerFlowKind.SAVINGS_WITHDRAWAL_IN -> {
+                    savingsInDec = savingsInDec.add(amtDec)
+                }
+                LedgerFlowKind.SAVINGS_DEPOSIT_OUT -> {
+                    savingsOutDec = savingsOutDec.add(amtDec)
+                }
+                LedgerFlowKind.HOUSEHOLD_OUT,
+                LedgerFlowKind.NETWORK_FEE_OUT,
+                LedgerFlowKind.DEPENDS_SPEND_OUT,
+                LedgerFlowKind.BILL_OUT,
+                LedgerFlowKind.DIRECT_EXPENSE_OUT -> {
+                    realOutDec = realOutDec.add(amtDec)
+                }
+            }
+        }
+
+        val allCashInDec = realInDec.add(savingsInDec).add(syncInDec)
+        val allCashOutDec = realOutDec.add(savingsOutDec).add(syncOutDec)
+        val unpairedTransferDec = transferInDec.subtract(transferOutDec)
+        val totalCashWithDependsDec = allCashInDec.subtract(allCashOutDec).add(unpairedTransferDec)
+        val dependsBalanceDec = dependsInDec.subtract(dependsOutDec)
+        val walletBalanceDec = totalCashWithDependsDec.subtract(dependsBalanceDec)
+
+        return LedgerHeroTotals(
+            realIn = FinancialMathEngine.roundNonNegativeMoney(realInDec),
+            savingsIn = FinancialMathEngine.roundNonNegativeMoney(savingsInDec),
+            balanceSyncIn = FinancialMathEngine.roundNonNegativeMoney(syncInDec),
+            allCashIn = FinancialMathEngine.roundNonNegativeMoney(allCashInDec),
+            realOut = FinancialMathEngine.roundNonNegativeMoney(realOutDec),
+            savingsOut = FinancialMathEngine.roundNonNegativeMoney(savingsOutDec),
+            balanceSyncOut = FinancialMathEngine.roundNonNegativeMoney(syncOutDec),
+            allCashOut = FinancialMathEngine.roundNonNegativeMoney(allCashOutDec),
+            transferVolume = FinancialMathEngine.roundNonNegativeMoney(transferOutDec),
+            unpairedTransferDelta = FinancialMathEngine.roundMoney(unpairedTransferDec),
+            balanceSyncNet = FinancialMathEngine.roundMoney(syncInDec.subtract(syncOutDec)),
+            dependsBalance = FinancialMathEngine.roundMoney(dependsBalanceDec),
+            totalCashWithDepends = FinancialMathEngine.roundMoney(totalCashWithDependsDec),
+            walletBalance = FinancialMathEngine.roundMoney(walletBalanceDec)
+        )
+    }
+
     fun computeSnapshot(
         transactions: List<TransactionEntity>,
         savingsGoals: List<SavingsGoalEntity>,

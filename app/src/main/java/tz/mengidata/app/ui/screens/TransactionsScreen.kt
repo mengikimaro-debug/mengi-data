@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.components.MengiMotion
 import tz.mengidata.app.ui.components.PremiumReveal
+import tz.mengidata.app.ui.components.VaultListRowReveal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,6 +97,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
@@ -390,86 +392,16 @@ fun TransactionsScreen(
             .map { it.key to it.value }
     }
 
-    val flowBreakdown = remember(activeTab, filtered) {
-        if (activeTab != "list") return@remember DoubleArray(11)
-        var realInDec = java.math.BigDecimal.ZERO
-        var savingsInDec = java.math.BigDecimal.ZERO
-        var realOutDec = java.math.BigDecimal.ZERO
-        var directOutDec = java.math.BigDecimal.ZERO
-        var billsOutDec = java.math.BigDecimal.ZERO
-        var householdOutDec = java.math.BigDecimal.ZERO
-        var feesOutDec = java.math.BigDecimal.ZERO
-        var dependsOutDec = java.math.BigDecimal.ZERO
-        var savingsOutDec = java.math.BigDecimal.ZERO
-        var transferVolDec = java.math.BigDecimal.ZERO
-        var syncNetDec = java.math.BigDecimal.ZERO
-        for (t in filtered) {
-            val amtDec = tz.mengidata.app.data.accounting.FinancialMathEngine.toSafeDecimal(t.amount)
-            if (amtDec.signum() <= 0) continue
-            when (AutoAccountingEngine.classifyLedgerFlow(t)) {
-                tz.mengidata.app.data.accounting.LedgerFlowKind.WALLET_TRANSFER -> {
-                    if (!t.isIncome) transferVolDec = transferVolDec.add(amtDec)
-                }
-                tz.mengidata.app.data.accounting.LedgerFlowKind.BALANCE_SYNC -> {
-                    syncNetDec = if (t.isIncome) syncNetDec.add(amtDec) else syncNetDec.subtract(amtDec)
-                }
-                tz.mengidata.app.data.accounting.LedgerFlowKind.OPERATING_INCOME -> {
-                    realInDec = realInDec.add(amtDec)
-                }
-                tz.mengidata.app.data.accounting.LedgerFlowKind.SAVINGS_WITHDRAWAL_IN -> {
-                    savingsInDec = savingsInDec.add(amtDec)
-                }
-                tz.mengidata.app.data.accounting.LedgerFlowKind.SAVINGS_DEPOSIT_OUT -> {
-                    savingsOutDec = savingsOutDec.add(amtDec)
-                }
-                tz.mengidata.app.data.accounting.LedgerFlowKind.HOUSEHOLD_OUT -> {
-                    realOutDec = realOutDec.add(amtDec)
-                    householdOutDec = householdOutDec.add(amtDec)
-                }
-                tz.mengidata.app.data.accounting.LedgerFlowKind.NETWORK_FEE_OUT -> {
-                    realOutDec = realOutDec.add(amtDec)
-                    feesOutDec = feesOutDec.add(amtDec)
-                }
-                tz.mengidata.app.data.accounting.LedgerFlowKind.DEPENDS_SPEND_OUT -> {
-                    realOutDec = realOutDec.add(amtDec)
-                    dependsOutDec = dependsOutDec.add(amtDec)
-                }
-                tz.mengidata.app.data.accounting.LedgerFlowKind.BILL_OUT -> {
-                    realOutDec = realOutDec.add(amtDec)
-                    billsOutDec = billsOutDec.add(amtDec)
-                }
-                tz.mengidata.app.data.accounting.LedgerFlowKind.DIRECT_EXPENSE_OUT -> {
-                    realOutDec = realOutDec.add(amtDec)
-                    directOutDec = directOutDec.add(amtDec)
-                }
-            }
-        }
-        doubleArrayOf(
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(realInDec),
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(savingsInDec),
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(realOutDec),
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(directOutDec),
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(billsOutDec),
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(householdOutDec),
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(feesOutDec),
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(dependsOutDec),
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(savingsOutDec),
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundNonNegativeMoney(transferVolDec),
-            tz.mengidata.app.data.accounting.FinancialMathEngine.roundMoney(syncNetDec)
-        )
+    val ledgerTotals = remember(activeTab, filtered) {
+        if (activeTab != "list") return@remember tz.mengidata.app.data.accounting.WalletEngine.LedgerHeroTotals()
+        tz.mengidata.app.data.accounting.WalletEngine.computeLedgerHeroTotals(filtered)
     }
-    val realIn = flowBreakdown[0]
-    val savingsIn = flowBreakdown[1]
-    val realOut = flowBreakdown[2]
-    val directOut = flowBreakdown[3]
-    val billsOut = flowBreakdown[4]
-    val householdOut = flowBreakdown[5]
-    val feesOut = flowBreakdown[6]
-    val dependsOut = flowBreakdown[7]
-    val savingsOut = flowBreakdown[8]
-    val transferVol = flowBreakdown[9]
-    val balanceSyncNet = flowBreakdown[10]
-    val netFiltered = tz.mengidata.app.data.accounting.FinancialMathEngine.subtractMoney(realIn, realOut)
+    val realIn = ledgerTotals.realIn
+    val savingsIn = ledgerTotals.savingsIn
+    val realOut = ledgerTotals.realOut
+    val savingsOut = ledgerTotals.savingsOut
+    val transferVol = ledgerTotals.transferVolume
+    val balanceSyncNet = ledgerTotals.balanceSyncNet
     val openPendingIncoming = remember(activeTab, periodPendingTransactions) {
         if (activeTab != "list") return@remember emptyList()
         periodPendingTransactions.filter { it.isIncome && !it.isFullyPaid }.sortedBy { it.expectedDate }
@@ -825,6 +757,7 @@ fun TransactionsScreen(
                 item(key = "summary_strip") {
                     val perf = LocalDevicePerformance.current
                     val animationsActive = perf.animationScale > 0.01f
+                    val isAllMode = typeFilter == "all"
                     val isTransferMode = typeFilter == "transfers"
                     val isSavingsMode = typeFilter == "savings"
                     val isOutOnlyMode = typeFilter in setOf("expense", "bill", "household", "personal", "direct")
@@ -835,24 +768,26 @@ fun TransactionsScreen(
                         isSavingsMode -> tr(language, "AKIBA", "SAVINGS")
                         isOutOnlyMode -> tr(language, "KUTOKA", "MONEY OUT")
                         isIncomeOnlyMode -> tr(language, "KUINGIA", "MONEY IN")
-                        else -> tr(language, "BAKI HALISI", "NET BALANCE")
+                        else -> tr(language, "SALIO LA LEDGER", "LEDGER BALANCE")
                     }
                     val heroAmount = when {
                         isTransferMode -> transferVol
                         isSavingsMode -> tz.mengidata.app.data.accounting.FinancialMathEngine.subtractMoney(savingsOut, savingsIn)
                         isOutOnlyMode -> realOut
                         isIncomeOnlyMode -> realIn
-                        else -> netFiltered
+                        else -> ledgerTotals.walletBalance
                     }
+                    val displayIn = if (isAllMode) ledgerTotals.allCashIn else realIn
+                    val displayOut = if (isAllMode) ledgerTotals.allCashOut else realOut
                     val barLeftVal = when {
                         isTransferMode -> transferVol
                         isSavingsMode -> savingsOut
-                        else -> realIn
+                        else -> displayIn
                     }
                     val barRightVal = when {
                         isTransferMode -> kotlin.math.abs(balanceSyncNet)
                         isSavingsMode -> savingsIn
-                        else -> realOut
+                        else -> displayOut
                     }
                     val flowTotal = (barLeftVal + barRightVal).coerceAtLeast(1.0)
                     val inShare by animateFloatAsState(
@@ -943,7 +878,7 @@ fun TransactionsScreen(
                                                 icon = Icons.Rounded.ArrowDownward,
                                                 iconTint = Color(0xFF7FD9B3),
                                                 label = tr(language, "Kuingia", "Money In"),
-                                                value = "+" + FormatUtils.formatMoney(realIn, currency),
+                                                value = "+" + FormatUtils.formatMoney(displayIn, currency),
                                                 valueColor = Color(0xFFFFFFFF),
                                                 modifier = Modifier.weight(1f)
                                             )
@@ -951,12 +886,24 @@ fun TransactionsScreen(
                                                 icon = Icons.Rounded.ArrowUpward,
                                                 iconTint = Color(0xFFF49AA8),
                                                 label = tr(language, "Kutoka", "Money Out"),
-                                                value = "-" + FormatUtils.formatMoney(realOut, currency),
+                                                value = "-" + FormatUtils.formatMoney(displayOut, currency),
                                                 valueColor = Color(0xFFFFFFFF),
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
                                     }
+                                }
+
+                                if (isAllMode && kotlin.math.abs(ledgerTotals.dependsBalance) > 0.005) {
+                                    Text(
+                                        text = "Ledger: ${FormatUtils.formatMoney(ledgerTotals.totalCashWithDepends, currency)} · Depends: ${FormatUtils.formatMoney(ledgerTotals.dependsBalance, currency)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFFC8C8CE),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("ledger_hero_depends_reconcile_note")
+                                    )
                                 }
 
                                 Surface(
@@ -1320,7 +1267,7 @@ fun TransactionsScreen(
                                 var incDec = java.math.BigDecimal.ZERO
                                 var outDec = java.math.BigDecimal.ZERO
                                 for (t in dayTxns) {
-                                    if (AutoAccountingEngine.isWalletTransfer(t) || AutoAccountingEngine.isWalletBalanceSync(t)) continue
+                                    if (AutoAccountingEngine.isWalletTransfer(t)) continue
                                     val amtDec = tz.mengidata.app.data.accounting.FinancialMathEngine.toSafeDecimal(t.amount)
                                     if (amtDec.signum() <= 0) continue
                                     if (t.isIncome) incDec = incDec.add(amtDec) else outDec = outDec.add(amtDec)
@@ -1347,40 +1294,57 @@ fun TransactionsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        .padding(horizontal = 4.dp, vertical = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Text(
                                             text = friendlyDate,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                letterSpacing = 0.6.sp
+                                            ),
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Surface(
                                             shape = CircleShape,
                                             color = colors.subtleSurface,
-                                            border = BorderStroke(0.75.dp, colors.cardBorder)
+                                            border = BorderStroke(0.8.dp, colors.cardBorder)
                                         ) {
                                             Text(
                                                 text = "${dayTxns.size}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
-                                    Text(
-                                        text = formattedDayNet,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (dayNet >= 0.0) colors.income else colors.expense
-                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (dayNet >= 0.0) colors.incomeSoft else colors.expenseSoft,
+                                        border = BorderStroke(
+                                            0.75.dp,
+                                            (if (dayNet >= 0.0) colors.income else colors.expense).copy(alpha = 0.28f)
+                                        )
+                                    ) {
+                                        Text(
+                                            text = formattedDayNet,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (dayNet >= 0.0) colors.income else colors.expense,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                        )
+                                    }
                                 }
 
                                 MengiCard(contentPadding = 0.dp) {
@@ -1388,24 +1352,26 @@ fun TransactionsScreen(
                                         val catMeta = remember(categoryLookup, txn.type, txn.category) {
                                             categoryLookup["${txn.type}:${txn.category.trim().lowercase()}"]
                                         }
-                                        LedgerTransactionRow(
-                                            txn = txn,
-                                            categoryMeta = catMeta,
-                                            currency = currency,
-                                            language = language,
-                                            onEdit = {
-                                                editingTxn = txn
-                                                showEditor = true
-                                            },
-                                            onDuplicate = { onDuplicateTransaction(txn) },
-                                            onShareReceipt = { onShareTransactionReceipt(txn) },
-                                            onDelete = { pendingDeleteTxnId = txn.id }
-                                        )
+                                        VaultListRowReveal(index = index) {
+                                            LedgerTransactionRow(
+                                                txn = txn,
+                                                categoryMeta = catMeta,
+                                                currency = currency,
+                                                language = language,
+                                                onEdit = {
+                                                    editingTxn = txn
+                                                    showEditor = true
+                                                },
+                                                onDuplicate = { onDuplicateTransaction(txn) },
+                                                onShareReceipt = { onShareTransactionReceipt(txn) },
+                                                onDelete = { pendingDeleteTxnId = txn.id }
+                                            )
+                                        }
                                         if (index < dayTxns.lastIndex) {
                                             HorizontalDivider(
-                                                modifier = Modifier.padding(start = 70.dp, end = 16.dp),
-                                                thickness = 0.7.dp,
-                                                color = colors.cardBorder.copy(alpha = 0.7f)
+                                                modifier = Modifier.padding(start = 77.dp, end = 16.dp),
+                                                thickness = 0.75.dp,
+                                                color = colors.cardBorder.copy(alpha = 0.75f)
                                             )
                                         }
                                     }
@@ -1767,30 +1733,35 @@ private fun LedgerTransactionRow(
     onDelete: () -> Unit
 ) {
     val colors = LocalMengiColors.current
+    val isTransfer = remember(txn) { AutoAccountingEngine.isWalletTransfer(txn) }
+    val isBalanceSync = remember(txn) { AutoAccountingEngine.isWalletBalanceSync(txn) }
+    val isDepends = remember(txn) { AutoAccountingEngine.isDependsMethod(txn.method) || AutoAccountingEngine.isDependsSpend(txn) }
     val bucket = remember(txn) { AutoAccountingEngine.classifyTransaction(txn) }
     val bColors = bucketVisualColors(bucket)
     val isHousehold = bucket == AutoBucket.HOUSEHOLD_BILL
     val isSavings = bucket == AutoBucket.SAVINGS
     var showMenu by remember { mutableStateOf(false) }
 
-    val iconBg = when {
-        isHousehold -> bColors.softBg
-        isSavings -> colors.savingsSoft
-        txn.isIncome -> colors.subtleSurface
-        else -> if (colors.isDark) Color(0xFF241115) else Color(0xFFFDF2F4)
-    }
-    val iconBorder = when {
-        isHousehold || isSavings -> colors.cardBorder.copy(alpha = 0.65f)
-        txn.isIncome -> colors.cardBorder.copy(alpha = 0.8f)
-        else -> if (colors.isDark) Color(0xFF3A232B) else Color(0xFFF6D0D8)
-    }
-    val iconTint = when {
+    val accentColor = when {
+        isTransfer || isBalanceSync -> if (colors.isDark) Color(0xFF9E9EA8) else Color(0xFF5C6478)
+        isDepends -> colors.warning
         isHousehold -> bColors.dot
         isSavings -> colors.savings
-        txn.isIncome -> if (colors.isDark) Color(0xFFE4E4EC) else Color(0xFF2B2F3A)
+        txn.isIncome -> colors.income
         else -> colors.expense
     }
+    val iconBg = when {
+        isTransfer || isBalanceSync -> colors.subtleSurface
+        isDepends -> colors.warningSoft
+        isHousehold -> bColors.softBg
+        isSavings -> colors.savingsSoft
+        txn.isIncome -> colors.incomeSoft
+        else -> colors.expenseSoft
+    }
+    val iconBorder = accentColor.copy(alpha = if (colors.isDark) 0.28f else 0.22f)
+    val iconTint = accentColor
     val amountColor = when {
+        isTransfer || isBalanceSync -> MaterialTheme.colorScheme.onSurface
         txn.isIncome -> colors.income
         isHousehold -> bColors.ink
         isSavings -> colors.savings
@@ -1809,7 +1780,7 @@ private fun LedgerTransactionRow(
     val titleText = remember(txn.description, localizedCat) {
         txn.description.trim().ifBlank { localizedCat }
     }
-    val metadataLine = remember(txn.party, localizedCat, localizedMethod, timeLabel, titleText) {
+    val metadataLine = remember(txn.party, localizedCat, timeLabel, titleText) {
         val parts = buildList {
             val partyClean = txn.party.trim()
             if (partyClean.isNotBlank() && !partyClean.equals(titleText, ignoreCase = true)) {
@@ -1818,43 +1789,64 @@ private fun LedgerTransactionRow(
             if (localizedCat.isNotBlank() && !localizedCat.equals(titleText, ignoreCase = true)) {
                 add(localizedCat)
             }
-            if (localizedMethod.isNotBlank()) add(localizedMethod)
             if (timeLabel.isNotBlank()) add(timeLabel)
         }.distinct()
         parts.joinToString(" · ")
     }
     val mutedTagColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val secondaryTag: Pair<String, Color>? = remember(txn.source, txn.isIncome, txn.reference, isHousehold, isSavings, language, colors, mutedTagColor) {
+    val secondaryTag: Pair<String, Color>? = remember(
+        txn.source, txn.isIncome, txn.reference, localizedMethod, isTransfer, isBalanceSync, isDepends, isHousehold, isSavings, language, colors, mutedTagColor, bColors
+    ) {
         when {
-            txn.source == "pending" -> tr(language, "Inayosubiri", "Pending") to (if (txn.isIncome) colors.income else colors.warning)
+            isTransfer -> tr(language, "Uhamisho", "Transfer") to mutedTagColor
+            isBalanceSync -> "Sync" to mutedTagColor
+            txn.source == "pending" -> tr(language, "Pending", "Pending") to (if (txn.isIncome) colors.income else colors.warning)
+            isDepends -> "Depends" to colors.warning
             isHousehold -> tr(language, "Nyumbani", "Home") to bColors.ink
             isSavings -> tr(language, "Akiba", "Savings") to colors.savings
+            localizedMethod.isNotBlank() -> localizedMethod to mutedTagColor
             txn.reference.isNotBlank() -> "#${txn.reference.take(10)}" to mutedTagColor
             else -> null
         }
     }
-    val formattedAmount = remember(txn.amount, txn.isIncome, currency) {
-        (if (txn.isIncome) "+" else "-") + FormatUtils.formatMoney(txn.amount, currency)
+    val formattedAmount = remember(txn.amount, txn.isIncome, isTransfer, currency) {
+        val prefix = when {
+            isTransfer -> ""
+            txn.isIncome -> "+"
+            else -> "-"
+        }
+        prefix + FormatUtils.formatMoney(txn.amount, currency)
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onEdit)
-            .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 10.dp, end = 2.dp, top = 13.dp, bottom = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Left: Crisp Tonal Squircle Icon Badge
+        // Subtle 3dp vertical accent indicator
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(30.dp)
+                .clip(CircleShape)
+                .background(accentColor.copy(alpha = if (colors.isDark) 0.78f else 0.72f))
+        )
+
+        // Left: Crisp 46dp Tonal Squircle Icon Badge
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(15.dp),
             color = iconBg,
-            border = BorderStroke(0.8.dp, iconBorder),
-            modifier = Modifier.size(42.dp)
+            border = BorderStroke(0.9.dp, iconBorder),
+            modifier = Modifier.size(46.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = when {
+                        isTransfer -> Icons.Rounded.SwapHoriz
+                        isBalanceSync -> Icons.Rounded.AccountBalanceWallet
                         isHousehold -> Icons.Rounded.Home
                         isSavings -> Icons.Rounded.Savings
                         categoryMeta != null -> categoryIconForKey(categoryMeta.iconKey)
@@ -1864,15 +1856,15 @@ private fun LedgerTransactionRow(
                     },
                     contentDescription = localizedCat.ifBlank { txn.type },
                     tint = iconTint,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }
 
-        // Center: Ultra-scannable 2-Line Fintech Hierarchy
+        // Center: High-Legibility 2-Line Fintech Hierarchy
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1881,8 +1873,12 @@ private fun LedgerTransactionRow(
             ) {
                 Text(
                     text = titleText,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 15.5.sp,
+                        lineHeight = 20.sp,
+                        letterSpacing = (-0.1).sp
+                    ),
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1892,7 +1888,11 @@ private fun LedgerTransactionRow(
                 )
                 Text(
                     text = formattedAmount,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 15.5.sp,
+                        lineHeight = 20.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
                     fontWeight = FontWeight.ExtraBold,
                     color = amountColor,
                     maxLines = 1
@@ -1905,46 +1905,51 @@ private fun LedgerTransactionRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = metadataLine.ifBlank { bucket.label(language) },
-                    style = MaterialTheme.typography.bodySmall,
+                    text = metadataLine.ifBlank { localizedMethod.ifBlank { bucket.label(language) } },
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp
+                    ),
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = 6.dp)
+                        .padding(end = 8.dp)
                 )
                 if (secondaryTag != null) {
                     val (tagLabel, tagColor) = secondaryTag
                     Surface(
                         shape = CircleShape,
                         color = colors.subtleSurface,
-                        border = BorderStroke(0.6.dp, colors.cardBorder.copy(alpha = 0.7f))
+                        border = BorderStroke(0.75.dp, colors.cardBorder.copy(alpha = 0.85f))
                     ) {
                         Text(
                             text = tagLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.5.sp
+                            ),
+                            fontWeight = FontWeight.Bold,
                             color = tagColor,
                             maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
                 }
             }
         }
 
-        // Right: Compact Overflow Menu
+        // Right: Accessible 48dp Overflow Menu Touch Target
         Box {
             IconButton(
-                onClick = { showMenu = true },
-                modifier = Modifier.size(34.dp)
+                onClick = { showMenu = true }
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = tr(language, "Chaguo zaidi", "More options"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
             DropdownMenu(

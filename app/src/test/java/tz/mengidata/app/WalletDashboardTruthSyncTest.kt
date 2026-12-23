@@ -414,5 +414,34 @@ class WalletDashboardTruthSyncTest {
         // Nov has no invoices/pendings -> collectionRatePct = 100%, Dec has (300k+200k)/(450k+280k) = 500k/730k -> 68.49%
         assertEquals(100.0, healthNov.collectionRatePct, 0.2)
         assertEquals(68.49, healthDec.collectionRatePct, 0.2)
+
+        // 5. Ledger hero totals MUST agree 1:1 with WalletSnapshot & ZeroLossLedger across every period
+        val ledgerHeroAll = WalletEngine.computeLedgerHeroTotals(txns)
+        assertEquals(walletAll.allCashIn, ledgerHeroAll.allCashIn, 0.001)
+        assertEquals(walletAll.allCashOut, ledgerHeroAll.allCashOut, 0.001)
+        assertEquals(walletAll.dependsBalance, ledgerHeroAll.dependsBalance, 0.001)
+        assertEquals(walletAll.totalCashWithDepends, ledgerHeroAll.totalCashWithDepends, 0.001)
+        assertEquals(ledger.actualWalletCashTotal, ledgerHeroAll.totalCashWithDepends, 0.001)
+        assertEquals(walletAll.totalBalance, ledgerHeroAll.walletBalance, 0.001)
+        assertEquals(
+            ledgerHeroAll.allCashIn - ledgerHeroAll.allCashOut - ledgerHeroAll.dependsBalance,
+            ledgerHeroAll.walletBalance,
+            0.001
+        )
+
+        val novTxns = txns.filter { it.date.startsWith("2026-11") }
+        val ledgerHeroNov = WalletEngine.computeLedgerHeroTotals(novTxns)
+        assertEquals(walletNov.allCashIn, ledgerHeroNov.allCashIn, 0.001)
+        assertEquals(walletNov.allCashOut, ledgerHeroNov.allCashOut, 0.001)
+        assertEquals(walletNov.totalBalance, ledgerHeroNov.walletBalance, 0.001)
+        // Nov has zero Depends, so allCashIn - allCashOut == walletBalance EXACTLY!
+        assertEquals(ledgerHeroNov.allCashIn - ledgerHeroNov.allCashOut, ledgerHeroNov.walletBalance, 0.001)
+
+        val decTxns = txns.filter { it.date.startsWith("2026-12") }
+        val ledgerHeroDec = WalletEngine.computeLedgerHeroTotals(decTxns)
+        assertEquals(walletDec.allCashIn, ledgerHeroDec.allCashIn, 0.001)
+        assertEquals(walletDec.allCashOut, ledgerHeroDec.allCashOut, 0.001)
+        assertEquals(walletDec.totalBalance, ledgerHeroDec.walletBalance, 0.001)
+        assertEquals(walletDec.totalCashWithDepends, ledgerHeroDec.totalCashWithDepends, 0.001)
     }
 }

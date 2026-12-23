@@ -5,6 +5,7 @@ use egui::{Align2, Color32, FontId, Margin, Pos2, Rounding, Sense, Shape, Stroke
 use crate::models::{
     tr, AppLanguage, BusinessHealthSnapshot, HealthGrade, InsightSeverity,
 };
+use crate::motion::draw_pulse_dot;
 use crate::theme::{card_frame, Palette};
 
 pub fn draw_business_health_card(
@@ -34,10 +35,11 @@ pub fn draw_business_health_card(
     card_frame(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
 
-        // 1. Minimal Header
+        // 1. Minimal Header with breathing live status dot
+        let now_t = ui.ctx().input(|i| i.time);
         ui.horizontal(|ui| {
-            let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-            ui.painter().circle_filled(dot_rect.center(), 4.0, accent);
+            let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+            draw_pulse_dot(ui.painter(), dot_rect.center(), 4.0, now_t, accent);
             ui.label(
                 egui::RichText::new(tr(lang, "Afya ya Biashara", "Business Health"))
                     .size(16.0)
@@ -66,7 +68,13 @@ pub fn draw_business_health_card(
         let radius = 92.0_f32;
         let start_deg = 172.0_f32;
         let total_sweep_deg = 196.0_f32;
-        let progress = (report.score as f32 / 100.0).clamp(0.0, 1.0);
+        let target_progress = (report.score as f32 / 100.0).clamp(0.0, 1.0);
+        let anim_id = ui.id().with("bh_dial_progress");
+        let progress = ui
+            .ctx()
+            .animate_value_with_time(anim_id, target_progress, 0.55)
+            .clamp(0.0, 1.0);
+        let shown_score = (progress * 100.0).round() as i32;
 
         // 37 radial ticks
         let tick_count = 36;
@@ -103,12 +111,12 @@ pub fn draw_business_health_card(
             painter.circle_filled(bead, 3.0, p.card);
         }
 
-        // Centered bold score + /100
+        // Centered bold animated score + /100
         let score_pos = Pos2::new(cx - 10.0, cy - 34.0);
         painter.text(
             score_pos,
             Align2::CENTER_CENTER,
-            format!("{}", report.score),
+            format!("{shown_score}"),
             FontId::proportional(46.0),
             p.ink,
         );

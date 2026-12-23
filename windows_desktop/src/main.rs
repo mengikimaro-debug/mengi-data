@@ -3,9 +3,11 @@
 mod app;
 mod health;
 mod models;
+mod motion;
 mod storage;
 mod theme;
 mod ui_health;
+mod views;
 
 use app::VaultLedgerApp;
 

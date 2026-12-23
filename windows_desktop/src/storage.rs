@@ -4,10 +4,14 @@ use std::path::{Path, PathBuf};
 use chrono::Local;
 use directories::ProjectDirs;
 use rusqlite::{params, Connection, Result as SqlResult};
+use vaultledger_core::{
+    compute_full_wallet_snapshot, PeriodFilter, RichLedgerTxn, SimpleDate, DEPENDS_CHANNEL,
+};
 
 use crate::models::{
-    AppLanguage, BackupBundle, BillRecord, DesktopThemeMode, InvoiceRecord, NetworkFeeRecord,
-    SavingsGoal, SavingsLogRecord, TxnRecord,
+    default_categories, AppLanguage, BackupBundle, BillRecord, BusinessProfile, CategoryRecord,
+    DesktopThemeMode, InvoiceRecord, NetworkFeeRecord, PendingRecord, SavingsGoal,
+    SavingsLogRecord, TxnRecord,
 };
 
 pub struct VaultStorage {
@@ -31,6 +35,11 @@ impl VaultStorage {
         &self.db_path
     }
 
+    fn add_column_if_missing(&self, table: &str, column: &str, sql_def: &str) {
+        let sql = format!("ALTER TABLE {table} ADD COLUMN {column} {sql_def}");
+        let _ = self.conn.execute(&sql, []);
+    }
+
     fn migrate(&self) -> SqlResult<()> {
         self.conn.execute_batch(
             r#"
@@ -52,10 +61,37 @@ impl VaultStorage {
                 channel TEXT NOT NULL,
                 note TEXT NOT NULL,
                 date_iso TEXT NOT NULL,
-                is_household INTEGER NOT NULL DEFAULT 0
+                is_household INTEGER NOT NULL DEFAULT 0,
+                flow_kind TEXT NOT NULL DEFAULT 'normal',
+                reference TEXT NOT NULL DEFAULT '',
+                linked_id INTEGER,
+                source TEXT NOT NULL DEFAULT 'manual'
             );
             CREATE INDEX IF NOT EXISTS idx_txn_date ON transactions(date_iso);
             CREATE INDEX IF NOT EXISTS idx_txn_channel ON transactions(channel);
+
+            CREATE TABLE IF NOT EXISTS pending_transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                is_income INTEGER NOT NULL,
+                amount_cents INTEGER NOT NULL,
+                paid_cents INTEGER NOT NULL DEFAULT 0,
+                category TEXT NOT NULL,
+                party TEXT NOT NULL,
+                phone TEXT NOT NULL DEFAULT '',
+                location TEXT NOT NULL DEFAULT '',
+                expected_date TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                channel TEXT NOT NULL DEFAULT 'M-Pesa',
+                linked_txn_id INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_pending_date ON pending_transactions(expected_date);
+
+            CREATE TABLE IF NOT EXISTS categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                is_income INTEGER NOT NULL,
+                color_hex TEXT NOT NULL DEFAULT '#8E8E94'
+            );
 
             CREATE TABLE IF NOT EXISTS bills (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -66,7 +102,8 @@ impl VaultStorage {
                 paid INTEGER NOT NULL DEFAULT 0,
                 paid_date TEXT NOT NULL DEFAULT '',
                 is_household INTEGER NOT NULL DEFAULT 0,
-                channel TEXT NOT NULL DEFAULT 'M-Pesa'
+                channel TEXT NOT NULL DEFAULT 'M-Pesa',
+                linked_txn_id INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_bills_due ON bills(due_date);
 
@@ -75,12 +112,14 @@ impl VaultStorage {
                 number TEXT NOT NULL,
                 customer TEXT NOT NULL,
                 subtotal_cents INTEGER NOT NULL,
+                labour_cents INTEGER NOT NULL DEFAULT 0,
                 discount_cents INTEGER NOT NULL DEFAULT 0,
                 vat_rate_pct REAL NOT NULL DEFAULT 0.0,
                 total_cents INTEGER NOT NULL,
                 paid_cents INTEGER NOT NULL DEFAULT 0,
                 issue_date TEXT NOT NULL,
-                due_date TEXT NOT NULL DEFAULT ''
+                due_date TEXT NOT NULL DEFAULT '',
+                notes TEXT NOT NULL DEFAULT ''
             );
             CREATE INDEX IF NOT EXISTS idx_inv_issue ON invoices(issue_date);
 
@@ -98,6 +137,9 @@ impl VaultStorage {
                 amount_cents INTEGER NOT NULL,
                 note TEXT NOT NULL,
                 date_iso TEXT NOT NULL,
+                channel TEXT NOT NULL DEFAULT 'M-Pesa',
+                is_external INTEGER NOT NULL DEFAULT 0,
+                linked_txn_id INTEGER,
                 FOREIGN KEY(goal_id) REFERENCES savings_goals(id) ON DELETE CASCADE
             );
             CREATE INDEX IF NOT EXISTS idx_slogs_date ON savings_logs(date_iso);
@@ -107,11 +149,39 @@ impl VaultStorage {
                 channel TEXT NOT NULL,
                 fee_cents INTEGER NOT NULL,
                 note TEXT NOT NULL,
-                date_iso TEXT NOT NULL
+                date_iso TEXT NOT NULL,
+                linked_txn_id INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_fees_date ON network_fees(date_iso);
             "#,
         )?;
+
+        // Backward-compatible migrations for existing v10.1/v10.2 Windows databases
+        self.add_column_if_missing("transactions", "flow_kind", "TEXT NOT NULL DEFAULT 'normal'");
+        self.add_column_if_missing("transactions", "reference", "TEXT NOT NULL DEFAULT ''");
+        self.add_column_if_missing("transactions", "linked_id", "INTEGER");
+        self.add_column_if_missing("transactions", "source", "TEXT NOT NULL DEFAULT 'manual'");
+        self.add_column_if_missing("bills", "linked_txn_id", "INTEGER");
+        self.add_column_if_missing("invoices", "labour_cents", "INTEGER NOT NULL DEFAULT 0");
+        self.add_column_if_missing("invoices", "notes", "TEXT NOT NULL DEFAULT ''");
+        self.add_column_if_missing("savings_logs", "channel", "TEXT NOT NULL DEFAULT 'M-Pesa'");
+        self.add_column_if_missing("savings_logs", "is_external", "INTEGER NOT NULL DEFAULT 0");
+        self.add_column_if_missing("savings_logs", "linked_txn_id", "INTEGER");
+        self.add_column_if_missing("network_fees", "linked_txn_id", "INTEGER");
+
+        // Seed default categories once when empty
+        let cat_count: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM categories", [], |r| r.get(0))
+            .unwrap_or(0);
+        if cat_count == 0 {
+            for (name, is_income, hex) in default_categories() {
+                let _ = self.conn.execute(
+                    "INSERT INTO categories(name, is_income, color_hex) VALUES (?1, ?2, ?3)",
+                    params![name, if is_income { 1 } else { 0 }, hex],
+                );
+            }
+        }
         Ok(())
     }
 
@@ -148,9 +218,43 @@ impl VaultStorage {
         self.get_pref("currency").unwrap_or_else(|| "TZS".to_string())
     }
 
+    pub fn load_profile(&self) -> BusinessProfile {
+        BusinessProfile {
+            business_name: self.get_pref("business_name").unwrap_or_default(),
+            owner_name: self.get_pref("owner_name").unwrap_or_default(),
+            tagline: self.get_pref("tagline").unwrap_or_default(),
+            phone: self.get_pref("phone").unwrap_or_default(),
+            email: self.get_pref("email").unwrap_or_default(),
+            address: self.get_pref("address").unwrap_or_default(),
+            invoice_prefix: self
+                .get_pref("invoice_prefix")
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "MD".to_string()),
+        }
+    }
+
+    pub fn save_profile(&self, p: &BusinessProfile) -> SqlResult<()> {
+        self.set_pref("business_name", p.business_name.trim())?;
+        self.set_pref("owner_name", p.owner_name.trim())?;
+        self.set_pref("tagline", p.tagline.trim())?;
+        self.set_pref("phone", p.phone.trim())?;
+        self.set_pref("email", p.email.trim())?;
+        self.set_pref("address", p.address.trim())?;
+        let prefix = if p.invoice_prefix.trim().is_empty() {
+            "MD"
+        } else {
+            p.invoice_prefix.trim()
+        };
+        self.set_pref("invoice_prefix", prefix)?;
+        Ok(())
+    }
+
+    // --- Transactions (Single Source of Truth for Ledger & Wallet) ---
+
     pub fn list_transactions(&self) -> SqlResult<Vec<TxnRecord>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, is_income, amount_cents, category, party, channel, note, date_iso, is_household
+            "SELECT id, is_income, amount_cents, category, party, channel, note, date_iso,
+                    is_household, flow_kind, reference, linked_id, source
              FROM transactions ORDER BY date_iso DESC, id DESC",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -164,6 +268,10 @@ impl VaultStorage {
                 note: r.get(6)?,
                 date_iso: r.get(7)?,
                 is_household: r.get::<_, i64>(8)? != 0,
+                flow_kind: r.get::<_, String>(9).unwrap_or_else(|_| "normal".into()),
+                reference: r.get::<_, String>(10).unwrap_or_default(),
+                linked_id: r.get(11)?,
+                source: r.get::<_, String>(12).unwrap_or_else(|_| "manual".into()),
             })
         })?;
         rows.collect()
@@ -171,8 +279,9 @@ impl VaultStorage {
 
     pub fn add_transaction(&self, txn: &TxnRecord) -> SqlResult<i64> {
         self.conn.execute(
-            "INSERT INTO transactions(is_income, amount_cents, category, party, channel, note, date_iso, is_household)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO transactions(is_income, amount_cents, category, party, channel, note,
+                                      date_iso, is_household, flow_kind, reference, linked_id, source)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 if txn.is_income { 1 } else { 0 },
                 txn.amount_cents.max(0),
@@ -181,21 +290,324 @@ impl VaultStorage {
                 txn.channel,
                 txn.note,
                 txn.date_iso,
-                if txn.is_household { 1 } else { 0 }
+                if txn.is_household { 1 } else { 0 },
+                txn.flow_kind,
+                txn.reference,
+                txn.linked_id,
+                txn.source
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
     }
 
     pub fn delete_transaction(&self, id: i64) -> SqlResult<()> {
+        let linked: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT linked_id FROM transactions WHERE id = ?1 AND flow_kind = 'transfer'",
+                params![id],
+                |r| r.get(0),
+            )
+            .ok()
+            .flatten();
         self.conn
             .execute("DELETE FROM transactions WHERE id = ?1", params![id])?;
+        if let Some(pair_id) = linked {
+            let _ = self.conn.execute(
+                "DELETE FROM transactions WHERE id = ?1 AND flow_kind = 'transfer'",
+                params![pair_id],
+            );
+        }
         Ok(())
     }
 
+    /// Creates a paired 2-leg internal transfer so Ledger operating income/expense is never inflated.
+    pub fn record_wallet_transfer(
+        &self,
+        from_channel: &str,
+        to_channel: &str,
+        amount_cents: i64,
+        fee_cents: i64,
+        note: &str,
+        date_iso: &str,
+    ) -> SqlResult<()> {
+        if amount_cents <= 0 || from_channel.eq_ignore_ascii_case(to_channel) {
+            return Ok(());
+        }
+        let desc = if note.trim().is_empty() {
+            format!("{from_channel} -> {to_channel}")
+        } else {
+            note.trim().to_string()
+        };
+        let cat = if from_channel.eq_ignore_ascii_case(DEPENDS_CHANNEL)
+            || to_channel.eq_ignore_ascii_case(DEPENDS_CHANNEL)
+        {
+            "Depends"
+        } else {
+            "Uhamisho wa Wallet"
+        };
+        let out_id = self.add_transaction(&TxnRecord {
+            id: 0,
+            is_income: false,
+            amount_cents,
+            category: cat.into(),
+            party: to_channel.into(),
+            channel: from_channel.into(),
+            note: desc.clone(),
+            date_iso: date_iso.into(),
+            is_household: false,
+            flow_kind: "transfer".into(),
+            reference: "TRF".into(),
+            linked_id: None,
+            source: "wallet_transfer".into(),
+        })?;
+        let in_id = self.add_transaction(&TxnRecord {
+            id: 0,
+            is_income: true,
+            amount_cents,
+            category: cat.into(),
+            party: from_channel.into(),
+            channel: to_channel.into(),
+            note: desc,
+            date_iso: date_iso.into(),
+            is_household: false,
+            flow_kind: "transfer".into(),
+            reference: "TRF".into(),
+            linked_id: Some(out_id),
+            source: "wallet_transfer".into(),
+        })?;
+        self.conn.execute(
+            "UPDATE transactions SET linked_id = ?1 WHERE id = ?2",
+            params![in_id, out_id],
+        )?;
+        if fee_cents > 0 && !from_channel.eq_ignore_ascii_case(DEPENDS_CHANNEL) {
+            let _ = self.add_network_fee_with_ledger(
+                from_channel,
+                fee_cents,
+                &format!("Ada: {from_channel} -> {to_channel}"),
+                date_iso,
+            );
+        }
+        Ok(())
+    }
+
+    /// Calibrates a Wallet account balance for the given date's month by writing a BALANCE_SYNC entry to Ledger.
+    pub fn reconcile_channel_balance(
+        &self,
+        channel: &str,
+        actual_cents: i64,
+        note: &str,
+        date_iso: &str,
+    ) -> SqlResult<i64> {
+        let target_date = SimpleDate::parse_iso(date_iso).unwrap_or(SimpleDate {
+            year: Local::now().format("%Y").to_string().parse().unwrap_or(2026),
+            month: Local::now().format("%m").to_string().parse().unwrap_or(1),
+            day: Local::now().format("%d").to_string().parse().unwrap_or(1),
+        });
+        let all = self.list_transactions()?;
+        let rich: Vec<RichLedgerTxn> = all
+            .iter()
+            .map(|t| RichLedgerTxn {
+                is_income: t.is_income,
+                amount: t.money(),
+                channel: t.channel.clone(),
+                date_iso: t.date_iso.clone(),
+                flow_kind: t.parsed_flow_kind(),
+                is_household: t.is_household,
+            })
+            .collect();
+        let snap = compute_full_wallet_snapshot(
+            &rich,
+            &[],
+            PeriodFilter::LastMonth,
+            Some(&format!("{:04}-{:02}", target_date.year, target_date.month)),
+            target_date,
+        );
+        let current = snap
+            .channel_balances
+            .get(channel)
+            .map(|m| m.cents() as i64)
+            .unwrap_or(0);
+        let delta = actual_cents - current;
+        if delta == 0 {
+            return Ok(0);
+        }
+        let is_income = delta > 0;
+        let desc = if note.trim().is_empty() {
+            format!("Salio Halisi ({channel})")
+        } else {
+            note.trim().to_string()
+        };
+        self.add_transaction(&TxnRecord {
+            id: 0,
+            is_income,
+            amount_cents: delta.abs(),
+            category: "Marekebisho ya Salio".into(),
+            party: channel.into(),
+            channel: channel.into(),
+            note: desc,
+            date_iso: date_iso.into(),
+            is_household: false,
+            flow_kind: "balance_sync".into(),
+            reference: "BAL-SYNC".into(),
+            linked_id: None,
+            source: "wallet".into(),
+        })?;
+        Ok(delta)
+    }
+
+    // --- Pending Transactions (with auto-sync to Ledger) ---
+
+    pub fn list_pending(&self) -> SqlResult<Vec<PendingRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, is_income, amount_cents, paid_cents, category, party, phone, location,
+                    expected_date, note, channel, linked_txn_id
+             FROM pending_transactions ORDER BY expected_date ASC, id DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(PendingRecord {
+                id: r.get(0)?,
+                is_income: r.get::<_, i64>(1)? != 0,
+                amount_cents: r.get(2)?,
+                paid_cents: r.get(3)?,
+                category: r.get(4)?,
+                party: r.get(5)?,
+                phone: r.get(6)?,
+                location: r.get(7)?,
+                expected_date: r.get(8)?,
+                note: r.get(9)?,
+                channel: r.get(10)?,
+                linked_txn_id: r.get(11)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn add_pending(&self, p: &PendingRecord) -> SqlResult<i64> {
+        self.conn.execute(
+            "INSERT INTO pending_transactions(is_income, amount_cents, paid_cents, category, party,
+                                              phone, location, expected_date, note, channel, linked_txn_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, NULL)",
+            params![
+                if p.is_income { 1 } else { 0 },
+                p.amount_cents.max(0),
+                p.paid_cents.clamp(0, p.amount_cents.max(0)),
+                p.category,
+                p.party,
+                p.phone,
+                p.location,
+                p.expected_date,
+                p.note,
+                p.channel
+            ],
+        )?;
+        let id = self.conn.last_insert_rowid();
+        if p.paid_cents > 0 {
+            let _ = self.record_pending_payment(id, 0, &p.expected_date);
+        }
+        Ok(id)
+    }
+
+    pub fn record_pending_payment(&self, id: i64, add_cents: i64, date_iso: &str) -> SqlResult<()> {
+        let p = self.conn.query_row(
+            "SELECT is_income, amount_cents, paid_cents, category, party, note, channel, linked_txn_id
+             FROM pending_transactions WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)? != 0,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, String>(6)?,
+                    r.get::<_, Option<i64>>(7)?,
+                ))
+            },
+        )?;
+        let new_paid = (p.2 + add_cents.max(0)).clamp(0, p.1.max(0));
+        let linked_id = if new_paid > 0 {
+            if let Some(existing) = p.7 {
+                self.conn.execute(
+                    "UPDATE transactions SET amount_cents = ?1, date_iso = ?2 WHERE id = ?3",
+                    params![new_paid, date_iso, existing],
+                )?;
+                Some(existing)
+            } else {
+                let tid = self.add_transaction(&TxnRecord {
+                    id: 0,
+                    is_income: p.0,
+                    amount_cents: new_paid,
+                    category: p.3,
+                    party: p.4,
+                    channel: p.6,
+                    note: if p.5.is_empty() {
+                        "Pending".into()
+                    } else {
+                        p.5
+                    },
+                    date_iso: date_iso.into(),
+                    is_household: false,
+                    flow_kind: "normal".into(),
+                    reference: format!("PND-{id}"),
+                    linked_id: Some(id),
+                    source: "pending".into(),
+                })?;
+                Some(tid)
+            }
+        } else {
+            p.7
+        };
+        self.conn.execute(
+            "UPDATE pending_transactions SET paid_cents = ?1, linked_txn_id = ?2 WHERE id = ?3",
+            params![new_paid, linked_id, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_pending(&self, id: i64) -> SqlResult<()> {
+        self.conn
+            .execute("DELETE FROM pending_transactions WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    // --- Categories ---
+
+    pub fn list_categories(&self) -> SqlResult<Vec<CategoryRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, name, is_income, color_hex FROM categories ORDER BY is_income DESC, name ASC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(CategoryRecord {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                is_income: r.get::<_, i64>(2)? != 0,
+                color_hex: r.get(3)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn add_category(&self, name: &str, is_income: bool, color_hex: &str) -> SqlResult<i64> {
+        self.conn.execute(
+            "INSERT INTO categories(name, is_income, color_hex) VALUES (?1, ?2, ?3)",
+            params![name.trim(), if is_income { 1 } else { 0 }, color_hex],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn delete_category(&self, id: i64) -> SqlResult<()> {
+        self.conn
+            .execute("DELETE FROM categories WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    // --- Bills (auto-synced to Ledger when marked paid) ---
+
     pub fn list_bills(&self) -> SqlResult<Vec<BillRecord>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, payee, category, amount_cents, due_date, paid, paid_date, is_household, channel
+            "SELECT id, payee, category, amount_cents, due_date, paid, paid_date, is_household, channel, linked_txn_id
              FROM bills ORDER BY paid ASC, due_date ASC, id DESC",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -209,6 +621,7 @@ impl VaultStorage {
                 paid_date: r.get(6)?,
                 is_household: r.get::<_, i64>(7)? != 0,
                 channel: r.get(8)?,
+                linked_txn_id: r.get(9)?,
             })
         })?;
         rows.collect()
@@ -216,8 +629,8 @@ impl VaultStorage {
 
     pub fn add_bill(&self, bill: &BillRecord) -> SqlResult<i64> {
         self.conn.execute(
-            "INSERT INTO bills(payee, category, amount_cents, due_date, paid, paid_date, is_household, channel)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO bills(payee, category, amount_cents, due_date, paid, paid_date, is_household, channel, linked_txn_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL)",
             params![
                 bill.payee,
                 bill.category,
@@ -233,22 +646,86 @@ impl VaultStorage {
     }
 
     pub fn toggle_bill_paid(&self, id: i64, paid: bool, paid_date: &str) -> SqlResult<()> {
+        let b = self.conn.query_row(
+            "SELECT payee, category, amount_cents, is_household, channel, linked_txn_id
+             FROM bills WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)? != 0,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, Option<i64>>(5)?,
+                ))
+            },
+        )?;
+        let linked = if paid {
+            if let Some(tid) = b.5 {
+                Some(tid)
+            } else {
+                let tid = self.add_transaction(&TxnRecord {
+                    id: 0,
+                    is_income: false,
+                    amount_cents: b.2,
+                    category: if b.3 {
+                        "Bili ya Nyumbani".into()
+                    } else if b.1.trim().is_empty() {
+                        "Bili".into()
+                    } else {
+                        b.1
+                    },
+                    party: b.0.clone(),
+                    channel: b.4,
+                    note: format!("Bili: {}", b.0),
+                    date_iso: paid_date.into(),
+                    is_household: b.3,
+                    flow_kind: "normal".into(),
+                    reference: format!("BILL-{id}"),
+                    linked_id: Some(id),
+                    source: "bill".into(),
+                })?;
+                Some(tid)
+            }
+        } else {
+            if let Some(tid) = b.5 {
+                let _ = self
+                    .conn
+                    .execute("DELETE FROM transactions WHERE id = ?1", params![tid]);
+            }
+            None
+        };
         self.conn.execute(
-            "UPDATE bills SET paid = ?1, paid_date = ?2 WHERE id = ?3",
-            params![if paid { 1 } else { 0 }, paid_date, id],
+            "UPDATE bills SET paid = ?1, paid_date = ?2, linked_txn_id = ?3 WHERE id = ?4",
+            params![if paid { 1 } else { 0 }, paid_date, linked, id],
         )?;
         Ok(())
     }
 
     pub fn delete_bill(&self, id: i64) -> SqlResult<()> {
-        self.conn
-            .execute("DELETE FROM bills WHERE id = ?1", params![id])?;
+        let linked: Option<i64> = self
+            .conn
+            .query_row("SELECT linked_txn_id FROM bills WHERE id = ?1", params![id], |r| {
+                r.get(0)
+            })
+            .ok()
+            .flatten();
+        self.conn.execute("DELETE FROM bills WHERE id = ?1", params![id])?;
+        if let Some(tid) = linked {
+            let _ = self
+                .conn
+                .execute("DELETE FROM transactions WHERE id = ?1", params![tid]);
+        }
         Ok(())
     }
 
+    // --- Invoices (partial payment & auto-sync to Ledger) ---
+
     pub fn list_invoices(&self) -> SqlResult<Vec<InvoiceRecord>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, number, customer, subtotal_cents, discount_cents, vat_rate_pct, total_cents, paid_cents, issue_date, due_date
+            "SELECT id, number, customer, subtotal_cents, labour_cents, discount_cents, vat_rate_pct,
+                    total_cents, paid_cents, issue_date, due_date, notes
              FROM invoices ORDER BY issue_date DESC, id DESC",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -257,41 +734,103 @@ impl VaultStorage {
                 number: r.get(1)?,
                 customer: r.get(2)?,
                 subtotal_cents: r.get(3)?,
-                discount_cents: r.get(4)?,
-                vat_rate_pct: r.get(5)?,
-                total_cents: r.get(6)?,
-                paid_cents: r.get(7)?,
-                issue_date: r.get(8)?,
-                due_date: r.get(9)?,
+                labour_cents: r.get(4)?,
+                discount_cents: r.get(5)?,
+                vat_rate_pct: r.get(6)?,
+                total_cents: r.get(7)?,
+                paid_cents: r.get(8)?,
+                issue_date: r.get(9)?,
+                due_date: r.get(10)?,
+                notes: r.get(11)?,
             })
         })?;
         rows.collect()
     }
 
-    pub fn add_invoice(&self, inv: &InvoiceRecord) -> SqlResult<i64> {
+    pub fn add_invoice(&self, inv: &InvoiceRecord, channel: &str) -> SqlResult<i64> {
         self.conn.execute(
-            "INSERT INTO invoices(number, customer, subtotal_cents, discount_cents, vat_rate_pct, total_cents, paid_cents, issue_date, due_date)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO invoices(number, customer, subtotal_cents, labour_cents, discount_cents,
+                                  vat_rate_pct, total_cents, paid_cents, issue_date, due_date, notes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 inv.number,
                 inv.customer,
                 inv.subtotal_cents.max(0),
+                inv.labour_cents.max(0),
                 inv.discount_cents.max(0),
                 inv.vat_rate_pct.clamp(0.0, 100.0),
                 inv.total_cents.max(0),
                 inv.paid_cents.clamp(0, inv.total_cents.max(0)),
                 inv.issue_date,
-                inv.due_date
+                inv.due_date,
+                inv.notes
             ],
         )?;
-        Ok(self.conn.last_insert_rowid())
+        let id = self.conn.last_insert_rowid();
+        if inv.paid_cents > 0 {
+            let _ = self.add_transaction(&TxnRecord {
+                id: 0,
+                is_income: true,
+                amount_cents: inv.paid_cents.clamp(0, inv.total_cents.max(0)),
+                category: "Malipo ya ankara".into(),
+                party: inv.customer.clone(),
+                channel: channel.into(),
+                note: format!("Ankara {}", inv.number),
+                date_iso: inv.issue_date.clone(),
+                is_household: false,
+                flow_kind: "normal".into(),
+                reference: inv.number.clone(),
+                linked_id: Some(id),
+                source: "invoice".into(),
+            });
+        }
+        Ok(id)
     }
 
-    pub fn mark_invoice_paid(&self, id: i64, total_cents: i64) -> SqlResult<()> {
+    pub fn record_invoice_payment(
+        &self,
+        id: i64,
+        add_cents: i64,
+        channel: &str,
+        date_iso: &str,
+    ) -> SqlResult<()> {
+        let inv = self.conn.query_row(
+            "SELECT number, customer, total_cents, paid_cents FROM invoices WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            },
+        )?;
+        let max_add = (inv.2 - inv.3).max(0);
+        let applied = add_cents.clamp(0, max_add);
+        if applied <= 0 {
+            return Ok(());
+        }
+        let new_paid = inv.3 + applied;
         self.conn.execute(
             "UPDATE invoices SET paid_cents = ?1 WHERE id = ?2",
-            params![total_cents.max(0), id],
+            params![new_paid, id],
         )?;
+        let _ = self.add_transaction(&TxnRecord {
+            id: 0,
+            is_income: true,
+            amount_cents: applied,
+            category: "Malipo ya ankara".into(),
+            party: inv.1,
+            channel: channel.into(),
+            note: format!("Ankara {}", inv.0),
+            date_iso: date_iso.into(),
+            is_household: false,
+            flow_kind: "normal".into(),
+            reference: inv.0,
+            linked_id: Some(id),
+            source: "invoice".into(),
+        });
         Ok(())
     }
 
@@ -300,6 +839,8 @@ impl VaultStorage {
             .execute("DELETE FROM invoices WHERE id = ?1", params![id])?;
         Ok(())
     }
+
+    // --- Savings Goals & Logs (auto-synced to Ledger unless External) ---
 
     pub fn list_savings_goals(&self) -> SqlResult<Vec<SavingsGoal>> {
         let mut stmt = self.conn.prepare(
@@ -332,7 +873,7 @@ impl VaultStorage {
 
     pub fn list_savings_logs(&self) -> SqlResult<Vec<SavingsLogRecord>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, goal_id, is_deposit, amount_cents, note, date_iso
+            "SELECT id, goal_id, is_deposit, amount_cents, note, date_iso, channel, is_external, linked_txn_id
              FROM savings_logs ORDER BY date_iso DESC, id DESC",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -343,29 +884,89 @@ impl VaultStorage {
                 amount_cents: r.get(3)?,
                 note: r.get(4)?,
                 date_iso: r.get(5)?,
+                channel: r.get(6)?,
+                is_external: r.get::<_, i64>(7)? != 0,
+                linked_txn_id: r.get(8)?,
             })
         })?;
         rows.collect()
     }
 
-    pub fn add_savings_log(&self, log: &SavingsLogRecord) -> SqlResult<i64> {
+    pub fn add_savings_log(&self, log: &SavingsLogRecord, goal_title: &str) -> SqlResult<i64> {
+        let linked = if !log.is_external && log.amount_cents > 0 {
+            let tid = self.add_transaction(&TxnRecord {
+                id: 0,
+                is_income: !log.is_deposit,
+                amount_cents: log.amount_cents,
+                category: "Akiba".into(),
+                party: goal_title.into(),
+                channel: log.channel.clone(),
+                note: if log.note.trim().is_empty() {
+                    if log.is_deposit {
+                        format!("Weka Akiba: {goal_title}")
+                    } else {
+                        format!("Toa Akiba: {goal_title}")
+                    }
+                } else {
+                    log.note.trim().to_string()
+                },
+                date_iso: log.date_iso.clone(),
+                is_household: false,
+                flow_kind: if log.is_deposit {
+                    "savings_deposit".into()
+                } else {
+                    "savings_withdraw".into()
+                },
+                reference: "SAV".into(),
+                linked_id: Some(log.goal_id),
+                source: "savings".into(),
+            })?;
+            Some(tid)
+        } else {
+            None
+        };
         self.conn.execute(
-            "INSERT INTO savings_logs(goal_id, is_deposit, amount_cents, note, date_iso)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO savings_logs(goal_id, is_deposit, amount_cents, note, date_iso, channel, is_external, linked_txn_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 log.goal_id,
                 if log.is_deposit { 1 } else { 0 },
                 log.amount_cents.max(0),
                 log.note,
-                log.date_iso
+                log.date_iso,
+                log.channel,
+                if log.is_external { 1 } else { 0 },
+                linked
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
     }
 
+    pub fn delete_savings_log(&self, id: i64) -> SqlResult<()> {
+        let linked: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT linked_txn_id FROM savings_logs WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .ok()
+            .flatten();
+        self.conn
+            .execute("DELETE FROM savings_logs WHERE id = ?1", params![id])?;
+        if let Some(tid) = linked {
+            let _ = self
+                .conn
+                .execute("DELETE FROM transactions WHERE id = ?1", params![tid]);
+        }
+        Ok(())
+    }
+
+    // --- Network Fees (auto-synced to Ledger) ---
+
     pub fn list_network_fees(&self) -> SqlResult<Vec<NetworkFeeRecord>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, channel, fee_cents, note, date_iso
+            "SELECT id, channel, fee_cents, note, date_iso, linked_txn_id
              FROM network_fees ORDER BY date_iso DESC, id DESC",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -375,32 +976,77 @@ impl VaultStorage {
                 fee_cents: r.get(2)?,
                 note: r.get(3)?,
                 date_iso: r.get(4)?,
+                linked_txn_id: r.get(5)?,
             })
         })?;
         rows.collect()
     }
 
-    pub fn add_network_fee(&self, fee: &NetworkFeeRecord) -> SqlResult<i64> {
+    pub fn add_network_fee_with_ledger(
+        &self,
+        channel: &str,
+        fee_cents: i64,
+        note: &str,
+        date_iso: &str,
+    ) -> SqlResult<i64> {
+        let tid = self.add_transaction(&TxnRecord {
+            id: 0,
+            is_income: false,
+            amount_cents: fee_cents.max(0),
+            category: "Makato ya mtandao".into(),
+            party: channel.into(),
+            channel: channel.into(),
+            note: if note.trim().is_empty() {
+                format!("Ada: {channel}")
+            } else {
+                note.trim().to_string()
+            },
+            date_iso: date_iso.into(),
+            is_household: false,
+            flow_kind: "network_fee".into(),
+            reference: "FEE".into(),
+            linked_id: None,
+            source: "network_fee".into(),
+        })?;
         self.conn.execute(
-            "INSERT INTO network_fees(channel, fee_cents, note, date_iso)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![fee.channel, fee.fee_cents.max(0), fee.note, fee.date_iso],
+            "INSERT INTO network_fees(channel, fee_cents, note, date_iso, linked_txn_id)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![channel, fee_cents.max(0), note.trim(), date_iso, tid],
         )?;
         Ok(self.conn.last_insert_rowid())
     }
 
     pub fn delete_network_fee(&self, id: i64) -> SqlResult<()> {
+        let linked: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT linked_txn_id FROM network_fees WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .ok()
+            .flatten();
         self.conn
             .execute("DELETE FROM network_fees WHERE id = ?1", params![id])?;
+        if let Some(tid) = linked {
+            let _ = self
+                .conn
+                .execute("DELETE FROM transactions WHERE id = ?1", params![tid]);
+        }
         Ok(())
     }
+
+    // --- Backup, Restore & Reports ---
 
     pub fn export_backup_json(&self, currency: &str) -> Result<String, String> {
         let bundle = BackupBundle {
             version: env!("CARGO_PKG_VERSION").to_string(),
             exported_at: Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
             currency: currency.to_string(),
+            business_profile: self.load_profile(),
             transactions: self.list_transactions().map_err(|e| e.to_string())?,
+            pending_transactions: self.list_pending().map_err(|e| e.to_string())?,
+            categories: self.list_categories().map_err(|e| e.to_string())?,
             bills: self.list_bills().map_err(|e| e.to_string())?,
             invoices: self.list_invoices().map_err(|e| e.to_string())?,
             savings_goals: self.list_savings_goals().map_err(|e| e.to_string())?,
@@ -419,14 +1065,27 @@ impl VaultStorage {
              DELETE FROM network_fees;
              DELETE FROM invoices;
              DELETE FROM bills;
+             DELETE FROM pending_transactions;
              DELETE FROM transactions;",
         )
         .map_err(|e| e.to_string())?;
 
+        if !bundle.categories.is_empty() {
+            tx.execute("DELETE FROM categories", []).map_err(|e| e.to_string())?;
+            for c in &bundle.categories {
+                tx.execute(
+                    "INSERT INTO categories(id, name, is_income, color_hex) VALUES (?1, ?2, ?3, ?4)",
+                    params![c.id, c.name, if c.is_income { 1 } else { 0 }, c.color_hex],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
+
         for t in &bundle.transactions {
             tx.execute(
-                "INSERT INTO transactions(id, is_income, amount_cents, category, party, channel, note, date_iso, is_household)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                "INSERT INTO transactions(id, is_income, amount_cents, category, party, channel, note,
+                                          date_iso, is_household, flow_kind, reference, linked_id, source)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                 params![
                     t.id,
                     if t.is_income { 1 } else { 0 },
@@ -436,15 +1095,41 @@ impl VaultStorage {
                     t.channel,
                     t.note,
                     t.date_iso,
-                    if t.is_household { 1 } else { 0 }
+                    if t.is_household { 1 } else { 0 },
+                    t.flow_kind,
+                    t.reference,
+                    t.linked_id,
+                    t.source
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        for p in &bundle.pending_transactions {
+            tx.execute(
+                "INSERT INTO pending_transactions(id, is_income, amount_cents, paid_cents, category, party,
+                                                  phone, location, expected_date, note, channel, linked_txn_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                params![
+                    p.id,
+                    if p.is_income { 1 } else { 0 },
+                    p.amount_cents.max(0),
+                    p.paid_cents.max(0),
+                    p.category,
+                    p.party,
+                    p.phone,
+                    p.location,
+                    p.expected_date,
+                    p.note,
+                    p.channel,
+                    p.linked_txn_id
                 ],
             )
             .map_err(|e| e.to_string())?;
         }
         for b in &bundle.bills {
             tx.execute(
-                "INSERT INTO bills(id, payee, category, amount_cents, due_date, paid, paid_date, is_household, channel)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                "INSERT INTO bills(id, payee, category, amount_cents, due_date, paid, paid_date, is_household, channel, linked_txn_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     b.id,
                     b.payee,
@@ -454,26 +1139,30 @@ impl VaultStorage {
                     if b.paid { 1 } else { 0 },
                     b.paid_date,
                     if b.is_household { 1 } else { 0 },
-                    b.channel
+                    b.channel,
+                    b.linked_txn_id
                 ],
             )
             .map_err(|e| e.to_string())?;
         }
         for inv in &bundle.invoices {
             tx.execute(
-                "INSERT INTO invoices(id, number, customer, subtotal_cents, discount_cents, vat_rate_pct, total_cents, paid_cents, issue_date, due_date)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO invoices(id, number, customer, subtotal_cents, labour_cents, discount_cents,
+                                      vat_rate_pct, total_cents, paid_cents, issue_date, due_date, notes)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     inv.id,
                     inv.number,
                     inv.customer,
                     inv.subtotal_cents.max(0),
+                    inv.labour_cents.max(0),
                     inv.discount_cents.max(0),
                     inv.vat_rate_pct,
                     inv.total_cents.max(0),
                     inv.paid_cents.max(0),
                     inv.issue_date,
-                    inv.due_date
+                    inv.due_date,
+                    inv.notes
                 ],
             )
             .map_err(|e| e.to_string())?;
@@ -487,54 +1176,132 @@ impl VaultStorage {
         }
         for l in &bundle.savings_logs {
             tx.execute(
-                "INSERT INTO savings_logs(id, goal_id, is_deposit, amount_cents, note, date_iso)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO savings_logs(id, goal_id, is_deposit, amount_cents, note, date_iso, channel, is_external, linked_txn_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     l.id,
                     l.goal_id,
                     if l.is_deposit { 1 } else { 0 },
                     l.amount_cents.max(0),
                     l.note,
-                    l.date_iso
+                    l.date_iso,
+                    l.channel,
+                    if l.is_external { 1 } else { 0 },
+                    l.linked_txn_id
                 ],
             )
             .map_err(|e| e.to_string())?;
         }
         for f in &bundle.network_fees {
             tx.execute(
-                "INSERT INTO network_fees(id, channel, fee_cents, note, date_iso)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![f.id, f.channel, f.fee_cents.max(0), f.note, f.date_iso],
+                "INSERT INTO network_fees(id, channel, fee_cents, note, date_iso, linked_txn_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    f.id,
+                    f.channel,
+                    f.fee_cents.max(0),
+                    f.note,
+                    f.date_iso,
+                    f.linked_txn_id
+                ],
             )
             .map_err(|e| e.to_string())?;
         }
         tx.commit().map_err(|e| e.to_string())?;
-        self.set_pref("currency", &bundle.currency).map_err(|e| e.to_string())?;
+        self.set_pref("currency", &bundle.currency)
+            .map_err(|e| e.to_string())?;
+        let _ = self.save_profile(&bundle.business_profile);
         Ok(())
     }
 
-    pub fn export_transactions_csv(
-        txns: &[TxnRecord],
-        currency: &str,
-    ) -> String {
-        let mut out = String::from("Date,Type,Channel,Category,Party,Household,Amount,Currency,Note\n");
+    pub fn export_transactions_csv(txns: &[TxnRecord], currency: &str) -> String {
+        let mut out =
+            String::from("Date,Flow,Type,Channel,Category,Party,Household,Reference,Amount,Currency,Note\n");
         for t in txns {
             let kind = if t.is_income { "Income" } else { "Expense" };
             let major = (t.amount_cents as f64) / 100.0;
             out.push_str(&format!(
-                "{},{},{},{},{},{},{:.2},{},{}\n",
+                "{},{},{},{},{},{},{},{},{:.2},{},{}\n",
                 csv_escape(&t.date_iso),
+                csv_escape(&t.flow_kind),
                 kind,
                 csv_escape(&t.channel),
                 csv_escape(&t.category),
                 csv_escape(&t.party),
                 if t.is_household { "Yes" } else { "No" },
+                csv_escape(&t.reference),
                 major,
                 csv_escape(currency),
                 csv_escape(&t.note)
             ));
         }
         out
+    }
+
+    pub fn export_category_analytics_csv(
+        rows: &[(String, bool, i64, usize)],
+        currency: &str,
+    ) -> String {
+        let mut out = String::from("Category,Type,Entries,Total,Currency\n");
+        for (cat, is_inc, total_cents, count) in rows {
+            out.push_str(&format!(
+                "{},{},{},{:.2},{}\n",
+                csv_escape(cat),
+                if *is_inc { "Income" } else { "Expense" },
+                count,
+                (*total_cents as f64) / 100.0,
+                csv_escape(currency)
+            ));
+        }
+        out
+    }
+
+    pub fn export_invoice_html(
+        inv: &InvoiceRecord,
+        profile: &BusinessProfile,
+        currency: &str,
+    ) -> String {
+        let biz = if profile.business_name.trim().is_empty() {
+            "VaultLedger"
+        } else {
+            profile.business_name.trim()
+        };
+        let fmt = |c: i64| format!("{currency} {:.2}", (c as f64) / 100.0);
+        format!(
+            "<!doctype html><html><head><meta charset='utf-8'><title>{}</title>\
+            <style>body{{font-family:Segoe UI,sans-serif;max-width:720px;margin:40px auto;color:#111}}\
+            table{{width:100%;border-collapse:collapse;margin-top:20px}}td,th{{border-bottom:1px solid #ddd;padding:10px;text-align:left}}\
+            .r{{text-align:right}}.tot{{font-size:20px;font-weight:700}}</style></head><body>\
+            <h1>{}</h1><p>{} · {} · {}</p><hr>\
+            <h2>Invoice {}</h2><p>Customer: <b>{}</b> | Issued: {} | Due: {}</p>\
+            <table><tr><th>Item</th><th class='r'>Amount</th></tr>\
+            <tr><td>Subtotal</td><td class='r'>{}</td></tr>\
+            <tr><td>Labour Charge</td><td class='r'>{}</td></tr>\
+            <tr><td>Discount</td><td class='r'>-{}</td></tr>\
+            <tr><td>VAT ({:.1}%)</td><td class='r'>{}</td></tr>\
+            <tr class='tot'><td>Total</td><td class='r'>{}</td></tr>\
+            <tr><td>Paid</td><td class='r'>{}</td></tr>\
+            <tr><td>Balance Due</td><td class='r'><b>{}</b></td></tr></table>\
+            <p style='margin-top:24px'>{}</p></body></html>",
+            html_escape(&inv.number),
+            html_escape(biz),
+            html_escape(&profile.phone),
+            html_escape(&profile.email),
+            html_escape(&profile.address),
+            html_escape(&inv.number),
+            html_escape(&inv.customer),
+            html_escape(&inv.issue_date),
+            html_escape(&inv.due_date),
+            fmt(inv.subtotal_cents),
+            fmt(inv.labour_cents),
+            fmt(inv.discount_cents),
+            inv.vat_rate_pct,
+            fmt(((inv.subtotal_cents + inv.labour_cents - inv.discount_cents).max(0) as f64 * (inv.vat_rate_pct / 100.0)).round() as i64),
+            fmt(inv.total_cents),
+            fmt(inv.paid_cents),
+            fmt(inv.balance_cents()),
+            html_escape(&inv.notes)
+        )
     }
 
     pub fn checkpoint_wal(&self) -> SqlResult<()> {
@@ -549,6 +1316,13 @@ fn csv_escape(s: &str) -> String {
     } else {
         clean
     }
+}
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 fn default_db_path() -> PathBuf {

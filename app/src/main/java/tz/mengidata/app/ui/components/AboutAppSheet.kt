@@ -234,6 +234,7 @@ fun AboutAppSheet(
                     }
 
                     val highlights = listOf(
+                        tr(language, "v10.3.0 · Animation za kipekee (Android & Windows) · Ledger mpya & fonti kali", "v10.3.0 · Signature animations (Android & Windows) · Upgraded Ledger & crisp fonts"),
                         tr(language, "v10.2.0 · Afya ya Biashara mpya · Maandishi mafupi · Windows x64", "v10.2.0 · New Business Health dial · Cleaner copy · Windows x64"),
                         tr(language, "v10.1.0 · Dark Mode: Jet Black 60% · Smoke Grey 30% · Jet Grey 10%", "v10.1.0 · Dark Mode: 60% Jet Black · 30% Smoke Grey · 10% Jet Grey"),
                         tr(language, "v10.0.0 · Kila mwezi unajitegemea · Room v10 · Utambuzi SMS", "v10.0.0 · Strict monthly isolation · Room v10 · Live SMS detection"),

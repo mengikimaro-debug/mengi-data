@@ -457,7 +457,7 @@ fun OneUiFloatingNavBar(
                 val targetSlot = if (activeIdx >= 0) activeIdx else 0
                 val indicatorOffset by animateDpAsState(
                     targetValue = (slotWidth + gap) * targetSlot,
-                    animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
+                    animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
                     label = "oneui_dock_sliding_pill"
                 )
                 val indicatorAlpha by animateFloatAsState(
@@ -495,12 +495,17 @@ fun OneUiFloatingNavBar(
                         )
                         val iconScale by animateFloatAsState(
                             targetValue = when {
-                                isPressed && animationsActive -> 0.90f
-                                tab.selected && animationsActive -> 1.08f
+                                isPressed && animationsActive -> 0.88f
+                                tab.selected && animationsActive -> 1.12f
                                 else -> 1f
                             },
-                            animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+                            animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
                             label = "oneui_dock_icon_scale"
+                        )
+                        val iconLiftPx by animateFloatAsState(
+                            targetValue = if (tab.selected && animationsActive) -3.5f else 0f,
+                            animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
+                            label = "oneui_dock_icon_lift"
                         )
 
                         Box(
@@ -535,6 +540,7 @@ fun OneUiFloatingNavBar(
                                         .graphicsLayer {
                                             scaleX = iconScale
                                             scaleY = iconScale
+                                            translationY = iconLiftPx
                                         }
                                 )
                                 Text(
@@ -1185,25 +1191,55 @@ fun ConfirmActionDialog(
  * Sculpted Executive Hero Backdrop (70% Smoke Grey + 30% Cherry Red architectural depth):
  * Soft ambient corner sheen, subtle brushed-metal top edge highlight, and precision geometric arcs.
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun HeroArchitecturalBackdrop(
     modifier: Modifier = Modifier,
     ringColor: Color = Color.White.copy(alpha = 0.055f),
     accentTint: Color = Color(0xFFD62249)
 ) {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val sheenProgress: Float
+    val ringBreath: Float
+    if (animationsActive) {
+        val infinite = rememberInfiniteTransition(label = "vault_hero_ambient")
+        val sp by infinite.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1.45f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 6800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "vault_hero_sheen"
+        )
+        val rb by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "vault_hero_breath"
+        )
+        sheenProgress = sp
+        ringBreath = rb
+    } else {
+        sheenProgress = -1f
+        ringBreath = 0f
+    }
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         if (!w.isFinite() || !h.isFinite() || w <= 2f || h <= 2f) return@Canvas
 
         // 1. Subtle brushed cool-smoke sheen in top-left for physical card dimension
-        val topLeftRadius = maxOf(w, h) * 0.72f
+        val topLeftRadius = maxOf(w, h) * (0.72f + ringBreath * 0.06f)
         drawRect(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.00f to Color.White.copy(alpha = 0.065f),
-                    0.55f to Color.White.copy(alpha = 0.015f),
+                    0.00f to Color.White.copy(alpha = 0.068f),
+                    0.55f to Color.White.copy(alpha = 0.016f),
                     1.00f to Color.Transparent
                 ),
                 center = Offset(w * 0.10f, h * 0.06f),
@@ -1212,11 +1248,11 @@ fun HeroArchitecturalBackdrop(
         )
 
         // 2. Sculpted 30% Cherry Red satin ambient sweep anchored in bottom-right corner
-        val cherryRadius = maxOf(w, h) * 0.78f
+        val cherryRadius = maxOf(w, h) * (0.78f + ringBreath * 0.08f)
         drawRect(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.00f to accentTint.copy(alpha = 0.26f),
+                    0.00f to accentTint.copy(alpha = 0.26f + ringBreath * 0.06f),
                     0.48f to accentTint.copy(alpha = 0.09f),
                     1.00f to Color.Transparent
                 ),
@@ -1225,9 +1261,9 @@ fun HeroArchitecturalBackdrop(
             )
         )
 
-        // 3. Precision architectural concentric rings in upper-right corner
+        // 3. Precision architectural concentric rings breathing gently in upper-right corner
         val topRight = Offset(w * 0.94f, h * 0.12f)
-        val baseRadius = minOf(w, h) * 0.44f
+        val baseRadius = minOf(w, h) * (0.44f + ringBreath * 0.035f)
         listOf(0.56f, 0.92f, 1.30f).forEachIndexed { idx, factor ->
             drawCircle(
                 color = ringColor.copy(alpha = ringColor.alpha * (1f - idx * 0.22f)),
@@ -1237,21 +1273,22 @@ fun HeroArchitecturalBackdrop(
             )
         }
 
-        // 4. Subtle diagonal architectural rib accentuating the 70/30 Smoke-Cherry composition
-        drawLine(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color.White.copy(alpha = 0.06f),
-                    Color.Transparent
-                ),
-                start = Offset(w * 0.56f, 0f),
-                end = Offset(w * 0.96f, h)
-            ),
-            start = Offset(w * 0.56f, 0f),
-            end = Offset(w * 0.96f, h),
-            strokeWidth = 1.dp.toPx()
-        )
+        // 4. Slow diagonal satin light sweep across the hero card
+        if (sheenProgress in -0.4f..1.5f) {
+            val sweepCenter = w * sheenProgress
+            val band = w * 0.28f
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.055f),
+                        Color.Transparent
+                    ),
+                    start = Offset(sweepCenter - band, 0f),
+                    end = Offset(sweepCenter + band, h)
+                )
+            )
+        }
 
         // 5. Crisp top-edge metallic specular hairline
         drawLine(

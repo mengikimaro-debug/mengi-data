@@ -299,20 +299,9 @@ fun WalletScreen(
                                     )
                                 }
 
-                                // Unified Inflow / Outflow Summary Row — 1:1 synced with Dashboard for active period!
-                                val isAllTimeView = selectedPeriod == PeriodFilter.ALL
-                                val heroInAmount = when {
-                                    activeChannelBal != null -> activeChannelBal.totalIn
-                                    isAllTimeView -> snapshot.realMoneyIn
-                                    else -> snapshot.periodOperatingIncome
-                                }
-                                val heroOutAmount = when {
-                                    activeChannelBal != null -> activeChannelBal.totalOut
-                                    isAllTimeView -> snapshot.realMoneyOut
-                                    else -> snapshot.periodRealOut
-                                }
-                                val heroSavingsIn = if (isAllTimeView) snapshot.savingsInflow else snapshot.periodSavingsIn
-                                val heroSavingsOut = if (isAllTimeView) snapshot.savingsOutflow else snapshot.periodSavingsOut
+                                // Unified Inflow / Outflow Summary Row — derived 1:1 from Ledger transactions
+                                val heroInAmount = activeChannelBal?.totalIn ?: snapshot.allCashIn
+                                val heroOutAmount = activeChannelBal?.totalOut ?: snapshot.allCashOut
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -343,6 +332,20 @@ fun WalletScreen(
                                         currency = currency,
                                         language = language,
                                         masked = privacyMaskEnabled
+                                    )
+                                }
+
+                                if (activeChannelBal == null && !privacyMaskEnabled &&
+                                    kotlin.math.abs(snapshot.dependsBalance) > 0.005
+                                ) {
+                                    Text(
+                                        text = "Ledger: ${FormatUtils.formatMoney(snapshot.totalCashWithDepends, currency)} · Depends: ${FormatUtils.formatMoney(snapshot.dependsBalance, currency)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFFC8C8CE),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("wallet_hero_ledger_reconcile_note")
                                     )
                                 }
 

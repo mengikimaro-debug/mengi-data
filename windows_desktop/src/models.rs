@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use vaultledger_core::Money;
+use vaultledger_core::{FlowKind, Money};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AppLanguage {
@@ -59,6 +59,9 @@ pub enum NavTab {
     Dashboard,
     Wallet,
     Transactions,
+    Pending,
+    Analytics,
+    Parties,
     Bills,
     Invoices,
     Savings,
@@ -67,13 +70,45 @@ pub enum NavTab {
 }
 
 pub const PAYMENT_CHANNELS: &[&str] = &[
+    "Taslimu",
     "M-Pesa",
     "Tigo Pesa",
     "Airtel Money",
     "HaloPesa",
-    "Bank",
-    "Cash",
+    "Benki",
 ];
+
+pub const CURRENCIES: &[&str] = &["TZS", "KES", "UGX", "USD", "EUR", "GBP"];
+
+fn default_flow_kind() -> String {
+    "normal".to_string()
+}
+
+fn default_channel() -> String {
+    "M-Pesa".to_string()
+}
+
+fn default_invoice_prefix() -> String {
+    "MD".to_string()
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BusinessProfile {
+    #[serde(default)]
+    pub business_name: String,
+    #[serde(default)]
+    pub owner_name: String,
+    #[serde(default)]
+    pub tagline: String,
+    #[serde(default)]
+    pub phone: String,
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub address: String,
+    #[serde(default = "default_invoice_prefix")]
+    pub invoice_prefix: String,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TxnRecord {
@@ -85,13 +120,77 @@ pub struct TxnRecord {
     pub channel: String,
     pub note: String,
     pub date_iso: String,
+    #[serde(default)]
     pub is_household: bool,
+    #[serde(default = "default_flow_kind")]
+    pub flow_kind: String,
+    #[serde(default)]
+    pub reference: String,
+    #[serde(default)]
+    pub linked_id: Option<i64>,
+    #[serde(default)]
+    pub source: String,
 }
 
 impl TxnRecord {
     pub fn money(&self) -> Money {
         Money::from_cents(self.amount_cents as i128).non_negative()
     }
+
+    pub fn parsed_flow_kind(&self) -> FlowKind {
+        FlowKind::from_code(&self.flow_kind)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PendingRecord {
+    pub id: i64,
+    pub is_income: bool,
+    pub amount_cents: i64,
+    #[serde(default)]
+    pub paid_cents: i64,
+    pub category: String,
+    pub party: String,
+    #[serde(default)]
+    pub phone: String,
+    #[serde(default)]
+    pub location: String,
+    pub expected_date: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default = "default_channel")]
+    pub channel: String,
+    #[serde(default)]
+    pub linked_txn_id: Option<i64>,
+}
+
+impl PendingRecord {
+    pub fn remaining_cents(&self) -> i64 {
+        (self.amount_cents - self.paid_cents).max(0)
+    }
+
+    pub fn is_fully_paid(&self) -> bool {
+        self.amount_cents > 0 && self.paid_cents >= self.amount_cents
+    }
+
+    pub fn is_partially_paid(&self) -> bool {
+        self.paid_cents > 0 && !self.is_fully_paid()
+    }
+
+    pub fn is_overdue(&self, today_iso: &str) -> bool {
+        !self.is_fully_paid()
+            && !self.expected_date.trim().is_empty()
+            && self.expected_date.as_str() < today_iso
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CategoryRecord {
+    pub id: i64,
+    pub name: String,
+    pub is_income: bool,
+    #[serde(default)]
+    pub color_hex: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -103,13 +202,21 @@ pub struct BillRecord {
     pub due_date: String,
     pub paid: bool,
     pub paid_date: String,
+    #[serde(default)]
     pub is_household: bool,
+    #[serde(default = "default_channel")]
     pub channel: String,
+    #[serde(default)]
+    pub linked_txn_id: Option<i64>,
 }
 
 impl BillRecord {
     pub fn money(&self) -> Money {
         Money::from_cents(self.amount_cents as i128).non_negative()
+    }
+
+    pub fn is_overdue(&self, today_iso: &str) -> bool {
+        !self.paid && !self.due_date.trim().is_empty() && self.due_date.as_str() < today_iso
     }
 }
 
@@ -119,12 +226,16 @@ pub struct InvoiceRecord {
     pub number: String,
     pub customer: String,
     pub subtotal_cents: i64,
+    #[serde(default)]
+    pub labour_cents: i64,
     pub discount_cents: i64,
     pub vat_rate_pct: f64,
     pub total_cents: i64,
     pub paid_cents: i64,
     pub issue_date: String,
     pub due_date: String,
+    #[serde(default)]
+    pub notes: String,
 }
 
 impl InvoiceRecord {
@@ -134,6 +245,10 @@ impl InvoiceRecord {
 
     pub fn is_paid(&self) -> bool {
         self.balance_cents() == 0 && self.total_cents > 0
+    }
+
+    pub fn is_partial(&self) -> bool {
+        self.paid_cents > 0 && !self.is_paid()
     }
 
     pub fn is_overdue(&self, today_iso: &str) -> bool {
@@ -157,6 +272,12 @@ pub struct SavingsLogRecord {
     pub amount_cents: i64,
     pub note: String,
     pub date_iso: String,
+    #[serde(default = "default_channel")]
+    pub channel: String,
+    #[serde(default)]
+    pub is_external: bool,
+    #[serde(default)]
+    pub linked_txn_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -166,6 +287,8 @@ pub struct NetworkFeeRecord {
     pub fee_cents: i64,
     pub note: String,
     pub date_iso: String,
+    #[serde(default)]
+    pub linked_txn_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,12 +354,43 @@ pub struct BackupBundle {
     pub version: String,
     pub exported_at: String,
     pub currency: String,
+    #[serde(default)]
+    pub business_profile: BusinessProfile,
+    #[serde(default)]
     pub transactions: Vec<TxnRecord>,
+    #[serde(default)]
+    pub pending_transactions: Vec<PendingRecord>,
+    #[serde(default)]
+    pub categories: Vec<CategoryRecord>,
+    #[serde(default)]
     pub bills: Vec<BillRecord>,
+    #[serde(default)]
     pub invoices: Vec<InvoiceRecord>,
+    #[serde(default)]
     pub savings_goals: Vec<SavingsGoal>,
+    #[serde(default)]
     pub savings_logs: Vec<SavingsLogRecord>,
+    #[serde(default)]
     pub network_fees: Vec<NetworkFeeRecord>,
+}
+
+pub fn default_categories() -> Vec<(&'static str, bool, &'static str)> {
+    vec![
+        ("Mauzo ya bidhaa", true, "#3FB984"),
+        ("Huduma / Labour", true, "#57A6D9"),
+        ("Malipo ya ankara", true, "#7FD9B3"),
+        ("Mapato mengine", true, "#A2A6B4"),
+        ("Chakula", false, "#EF5370"),
+        ("Usafiri", false, "#E59A38"),
+        ("Umeme & maji", false, "#57A6D9"),
+        ("Kodi ya pango", false, "#D96A7E"),
+        ("Internet & simu", false, "#9E9EA8"),
+        ("Mishahara", false, "#C996FF"),
+        ("Bili ya Nyumbani", false, "#3BB5AD"),
+        ("Akiba", false, "#E0E2EC"),
+        ("Makato ya mtandao", false, "#FF96A8"),
+        ("Matumizi mengine", false, "#8E8E94"),
+    ]
 }
 
 pub fn format_money_cents(cents: i64, currency: &str, masked: bool) -> String {

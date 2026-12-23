@@ -347,7 +347,7 @@ fun DashboardScreen(
                                     }
                                 }
 
-                                // Clean 2-Tile Cashflow Pair (Money In vs Money Out for active month)
+                                // Clean 2-Tile Cashflow Pair — 1:1 identical with Wallet & Ledger for active period
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -360,7 +360,7 @@ fun DashboardScreen(
                                         containerColor = colors.heroTileBg,
                                         borderColor = colors.heroTileBorder,
                                         label = tr(language, "Kuingia", "Money In"),
-                                        amount = metrics.periodOperatingIncome,
+                                        amount = walletSnapshot.allCashIn,
                                         currency = currency,
                                         masked = privacyMaskEnabled,
                                         compact = false
@@ -373,7 +373,7 @@ fun DashboardScreen(
                                         containerColor = colors.heroTileBg,
                                         borderColor = colors.heroTileBorder,
                                         label = tr(language, "Kutoka", "Money Out"),
-                                        amount = metrics.periodRealOutflow,
+                                        amount = walletSnapshot.allCashOut,
                                         currency = currency,
                                         masked = privacyMaskEnabled,
                                         compact = false

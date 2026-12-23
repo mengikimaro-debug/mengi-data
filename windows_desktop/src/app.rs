@@ -1,1232 +1,1613 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fs;
+use std::sync::mpsc::Receiver;
 
 use chrono::{Datelike, Local};
-use egui::{Color32, Margin, RichText, Rounding, ScrollArea, Stroke, Vec2};
+use egui::{Color32, Margin, Rounding, Sense, Stroke, Vec2};
 use vaultledger_core::{
-    compute_invoice_breakdown, compute_month_wallet_snapshot, is_date_in_period, parse_alert,
-    resolve_past_month_key, LedgerTxn, Money, PeriodFilter, SavingsEntry, SimpleDate,
+    compute_full_wallet_snapshot, is_date_in_period, is_depends_channel, parse_alert, FlowKind,
+    FullWalletSnapshot, PeriodFilter, RichLedgerTxn, SavingsEntry, SimpleDate, DEPENDS_CHANNEL,
 };
 
 use crate::health::evaluate_business_health;
 use crate::models::{
-    format_money_cents, parse_major_to_cents, tr, AppLanguage, BillRecord, DesktopThemeMode,
-    InvoiceRecord, NavTab, NetworkFeeRecord, SavingsGoal, SavingsLogRecord, TxnRecord,
-    PAYMENT_CHANNELS,
+    format_compact_cents, format_money_cents, parse_major_to_cents, tr, AppLanguage, BillRecord,
+    BusinessProfile, CategoryRecord, DesktopThemeMode, InvoiceRecord, NavTab, NetworkFeeRecord,
+    PendingRecord, SavingsGoal, SavingsLogRecord, TxnRecord, PAYMENT_CHANNELS,
 };
+use crate::motion::{draw_active_nav_bar, draw_hero_backdrop, draw_pulse_dot, MotionState};
 use crate::storage::VaultStorage;
 use crate::theme::{apply_theme, card_frame, Palette};
 use crate::ui_health::draw_business_health_card;
+use crate::views::{channel_picker, pill};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TxnFilterMode {
+    All,
+    Income,
+    Expense,
+    Household,
+    Transfer,
+    BalanceSync,
+    Savings,
+    Depends,
+    NetworkFee,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PendingFilter {
+    All,
+    Incoming,
+    Outgoing,
+    Unpaid,
+    Partial,
+    Paid,
+    Overdue,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WalletActionMode {
+    Deposit,
+    Withdraw,
+    Household,
+    Transfer,
+    ToDepends,
+    FromDepends,
+    SpendDepends,
+    BalanceSync,
+}
 
 pub struct VaultLedgerApp {
-    store: Option<VaultStorage>,
-    db_error: Option<String>,
-    language: AppLanguage,
-    theme_mode: DesktopThemeMode,
-    currency: String,
-    privacy_mask: bool,
-    active_tab: NavTab,
-    period: PeriodFilter,
-    selected_past_month: String,
-    insights_expanded: bool,
-    status_banner: Option<(String, bool)>,
+    pub(crate) store: VaultStorage,
+    pub(crate) lang: AppLanguage,
+    pub(crate) theme_mode: DesktopThemeMode,
+    pub(crate) currency: String,
+    pub(crate) profile: BusinessProfile,
+    pub(crate) hide_amounts: bool,
+    pub(crate) active_tab: NavTab,
+    pub(crate) period: PeriodFilter,
+    pub(crate) past_months: Vec<String>,
+    pub(crate) selected_past_month: String,
+    pub(crate) today: SimpleDate,
+    pub(crate) today_iso: String,
+    pub(crate) status_msg: Option<(String, bool)>,
+    pub(crate) insights_expanded: bool,
 
-    // Live SQLite-backed datasets
-    transactions: Vec<TxnRecord>,
-    bills: Vec<BillRecord>,
-    invoices: Vec<InvoiceRecord>,
-    savings_goals: Vec<SavingsGoal>,
-    savings_logs: Vec<SavingsLogRecord>,
-    network_fees: Vec<NetworkFeeRecord>,
+    pub(crate) transactions: Vec<TxnRecord>,
+    pub(crate) pending: Vec<PendingRecord>,
+    pub(crate) categories: Vec<CategoryRecord>,
+    pub(crate) bills: Vec<BillRecord>,
+    pub(crate) invoices: Vec<InvoiceRecord>,
+    pub(crate) savings_goals: Vec<SavingsGoal>,
+    pub(crate) savings_logs: Vec<SavingsLogRecord>,
+    pub(crate) network_fees: Vec<NetworkFeeRecord>,
 
-    // Form states
+    // Ledger (Transactions) state
+    pub(crate) txn_search: String,
+    pub(crate) txn_filter_mode: TxnFilterMode,
+    pub(crate) txn_category_filter: Option<String>,
     txn_is_income: bool,
     txn_amount: String,
-    txn_channel_idx: usize,
     txn_category: String,
     txn_party: String,
+    txn_channel: String,
     txn_note: String,
-    txn_household: bool,
     txn_date: String,
+    txn_is_household: bool,
 
-    bill_payee: String,
-    bill_category: String,
-    bill_amount: String,
-    bill_due_date: String,
-    bill_household: bool,
-    bill_channel_idx: usize,
+    // Wallet state
+    wallet_selected_channel: Option<String>,
+    wallet_action_mode: WalletActionMode,
+    w_amount: String,
+    w_fee: String,
+    w_from_channel: String,
+    w_to_channel: String,
+    w_note: String,
+    w_date: String,
+    sms_raw: String,
+    sms_preview: Option<(String, i64, String)>, // (channel, cents, reference)
 
-    inv_number: String,
-    inv_customer: String,
-    inv_subtotal: String,
-    inv_discount: String,
-    inv_vat: String,
-    inv_paid: String,
-    inv_due_date: String,
+    // Pending state
+    pub(crate) p_filter: PendingFilter,
+    pub(crate) p_search: String,
+    pub(crate) p_is_income: bool,
+    pub(crate) p_amount: String,
+    pub(crate) p_paid: String,
+    pub(crate) p_category: String,
+    pub(crate) p_party: String,
+    pub(crate) p_phone: String,
+    pub(crate) p_location: String,
+    pub(crate) p_expected_date: String,
+    pub(crate) p_channel: String,
+    pub(crate) p_note: String,
+    pub(crate) p_pay_target_id: Option<i64>,
+    pub(crate) p_pay_amount: String,
 
-    goal_title: String,
-    goal_target: String,
-    log_goal_idx: usize,
-    log_is_deposit: bool,
-    log_amount: String,
-    log_note: String,
+    // Analytics & Categories state
+    pub(crate) analytics_income: bool,
+    pub(crate) cat_name: String,
+    pub(crate) cat_is_income: bool,
+    pub(crate) cat_color: String,
 
-    fee_channel_idx: usize,
-    fee_amount: String,
-    fee_note: String,
+    // Parties state
+    pub(crate) party_search: String,
 
-    // Desktop SMS/Notification Paste Parser (uses vaultledger_core::parse_alert)
-    sms_sender: String,
-    sms_body: String,
-    parsed_sms_preview: Option<String>,
+    // Bills state
+    pub(crate) b_payee: String,
+    pub(crate) b_category: String,
+    pub(crate) b_amount: String,
+    pub(crate) b_due: String,
+    pub(crate) b_channel: String,
+    pub(crate) b_is_household: bool,
+
+    // Invoices state
+    pub(crate) i_number: String,
+    pub(crate) i_customer: String,
+    pub(crate) i_subtotal: String,
+    pub(crate) i_labour: String,
+    pub(crate) i_discount: String,
+    pub(crate) i_vat: String,
+    pub(crate) i_paid: String,
+    pub(crate) i_channel: String,
+    pub(crate) i_issue: String,
+    pub(crate) i_due: String,
+    pub(crate) i_notes: String,
+    pub(crate) i_pay_target_id: Option<i64>,
+    pub(crate) i_pay_amount: String,
+    pub(crate) i_pay_channel: String,
+
+    // Savings state
+    pub(crate) sg_title: String,
+    pub(crate) sg_target: String,
+    pub(crate) sl_goal_id: i64,
+    pub(crate) sl_is_deposit: bool,
+    pub(crate) sl_amount: String,
+    pub(crate) sl_channel: String,
+    pub(crate) sl_is_external: bool,
+    pub(crate) sl_note: String,
+    pub(crate) sl_date: String,
+
+    // Network Fees state
+    pub(crate) nf_channel: String,
+    pub(crate) nf_amount: String,
+    pub(crate) nf_note: String,
+    pub(crate) nf_date: String,
+
+    // GitHub Releases Update Checker
+    pub(crate) update_status: String,
+    pub(crate) update_latest_tag: Option<String>,
+    pub(crate) update_latest_url: String,
+    pub(crate) update_rx: Option<Receiver<Result<(String, String), String>>>,
+    motion: MotionState,
 }
 
 impl VaultLedgerApp {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let today = today_iso();
-        let (store, db_error, language, theme_mode, currency) = match VaultStorage::open_default() {
-            Ok(s) => {
-                let lang = s.load_language();
-                let mode = s.load_theme_mode();
-                let curr = s.load_currency();
-                (Some(s), None, lang, mode, curr)
-            }
-            Err(e) => (
-                None,
-                Some(e.to_string()),
-                AppLanguage::Sw,
-                DesktopThemeMode::Dark,
-                "TZS".to_string(),
-            ),
-        };
+    pub fn new(_cc: &eframe::CreationContext<'_>) -> Self {
+        let store = VaultStorage::open_default().expect("Failed to open VaultLedger SQLite database");
+        let lang = store.load_language();
+        let theme_mode = store.load_theme_mode();
+        let currency = store.load_currency();
+        let profile = store.load_profile();
 
-        let palette = Palette::for_mode(theme_mode);
-        apply_theme(&cc.egui_ctx, palette);
+        let now = Local::now();
+        let today = SimpleDate {
+            year: now.year(),
+            month: now.month(),
+            day: now.day(),
+        };
+        let today_iso = format!("{:04}-{:02}-{:02}", today.year, today.month, today.day);
+        let past_months = build_past_months(today, 12);
+        let selected_past_month = past_months
+            .first()
+            .cloned()
+            .unwrap_or_else(|| format!("{:04}-{:02}", today.year, today.month));
 
         let mut app = Self {
             store,
-            db_error,
-            language,
+            lang,
             theme_mode,
             currency,
-            privacy_mask: false,
+            profile,
+            hide_amounts: false,
             active_tab: NavTab::Dashboard,
             period: PeriodFilter::Month,
-            selected_past_month: String::new(),
+            past_months,
+            selected_past_month,
+            today,
+            today_iso: today_iso.clone(),
+            status_msg: None,
             insights_expanded: false,
-            status_banner: None,
 
             transactions: Vec::new(),
+            pending: Vec::new(),
+            categories: Vec::new(),
             bills: Vec::new(),
             invoices: Vec::new(),
             savings_goals: Vec::new(),
             savings_logs: Vec::new(),
             network_fees: Vec::new(),
 
+            txn_search: String::new(),
+            txn_filter_mode: TxnFilterMode::All,
+            txn_category_filter: None,
             txn_is_income: true,
             txn_amount: String::new(),
-            txn_channel_idx: 0,
-            txn_category: "Mauzo".into(),
+            txn_category: String::new(),
             txn_party: String::new(),
+            txn_channel: "M-Pesa".into(),
             txn_note: String::new(),
-            txn_household: false,
-            txn_date: today.clone(),
+            txn_date: today_iso.clone(),
+            txn_is_household: false,
 
-            bill_payee: String::new(),
-            bill_category: "Umeme".into(),
-            bill_amount: String::new(),
-            bill_due_date: today.clone(),
-            bill_household: false,
-            bill_channel_idx: 0,
+            wallet_selected_channel: None,
+            wallet_action_mode: WalletActionMode::Deposit,
+            w_amount: String::new(),
+            w_fee: String::new(),
+            w_from_channel: "M-Pesa".into(),
+            w_to_channel: "Taslimu".into(),
+            w_note: String::new(),
+            w_date: today_iso.clone(),
+            sms_raw: String::new(),
+            sms_preview: None,
 
-            inv_number: "INV-001".into(),
-            inv_customer: String::new(),
-            inv_subtotal: String::new(),
-            inv_discount: "0".into(),
-            inv_vat: "0".into(),
-            inv_paid: "0".into(),
-            inv_due_date: today,
+            p_filter: PendingFilter::All,
+            p_search: String::new(),
+            p_is_income: true,
+            p_amount: String::new(),
+            p_paid: String::new(),
+            p_category: String::new(),
+            p_party: String::new(),
+            p_phone: String::new(),
+            p_location: String::new(),
+            p_expected_date: today_iso.clone(),
+            p_channel: "M-Pesa".into(),
+            p_note: String::new(),
+            p_pay_target_id: None,
+            p_pay_amount: String::new(),
 
-            goal_title: String::new(),
-            goal_target: String::new(),
-            log_goal_idx: 0,
-            log_is_deposit: true,
-            log_amount: String::new(),
-            log_note: String::new(),
+            analytics_income: false,
+            cat_name: String::new(),
+            cat_is_income: false,
+            cat_color: String::new(),
 
-            fee_channel_idx: 0,
-            fee_amount: String::new(),
-            fee_note: String::new(),
+            party_search: String::new(),
 
-            sms_sender: "M-PESA".into(),
-            sms_body: String::new(),
-            parsed_sms_preview: None,
+            b_payee: String::new(),
+            b_category: String::new(),
+            b_amount: String::new(),
+            b_due: today_iso.clone(),
+            b_channel: "M-Pesa".into(),
+            b_is_household: false,
+
+            i_number: String::new(),
+            i_customer: String::new(),
+            i_subtotal: String::new(),
+            i_labour: String::new(),
+            i_discount: String::new(),
+            i_vat: "18".into(),
+            i_paid: String::new(),
+            i_channel: "Benki".into(),
+            i_issue: today_iso.clone(),
+            i_due: today_iso.clone(),
+            i_notes: String::new(),
+            i_pay_target_id: None,
+            i_pay_amount: String::new(),
+            i_pay_channel: "M-Pesa".into(),
+
+            sg_title: String::new(),
+            sg_target: String::new(),
+            sl_goal_id: 0,
+            sl_is_deposit: true,
+            sl_amount: String::new(),
+            sl_channel: "M-Pesa".into(),
+            sl_is_external: false,
+            sl_note: String::new(),
+            sl_date: today_iso.clone(),
+
+            nf_channel: "M-Pesa".into(),
+            nf_amount: String::new(),
+            nf_note: String::new(),
+            nf_date: today_iso,
+
+            update_status: String::new(),
+            update_latest_tag: None,
+            update_latest_url: String::new(),
+            update_rx: None,
+            motion: MotionState::new(NavTab::Dashboard, PeriodFilter::Month),
         };
-        app.reload_all();
+        app.reload();
         app
     }
 
-    fn reload_all(&mut self) {
-        if let Some(store) = &self.store {
-            if let Ok(v) = store.list_transactions() {
-                self.transactions = v;
-            }
-            if let Ok(v) = store.list_bills() {
-                self.bills = v;
-            }
-            if let Ok(v) = store.list_invoices() {
-                self.invoices = v;
-            }
-            if let Ok(v) = store.list_savings_goals() {
-                self.savings_goals = v;
-            }
-            if let Ok(v) = store.list_savings_logs() {
-                self.savings_logs = v;
-            }
-            if let Ok(v) = store.list_network_fees() {
-                self.network_fees = v;
-            }
-        }
-        let today = current_simple_date();
-        let (y, m) = resolve_past_month_key(
-            if self.selected_past_month.is_empty() {
-                None
-            } else {
-                Some(&self.selected_past_month)
-            },
-            today,
-        );
-        self.selected_past_month = format!("{y:04}-{m:02}");
+    pub(crate) fn reload(&mut self) {
+        self.transactions = self.store.list_transactions().unwrap_or_default();
+        self.pending = self.store.list_pending().unwrap_or_default();
+        self.categories = self.store.list_categories().unwrap_or_default();
+        self.bills = self.store.list_bills().unwrap_or_default();
+        self.invoices = self.store.list_invoices().unwrap_or_default();
+        self.savings_goals = self.store.list_savings_goals().unwrap_or_default();
+        self.savings_logs = self.store.list_savings_logs().unwrap_or_default();
+        self.network_fees = self.store.list_network_fees().unwrap_or_default();
+        self.profile = self.store.load_profile();
+        self.currency = self.store.load_currency();
     }
 
-    fn notify(&mut self, msg: String, is_err: bool) {
-        self.status_banner = Some((msg, is_err));
+    pub(crate) fn set_ok(&mut self, msg: impl Into<String>) {
+        self.status_msg = Some((msg.into(), false));
     }
 
-    fn past_months(&self, today: SimpleDate) -> Vec<String> {
-        let cur = today.month_key();
-        let mut set: BTreeSet<String> = BTreeSet::new();
-        for t in &self.transactions {
-            if let Some(d) = SimpleDate::parse_iso(&t.date_iso) {
-                if d.month_key() < cur {
-                    set.insert(format!("{:04}-{:02}", d.year, d.month));
-                }
-            }
-        }
-        let (py, pm) = today.previous_month_key();
-        set.insert(format!("{py:04}-{pm:02}"));
-        set.into_iter().rev().collect()
+    pub(crate) fn set_err(&mut self, msg: impl Into<String>) {
+        self.status_msg = Some((msg.into(), true));
     }
 
-    fn compute_wallet_snapshot(&self, today: SimpleDate) -> vaultledger_core::WalletMonthSnapshot {
-        let core_txns: Vec<LedgerTxn> = self
+    fn wallet_snapshot(&self) -> FullWalletSnapshot {
+        let rich: Vec<RichLedgerTxn> = self
             .transactions
             .iter()
-            .map(|t| LedgerTxn {
+            .map(|t| RichLedgerTxn {
                 is_income: t.is_income,
                 amount: t.money(),
                 channel: t.channel.clone(),
                 date_iso: t.date_iso.clone(),
+                flow_kind: t.parsed_flow_kind(),
+                is_household: t.is_household,
             })
             .collect();
-        let core_logs: Vec<SavingsEntry> = self
+        let s_entries: Vec<SavingsEntry> = self
             .savings_logs
             .iter()
-            .map(|s| SavingsEntry {
-                is_deposit: s.is_deposit,
-                amount: Money::from_cents(s.amount_cents as i128).non_negative(),
-                date_iso: s.date_iso.clone(),
+            .map(|l| SavingsEntry {
+                is_deposit: l.is_deposit,
+                amount: vaultledger_core::Money::from_cents(l.amount_cents as i128).non_negative(),
+                date_iso: l.date_iso.clone(),
             })
             .collect();
-        let past_opt = if self.selected_past_month.is_empty() {
-            None
-        } else {
-            Some(self.selected_past_month.as_str())
-        };
-        compute_month_wallet_snapshot(&core_txns, &core_logs, self.period, past_opt, today)
+        compute_full_wallet_snapshot(
+            &rich,
+            &s_entries,
+            self.period,
+            Some(self.selected_past_month.as_str()),
+            self.today,
+        )
     }
 
-    fn draw_sidebar(&mut self, ctx: &egui::Context, p: Palette) {
-        let lang = self.language;
-        egui::SidePanel::left("sidebar")
-            .resizable(false)
-            .exact_width(220.0)
-            .frame(
-                egui::Frame::none()
-                    .fill(p.card_low)
-                    .stroke(Stroke::new(1.0, p.border))
-                    .inner_margin(Margin::symmetric(14.0, 18.0)),
-            )
-            .show(ctx, |ui| {
-                ui.label(
-                    RichText::new("VaultLedger")
-                        .size(20.0)
-                        .strong()
-                        .color(p.ink),
-                );
-                ui.label(
-                    RichText::new(format!("Windows x64 · v{}", env!("CARGO_PKG_VERSION")))
-                        .size(11.0)
-                        .color(p.ink_muted),
-                );
-                ui.add_space(16.0);
+    fn draw_hero_banner(
+        &self,
+        ui: &mut egui::Ui,
+        eyebrow: &str,
+        balance_cents: i64,
+        in_cents: i64,
+        out_cents: i64,
+        depends_cents: i64,
+        ledger_total_cents: i64,
+        p: Palette,
+    ) {
+        let lang = self.lang;
+        let currency = &self.currency;
+        let masked = self.hide_amounts;
+        let now_t = ui.ctx().input(|i| i.time);
+        let use_rolled = self.wallet_selected_channel.is_none() || self.active_tab != NavTab::Wallet;
+        let shown_bal = if use_rolled {
+            self.motion.animated_balance_cents()
+        } else {
+            balance_cents
+        };
+        let shown_in = if use_rolled {
+            self.motion.animated_in_cents()
+        } else {
+            in_cents
+        };
+        let shown_out = if use_rolled {
+            self.motion.animated_out_cents()
+        } else {
+            out_cents
+        };
 
-                let items = [
-                    (NavTab::Dashboard, tr(lang, "Dashibodi", "Dashboard")),
-                    (NavTab::Wallet, "Wallet"),
-                    (NavTab::Transactions, tr(lang, "Miamala", "Transactions")),
-                    (NavTab::Bills, tr(lang, "Bili", "Bills")),
-                    (NavTab::Invoices, tr(lang, "Ankara", "Invoices")),
-                    (NavTab::Savings, tr(lang, "Akiba", "Savings")),
-                    (NavTab::NetworkFees, tr(lang, "Ada", "Fees")),
-                    (NavTab::Settings, tr(lang, "Mipangilio", "Settings")),
-                ];
-
-                for (tab, label) in items {
-                    let selected = self.active_tab == tab;
-                    let fill = if selected { p.card_high } else { Color32::TRANSPARENT };
-                    let text_col = if selected { p.ink } else { p.ink_muted };
-                    let border = if selected {
-                        Stroke::new(1.0, p.border)
-                    } else {
-                        Stroke::NONE
-                    };
-                    let btn = egui::Button::new(RichText::new(label).size(14.0).strong().color(text_col))
-                        .fill(fill)
-                        .stroke(border)
-                        .rounding(Rounding::same(12.0))
-                        .min_size(Vec2::new(ui.available_width(), 38.0));
-                    if ui.add(btn).clicked() {
-                        self.active_tab = tab;
-                    }
-                    ui.add_space(4.0);
-                }
-
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    ui.horizontal(|ui| {
-                        let mask_label = if self.privacy_mask {
-                            tr(lang, "Onyesha", "Show")
-                        } else {
-                            tr(lang, "Ficha", "Mask")
-                        };
-                        if ui.button(mask_label).clicked() {
-                            self.privacy_mask = !self.privacy_mask;
-                        }
-                        let theme_label = if self.theme_mode == DesktopThemeMode::Dark {
-                            "Light"
-                        } else {
-                            "Dark"
-                        };
-                        if ui.button(theme_label).clicked() {
-                            self.theme_mode = if self.theme_mode == DesktopThemeMode::Dark {
-                                DesktopThemeMode::Light
-                            } else {
-                                DesktopThemeMode::Dark
-                            };
-                            if let Some(store) = &self.store {
-                                let _ = store.set_pref("theme_mode", self.theme_mode.code());
-                            }
-                            apply_theme(ctx, Palette::for_mode(self.theme_mode));
-                        }
+        let frame_resp = egui::Frame::none()
+            .fill(p.hero_start)
+            .stroke(Stroke::new(1.0, p.cherry))
+            .rounding(Rounding::same(22.0))
+            .inner_margin(Margin::same(22.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                    draw_pulse_dot(ui.painter(), dot_rect.center(), 3.6, now_t, p.cherry);
+                    ui.label(
+                        egui::RichText::new(eyebrow)
+                            .size(11.5)
+                            .strong()
+                            .color(Color32::from_rgb(0xD8, 0xD8, 0xE0)),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        pill(
+                            ui,
+                            self.period_label(),
+                            Color32::WHITE,
+                            Color32::from_rgb(0x3A, 0x1A, 0x26),
+                            p.cherry,
+                        );
                     });
                 });
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(format_money_cents(shown_bal, currency, masked))
+                        .size(34.0)
+                        .strong()
+                        .color(Color32::WHITE),
+                );
+                if depends_cents.abs() > 0 {
+                    ui.add_space(2.0);
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "Ledger: {}  ·  Depends: {}",
+                            format_money_cents(ledger_total_cents, currency, masked),
+                            format_money_cents(depends_cents, currency, masked)
+                        ))
+                        .size(12.0)
+                        .color(Color32::from_rgb(0xE8, 0xB9, 0x68)),
+                    );
+                }
+                ui.add_space(12.0);
+                ui.horizontal_wrapped(|ui| {
+                    pill(
+                        ui,
+                        &format!(
+                            "↑ {}  {}",
+                            tr(lang, "Kuingia", "In"),
+                            format_money_cents(shown_in, currency, masked)
+                        ),
+                        Color32::from_rgb(0x7F, 0xF0, 0xBC),
+                        Color32::from_rgb(0x16, 0x2F, 0x24),
+                        Color32::from_rgb(0x2F, 0x66, 0x4E),
+                    );
+                    pill(
+                        ui,
+                        &format!(
+                            "↓ {}  {}",
+                            tr(lang, "Kutoka", "Out"),
+                            format_money_cents(shown_out, currency, masked)
+                        ),
+                        Color32::from_rgb(0xFF, 0x9C, 0xAE),
+                        Color32::from_rgb(0x38, 0x18, 0x20),
+                        Color32::from_rgb(0x6D, 0x2D, 0x3D),
+                    );
+                });
             });
+        draw_hero_backdrop(ui.painter(), frame_resp.response.rect, now_t, p.cherry);
     }
 
-    fn draw_period_bar(&mut self, ui: &mut egui::Ui, today: SimpleDate, p: Palette) {
-        let lang = self.language;
-        let pills = [
-            (PeriodFilter::Day, tr(lang, "Siku", "Day")),
-            (PeriodFilter::Week, tr(lang, "Wiki", "Week")),
-            (PeriodFilter::Month, tr(lang, "Mwezi", "Month")),
-            (PeriodFilter::LastMonth, tr(lang, "Miezi Iliyopita", "Past Months")),
-        ];
-        ui.horizontal_wrapped(|ui| {
-            for (pf, label) in pills {
-                let active = self.period == pf;
-                let fill = if active { p.neutral_active } else { p.card };
-                let ink = if active {
-                    if p.is_dark {
-                        Color32::from_rgb(0x0A, 0x0A, 0x0B)
-                    } else {
-                        Color32::WHITE
-                    }
-                } else {
-                    p.ink
-                };
-                let btn = egui::Button::new(RichText::new(label).size(12.5).strong().color(ink))
-                    .fill(fill)
-                    .stroke(Stroke::new(1.0, p.border))
-                    .rounding(Rounding::same(16.0));
-                if ui.add(btn).clicked() {
-                    self.period = pf;
-                }
-            }
-        });
-
-        if self.period == PeriodFilter::LastMonth {
-            let months = self.past_months(today);
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                for m in months {
-                    let active = self.selected_past_month == m;
-                    let fill = if active { p.cherry } else { p.card };
-                    let ink = if active { Color32::WHITE } else { p.ink };
-                    let btn = egui::Button::new(RichText::new(&m).size(12.0).strong().color(ink))
-                        .fill(fill)
-                        .stroke(Stroke::new(1.0, p.border))
-                        .rounding(Rounding::same(14.0));
-                    if ui.add(btn).clicked() {
-                        self.selected_past_month = m;
-                    }
-                }
-            });
+    fn period_label(&self) -> &'static str {
+        match self.period {
+            PeriodFilter::Day => tr(self.lang, "Leo", "Today"),
+            PeriodFilter::Week => tr(self.lang, "Wiki", "Week"),
+            PeriodFilter::Month => tr(self.lang, "Mwezi Huu", "This Month"),
+            PeriodFilter::LastMonth => tr(self.lang, "Mwezi Uliopita", "Past Month"),
         }
     }
 
-    fn draw_dashboard(&mut self, ui: &mut egui::Ui, today: SimpleDate, today_str: &str, p: Palette) {
-        let lang = self.language;
-        let snap = self.compute_wallet_snapshot(today);
-        let past_opt = if self.selected_past_month.is_empty() {
-            None
-        } else {
-            Some(self.selected_past_month.as_str())
-        };
+    fn draw_dashboard(&mut self, ui: &mut egui::Ui, snap: &FullWalletSnapshot, p: Palette) {
+        let lang = self.lang;
+        let currency = self.currency.clone();
+        let masked = self.hide_amounts;
+
+        self.draw_hero_banner(
+            ui,
+            tr(lang, "SALIO LA WALLET (KUTOKA LEDGER)", "WALLET BALANCE (FROM LEDGER)"),
+            snap.wallet_balance.cents() as i64,
+            snap.all_cash_in.cents() as i64,
+            snap.all_cash_out.cents() as i64,
+            snap.depends_balance.cents() as i64,
+            snap.total_cash_with_depends.cents() as i64,
+            p,
+        );
+
+        ui.add_space(12.0);
+
+        // 4-Segment Proportion Bar
+        let inc = (snap.all_cash_in.cents().max(0)) as f32;
+        let exp = (snap.real_expense_out.cents().saturating_sub(snap.household_out.cents()).max(0)) as f32;
+        let home = (snap.household_out.cents().max(0)) as f32;
+        let sav = (snap.savings_deposits_out.cents().max(0)) as f32;
+        let sum = (inc + exp + home + sav).max(1.0);
+        if inc + exp + home + sav > 0.0 {
+            card_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 10.0), Sense::hover());
+                let mut x = rect.left();
+                for (val, col) in [
+                    (inc, p.emerald),
+                    (exp, p.crimson),
+                    (home, p.amber),
+                    (sav, p.neutral_active),
+                ] {
+                    let w = rect.width() * (val / sum);
+                    if w > 0.5 {
+                        let seg = egui::Rect::from_min_size(egui::Pos2::new(x, rect.top()), Vec2::new(w, rect.height()));
+                        ui.painter().rect_filled(seg, Rounding::same(4.0), col);
+                        x += w;
+                    }
+                }
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new(format!("● {} {}", tr(lang, "Mapato", "In"), format_compact_cents(inc as i64, &currency))).size(12.0).color(p.emerald));
+                    ui.label(egui::RichText::new(format!("● {} {}", tr(lang, "Matumizi", "Out"), format_compact_cents(exp as i64, &currency))).size(12.0).color(p.crimson));
+                    ui.label(egui::RichText::new(format!("● {} {}", tr(lang, "Nyumbani", "Home"), format_compact_cents(home as i64, &currency))).size(12.0).color(p.amber));
+                    ui.label(egui::RichText::new(format!("● {} {}", tr(lang, "Akiba", "Savings"), format_compact_cents(sav as i64, &currency))).size(12.0).color(p.neutral_active));
+                });
+            });
+            ui.add_space(12.0);
+        }
+
+        // Pending Incoming Alert Banner
+        let open_pending_in: i64 = self
+            .pending
+            .iter()
+            .filter(|x| x.is_income && !x.is_fully_paid())
+            .map(|x| x.remaining_cents())
+            .sum();
+        if open_pending_in > 0 {
+            egui::Frame::none()
+                .fill(p.amber_soft)
+                .stroke(Stroke::new(1.0, p.amber_border))
+                .rounding(Rounding::same(16.0))
+                .inner_margin(Margin::symmetric(16.0, 12.0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{}: {}",
+                                tr(lang, "Malipo yanayosubiriwa kuingia", "Pending incoming"),
+                                format_money_cents(open_pending_in, &currency, masked)
+                            ))
+                            .size(13.5)
+                            .strong()
+                            .color(p.amber),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.small_button(tr(lang, "Fungua →", "Open →")).clicked() {
+                                self.active_tab = NavTab::Pending;
+                            }
+                        });
+                    });
+                });
+            ui.add_space(12.0);
+        }
+
+        // Quick Actions Strip
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(tr(lang, "+ Ongeza Muamala", "+ Add Entry")).clicked() {
+                self.active_tab = NavTab::Transactions;
+            }
+            if ui.button(tr(lang, "Wallet & Transfer", "Wallet & Transfer")).clicked() {
+                self.active_tab = NavTab::Wallet;
+            }
+            if ui.button(tr(lang, "Ankara Mpya", "New Invoice")).clicked() {
+                self.active_tab = NavTab::Invoices;
+            }
+            if ui.button(tr(lang, "Bili", "Bills")).clicked() {
+                self.active_tab = NavTab::Bills;
+            }
+            if ui.button(tr(lang, "Akiba", "Savings")).clicked() {
+                self.active_tab = NavTab::Savings;
+            }
+            if ui.button(tr(lang, "Takwimu", "Analytics")).clicked() {
+                self.active_tab = NavTab::Analytics;
+            }
+        });
+
+        ui.add_space(12.0);
+
         let health = evaluate_business_health(
             &self.transactions,
             &self.bills,
             &self.invoices,
             &self.savings_logs,
             self.period,
-            past_opt,
-            today,
-            today_str,
-            &self.currency,
+            Some(self.selected_past_month.as_str()),
+            self.today,
+            &self.today_iso,
+            &currency,
         );
 
-        ui.heading(RichText::new(tr(lang, "Dashibodi", "Dashboard")).size(24.0).strong());
-        ui.add_space(6.0);
-        self.draw_period_bar(ui, today, p);
-        ui.add_space(12.0);
+        ui.columns(2, |cols| {
+            draw_business_health_card(
+                &mut cols[0],
+                &health,
+                lang,
+                p,
+                &mut self.insights_expanded,
+            );
 
-        // Hero Card (70% Smoke Grey + 30% Cherry Red Accent)
-        egui::Frame::none()
-            .fill(p.hero_start)
-            .stroke(Stroke::new(1.0, p.hero_end))
-            .rounding(Rounding::same(22.0))
-            .inner_margin(Margin::same(22.0))
-            .show(ui, |ui| {
+            card_frame(p).show(&mut cols[1], |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("WALLET")
-                            .size(12.0)
-                            .strong()
-                            .color(Color32::from_rgb(0xE8, 0xE8, 0xEC)),
+                        egui::RichText::new(tr(lang, "Miamala ya Hivi Karibuni", "Recent Ledger"))
+                            .size(16.0)
+                            .strong(),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let period_tag = match self.period {
-                            PeriodFilter::Day => tr(lang, "Leo", "Today").to_string(),
-                            PeriodFilter::Week => tr(lang, "Wiki Hii", "This Week").to_string(),
-                            PeriodFilter::Month => format!("{:04}-{:02}", today.year, today.month),
-                            PeriodFilter::LastMonth => self.selected_past_month.clone(),
-                        };
-                        ui.label(RichText::new(period_tag).size(12.0).strong().color(p.cherry));
+                        if ui.small_button(tr(lang, "Yote →", "View all →")).clicked() {
+                            self.active_tab = NavTab::Transactions;
+                        }
                     });
                 });
-                ui.add_space(6.0);
-                let net_cents = snap.net_balance.cents() as i64;
-                ui.label(
-                    RichText::new(format_money_cents(net_cents, &self.currency, self.privacy_mask))
-                        .size(36.0)
-                        .strong()
-                        .color(Color32::WHITE),
-                );
-                ui.add_space(12.0);
-                ui.columns(2, |cols| {
-                    cols[0].label(
-                        RichText::new(tr(lang, "Kuingia", "Money In"))
-                            .size(12.0)
-                            .color(Color32::from_rgb(0xB8, 0xB8, 0xBE)),
+                ui.add_space(8.0);
+                let recent: Vec<&TxnRecord> = self
+                    .transactions
+                    .iter()
+                    .filter(|t| {
+                        is_date_in_period(
+                            &t.date_iso,
+                            self.period,
+                            Some(self.selected_past_month.as_str()),
+                            self.today,
+                        )
+                    })
+                    .take(7)
+                    .collect();
+                if recent.is_empty() {
+                    ui.label(
+                        egui::RichText::new(tr(lang, "Hakuna miamala katika kipindi hiki.", "No entries in this period."))
+                            .color(p.ink_muted),
                     );
-                    cols[0].label(
-                        RichText::new(format_money_cents(
-                            snap.total_in.cents() as i64,
-                            &self.currency,
-                            self.privacy_mask,
-                        ))
-                        .size(20.0)
-                        .strong()
-                        .color(Color32::from_rgb(0x6A, 0xD8, 0xA7)),
-                    );
-                    cols[1].label(
-                        RichText::new(tr(lang, "Kutoka", "Money Out"))
-                            .size(12.0)
-                            .color(Color32::from_rgb(0xB8, 0xB8, 0xBE)),
-                    );
-                    cols[1].label(
-                        RichText::new(format_money_cents(
-                            snap.total_out.cents() as i64,
-                            &self.currency,
-                            self.privacy_mask,
-                        ))
-                        .size(20.0)
-                        .strong()
-                        .color(Color32::from_rgb(0xF2, 0x8C, 0x98)),
-                    );
-                });
+                }
+                for t in recent {
+                    self.draw_ledger_row(ui, t, p, false);
+                }
             });
-
-        ui.add_space(14.0);
-        draw_business_health_card(ui, &health, lang, p, &mut self.insights_expanded);
+        });
     }
 
-    fn draw_wallet(&mut self, ui: &mut egui::Ui, today: SimpleDate, p: Palette) {
-        let lang = self.language;
-        let snap = self.compute_wallet_snapshot(today);
-        ui.heading(RichText::new("Wallet").size(24.0).strong());
-        ui.add_space(6.0);
-        self.draw_period_bar(ui, today, p);
+    fn draw_wallet(&mut self, ui: &mut egui::Ui, snap: &FullWalletSnapshot, p: Palette) {
+        let lang = self.lang;
+        let currency = self.currency.clone();
+        let masked = self.hide_amounts;
+
+        let active_ch = self.wallet_selected_channel.clone();
+        let hero_bal = if let Some(ch) = &active_ch {
+            snap.channel_balances.get(ch).map(|m| m.cents() as i64).unwrap_or(0)
+        } else {
+            snap.wallet_balance.cents() as i64
+        };
+        let hero_in = if let Some(ch) = &active_ch {
+            snap.channel_in.get(ch).map(|m| m.cents() as i64).unwrap_or(0)
+        } else {
+            snap.all_cash_in.cents() as i64
+        };
+        let hero_out = if let Some(ch) = &active_ch {
+            snap.channel_out.get(ch).map(|m| m.cents() as i64).unwrap_or(0)
+        } else {
+            snap.all_cash_out.cents() as i64
+        };
+        let hero_title = if let Some(ch) = &active_ch {
+            format!("{} · {}", ch.to_uppercase(), tr(lang, "LEDGER", "LEDGER"))
+        } else {
+            tr(lang, "SALIO LA WALLET (KUTOKA LEDGER)", "WALLET BALANCE (FROM LEDGER)").to_string()
+        };
+
+        self.draw_hero_banner(
+            ui,
+            &hero_title,
+            hero_bal,
+            hero_in,
+            hero_out,
+            snap.depends_balance.cents() as i64,
+            snap.total_cash_with_depends.cents() as i64,
+            p,
+        );
+
         ui.add_space(12.0);
 
-        ui.columns(3, |cols| {
-            for (idx, ch) in PAYMENT_CHANNELS.iter().enumerate() {
-                let col = &mut cols[idx % 3];
-                let bal = snap
-                    .channel_balances
-                    .get(*ch)
-                    .copied()
-                    .unwrap_or(Money::ZERO)
-                    .cents() as i64;
-                card_frame(p).show(col, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(RichText::new(*ch).size(13.0).strong().color(p.ink_muted));
-                    ui.add_space(4.0);
-                    ui.label(
-                        RichText::new(format_money_cents(bal, &self.currency, self.privacy_mask))
-                            .size(19.0)
-                            .strong()
-                            .color(if bal < 0 { p.crimson } else { p.ink }),
-                    );
-                });
-                col.add_space(10.0);
+        // Channel filter strip + cards
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .selectable_label(
+                    self.wallet_selected_channel.is_none(),
+                    tr(lang, "Akaunti Zote", "All Accounts"),
+                )
+                .clicked()
+            {
+                self.wallet_selected_channel = None;
+            }
+            for &ch in PAYMENT_CHANNELS {
+                let active = self.wallet_selected_channel.as_deref() == Some(ch);
+                if ui.selectable_label(active, ch).clicked() {
+                    self.wallet_selected_channel = Some(ch.to_string());
+                }
             }
         });
 
-        ui.add_space(10.0);
+        ui.add_space(8.0);
+        ui.columns(3, |cols| {
+            for (idx, &ch) in PAYMENT_CHANNELS.iter().enumerate() {
+                let bal = snap.channel_balances.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
+                let cin = snap.channel_in.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
+                let cout = snap.channel_out.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
+                let fee = snap.channel_fees.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
+                let cnt = *snap.channel_counts.get(ch).unwrap_or(&0);
+                let col_ui = &mut cols[idx % 3];
+                card_frame(p).show(col_ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(ch).size(14.0).strong());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(egui::RichText::new(format!("{cnt} tx")).size(11.0).color(p.ink_muted));
+                        });
+                    });
+                    ui.label(
+                        egui::RichText::new(format_money_cents(bal, &currency, masked))
+                            .size(19.0)
+                            .strong()
+                            .color(if bal >= 0 { p.ink } else { p.crimson }),
+                    );
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "↑ {}  ↓ {}{}",
+                            format_compact_cents(cin, &currency),
+                            format_compact_cents(cout, &currency),
+                            if fee > 0 {
+                                format!("  ·  Ada {}", format_compact_cents(fee, &currency))
+                            } else {
+                                String::new()
+                            }
+                        ))
+                        .size(11.0)
+                        .color(p.ink_muted),
+                    );
+                });
+                col_ui.add_space(8.0);
+            }
+        });
+
+        ui.add_space(8.0);
+
+        // Wallet Actions Card (all actions write directly to Ledger!)
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(
-                RichText::new(tr(lang, "Tambua SMS (Rust Engine)", "Parse Alert SMS (Rust Core)"))
+                egui::RichText::new(tr(lang, "Vitendo vya Wallet (vinaingia Ledger)", "Wallet Actions (writes to Ledger)"))
+                    .size(15.5)
+                    .strong(),
+            );
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                let modes = [
+                    (WalletActionMode::Deposit, tr(lang, "Weka", "Deposit")),
+                    (WalletActionMode::Withdraw, tr(lang, "Toa", "Withdraw")),
+                    (WalletActionMode::Household, tr(lang, "Nyumbani", "Household")),
+                    (WalletActionMode::Transfer, tr(lang, "Hamisha", "Transfer")),
+                    (WalletActionMode::ToDepends, tr(lang, "→ Depends", "→ Depends")),
+                    (WalletActionMode::FromDepends, tr(lang, "Depends →", "Depends →")),
+                    (WalletActionMode::SpendDepends, tr(lang, "Tumia Depends", "Spend Depends")),
+                    (WalletActionMode::BalanceSync, tr(lang, "Weka Salio Halisi", "Sync Real Balance")),
+                ];
+                for (m, lbl) in modes {
+                    ui.selectable_value(&mut self.wallet_action_mode, m, lbl);
+                }
+            });
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                match self.wallet_action_mode {
+                    WalletActionMode::Transfer => {
+                        ui.label(tr(lang, "Kutoka:", "From:"));
+                        channel_picker(ui, "wf_ch", &mut self.w_from_channel);
+                        ui.label(tr(lang, "Kwenda:", "To:"));
+                        channel_picker(ui, "wt_ch", &mut self.w_to_channel);
+                        ui.add(egui::TextEdit::singleline(&mut self.w_fee).desired_width(85.0).hint_text(tr(lang, "Ada", "Fee")));
+                    }
+                    WalletActionMode::ToDepends | WalletActionMode::FromDepends => {
+                        ui.label(tr(lang, "Akaunti:", "Account:"));
+                        channel_picker(ui, "wd_ch", &mut self.w_from_channel);
+                    }
+                    WalletActionMode::SpendDepends => {
+                        pill(ui, DEPENDS_CHANNEL, p.amber, p.amber_soft, p.amber_border);
+                    }
+                    _ => {
+                        channel_picker(ui, "w_ch", &mut self.w_from_channel);
+                    }
+                }
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.w_amount)
+                        .desired_width(120.0)
+                        .hint_text(if self.wallet_action_mode == WalletActionMode::BalanceSync {
+                            tr(lang, "Salio halisi", "Real balance")
+                        } else {
+                            tr(lang, "Kiasi", "Amount")
+                        }),
+                );
+                ui.add(egui::TextEdit::singleline(&mut self.w_date).desired_width(105.0));
+                ui.add(egui::TextEdit::singleline(&mut self.w_note).desired_width(190.0).hint_text(tr(lang, "Maelezo", "Note")));
+
+                if ui.button(tr(lang, "Tekeleza", "Apply")).clicked() {
+                    if let Some(amt) = parse_major_to_cents(&self.w_amount) {
+                        let d = if self.w_date.trim().is_empty() {
+                            self.today_iso.clone()
+                        } else {
+                            self.w_date.trim().to_string()
+                        };
+                        let fee = parse_major_to_cents(&self.w_fee).unwrap_or(0);
+                        let res = match self.wallet_action_mode {
+                            WalletActionMode::Deposit if amt > 0 => self
+                                .store
+                                .add_transaction(&TxnRecord {
+                                    id: 0,
+                                    is_income: true,
+                                    amount_cents: amt,
+                                    category: "Mapato mengine".into(),
+                                    party: self.w_from_channel.clone(),
+                                    channel: self.w_from_channel.clone(),
+                                    note: self.w_note.trim().into(),
+                                    date_iso: d,
+                                    is_household: false,
+                                    flow_kind: "normal".into(),
+                                    reference: String::new(),
+                                    linked_id: None,
+                                    source: "wallet".into(),
+                                })
+                                .map(|_| ()),
+                            WalletActionMode::Withdraw if amt > 0 => self
+                                .store
+                                .add_transaction(&TxnRecord {
+                                    id: 0,
+                                    is_income: false,
+                                    amount_cents: amt,
+                                    category: "Matumizi mengine".into(),
+                                    party: self.w_from_channel.clone(),
+                                    channel: self.w_from_channel.clone(),
+                                    note: self.w_note.trim().into(),
+                                    date_iso: d,
+                                    is_household: false,
+                                    flow_kind: "normal".into(),
+                                    reference: String::new(),
+                                    linked_id: None,
+                                    source: "wallet".into(),
+                                })
+                                .map(|_| ()),
+                            WalletActionMode::Household if amt > 0 => self
+                                .store
+                                .add_transaction(&TxnRecord {
+                                    id: 0,
+                                    is_income: false,
+                                    amount_cents: amt,
+                                    category: "Bili ya Nyumbani".into(),
+                                    party: "Nyumbani".into(),
+                                    channel: self.w_from_channel.clone(),
+                                    note: self.w_note.trim().into(),
+                                    date_iso: d,
+                                    is_household: true,
+                                    flow_kind: "normal".into(),
+                                    reference: String::new(),
+                                    linked_id: None,
+                                    source: "wallet".into(),
+                                })
+                                .map(|_| ()),
+                            WalletActionMode::Transfer if amt > 0 => self.store.record_wallet_transfer(
+                                &self.w_from_channel,
+                                &self.w_to_channel,
+                                amt,
+                                fee,
+                                &self.w_note,
+                                &d,
+                            ),
+                            WalletActionMode::ToDepends if amt > 0 => self.store.record_wallet_transfer(
+                                &self.w_from_channel,
+                                DEPENDS_CHANNEL,
+                                amt,
+                                0,
+                                &self.w_note,
+                                &d,
+                            ),
+                            WalletActionMode::FromDepends if amt > 0 => self.store.record_wallet_transfer(
+                                DEPENDS_CHANNEL,
+                                &self.w_from_channel,
+                                amt,
+                                0,
+                                &self.w_note,
+                                &d,
+                            ),
+                            WalletActionMode::SpendDepends if amt > 0 => self
+                                .store
+                                .add_transaction(&TxnRecord {
+                                    id: 0,
+                                    is_income: false,
+                                    amount_cents: amt,
+                                    category: "Depends".into(),
+                                    party: "Depends".into(),
+                                    channel: DEPENDS_CHANNEL.into(),
+                                    note: self.w_note.trim().into(),
+                                    date_iso: d,
+                                    is_household: false,
+                                    flow_kind: "depends_spend".into(),
+                                    reference: "DEP".into(),
+                                    linked_id: None,
+                                    source: "wallet".into(),
+                                })
+                                .map(|_| ()),
+                            WalletActionMode::BalanceSync => self
+                                .store
+                                .reconcile_channel_balance(&self.w_from_channel, amt, &self.w_note, &d)
+                                .map(|_| ()),
+                            _ => Ok(()),
+                        };
+                        match res {
+                            Ok(_) => {
+                                self.w_amount.clear();
+                                self.w_fee.clear();
+                                self.w_note.clear();
+                                self.reload();
+                                self.set_ok(tr(lang, "Imerekodiwa kwenye Ledger & Wallet.", "Recorded to Ledger & Wallet."));
+                            }
+                            Err(e) => self.set_err(e.to_string()),
+                        }
+                    } else {
+                        self.set_err(tr(lang, "Weka kiasi sahihi.", "Enter a valid amount."));
+                    }
+                }
+            });
+        });
+
+        ui.add_space(12.0);
+
+        // SMS Paste Parser (replaces Android background NotificationListenerService cleanly on Windows)
+        card_frame(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                egui::RichText::new(tr(lang, "Soma Ujumbe wa SMS (M-Pesa / Mixx / Airtel / Benki)", "Parse SMS Balance Alert"))
                     .size(15.0)
                     .strong(),
             );
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(tr(lang, "Mtumaji:", "Sender:"));
-                ui.text_edit_singleline(&mut self.sms_sender);
-            });
-            ui.add_space(4.0);
             ui.add(
-                egui::TextEdit::multiline(&mut self.sms_body)
-                    .desired_rows(3)
-                    .desired_width(f32::INFINITY)
-                    .hint_text("BL94K82Q1X Imethibitishwa... Salio lako jipya ni Tsh 450,200.00"),
+                egui::TextEdit::multiline(&mut self.sms_raw)
+                    .desired_rows(2)
+                    .desired_width(ui.available_width())
+                    .hint_text(tr(
+                        lang,
+                        "Bandika SMS ya M-Pesa, Mixx by Yas, Airtel Money, HaloPesa, CRDB au NMB hapa...",
+                        "Paste M-Pesa, Mixx, Airtel Money, HaloPesa, CRDB or NMB balance alert here...",
+                    )),
             );
             ui.add_space(6.0);
-            if ui.button(tr(lang, "Chambua SMS", "Parse SMS")).clicked() {
-                let now_ms = Local::now().timestamp_millis().max(0) as u64;
-                self.parsed_sms_preview = parse_alert(&self.sms_sender, &self.sms_body, now_ms).map(|a| {
-                    format!(
-                        "{} · {} · Ref: {}",
-                        a.display_name,
-                        format_money_cents(a.balance.cents() as i64, &self.currency, false),
-                        if a.reference.is_empty() { "—" } else { &a.reference }
-                    )
-                });
-                if self.parsed_sms_preview.is_none() {
-                    self.notify(tr(lang, "Haijatambuliwa au ni OTP.", "Not recognized or OTP.").into(), true);
+            ui.horizontal(|ui| {
+                if ui.button(tr(lang, "Chambua SMS", "Parse Alert")).clicked() {
+                    if let Some(parsed) = parse_alert("", &self.sms_raw, 0) {
+                        let norm_ch = if parsed.wallet_channel.eq_ignore_ascii_case("Bank") {
+                            "Benki".to_string()
+                        } else {
+                            parsed.wallet_channel.to_string()
+                        };
+                        self.sms_preview = Some((
+                            norm_ch,
+                            parsed.balance.cents() as i64,
+                            parsed.reference,
+                        ));
+                    } else {
+                        self.sms_preview = None;
+                        self.set_err(tr(lang, "Hakuna salio lililotambuliwa (OTP hupuuza).", "No balance detected (OTP ignored)."));
+                    }
                 }
-            }
-            if let Some(preview) = &self.parsed_sms_preview {
-                ui.add_space(4.0);
-                ui.label(RichText::new(preview).strong().color(p.emerald));
-            }
+                if let Some((ch, cents, ref_code)) = self.sms_preview.clone() {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{ch}: {} {}",
+                            format_money_cents(cents, &currency, masked),
+                            if ref_code.is_empty() { String::new() } else { format!("({ref_code})") }
+                        ))
+                        .size(13.0)
+                        .strong()
+                        .color(p.emerald),
+                    );
+                    if ui.button(tr(lang, "Sawazisha Salio", "Sync Balance")).clicked() {
+                        match self.store.reconcile_channel_balance(
+                            &ch,
+                            cents,
+                            &format!("SMS {ref_code}"),
+                            &self.today_iso,
+                        ) {
+                            Ok(_) => {
+                                self.sms_raw.clear();
+                                self.sms_preview = None;
+                                self.reload();
+                                self.set_ok(tr(lang, "Salio limesawazishwa kwenye Ledger.", "Balance synced to Ledger."));
+                            }
+                            Err(e) => self.set_err(e.to_string()),
+                        }
+                    }
+                }
+            });
         });
     }
 
-    fn draw_transactions(&mut self, ui: &mut egui::Ui, today: SimpleDate, p: Palette) {
-        let lang = self.language;
-        ui.heading(RichText::new(tr(lang, "Miamala", "Transactions")).size(24.0).strong());
-        ui.add_space(6.0);
-        self.draw_period_bar(ui, today, p);
-        ui.add_space(10.0);
+    fn draw_transactions(&mut self, ui: &mut egui::Ui, snap: &FullWalletSnapshot, p: Palette) {
+        let lang = self.lang;
+        let currency = self.currency.clone();
+        let masked = self.hide_amounts;
 
+        // Exact 1:1 Ledger Hero matching Wallet
+        self.draw_hero_banner(
+            ui,
+            tr(lang, "SALIO LA LEDGER (CHANZO KIMOJA)", "LEDGER BALANCE (SINGLE SOURCE)"),
+            snap.wallet_balance.cents() as i64,
+            snap.all_cash_in.cents() as i64,
+            snap.all_cash_out.cents() as i64,
+            snap.depends_balance.cents() as i64,
+            snap.total_cash_with_depends.cents() as i64,
+            p,
+        );
+
+        ui.add_space(12.0);
+
+        // Quick Add Entry Form
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.txn_is_income, true, tr(lang, "Kuingia", "Income"));
-                ui.selectable_value(&mut self.txn_is_income, false, tr(lang, "Kutoka", "Expense"));
-                ui.checkbox(&mut self.txn_household, tr(lang, "Nyumbani", "Household"));
-            });
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.label(tr(lang, "Kiasi:", "Amount:"));
-                ui.add(egui::TextEdit::singleline(&mut self.txn_amount).desired_width(130.0));
-                egui::ComboBox::from_id_salt("txn_channel")
-                    .selected_text(PAYMENT_CHANNELS[self.txn_channel_idx])
-                    .show_ui(ui, |ui| {
-                        for (i, ch) in PAYMENT_CHANNELS.iter().enumerate() {
-                            ui.selectable_value(&mut self.txn_channel_idx, i, *ch);
+                ui.label(egui::RichText::new(tr(lang, "Rekodi Muamala Mpya", "New Ledger Entry")).size(15.0).strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(tr(lang, "Hamisha CSV", "Export CSV")).clicked() {
+                        let csv = VaultStorage::export_transactions_csv(&self.transactions, &currency);
+                        if let Some(path) = rfd::FileDialog::new()
+                            .set_file_name("vaultledger_ledger.csv")
+                            .save_file()
+                        {
+                            match fs::write(&path, csv) {
+                                Ok(_) => self.set_ok(format!("CSV: {}", path.display())),
+                                Err(e) => self.set_err(e.to_string()),
+                            }
                         }
-                    });
-                ui.label(tr(lang, "Tarehe:", "Date:"));
-                ui.add(egui::TextEdit::singleline(&mut self.txn_date).desired_width(105.0));
-            });
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.label(tr(lang, "Kundi:", "Category:"));
-                ui.add(egui::TextEdit::singleline(&mut self.txn_category).desired_width(140.0));
-                ui.label(tr(lang, "Jina:", "Party:"));
-                ui.add(egui::TextEdit::singleline(&mut self.txn_party).desired_width(160.0));
-                ui.label(tr(lang, "Maelezo:", "Note:"));
-                ui.add(egui::TextEdit::singleline(&mut self.txn_note).desired_width(180.0));
+                    }
+                });
             });
             ui.add_space(8.0);
-            if ui.button(tr(lang, "Hifadhi Muamala", "Save Entry")).clicked() {
-                if let Some(cents) = parse_major_to_cents(&self.txn_amount) {
-                    if cents > 0 {
-                        let rec = TxnRecord {
-                            id: 0,
-                            is_income: self.txn_is_income,
-                            amount_cents: cents,
-                            category: self.txn_category.trim().to_string(),
-                            party: self.txn_party.trim().to_string(),
-                            channel: PAYMENT_CHANNELS[self.txn_channel_idx].to_string(),
-                            note: self.txn_note.trim().to_string(),
-                            date_iso: self.txn_date.trim().to_string(),
-                            is_household: self.txn_household,
-                        };
-                        if let Some(res) = self.store.as_ref().map(|s| s.add_transaction(&rec)) {
-                            match res {
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.txn_is_income, true, tr(lang, "Mapato", "Income"));
+                ui.selectable_value(&mut self.txn_is_income, false, tr(lang, "Matumizi", "Expense"));
+                ui.add(egui::TextEdit::singleline(&mut self.txn_amount).desired_width(115.0).hint_text(tr(lang, "Kiasi", "Amount")));
+                ui.add(egui::TextEdit::singleline(&mut self.txn_party).desired_width(150.0).hint_text(tr(lang, "Mteja / Mpokeaji", "Party")));
+                ui.add(egui::TextEdit::singleline(&mut self.txn_category).desired_width(135.0).hint_text(tr(lang, "Kategoria", "Category")));
+                channel_picker(ui, "t_chan", &mut self.txn_channel);
+                ui.add(egui::TextEdit::singleline(&mut self.txn_date).desired_width(105.0));
+                if !self.txn_is_income {
+                    ui.checkbox(&mut self.txn_is_household, tr(lang, "Nyumbani", "Home"));
+                }
+            });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.txn_note)
+                        .desired_width(340.0)
+                        .hint_text(tr(lang, "Maelezo ya muamala...", "Note...")),
+                );
+                if ui.button(tr(lang, "Hifadhi Kwenye Ledger", "Save Entry")).clicked() {
+                    if let Some(amt) = parse_major_to_cents(&self.txn_amount) {
+                        if amt > 0 {
+                            let cat = if self.txn_is_household && !self.txn_is_income {
+                                "Bili ya Nyumbani".into()
+                            } else if self.txn_category.trim().is_empty() {
+                                if self.txn_is_income { "Mapato mengine" } else { "Matumizi mengine" }.into()
+                            } else {
+                                self.txn_category.trim().into()
+                            };
+                            let rec = TxnRecord {
+                                id: 0,
+                                is_income: self.txn_is_income,
+                                amount_cents: amt,
+                                category: cat,
+                                party: if self.txn_party.trim().is_empty() {
+                                    self.txn_channel.clone()
+                                } else {
+                                    self.txn_party.trim().into()
+                                },
+                                channel: self.txn_channel.clone(),
+                                note: self.txn_note.trim().into(),
+                                date_iso: if self.txn_date.trim().is_empty() {
+                                    self.today_iso.clone()
+                                } else {
+                                    self.txn_date.trim().into()
+                                },
+                                is_household: !self.txn_is_income && self.txn_is_household,
+                                flow_kind: "normal".into(),
+                                reference: String::new(),
+                                linked_id: None,
+                                source: "manual".into(),
+                            };
+                            match self.store.add_transaction(&rec) {
                                 Ok(_) => {
                                     self.txn_amount.clear();
                                     self.txn_party.clear();
                                     self.txn_note.clear();
-                                    self.reload_all();
-                                    self.notify(tr(lang, "Imehifadhiwa.", "Saved.").into(), false);
+                                    self.reload();
+                                    self.set_ok(tr(lang, "Muamala umeongezwa.", "Entry saved."));
                                 }
-                                Err(e) => self.notify(e.to_string(), true),
+                                Err(e) => self.set_err(e.to_string()),
                             }
                         }
+                    } else {
+                        self.set_err(tr(lang, "Weka kiasi sahihi.", "Enter a valid amount."));
                     }
-                } else {
-                    self.notify(tr(lang, "Weka kiasi sahihi.", "Enter valid amount.").into(), true);
                 }
-            }
+            });
         });
 
-        ui.add_space(10.0);
-        let past_opt = if self.selected_past_month.is_empty() {
-            None
-        } else {
-            Some(self.selected_past_month.as_str())
-        };
-        let mut to_delete = None;
-        let filtered: Vec<TxnRecord> = self
-            .transactions
-            .iter()
-            .filter(|t| is_date_in_period(&t.date_iso, self.period, past_opt, today))
-            .cloned()
-            .collect();
+        ui.add_space(12.0);
 
-        if filtered.is_empty() {
-            ui.label(RichText::new(tr(lang, "Hakuna miamala.", "No transactions.")).color(p.ink_muted));
-        } else {
-            for t in filtered {
-                card_frame(p).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        let col = if t.is_income { p.emerald } else { p.crimson };
-                        let sign = if t.is_income { "+" } else { "-" };
-                        ui.vertical(|ui| {
-                            ui.label(
-                                RichText::new(if t.party.is_empty() {
-                                    &t.category
-                                } else {
-                                    &t.party
-                                })
-                                .strong(),
-                            );
-                            ui.label(
-                                RichText::new(format!("{} · {} · {}", t.date_iso, t.channel, t.category))
-                                    .size(11.5)
-                                    .color(p.ink_muted),
-                            );
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button(tr(lang, "Futa", "Delete")).clicked() {
-                                to_delete = Some(t.id);
-                            }
-                            ui.label(
-                                RichText::new(format!(
-                                    "{sign}{}",
-                                    format_money_cents(t.amount_cents, &self.currency, self.privacy_mask)
-                                ))
-                                .strong()
-                                .color(col),
-                            );
-                        });
-                    });
-                });
-                ui.add_space(6.0);
-            }
-        }
-        if let Some(id) = to_delete {
-            if let Some(store) = &self.store {
-                let _ = store.delete_transaction(id);
-            }
-            self.reload_all();
-        }
-    }
-
-    fn draw_bills(&mut self, ui: &mut egui::Ui, today_str: &str, p: Palette) {
-        let lang = self.language;
-        ui.heading(RichText::new(tr(lang, "Bili", "Bills")).size(24.0).strong());
-        ui.add_space(8.0);
-
+        // Filter & Day-Grouped Ledger List
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                ui.label(tr(lang, "Mpokeaji:", "Payee:"));
-                ui.add(egui::TextEdit::singleline(&mut self.bill_payee).desired_width(150.0));
-                ui.label(tr(lang, "Kiasi:", "Amount:"));
-                ui.add(egui::TextEdit::singleline(&mut self.bill_amount).desired_width(120.0));
-                ui.label(tr(lang, "Mwisho:", "Due:"));
-                ui.add(egui::TextEdit::singleline(&mut self.bill_due_date).desired_width(105.0));
-                ui.checkbox(&mut self.bill_household, tr(lang, "Nyumbani", "Household"));
-            });
-            ui.add_space(6.0);
-            if ui.button(tr(lang, "Ongeza Bili", "Add Bill")).clicked() {
-                if let Some(cents) = parse_major_to_cents(&self.bill_amount) {
-                    let b = BillRecord {
-                        id: 0,
-                        payee: self.bill_payee.trim().to_string(),
-                        category: self.bill_category.trim().to_string(),
-                        amount_cents: cents,
-                        due_date: self.bill_due_date.trim().to_string(),
-                        paid: false,
-                        paid_date: String::new(),
-                        is_household: self.bill_household,
-                        channel: PAYMENT_CHANNELS[self.bill_channel_idx].to_string(),
-                    };
-                    if let Some(store) = &self.store {
-                        let _ = store.add_bill(&b);
-                    }
-                    self.bill_payee.clear();
-                    self.bill_amount.clear();
-                    self.reload_all();
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.txn_search)
+                        .desired_width(210.0)
+                        .hint_text(tr(lang, "Tafuta jina, kategoria, note...", "Search party, category...")),
+                );
+                let filters = [
+                    (TxnFilterMode::All, tr(lang, "Zote", "All")),
+                    (TxnFilterMode::Income, tr(lang, "Mapato", "In")),
+                    (TxnFilterMode::Expense, tr(lang, "Matumizi", "Out")),
+                    (TxnFilterMode::Household, tr(lang, "Nyumbani", "Home")),
+                    (TxnFilterMode::Transfer, tr(lang, "Transfer", "Transfer")),
+                    (TxnFilterMode::BalanceSync, tr(lang, "Sync", "Sync")),
+                    (TxnFilterMode::Savings, tr(lang, "Akiba", "Savings")),
+                    (TxnFilterMode::Depends, tr(lang, "Depends", "Depends")),
+                    (TxnFilterMode::NetworkFee, tr(lang, "Ada", "Fees")),
+                ];
+                for (m, lbl) in filters {
+                    ui.selectable_value(&mut self.txn_filter_mode, m, lbl);
                 }
-            }
-        });
-
-        ui.add_space(10.0);
-        let mut toggle = None;
-        let mut del = None;
-        for b in &self.bills {
-            card_frame(p).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(&b.payee).strong());
-                        ui.label(
-                            RichText::new(format!("{} · {}", b.due_date, if b.is_household { tr(lang, "Nyumbani", "Household") } else { tr(lang, "Binafsi", "Personal") }))
-                                .size(11.5)
-                                .color(p.ink_muted),
-                        );
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(tr(lang, "Futa", "Delete")).clicked() {
-                            del = Some(b.id);
-                        }
-                        if ui.button(if b.paid { tr(lang, "Imelipwa", "Paid") } else { tr(lang, "Lipa", "Mark Paid") }).clicked() {
-                            toggle = Some((b.id, !b.paid));
-                        }
-                        ui.label(
-                            RichText::new(format_money_cents(b.amount_cents, &self.currency, self.privacy_mask))
-                                .strong()
-                                .color(if b.paid { p.emerald } else { p.amber }),
-                        );
-                    });
-                });
-            });
-            ui.add_space(6.0);
-        }
-        if let Some((id, paid)) = toggle {
-            if let Some(store) = &self.store {
-                let _ = store.toggle_bill_paid(id, paid, if paid { today_str } else { "" });
-            }
-            self.reload_all();
-        }
-        if let Some(id) = del {
-            if let Some(store) = &self.store {
-                let _ = store.delete_bill(id);
-            }
-            self.reload_all();
-        }
-    }
-
-    fn draw_invoices(&mut self, ui: &mut egui::Ui, today_str: &str, p: Palette) {
-        let lang = self.language;
-        ui.heading(RichText::new(tr(lang, "Ankara", "Invoices")).size(24.0).strong());
-        ui.add_space(8.0);
-
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.label("No:");
-                ui.add(egui::TextEdit::singleline(&mut self.inv_number).desired_width(90.0));
-                ui.label(tr(lang, "Mteja:", "Customer:"));
-                ui.add(egui::TextEdit::singleline(&mut self.inv_customer).desired_width(140.0));
-                ui.label(tr(lang, "Jumla Ndogo:", "Subtotal:"));
-                ui.add(egui::TextEdit::singleline(&mut self.inv_subtotal).desired_width(110.0));
-                ui.label("VAT %:");
-                ui.add(egui::TextEdit::singleline(&mut self.inv_vat).desired_width(50.0));
-                ui.label(tr(lang, "Punguzo:", "Discount:"));
-                ui.add(egui::TextEdit::singleline(&mut self.inv_discount).desired_width(90.0));
-            });
-            ui.add_space(6.0);
-            if ui.button(tr(lang, "Unda Ankara", "Create Invoice")).clicked() {
-                if let Some(sub_cents) = parse_major_to_cents(&self.inv_subtotal) {
-                    let disc_cents = parse_major_to_cents(&self.inv_discount).unwrap_or(0);
-                    let vat = self.inv_vat.trim().parse::<f64>().unwrap_or(0.0);
-                    let paid_cents = parse_major_to_cents(&self.inv_paid).unwrap_or(0);
-                    let bd = compute_invoice_breakdown(
-                        &[(1.0, Money::from_cents(sub_cents as i128))],
-                        Money::from_cents(disc_cents as i128),
-                        vat,
-                        Money::from_cents(paid_cents as i128),
-                    );
-                    let inv = InvoiceRecord {
-                        id: 0,
-                        number: self.inv_number.trim().to_string(),
-                        customer: self.inv_customer.trim().to_string(),
-                        subtotal_cents: bd.subtotal.cents() as i64,
-                        discount_cents: bd.effective_discount.cents() as i64,
-                        vat_rate_pct: vat,
-                        total_cents: bd.total.cents() as i64,
-                        paid_cents: bd.effective_paid.cents() as i64,
-                        issue_date: today_str.to_string(),
-                        due_date: self.inv_due_date.trim().to_string(),
-                    };
-                    if let Some(store) = &self.store {
-                        let _ = store.add_invoice(&inv);
-                    }
-                    self.inv_customer.clear();
-                    self.inv_subtotal.clear();
-                    self.reload_all();
-                }
-            }
-        });
-
-        ui.add_space(10.0);
-        let mut mark_paid = None;
-        let mut del = None;
-        for inv in &self.invoices {
-            card_frame(p).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(format!("{} · {}", inv.number, inv.customer)).strong());
-                        ui.label(
-                            RichText::new(format!(
-                                "{} · {}: {}",
-                                inv.issue_date,
-                                tr(lang, "Baki", "Due"),
-                                format_money_cents(inv.balance_cents(), &self.currency, self.privacy_mask)
-                            ))
-                            .size(11.5)
-                            .color(p.ink_muted),
-                        );
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(tr(lang, "Futa", "Delete")).clicked() {
-                            del = Some(inv.id);
-                        }
-                        if !inv.is_paid() && ui.button(tr(lang, "Lipa Yote", "Mark Paid")).clicked() {
-                            mark_paid = Some((inv.id, inv.total_cents));
-                        }
-                        ui.label(
-                            RichText::new(format_money_cents(inv.total_cents, &self.currency, self.privacy_mask))
-                                .strong()
-                                .color(if inv.is_paid() { p.emerald } else { p.ink }),
-                        );
-                    });
-                });
-            });
-            ui.add_space(6.0);
-        }
-        if let Some((id, total)) = mark_paid {
-            if let Some(store) = &self.store {
-                let _ = store.mark_invoice_paid(id, total);
-            }
-            self.reload_all();
-        }
-        if let Some(id) = del {
-            if let Some(store) = &self.store {
-                let _ = store.delete_invoice(id);
-            }
-            self.reload_all();
-        }
-    }
-
-    fn draw_savings(&mut self, ui: &mut egui::Ui, today_str: &str, p: Palette) {
-        let lang = self.language;
-        ui.heading(RichText::new(tr(lang, "Akiba", "Savings")).size(24.0).strong());
-        ui.add_space(8.0);
-
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.label(tr(lang, "Lengo:", "Goal:"));
-                ui.add(egui::TextEdit::singleline(&mut self.goal_title).desired_width(160.0));
-                ui.label(tr(lang, "Kiasi:", "Target:"));
-                ui.add(egui::TextEdit::singleline(&mut self.goal_target).desired_width(120.0));
-                if ui.button(tr(lang, "Ongeza Lengo", "Add Goal")).clicked() {
-                    if let Some(target_cents) = parse_major_to_cents(&self.goal_target) {
-                        if let Some(store) = &self.store {
-                            let _ = store.add_savings_goal(self.goal_title.trim(), target_cents, today_str);
-                        }
-                        self.goal_title.clear();
-                        self.goal_target.clear();
-                        self.reload_all();
+                if let Some(cat) = self.txn_category_filter.clone() {
+                    if ui.button(format!("✕ {cat}")).clicked() {
+                        self.txn_category_filter = None;
                     }
                 }
             });
-        });
 
-        if !self.savings_goals.is_empty() {
-            ui.add_space(8.0);
-            card_frame(p).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal_wrapped(|ui| {
-                    let safe_idx = self.log_goal_idx.min(self.savings_goals.len() - 1);
-                    self.log_goal_idx = safe_idx;
-                    egui::ComboBox::from_id_salt("savings_goal_sel")
-                        .selected_text(&self.savings_goals[safe_idx].title)
-                        .show_ui(ui, |ui| {
-                            for (i, g) in self.savings_goals.iter().enumerate() {
-                                ui.selectable_value(&mut self.log_goal_idx, i, &g.title);
-                            }
-                        });
-                    ui.selectable_value(&mut self.log_is_deposit, true, tr(lang, "Weka", "Deposit"));
-                    ui.selectable_value(&mut self.log_is_deposit, false, tr(lang, "Toa", "Withdraw"));
-                    ui.add(egui::TextEdit::singleline(&mut self.log_amount).desired_width(110.0));
-                    ui.add(egui::TextEdit::singleline(&mut self.log_note).desired_width(140.0));
-                    if ui.button(tr(lang, "Rekodi", "Record")).clicked() {
-                        if let Some(amt) = parse_major_to_cents(&self.log_amount) {
-                            let entry = SavingsLogRecord {
-                                id: 0,
-                                goal_id: self.savings_goals[safe_idx].id,
-                                is_deposit: self.log_is_deposit,
-                                amount_cents: amt,
-                                note: self.log_note.trim().to_string(),
-                                date_iso: today_str.to_string(),
-                            };
-                            if let Some(store) = &self.store {
-                                let _ = store.add_savings_log(&entry);
-                            }
-                            self.log_amount.clear();
-                            self.log_note.clear();
-                            self.reload_all();
-                        }
+            ui.add_space(10.0);
+
+            let q = self.txn_search.trim().to_lowercase();
+            let past_opt = Some(self.selected_past_month.as_str());
+            let mut by_day: BTreeMap<String, Vec<TxnRecord>> = BTreeMap::new();
+            for t in &self.transactions {
+                if !is_date_in_period(&t.date_iso, self.period, past_opt, self.today) {
+                    continue;
+                }
+                let fk = t.parsed_flow_kind();
+                let ok_mode = match self.txn_filter_mode {
+                    TxnFilterMode::All => true,
+                    TxnFilterMode::Income => t.is_income && fk != FlowKind::Transfer,
+                    TxnFilterMode::Expense => !t.is_income && fk != FlowKind::Transfer,
+                    TxnFilterMode::Household => t.is_household,
+                    TxnFilterMode::Transfer => fk == FlowKind::Transfer,
+                    TxnFilterMode::BalanceSync => fk == FlowKind::BalanceSync,
+                    TxnFilterMode::Savings => matches!(fk, FlowKind::SavingsDeposit | FlowKind::SavingsWithdraw),
+                    TxnFilterMode::Depends => fk == FlowKind::DependsSpend || is_depends_channel(&t.channel),
+                    TxnFilterMode::NetworkFee => fk == FlowKind::NetworkFee,
+                };
+                if !ok_mode {
+                    continue;
+                }
+                if let Some(cf) = &self.txn_category_filter {
+                    if !t.category.eq_ignore_ascii_case(cf) {
+                        continue;
                     }
-                });
-            });
-        }
+                }
+                let ok_q = q.is_empty()
+                    || t.party.to_lowercase().contains(&q)
+                    || t.category.to_lowercase().contains(&q)
+                    || t.channel.to_lowercase().contains(&q)
+                    || t.note.to_lowercase().contains(&q)
+                    || t.reference.to_lowercase().contains(&q);
+                if !ok_q {
+                    continue;
+                }
+                by_day.entry(t.date_iso.clone()).or_default().push(t.clone());
+            }
 
-        ui.add_space(10.0);
-        let mut del_goal = None;
-        for g in &self.savings_goals {
-            let saved: i64 = self
-                .savings_logs
-                .iter()
-                .filter(|l| l.goal_id == g.id)
-                .map(|l| if l.is_deposit { l.amount_cents } else { -l.amount_cents })
-                .sum::<i64>()
-                .max(0);
-            let frac = if g.target_cents > 0 {
-                (saved as f32 / g.target_cents as f32).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            card_frame(p).show(ui, |ui| {
-                ui.set_width(ui.available_width());
+            if by_day.is_empty() {
+                ui.label(
+                    egui::RichText::new(tr(lang, "Hakuna miamala inayolingana.", "No matching entries."))
+                        .color(p.ink_muted),
+                );
+            }
+
+            let mut del_id: Option<i64> = None;
+            for (date, items) in by_day.into_iter().rev() {
+                let day_net: i64 = items
+                    .iter()
+                    .filter(|t| t.parsed_flow_kind() != FlowKind::Transfer)
+                    .map(|t| if t.is_income { t.amount_cents } else { -t.amount_cents })
+                    .sum();
+
+                ui.add_space(10.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&g.title).strong());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(tr(lang, "Futa", "Delete")).clicked() {
-                            del_goal = Some(g.id);
-                        }
-                        ui.label(
-                            RichText::new(format!(
-                                "{} / {}",
-                                format_money_cents(saved, &self.currency, self.privacy_mask),
-                                format_money_cents(g.target_cents, &self.currency, self.privacy_mask)
-                            ))
+                    ui.label(
+                        egui::RichText::new(&date)
+                            .size(12.5)
                             .strong()
-                            .color(p.emerald),
+                            .color(p.ink),
+                    );
+                    pill(ui, &format!("{}", items.len()), p.ink_muted, p.card_low, p.border);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let (ink, bg, bd) = if day_net >= 0 {
+                            (p.emerald, p.emerald_soft, p.emerald_border)
+                        } else {
+                            (p.crimson, p.crimson_soft, p.crimson_border)
+                        };
+                        let sign = if day_net >= 0 { "+" } else { "" };
+                        pill(
+                            ui,
+                            &format!("{sign}{}", format_money_cents(day_net, &currency, masked)),
+                            ink,
+                            bg,
+                            bd,
                         );
                     });
                 });
                 ui.add_space(4.0);
-                ui.add(egui::ProgressBar::new(frac).show_percentage());
-            });
-            ui.add_space(6.0);
-        }
-        if let Some(id) = del_goal {
-            if let Some(store) = &self.store {
-                let _ = store.delete_savings_goal(id);
-            }
-            self.reload_all();
-        }
-    }
-
-    fn draw_fees(&mut self, ui: &mut egui::Ui, today_str: &str, p: Palette) {
-        let lang = self.language;
-        ui.heading(RichText::new(tr(lang, "Ada za Mitandao", "Network Fees")).size(24.0).strong());
-        ui.add_space(8.0);
-
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                egui::ComboBox::from_id_salt("fee_channel")
-                    .selected_text(PAYMENT_CHANNELS[self.fee_channel_idx])
-                    .show_ui(ui, |ui| {
-                        for (i, ch) in PAYMENT_CHANNELS.iter().enumerate() {
-                            ui.selectable_value(&mut self.fee_channel_idx, i, *ch);
-                        }
-                    });
-                ui.label(tr(lang, "Ada:", "Fee:"));
-                ui.add(egui::TextEdit::singleline(&mut self.fee_amount).desired_width(110.0));
-                ui.label(tr(lang, "Maelezo:", "Note:"));
-                ui.add(egui::TextEdit::singleline(&mut self.fee_note).desired_width(160.0));
-                if ui.button(tr(lang, "Rekodi", "Record")).clicked() {
-                    if let Some(cents) = parse_major_to_cents(&self.fee_amount) {
-                        let f = NetworkFeeRecord {
-                            id: 0,
-                            channel: PAYMENT_CHANNELS[self.fee_channel_idx].to_string(),
-                            fee_cents: cents,
-                            note: self.fee_note.trim().to_string(),
-                            date_iso: today_str.to_string(),
-                        };
-                        if let Some(store) = &self.store {
-                            let _ = store.add_network_fee(&f);
-                        }
-                        self.fee_amount.clear();
-                        self.fee_note.clear();
-                        self.reload_all();
+                for t in &items {
+                    if self.draw_ledger_row(ui, t, p, true) {
+                        del_id = Some(t.id);
                     }
                 }
-            });
-        });
+            }
 
-        ui.add_space(10.0);
-        let mut del = None;
-        for f in &self.network_fees {
-            card_frame(p).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{} · {}", f.channel, f.date_iso)).strong());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(tr(lang, "Futa", "Delete")).clicked() {
-                            del = Some(f.id);
-                        }
+            if let Some(id) = del_id {
+                let _ = self.store.delete_transaction(id);
+                self.reload();
+                self.set_ok(tr(lang, "Imefutwa.", "Deleted."));
+            }
+        });
+    }
+
+    /// Upgraded modern Ledger row matching the Android app's crisp new typography and visual hierarchy.
+    fn draw_ledger_row(&self, ui: &mut egui::Ui, t: &TxnRecord, p: Palette, show_delete: bool) -> bool {
+        let mut deleted = false;
+        let fk = t.parsed_flow_kind();
+        let (accent, soft_bg, border_col, glyph, tag_text) = match fk {
+            FlowKind::Transfer => (
+                p.ink_muted,
+                p.neutral_soft,
+                p.neutral_border,
+                "⇄",
+                "Transfer",
+            ),
+            FlowKind::BalanceSync => (
+                p.amber,
+                p.amber_soft,
+                p.amber_border,
+                "≈",
+                "Sync",
+            ),
+            FlowKind::SavingsDeposit | FlowKind::SavingsWithdraw => (
+                p.neutral_active,
+                p.neutral_soft,
+                p.neutral_border,
+                "★",
+                tr(self.lang, "Akiba", "Savings"),
+            ),
+            FlowKind::DependsSpend => (
+                p.amber,
+                p.amber_soft,
+                p.amber_border,
+                "◆",
+                DEPENDS_CHANNEL,
+            ),
+            FlowKind::NetworkFee => (
+                p.crimson,
+                p.crimson_soft,
+                p.crimson_border,
+                "%",
+                tr(self.lang, "Ada", "Fee"),
+            ),
+            FlowKind::Normal if t.is_household => (
+                p.amber,
+                p.amber_soft,
+                p.amber_border,
+                "⌂",
+                tr(self.lang, "Nyumbani", "Home"),
+            ),
+            FlowKind::Normal if t.is_income => (
+                p.emerald,
+                p.emerald_soft,
+                p.emerald_border,
+                "↓",
+                t.channel.as_str(),
+            ),
+            FlowKind::Normal => (
+                p.crimson,
+                p.crimson_soft,
+                p.crimson_border,
+                "↑",
+                t.channel.as_str(),
+            ),
+        };
+
+        ui.separator();
+        ui.horizontal(|ui| {
+            let (bar, _) = ui.allocate_exact_size(Vec2::new(3.5, 44.0), Sense::hover());
+            ui.painter().rect_filled(bar, Rounding::same(2.0), accent);
+            ui.add_space(6.0);
+
+            let (badge_rect, _) = ui.allocate_exact_size(Vec2::splat(38.0), Sense::hover());
+            ui.painter().rect(
+                badge_rect,
+                Rounding::same(12.0),
+                soft_bg,
+                Stroke::new(1.0, border_col),
+            );
+            ui.painter().text(
+                badge_rect.center(),
+                egui::Align2::CENTER_CENTER,
+                glyph,
+                egui::FontId::proportional(17.0),
+                accent,
+            );
+            ui.add_space(6.0);
+
+            ui.vertical(|ui| {
+                let title = if !t.party.trim().is_empty() {
+                    t.party.as_str()
+                } else {
+                    t.category.as_str()
+                };
+                ui.label(egui::RichText::new(title).size(15.0).strong().color(p.ink));
+                let mut meta = format!("{} · {}", t.category, t.channel);
+                if !t.note.trim().is_empty() {
+                    meta.push_str(&format!(" · {}", t.note.trim()));
+                }
+                ui.label(egui::RichText::new(meta).size(12.5).color(p.ink_muted));
+            });
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if show_delete && ui.small_button("🗑").clicked() {
+                    deleted = true;
+                }
+                let sign = if fk == FlowKind::Transfer {
+                    ""
+                } else if t.is_income {
+                    "+"
+                } else {
+                    "-"
+                };
+                ui.vertical(|ui| {
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
                         ui.label(
-                            RichText::new(format_money_cents(f.fee_cents, &self.currency, self.privacy_mask))
-                                .strong()
-                                .color(p.amber),
+                            egui::RichText::new(format!(
+                                "{sign}{}",
+                                format_money_cents(t.amount_cents, &self.currency, self.hide_amounts)
+                            ))
+                            .size(15.0)
+                            .strong()
+                            .color(accent),
                         );
+                        pill(ui, tag_text, accent, soft_bg, border_col);
                     });
                 });
             });
-            ui.add_space(6.0);
-        }
-        if let Some(id) = del {
-            if let Some(store) = &self.store {
-                let _ = store.delete_network_fee(id);
-            }
-            self.reload_all();
-        }
-    }
-
-    fn draw_settings(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, p: Palette) {
-        let lang = self.language;
-        ui.heading(RichText::new(tr(lang, "Mipangilio", "Settings")).size(24.0).strong());
-        ui.add_space(8.0);
-
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(tr(lang, "Lugha:", "Language:"));
-                if ui.selectable_label(self.language == AppLanguage::Sw, "Kiswahili").clicked() {
-                    self.language = AppLanguage::Sw;
-                    if let Some(store) = &self.store {
-                        let _ = store.set_pref("language", "sw");
-                    }
-                }
-                if ui.selectable_label(self.language == AppLanguage::En, "English").clicked() {
-                    self.language = AppLanguage::En;
-                    if let Some(store) = &self.store {
-                        let _ = store.set_pref("language", "en");
-                    }
-                }
-            });
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(tr(lang, "Mwonekano:", "Theme:"));
-                if ui.selectable_label(self.theme_mode == DesktopThemeMode::Dark, "Dark (60/30/10)").clicked() {
-                    self.theme_mode = DesktopThemeMode::Dark;
-                    if let Some(store) = &self.store {
-                        let _ = store.set_pref("theme_mode", "dark");
-                    }
-                    apply_theme(ctx, Palette::for_mode(self.theme_mode));
-                }
-                if ui.selectable_label(self.theme_mode == DesktopThemeMode::Light, "Light").clicked() {
-                    self.theme_mode = DesktopThemeMode::Light;
-                    if let Some(store) = &self.store {
-                        let _ = store.set_pref("theme_mode", "light");
-                    }
-                    apply_theme(ctx, Palette::for_mode(self.theme_mode));
-                }
-            });
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(tr(lang, "Sarafu:", "Currency:"));
-                if ui.add(egui::TextEdit::singleline(&mut self.currency).desired_width(80.0)).changed() {
-                    if let Some(store) = &self.store {
-                        let _ = store.set_pref("currency", self.currency.trim());
-                    }
-                }
-            });
         });
 
-        ui.add_space(10.0);
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(tr(lang, "Backup & Ripoti", "Backup & Export")).size(15.0).strong());
-            if let Some(store) = &self.store {
-                ui.label(
-                    RichText::new(format!("DB: {}", store.db_path().display()))
-                        .size(11.0)
-                        .color(p.ink_muted),
-                );
-            }
-            ui.add_space(8.0);
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(tr(lang, "Hamisha CSV", "Export CSV")).clicked() {
-                    let csv = VaultStorage::export_transactions_csv(&self.transactions, &self.currency);
-                    if let Some(path) = rfd::FileDialog::new()
-                        .set_file_name("vaultledger_transactions.csv")
-                        .save_file()
-                    {
-                        match fs::write(path, csv) {
-                            Ok(_) => self.notify(tr(lang, "CSV imehifadhiwa.", "CSV saved.").into(), false),
-                            Err(e) => self.notify(e.to_string(), true),
-                        }
-                    }
-                }
-                if ui.button(tr(lang, "Hifadhi Backup (JSON)", "Save Backup (JSON)")).clicked() {
-                    if let Some(res) = self.store.as_ref().map(|s| s.export_backup_json(&self.currency)) {
-                        match res {
-                            Ok(json) => {
-                                if let Some(path) = rfd::FileDialog::new()
-                                    .set_file_name("vaultledger_backup.json")
-                                    .save_file()
-                                {
-                                    match fs::write(path, json) {
-                                        Ok(_) => self.notify(tr(lang, "Backup imehifadhiwa.", "Backup saved.").into(), false),
-                                        Err(e) => self.notify(e.to_string(), true),
-                                    }
-                                }
-                            }
-                            Err(e) => self.notify(e, true),
-                        }
-                    }
-                }
-                if ui.button(tr(lang, "Rejesha Backup", "Restore Backup")).clicked() {
-                    if let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
-                        match fs::read_to_string(path) {
-                            Ok(json) => {
-                                let res = self.store.as_mut().map(|s| {
-                                    s.import_backup_json(&json).map(|_| s.load_currency())
-                                });
-                                if let Some(outcome) = res {
-                                    match outcome {
-                                        Ok(loaded_curr) => {
-                                            self.currency = loaded_curr;
-                                            self.reload_all();
-                                            self.notify(tr(lang, "Backup imerejeshwa.", "Backup restored.").into(), false);
-                                        }
-                                        Err(e) => self.notify(e, true),
-                                    }
-                                }
-                            }
-                            Err(e) => self.notify(e.to_string(), true),
-                        }
-                    }
-                }
-                if ui.button("SQLite WAL Checkpoint").clicked() {
-                    if let Some(res) = self.store.as_ref().map(|s| s.checkpoint_wal()) {
-                        match res {
-                            Ok(_) => self.notify(tr(lang, "SQLite imeboreshwa.", "SQLite optimized.").into(), false),
-                            Err(e) => self.notify(e.to_string(), true),
-                        }
-                    }
-                }
-            });
-        });
+        deleted
     }
 }
 
 impl eframe::App for VaultLedgerApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let p = Palette::for_mode(self.theme_mode);
-        let today = current_simple_date();
-        let today_str = format!("{:04}-{:02}-{:02}", today.year, today.month, today.day);
+        apply_theme(ctx, p);
+        let snap = self.wallet_snapshot();
+        let (now_t, enter_p) = self.motion.tick(
+            ctx,
+            self.active_tab,
+            self.period,
+            snap.wallet_balance.cents() as i64,
+            snap.all_cash_in.cents() as i64,
+            snap.all_cash_out.cents() as i64,
+        );
+        let lang = self.lang;
 
-        self.draw_sidebar(ctx, p);
+        // Left Navigation Sidebar
+        egui::SidePanel::left("nav_sidebar")
+            .resizable(false)
+            .default_width(226.0)
+            .frame(
+                egui::Frame::none()
+                    .fill(p.card_low)
+                    .stroke(Stroke::new(1.0, p.border))
+                    .inner_margin(Margin::same(14.0)),
+            )
+            .show(ctx, |ui| {
+                ui.label(egui::RichText::new("VaultLedger").size(21.0).strong().color(p.ink));
+                let subtitle = if !self.profile.business_name.trim().is_empty() {
+                    self.profile.business_name.clone()
+                } else {
+                    format!("Windows x64 · v{}", env!("CARGO_PKG_VERSION"))
+                };
+                ui.label(egui::RichText::new(subtitle).size(11.5).color(p.ink_muted));
+                ui.add_space(12.0);
 
-        egui::CentralPanel::default()
+                // Live Wallet Truth Card inside Sidebar with breathing status pulse
+                egui::Frame::none()
+                    .fill(p.card)
+                    .stroke(Stroke::new(1.0, p.border))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::same(12.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+                            draw_pulse_dot(
+                                ui.painter(),
+                                dot_rect.center(),
+                                3.2,
+                                now_t,
+                                if snap.wallet_balance.cents() >= 0 { p.emerald } else { p.crimson },
+                            );
+                            ui.label(
+                                egui::RichText::new(tr(lang, "Salio la Wallet", "Wallet Balance"))
+                                    .size(11.0)
+                                    .color(p.ink_muted),
+                            );
+                        });
+                        ui.label(
+                            egui::RichText::new(format_money_cents(
+                                self.motion.animated_balance_cents(),
+                                &self.currency,
+                                self.hide_amounts,
+                            ))
+                            .size(16.5)
+                            .strong()
+                            .color(if snap.wallet_balance.cents() >= 0 { p.emerald } else { p.crimson }),
+                        );
+                    });
+                ui.add_space(12.0);
+
+                let nav_items = [
+                    (NavTab::Dashboard, tr(lang, "Mwanzo", "Dashboard")),
+                    (NavTab::Wallet, tr(lang, "Wallet & Transfer", "Wallet & Transfer")),
+                    (NavTab::Transactions, tr(lang, "Ledger (Miamala)", "Ledger")),
+                    (NavTab::Pending, tr(lang, "Zinazosubiri", "Pending")),
+                    (NavTab::Analytics, tr(lang, "Takwimu & Kategoria", "Analytics")),
+                    (NavTab::Parties, tr(lang, "Wateja & Wadai", "Parties")),
+                    (NavTab::Bills, tr(lang, "Bili", "Bills")),
+                    (NavTab::Invoices, tr(lang, "Ankara", "Invoices")),
+                    (NavTab::Savings, tr(lang, "Akiba", "Savings")),
+                    (NavTab::NetworkFees, tr(lang, "Makato ya Mtandao", "Network Fees")),
+                    (NavTab::Settings, tr(lang, "Mipangilio", "Settings")),
+                ];
+
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    for (tab, label) in nav_items {
+                        let active = self.active_tab == tab;
+                        let resp = ui.add_sized(
+                            [ui.available_width(), 34.0],
+                            egui::SelectableLabel::new(
+                                active,
+                                egui::RichText::new(label).size(13.5).strong(),
+                            ),
+                        );
+                        if active {
+                            draw_active_nav_bar(ui.painter(), resp.rect, now_t, p.cherry);
+                        }
+                        if resp.clicked() {
+                            self.active_tab = tab;
+                        }
+                        ui.add_space(2.0);
+                    }
+                });
+            });
+
+        // Top Header Bar
+        egui::TopBottomPanel::top("top_bar")
             .frame(
                 egui::Frame::none()
                     .fill(p.canvas)
-                    .inner_margin(Margin::symmetric(24.0, 20.0)),
+                    .stroke(Stroke::new(1.0, p.border))
+                    .inner_margin(Margin::symmetric(20.0, 10.0)),
             )
             .show(ctx, |ui| {
-                if let Some(err) = &self.db_error {
-                    ui.label(RichText::new(format!("DB error: {err}")).color(p.crimson).strong());
-                    ui.add_space(6.0);
-                }
-                if let Some((msg, is_err)) = &self.status_banner {
-                    ui.label(
-                        RichText::new(msg)
-                            .strong()
-                            .color(if *is_err { p.crimson } else { p.emerald }),
-                    );
-                    ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    let periods = [
+                        (PeriodFilter::Day, tr(lang, "Leo", "Today")),
+                        (PeriodFilter::Week, tr(lang, "Wiki", "Week")),
+                        (PeriodFilter::Month, tr(lang, "Mwezi", "Month")),
+                        (PeriodFilter::LastMonth, tr(lang, "Uliopita", "Past")),
+                    ];
+                    for (pf, lbl) in periods {
+                        ui.selectable_value(&mut self.period, pf, lbl);
+                    }
+                    if self.period == PeriodFilter::LastMonth {
+                        let cur_month = self.selected_past_month.clone();
+                        egui::ComboBox::from_id_salt("past_month_sel")
+                            .selected_text(cur_month)
+                            .show_ui(ui, |ui| {
+                                for m in &self.past_months {
+                                    ui.selectable_value(&mut self.selected_past_month, m.clone(), m);
+                                }
+                            });
+                    }
+
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let theme_lbl = if self.theme_mode == DesktopThemeMode::Dark {
+                            "☀"
+                        } else {
+                            "☾"
+                        };
+                        if ui.button(theme_lbl).clicked() {
+                            self.theme_mode = match self.theme_mode {
+                                DesktopThemeMode::Dark => DesktopThemeMode::Light,
+                                DesktopThemeMode::Light => DesktopThemeMode::Dark,
+                            };
+                            let _ = self.store.set_pref("theme_mode", self.theme_mode.code());
+                        }
+                        if ui
+                            .button(if self.lang == AppLanguage::Sw { "SW" } else { "EN" })
+                            .clicked()
+                        {
+                            self.lang = match self.lang {
+                                AppLanguage::Sw => AppLanguage::En,
+                                AppLanguage::En => AppLanguage::Sw,
+                            };
+                            let _ = self.store.set_pref("language", self.lang.code());
+                        }
+                        if ui
+                            .button(if self.hide_amounts {
+                                tr(lang, "Onyesha", "Show")
+                            } else {
+                                tr(lang, "Ficha", "Hide")
+                            })
+                            .clicked()
+                        {
+                            self.hide_amounts = !self.hide_amounts;
+                        }
+                    });
+                });
+            });
+
+        // Main Workspace
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().fill(p.canvas).inner_margin(Margin::same(20.0)))
+            .show(ctx, |ui| {
+                if let Some((msg, is_err)) = self.status_msg.clone() {
+                    let (ink, bg, bd) = if is_err {
+                        (p.crimson, p.crimson_soft, p.crimson_border)
+                    } else {
+                        (p.emerald, p.emerald_soft, p.emerald_border)
+                    };
+                    egui::Frame::none()
+                        .fill(bg)
+                        .stroke(Stroke::new(1.0, bd))
+                        .rounding(Rounding::same(12.0))
+                        .inner_margin(Margin::symmetric(12.0, 8.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(&msg).size(12.5).strong().color(ink));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.small_button("×").clicked() {
+                                        self.status_msg = None;
+                                    }
+                                });
+                            });
+                        });
+                    ui.add_space(10.0);
                 }
 
-                ScrollArea::vertical().show(ui, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    // Subtle vertical settle glide on every tab & period switch
+                    if enter_p < 0.999 {
+                        ui.add_space((1.0 - enter_p) * 14.0);
+                    }
                     match self.active_tab {
-                        NavTab::Dashboard => self.draw_dashboard(ui, today, &today_str, p),
-                        NavTab::Wallet => self.draw_wallet(ui, today, p),
-                        NavTab::Transactions => self.draw_transactions(ui, today, p),
-                        NavTab::Bills => self.draw_bills(ui, &today_str, p),
-                        NavTab::Invoices => self.draw_invoices(ui, &today_str, p),
-                        NavTab::Savings => self.draw_savings(ui, &today_str, p),
-                        NavTab::NetworkFees => self.draw_fees(ui, &today_str, p),
-                        NavTab::Settings => self.draw_settings(ctx, ui, p),
+                        NavTab::Dashboard => self.draw_dashboard(ui, &snap, p),
+                        NavTab::Wallet => self.draw_wallet(ui, &snap, p),
+                        NavTab::Transactions => self.draw_transactions(ui, &snap, p),
+                        NavTab::Pending => self.draw_pending(ui, p),
+                        NavTab::Analytics => self.draw_analytics(ui, p),
+                        NavTab::Parties => self.draw_parties(ui, p),
+                        NavTab::Bills => self.draw_bills(ui, p),
+                        NavTab::Invoices => self.draw_invoices(ui, p),
+                        NavTab::Savings => self.draw_savings(ui, p),
+                        NavTab::NetworkFees => self.draw_network_fees(ui, p),
+                        NavTab::Settings => self.draw_settings(ui, ctx, p),
                     }
                     ui.add_space(24.0);
                 });
@@ -1234,16 +1615,18 @@ impl eframe::App for VaultLedgerApp {
     }
 }
 
-fn current_simple_date() -> SimpleDate {
-    let now = Local::now();
-    SimpleDate {
-        year: now.year(),
-        month: now.month(),
-        day: now.day(),
+fn build_past_months(today: SimpleDate, count: usize) -> Vec<String> {
+    let mut y = today.year;
+    let mut m = today.month;
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        if m == 1 {
+            y -= 1;
+            m = 12;
+        } else {
+            m -= 1;
+        }
+        out.push(format!("{y:04}-{m:02}"));
     }
-}
-
-fn today_iso() -> String {
-    let d = current_simple_date();
-    format!("{:04}-{:02}-{:02}", d.year, d.month, d.day)
+    out
 }
