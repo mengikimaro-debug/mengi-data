@@ -1,6 +1,88 @@
 use egui::{Color32, Rounding, Stroke, Visuals};
 
-use crate::models::DesktopThemeMode;
+use crate::models::{tr, AppLanguage, DesktopThemeMode};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpendingAlertSeverity {
+    Normal,
+    Warning,
+    Critical,
+}
+
+#[derive(Debug, Clone)]
+pub struct SpendingAlertInfo {
+    pub severity: SpendingAlertSeverity,
+    pub ratio_pct: i64,
+    pub headline: String,
+}
+
+pub fn evaluate_spending_alert(
+    real_outflow_cents: i64,
+    operating_income_cents: i64,
+    wallet_balance_cents: i64,
+    is_past_month: bool,
+    lang: AppLanguage,
+) -> SpendingAlertInfo {
+    let safe_out = real_outflow_cents.max(0);
+    let safe_in = operating_income_cents.max(0);
+    if safe_out == 0 && (is_past_month || wallet_balance_cents >= 0) {
+        return SpendingAlertInfo {
+            severity: SpendingAlertSeverity::Normal,
+            ratio_pct: 0,
+            headline: String::new(),
+        };
+    }
+
+    let ratio_pct = if safe_out == 0 {
+        0
+    } else if safe_in == 0 {
+        100
+    } else {
+        (((safe_out as f64) / (safe_in as f64)) * 100.0).round() as i64
+    }
+    .clamp(0, 999);
+
+    let is_critical = (safe_out > 0 && safe_in == 0)
+        || (safe_in > 0 && safe_out * 100 >= safe_in * 95)
+        || (!is_past_month && wallet_balance_cents < 0);
+
+    if is_critical {
+        let headline = if !is_past_month && wallet_balance_cents < 0 && safe_out == 0 {
+            tr(lang, "HATARI: Salio la Wallet liko hasi!", "DANGER: Wallet balance is negative!").to_string()
+        } else if safe_in == 0 {
+            tr(lang, "HATARI: Matumizi makubwa bila mapato!", "DANGER: High spending with zero income!").to_string()
+        } else {
+            match lang {
+                AppLanguage::Sw => format!("HATARI: Matumizi makubwa ({ratio_pct}% ya mapato)!"),
+                AppLanguage::En => format!("DANGER: Expenses too high ({ratio_pct}% of income)!"),
+            }
+        };
+        return SpendingAlertInfo {
+            severity: SpendingAlertSeverity::Critical,
+            ratio_pct,
+            headline,
+        };
+    }
+
+    let is_warning = safe_in > 0 && safe_out * 100 >= safe_in * 70;
+    if is_warning {
+        let headline = match lang {
+            AppLanguage::Sw => format!("TAHADHARI: Matumizi yanaongezeka ({ratio_pct}% ya mapato)"),
+            AppLanguage::En => format!("WARNING: Spending is high ({ratio_pct}% of income)"),
+        };
+        return SpendingAlertInfo {
+            severity: SpendingAlertSeverity::Warning,
+            ratio_pct,
+            headline,
+        };
+    }
+
+    SpendingAlertInfo {
+        severity: SpendingAlertSeverity::Normal,
+        ratio_pct,
+        headline: String::new(),
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
@@ -33,7 +115,11 @@ pub struct Palette {
 
 impl Palette {
     pub fn for_mode(mode: DesktopThemeMode) -> Self {
-        match mode {
+        Self::for_mode_and_alert(mode, SpendingAlertSeverity::Normal)
+    }
+
+    pub fn for_mode_and_alert(mode: DesktopThemeMode, alert: SpendingAlertSeverity) -> Self {
+        let mut base = match mode {
             // Exact 60% Jet Black + 30% Smoke Grey + 10% Jet Grey (Pure Neutral, Zero Blue Tint)
             DesktopThemeMode::Dark => Self {
                 is_dark: true,
@@ -90,7 +176,56 @@ impl Palette {
                 dial_track: Color32::from_rgb(0xE3, 0xE8, 0xF1),
                 dial_tick_off: Color32::from_rgb(0xD5, 0xDC, 0xE8),
             },
+        };
+
+        match (mode, alert) {
+            (_, SpendingAlertSeverity::Normal) => {}
+            (DesktopThemeMode::Light, SpendingAlertSeverity::Warning) => {
+                base.canvas = Color32::from_rgb(0xF4, 0xE7, 0xD2);
+                base.card = Color32::from_rgb(0xFF, 0xFA, 0xF0);
+                base.card_low = Color32::from_rgb(0xED, 0xDF, 0xCB);
+                base.card_high = Color32::from_rgb(0xE3, 0xCC, 0xB0);
+                base.border = Color32::from_rgb(0xD4, 0xB4, 0x83);
+                base.hero_start = Color32::from_rgb(0x29, 0x1D, 0x0F);
+                base.hero_end = Color32::from_rgb(0xB3, 0x5B, 0x09);
+                base.cherry = Color32::from_rgb(0xB3, 0x5B, 0x09);
+                base.neutral_active = Color32::from_rgb(0x8C, 0x49, 0x00);
+            }
+            (DesktopThemeMode::Dark, SpendingAlertSeverity::Warning) => {
+                base.canvas = Color32::from_rgb(0x12, 0x0C, 0x05);
+                base.card = Color32::from_rgb(0x21, 0x18, 0x0D);
+                base.card_low = Color32::from_rgb(0x18, 0x11, 0x08);
+                base.card_high = Color32::from_rgb(0x36, 0x27, 0x16);
+                base.border = Color32::from_rgb(0x5D, 0x42, 0x20);
+                base.hero_start = Color32::from_rgb(0x29, 0x1D, 0x0F);
+                base.hero_end = Color32::from_rgb(0xB3, 0x5B, 0x09);
+                base.cherry = Color32::from_rgb(0xE8, 0x9B, 0x3C);
+                base.neutral_active = Color32::from_rgb(0xF4, 0xBF, 0x68);
+            }
+            (DesktopThemeMode::Light, SpendingAlertSeverity::Critical) => {
+                base.canvas = Color32::from_rgb(0xEE, 0xD9, 0xDC);
+                base.card = Color32::from_rgb(0xFD, 0xF2, 0xF3);
+                base.card_low = Color32::from_rgb(0xEA, 0xCB, 0xCE);
+                base.card_high = Color32::from_rgb(0xE1, 0xB8, 0xBD);
+                base.border = Color32::from_rgb(0xC9, 0x7B, 0x86);
+                base.hero_start = Color32::from_rgb(0x24, 0x0F, 0x14);
+                base.hero_end = Color32::from_rgb(0xC2, 0x12, 0x36);
+                base.cherry = Color32::from_rgb(0xC2, 0x12, 0x36);
+                base.neutral_active = Color32::from_rgb(0x9E, 0x14, 0x2D);
+            }
+            (DesktopThemeMode::Dark, SpendingAlertSeverity::Critical) => {
+                base.canvas = Color32::from_rgb(0x14, 0x06, 0x09);
+                base.card = Color32::from_rgb(0x24, 0x0E, 0x13);
+                base.card_low = Color32::from_rgb(0x1A, 0x09, 0x0D);
+                base.card_high = Color32::from_rgb(0x3C, 0x1B, 0x22);
+                base.border = Color32::from_rgb(0x69, 0x23, 0x30);
+                base.hero_start = Color32::from_rgb(0x24, 0x0F, 0x14);
+                base.hero_end = Color32::from_rgb(0xC2, 0x12, 0x36);
+                base.cherry = Color32::from_rgb(0xF2, 0x4C, 0x6D);
+                base.neutral_active = Color32::from_rgb(0xFF, 0xB2, 0xBD);
+            }
         }
+        base
     }
 }
 

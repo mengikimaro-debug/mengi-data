@@ -1627,8 +1627,8 @@ impl VaultLedgerApp {
             ui.label(
                 egui::RichText::new(tr(
                     lang,
-                    "Toleo jipya: Radar ya Afya ya Biashara, kadi za Bento na animation za kipekee.",
-                    "Latest upgrade: 3-axis Business Health radar, Bento telemetry & signature motion.",
+                    "Toleo jipya: Rangi za tahadhari za matumizi, Radar ya Afya ya Biashara & Bento UI.",
+                    "Latest upgrade: Spending-alert adaptive themes, 3-axis Business Health radar & Bento UI.",
                 ))
                 .size(12.0)
                 .color(p.ink_muted),

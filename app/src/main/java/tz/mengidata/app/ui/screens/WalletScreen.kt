@@ -84,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
+import tz.mengidata.app.data.accounting.DetectedAccountBalance
 import tz.mengidata.app.data.accounting.DetectedAccountKind
 import tz.mengidata.app.data.accounting.DetectedAccountsSummary
 import tz.mengidata.app.data.accounting.WalletChannelBalance
@@ -159,7 +160,10 @@ fun WalletScreen(
     onSaveManualDetectedAccount: (providerKey: String, displayName: String, kind: DetectedAccountKind, walletChannel: String, balance: Double, accountHint: String, alsoSyncWallet: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
     onSyncDetectedChannelToWallet: (walletChannel: String) -> Unit = {},
     onSyncAllDetectedAccountsToWallet: () -> Unit = {},
-    onDeleteDetectedAccount: (accountId: String) -> Unit = {}
+    onDeleteDetectedAccount: (accountId: String) -> Unit = {},
+    pendingIncomingAlerts: List<DetectedAccountBalance> = emptyList(),
+    onApproveIncomingAlert: (alertId: String, syncToWallet: Boolean) -> Unit = { _, _ -> },
+    onDismissIncomingAlert: (alertId: String) -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
     var selectedChannel by remember { mutableStateOf<String?>(null) }
@@ -684,8 +688,8 @@ fun WalletScreen(
                 }
             }
 
-            // Live Bank & Mobile Money Account Detection Card (current periods only — never mix live today balances into past months)
-            if (selectedPeriod != PeriodFilter.LAST_MONTHS) {
+            // Live Bank & Mobile Money Account Detection Card (always visible when pending arrivals wait for approval)
+            if (selectedPeriod != PeriodFilter.LAST_MONTHS || pendingIncomingAlerts.isNotEmpty()) {
                 item(key = "wallet_detected_accounts") {
                     DetectedBankAndMobileAccountsCard(
                         summary = detectedAccountsSummary,
@@ -701,7 +705,10 @@ fun WalletScreen(
                         onOpenAddManualAccount = { showManualAccountSheet = true },
                         onSyncChannelToWallet = onSyncDetectedChannelToWallet,
                         onSyncAllToWallet = onSyncAllDetectedAccountsToWallet,
-                        onDeleteAccount = onDeleteDetectedAccount
+                        onDeleteAccount = onDeleteDetectedAccount,
+                        pendingAlerts = pendingIncomingAlerts,
+                        onApprovePendingAlert = onApproveIncomingAlert,
+                        onDismissPendingAlert = onDismissIncomingAlert
                     )
                 }
             }

@@ -62,6 +62,8 @@ import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.NetworkFeeSummary
 import tz.mengidata.app.data.accounting.PartyDirectoryEngine
 import tz.mengidata.app.data.accounting.PartySummary
+import tz.mengidata.app.data.accounting.SpendingAlertEngine
+import tz.mengidata.app.data.accounting.SpendingAlertState
 import tz.mengidata.app.data.accounting.UniqueIdentityGuard
 import tz.mengidata.app.data.accounting.WalletEngine
 import tz.mengidata.app.data.accounting.WalletSnapshot
@@ -881,6 +883,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .distinctUntilChanged()
         .stateIn(viewModelScope, warmSharing, DetectedAccountsSummary())
 
+    val pendingIncomingAlerts: StateFlow<List<DetectedAccountBalance>> = AccountBalanceVault.pendingAlerts
+
     val autoSyncDetectedBalances: StateFlow<Boolean> = AccountBalanceVault.autoSyncToWallet
 
     private val _notificationListenerEnabled = MutableStateFlow(false)
@@ -949,6 +953,24 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
         .stateIn(viewModelScope, warmSharing, ZeroLossLedgerSummary())
+
+    val spendingAlertState: StateFlow<SpendingAlertState> = combine(
+        dashboardMetrics,
+        walletSnapshot,
+        zeroLossLedger,
+        selectedPeriod
+    ) { metrics, wallet, ledger, period ->
+        SpendingAlertEngine.evaluate(
+            realOutflow = metrics.periodRealOutflow,
+            operatingIncome = metrics.periodOperatingIncome,
+            walletBalance = wallet.totalBalance,
+            isTodayBillHigh = ledger.isTodayBillHigh,
+            isPastMonthView = period == PeriodFilter.LAST_MONTHS
+        )
+    }
+        .catch { emit(SpendingAlertState()) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, warmSharing, SpendingAlertState())
 
     val businessHealth: StateFlow<BusinessHealthReport> = combine(
         transactions,
@@ -1165,25 +1187,22 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                         _notificationListenerEnabled.value = BankMobileMoneyNotificationService.isListenerEnabled(app)
                     }
                 }
-                // Live auto-reconciliation when Bank/Mobile Money notifications arrive and auto-sync is enabled
+                // Notify immediately when new Bank/Mobile Money alerts arrive — NEVER silently auto-add amounts
                 launchSafe(Dispatchers.IO) {
                     var lastHandledTimestamp = 0L
                     AccountBalanceVault.lastDetectedAlert.collect { alert ->
-                        if (alert != null && alert.updatedAtMillis > lastHandledTimestamp && AccountBalanceVault.autoSyncToWallet.value) {
+                        if (alert != null && alert.updatedAtMillis > lastHandledTimestamp && alert.sourceLabel == "auto_notification") {
                             lastHandledTimestamp = alert.updatedAtMillis
-                            val channelNorm = FormatUtils.normalizePaymentMethod(alert.walletChannel)
-                            val allForChannel = AccountBalanceVault.accounts.value.filter {
-                                FormatUtils.samePaymentMethod(it.walletChannel, channelNorm)
-                            }
-                            val channelTotal = FinancialMathEngine.sumMoneyOf(allForChannel) { it.balance }
-                            runCatching {
-                                repository.reconcileWalletChannelBalance(
-                                    channel = channelNorm,
-                                    actualBalance = channelTotal,
-                                    note = "Auto-Sync: ${alert.displayName}",
-                                    date = FormatUtils.todayIso()
+                            val cur = settings.value.currency.ifBlank { "TZS" }
+                            val lang = language.value
+                            val balText = FormatUtils.formatMoney(alert.balance, alert.currency.ifBlank { cur })
+                            emitNotice(
+                                tr(
+                                    lang,
+                                    "Kitu kipya kimeingia (${alert.displayName}: $balText). Fungua Wallet kuthibitisha au kupuuza.",
+                                    "New arrival (${alert.displayName}: $balText). Open Wallet to approve or dismiss."
                                 )
-                            }
+                            )
                         }
                     }
                 }
@@ -2496,24 +2515,58 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         _pendingSharedAlertText.value = null
     }
 
-    fun setAutoSyncDetectedBalances(enabled: Boolean) {
+    fun setAutoSyncDetectedBalances(@Suppress("UNUSED_PARAMETER") enabled: Boolean) {
         val app = getApplication<Application>()
-        AccountBalanceVault.setAutoSyncToWallet(app, enabled)
+        AccountBalanceVault.setAutoSyncToWallet(app, false)
         emitNotice(
-            if (enabled) {
-                tr(
-                    language.value,
-                    "Usawazishaji wa moja kwa moja wa salio la Benki & Mitandao umewashwa.",
-                    "Auto-sync for detected Bank & Mobile Money balances enabled."
-                )
-            } else {
-                tr(
-                    language.value,
-                    "Usawazishaji wa moja kwa moja umezimwa. Bado utaona salio halisi na kusawazisha kwa mkono.",
-                    "Auto-sync turned off. You will still see live balances and sync manually."
-                )
-            }
+            tr(
+                language.value,
+                "Ulinzi umewashwa: App haitaongeza kiasi chochote auto bila notification na ruhusa yako.",
+                "Protection active: App never auto-adds amounts without sending you a notification for approval."
+            )
         )
+    }
+
+    fun approveIncomingDetectedAlert(alertId: String, syncToWallet: Boolean = true) {
+        launchSafe {
+            val app = getApplication<Application>()
+            val approved = AccountBalanceVault.approvePendingAlert(app, alertId) ?: return@launchSafe
+            val cur = settings.value.currency.ifBlank { "TZS" }
+            if (syncToWallet) {
+                val ch = FormatUtils.normalizePaymentMethod(approved.walletChannel)
+                val matching = AccountBalanceVault.accounts.value.filter {
+                    FormatUtils.samePaymentMethod(it.walletChannel, ch)
+                }
+                val chTotal = FinancialMathEngine.sumMoneyOf(matching) { it.balance }
+                repository.reconcileWalletChannelBalance(
+                    channel = ch,
+                    actualBalance = chTotal,
+                    note = "Imethibitishwa: ${approved.displayName}",
+                    date = FormatUtils.todayIso()
+                )
+                refreshStorageStatus()
+            }
+            emitNotice(
+                tr(
+                    language.value,
+                    "Imethibitishwa: ${approved.displayName} (${FormatUtils.formatMoney(approved.balance, cur)}) imeongezwa.",
+                    "Approved: ${approved.displayName} (${FormatUtils.formatMoney(approved.balance, cur)}) added."
+                )
+            )
+        }
+    }
+
+    fun dismissIncomingDetectedAlert(alertId: String) {
+        val app = getApplication<Application>()
+        if (AccountBalanceVault.dismissPendingAlert(app, alertId)) {
+            emitNotice(
+                tr(
+                    language.value,
+                    "Taarifa mpya imepuuzwa — hakuna kiasi kilichoongezwa kwenye mfumo.",
+                    "Incoming alert dismissed — no amount added to your system."
+                )
+            )
+        }
     }
 
     fun scanAndSaveAccountAlerts(rawText: String, alsoSyncWallet: Boolean = true) {

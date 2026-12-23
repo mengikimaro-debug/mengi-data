@@ -22,6 +22,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import tz.mengidata.app.MainActivity
 import tz.mengidata.app.R
+import tz.mengidata.app.data.accounting.DetectedAccountBalance
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.InvoiceWithItems
 import tz.mengidata.app.data.db.PendingTransactionEntity
@@ -530,6 +531,54 @@ class MengiNotificationManager(private val context: Context) {
     }
 
     /**
+     * Alerts the user immediately whenever a new Bank / Mobile Money balance or transaction arrives
+     * in the app, confirming that NOTHING was added automatically until the user reviews & approves it.
+     */
+    fun notifyIncomingNewArrival(
+        alert: DetectedAccountBalance,
+        currency: String,
+        language: AppLanguage
+    ): Boolean {
+        val effectiveCurrency = alert.currency.ifBlank { currency.ifBlank { "TZS" } }
+        val balStr = FormatUtils.formatMoney(alert.balance, effectiveCurrency)
+        val txnAmt = alert.lastTxnAmount
+        val title = tr(
+            language,
+            "Kitu Kipya Kimeingia: ${alert.displayName}",
+            "New Arrival in App: ${alert.displayName}"
+        )
+        val body = if (txnAmt != null && txnAmt > 0.0) {
+            val amtStr = FormatUtils.formatMoney(txnAmt, effectiveCurrency)
+            val dir = when (alert.lastTxnIsCredit) {
+                true -> tr(language, "Kimeingia +$amtStr", "Received +$amtStr")
+                false -> tr(language, "Kimetoka -$amtStr", "Sent -$amtStr")
+                null -> amtStr
+            }
+            tr(
+                language,
+                "$dir • Salio $balStr. Hakijaongezwa auto — fungua app kuthibitisha.",
+                "$dir • Bal $balStr. Not auto-added — tap to review & approve."
+            )
+        } else {
+            tr(
+                language,
+                "Salio $balStr limetambuliwa. Hakijaongezwa auto — fungua app kuthibitisha.",
+                "Balance $balStr detected. Not auto-added — tap to review & approve."
+            )
+        }
+        val baseId = NOTIF_ID_INCOMING_ALERT_BASE + ((alert.providerKey + alert.accountHint).hashCode() and 0x7FF)
+        return postNotification(
+            channelId = CHANNEL_PENDING_TRANSACTIONS,
+            notificationId = baseId,
+            title = title,
+            message = body,
+            highPriority = true,
+            smallIconRes = R.drawable.ic_notification_mengidata,
+            accentColor = COLOR_WARNING_AMBER
+        )
+    }
+
+    /**
      * Posts a clear reminder notification for all pending transactions waiting in the Ledger,
      * including remaining balances (bado kiasi gani), contact info, and details (maelezo).
      */
@@ -764,6 +813,7 @@ class MengiNotificationManager(private val context: Context) {
         private const val NOTIF_ID_SAVINGS_BASE = 16000
         private const val NOTIF_ID_LARGE_BILL_BASE = 18000
         private const val NOTIF_ID_PENDING_BASE = 20000
+        private const val NOTIF_ID_INCOMING_ALERT_BASE = 22000
     }
 }
 

@@ -9,14 +9,16 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import tz.mengidata.app.data.accounting.AccountAlertParser
 import tz.mengidata.app.data.accounting.AccountBalanceVault
+import tz.mengidata.app.data.prefs.AppPreferences
+import tz.mengidata.app.notifications.MengiNotificationManager
 
 /**
  * Native Android NotificationListenerService that listens strictly on-device for incoming
  * Bank & Mobile Money SMS/App notifications (M-Pesa, Mixx/Tigo Pesa, Airtel Money, HaloPesa,
- * CRDB, NMB, NBC, Stanbic, Absa, Equity, Exim, DTB, KCB, Azania, etc.) and extracts the
- * live reported account balance into [AccountBalanceVault].
+ * CRDB, NMB, NBC, Stanbic, Absa, Equity, Exim, DTB, KCB, Azania, etc.).
  *
- * Requires ZERO SMS permissions — fully controlled by the user via Android Notification Access.
+ * Strictly queues newly detected items in [AccountBalanceVault.pendingAlerts] and immediately
+ * fires a VaultLedger notification so ZERO amounts are ever auto-added without user approval.
  */
 class BankMobileMoneyNotificationService : NotificationListenerService() {
 
@@ -90,11 +92,20 @@ class BankMobileMoneyNotificationService : NotificationListenerService() {
                 packageName = pkg
             ) ?: return
 
-            AccountBalanceVault.upsertFromAlert(
+            val queued = AccountBalanceVault.queueIncomingAlertForApproval(
                 context = applicationContext,
                 parsed = parsed,
                 sourceLabel = "auto_notification",
                 nowMillis = sbn.postTime.takeIf { it > 0L } ?: System.currentTimeMillis()
+            ) ?: return
+
+            val lang = runCatching { AppPreferences(applicationContext).language.value }
+                .getOrDefault(tz.mengidata.app.i18n.AppLanguage.SW)
+            val notifier = MengiNotificationManager(applicationContext)
+            notifier.notifyIncomingNewArrival(
+                alert = queued,
+                currency = parsed.currency.ifBlank { "TZS" },
+                language = lang
             )
         }
     }

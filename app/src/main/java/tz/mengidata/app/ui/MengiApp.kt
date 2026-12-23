@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -161,8 +163,10 @@ import tz.mengidata.app.security.CopyrightIntegrityReport
 import tz.mengidata.app.security.CopyrightVault
 import tz.mengidata.app.security.UninstallGuardSession
 import tz.mengidata.app.security.UninstallProtectionManager
+import tz.mengidata.app.data.accounting.SpendingAlertSeverity
 import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.components.BusinessProfileSheet
+import tz.mengidata.app.ui.components.PulsingStatusDot
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.MengidataTheme
 import tz.mengidata.app.viewmodel.MengiViewModel
@@ -200,6 +204,7 @@ fun MengiApp(viewModel: MengiViewModel) {
     val isAppUnlocked by viewModel.isAppUnlocked.collectAsStateWithLifecycle()
     var biometricLockError by remember(isAppUnlocked, biometricLockEnabled) { mutableStateOf<String?>(null) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val spendingAlert by viewModel.spendingAlertState.collectAsStateWithLifecycle()
     val devicePerformance by viewModel.devicePerformance.collectAsStateWithLifecycle()
     val statementPdfPreview by viewModel.statementPdfPreview.collectAsStateWithLifecycle()
     val excelReportPreview by viewModel.excelReportPreview.collectAsStateWithLifecycle()
@@ -764,6 +769,7 @@ fun MengiApp(viewModel: MengiViewModel) {
             themeMode = themeMode,
             dynamicColorEnabled = dynamicColorEnabled,
             highContrastEnabled = highContrastEnabled,
+            spendingAlert = spendingAlert.severity,
             onSetThemeMode = viewModel::setThemeMode,
             onSetDynamicColor = viewModel::setDynamicColorEnabled,
             onSetHighContrast = viewModel::setHighContrastEnabled
@@ -1217,6 +1223,58 @@ fun MengiApp(viewModel: MengiViewModel) {
                                 thickness = 0.6.dp,
                                 color = colors.cardBorder.copy(alpha = 0.55f)
                             )
+                            AnimatedVisibility(
+                                visible = spendingAlert.severity != SpendingAlertSeverity.NORMAL && !isSecondaryFullScreen
+                            ) {
+                                val isCritical = spendingAlert.severity == SpendingAlertSeverity.CRITICAL
+                                val stripBg = if (isCritical) colors.expenseSoft else colors.warningSoft
+                                val stripInk = if (isCritical) colors.expense else colors.warning
+                                val stripBorder = stripInk.copy(alpha = 0.45f)
+                                Surface(
+                                    onClick = { navigateTopLevel(TransactionsRoute) },
+                                    color = stripBg,
+                                    border = BorderStroke(0.8.dp, stripBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("spending_alert_global_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        PulsingStatusDot(color = stripInk, size = 8.dp)
+                                        Icon(
+                                            imageVector = Icons.Rounded.WarningAmber,
+                                            contentDescription = null,
+                                            tint = stripInk,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = if (language == AppLanguage.EN) {
+                                                spendingAlert.headlineEn
+                                            } else {
+                                                spendingAlert.headlineSw
+                                            },
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = stripInk,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = tr(language, "Kagua →", "Review →"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = stripInk
+                                        )
+                                    }
+                                }
+                            }
                             }
                         }
                     ) { innerPadding ->
@@ -1388,6 +1446,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val walletSnapshot by viewModel.walletSnapshot.collectAsStateWithLifecycle()
                                         val detectedAccountsSummary by viewModel.detectedAccountsSummary.collectAsStateWithLifecycle()
                                         val notificationListenerEnabled by viewModel.notificationListenerEnabled.collectAsStateWithLifecycle()
+                                        val pendingIncomingAlerts by viewModel.pendingIncomingAlerts.collectAsStateWithLifecycle()
                                         val zeroLossLedger by viewModel.zeroLossLedger.collectAsStateWithLifecycle()
                                         val businessHealth by viewModel.businessHealth.collectAsStateWithLifecycle()
                                         val partyDirectory by viewModel.partyDirectory.collectAsStateWithLifecycle()
@@ -1399,6 +1458,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             walletSnapshot = walletSnapshot,
                                             detectedAccountsSummary = detectedAccountsSummary,
                                             notificationListenerEnabled = notificationListenerEnabled,
+                                            pendingIncomingAlertsCount = pendingIncomingAlerts.size,
                                             zeroLossLedger = zeroLossLedger,
                                             businessHealth = businessHealth,
                                             knownParties = partyDirectory,
@@ -1449,6 +1509,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         val detectedAccountsSummary by viewModel.detectedAccountsSummary.collectAsStateWithLifecycle()
                                         val notificationListenerEnabled by viewModel.notificationListenerEnabled.collectAsStateWithLifecycle()
                                         val autoSyncDetectedBalances by viewModel.autoSyncDetectedBalances.collectAsStateWithLifecycle()
+                                        val pendingIncomingAlerts by viewModel.pendingIncomingAlerts.collectAsStateWithLifecycle()
                                         val allBills by viewModel.bills.collectAsStateWithLifecycle()
                                         val categories by viewModel.categories.collectAsStateWithLifecycle()
                                         val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
@@ -1552,7 +1613,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onSaveManualDetectedAccount = viewModel::saveManualDetectedAccount,
                                             onSyncDetectedChannelToWallet = viewModel::syncDetectedChannelToWallet,
                                             onSyncAllDetectedAccountsToWallet = viewModel::syncAllDetectedAccountsToWallet,
-                                            onDeleteDetectedAccount = viewModel::deleteDetectedAccount
+                                            onDeleteDetectedAccount = viewModel::deleteDetectedAccount,
+                                            pendingIncomingAlerts = pendingIncomingAlerts,
+                                            onApproveIncomingAlert = viewModel::approveIncomingDetectedAlert,
+                                            onDismissIncomingAlert = viewModel::dismissIncomingDetectedAlert
                                         )
                                     }
 

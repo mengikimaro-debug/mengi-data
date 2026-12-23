@@ -1392,9 +1392,16 @@ impl VaultLedgerApp {
 
 impl eframe::App for VaultLedgerApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let p = Palette::for_mode(self.theme_mode);
-        apply_theme(ctx, p);
         let snap = self.wallet_snapshot();
+        let spending_alert = crate::theme::evaluate_spending_alert(
+            snap.real_expense_out.cents() as i64,
+            snap.operating_income.cents() as i64,
+            snap.wallet_balance.cents() as i64,
+            self.period == PeriodFilter::LastMonth,
+            self.lang,
+        );
+        let p = Palette::for_mode_and_alert(self.theme_mode, spending_alert.severity);
+        apply_theme(ctx, p);
         let (now_t, enter_p) = self.motion.tick(
             ctx,
             self.active_tab,
@@ -1567,6 +1574,33 @@ impl eframe::App for VaultLedgerApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(p.canvas).inner_margin(Margin::same(20.0)))
             .show(ctx, |ui| {
+                if spending_alert.severity != crate::theme::SpendingAlertSeverity::Normal {
+                    let is_crit = spending_alert.severity == crate::theme::SpendingAlertSeverity::Critical;
+                    let (ink, bg, bd) = if is_crit {
+                        (p.crimson, p.crimson_soft, p.crimson_border)
+                    } else {
+                        (p.amber, p.amber_soft, p.amber_border)
+                    };
+                    egui::Frame::none()
+                        .fill(bg)
+                        .stroke(Stroke::new(1.0_f32, bd))
+                        .rounding(Rounding::same(12.0))
+                        .inner_margin(Margin::symmetric(14.0, 9.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                let (dot_r, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+                                draw_pulse_dot(ui.painter(), dot_r.center(), 3.2, now_t, ink);
+                                ui.label(egui::RichText::new(&spending_alert.headline).size(13.0).strong().color(ink));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.small_button(tr(lang, "Kagua Ledger →", "Review Ledger →")).clicked() {
+                                        self.active_tab = NavTab::Transactions;
+                                    }
+                                });
+                            });
+                        });
+                    ui.add_space(10.0);
+                }
+
                 if let Some((msg, is_err)) = self.status_msg.clone() {
                     let (ink, bg, bd) = if is_err {
                         (p.crimson, p.crimson_soft, p.crimson_border)

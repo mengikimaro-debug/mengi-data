@@ -104,6 +104,7 @@ fun DashboardScreen(
     walletSnapshot: WalletSnapshot = WalletSnapshot(),
     detectedAccountsSummary: DetectedAccountsSummary = DetectedAccountsSummary(),
     notificationListenerEnabled: Boolean = false,
+    pendingIncomingAlertsCount: Int = 0,
     zeroLossLedger: ZeroLossLedgerSummary,
     businessHealth: BusinessHealthReport,
     knownParties: List<PartySummary> = emptyList(),
@@ -425,8 +426,8 @@ fun DashboardScreen(
                 }
             }
 
-            // Live Bank & Mobile Money Detected Accounts Strip (1-Tap to Wallet — current periods only)
-            if (selectedPeriod != PeriodFilter.LAST_MONTHS) {
+            // Live Bank & Mobile Money Detected Accounts Strip (always visible if pending arrivals wait for approval)
+            if (selectedPeriod != PeriodFilter.LAST_MONTHS || pendingIncomingAlertsCount > 0) {
                 item(key = "dashboard_detected_accounts") {
                     PremiumReveal(delayMillis = 10) {
                         DashboardDetectedAccountsStrip(
@@ -435,7 +436,8 @@ fun DashboardScreen(
                             currency = currency,
                             language = language,
                             masked = privacyMaskEnabled,
-                            onOpenWallet = onOpenWallet
+                            onOpenWallet = onOpenWallet,
+                            pendingAlertsCount = pendingIncomingAlertsCount
                         )
                     }
                 }

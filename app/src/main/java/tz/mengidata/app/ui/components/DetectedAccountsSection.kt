@@ -84,7 +84,10 @@ fun DetectedBankAndMobileAccountsCard(
     onOpenAddManualAccount: () -> Unit,
     onSyncChannelToWallet: (walletChannel: String) -> Unit,
     onSyncAllToWallet: () -> Unit,
-    onDeleteAccount: (accountId: String) -> Unit
+    onDeleteAccount: (accountId: String) -> Unit,
+    pendingAlerts: List<DetectedAccountBalance> = emptyList(),
+    onApprovePendingAlert: (alertId: String, syncToWallet: Boolean) -> Unit = { _, _ -> },
+    onDismissPendingAlert: (alertId: String) -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
 
@@ -269,34 +272,184 @@ fun DetectedBankAndMobileAccountsCard(
                 }
             }
 
-            // Auto-sync preference switch (visible when listener is on or accounts exist)
-            if (listenerEnabled || summary.accounts.isNotEmpty()) {
+            // Pending Arrival Approval Queue (requires explicit user confirmation before any amount enters)
+            if (pendingAlerts.isNotEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.subtleSurface,
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.warningSoft,
+                    border = BorderStroke(1.2.dp, colors.warning.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pending_incoming_alerts_queue")
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PulsingStatusDot(color = colors.warning, size = 8.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Kitu Kipya Kimeingia (${pendingAlerts.size})",
+                                        "New Arrival Waiting (${pendingAlerts.size})"
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.warning
+                                )
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Haijaongezwa kwenye mfumo auto. Thibitisha au puuza.",
+                                        "Not auto-added to your system. Approve or dismiss."
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        pendingAlerts.forEach { pending ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pending_alert_card_${pending.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = buildString {
+                                                    append(pending.displayName)
+                                                    if (pending.accountHint.isNotBlank()) {
+                                                        append(" · ")
+                                                        append(pending.accountHint)
+                                                    }
+                                                },
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            val detailAmt = pending.lastTxnAmount?.takeIf { it > 0.0 }?.let { amt ->
+                                                val sign = when (pending.lastTxnIsCredit) {
+                                                    true -> "+"
+                                                    false -> "-"
+                                                    null -> ""
+                                                }
+                                                "$sign${FormatUtils.formatCompactMoney(amt, currency)} · "
+                                            } ?: ""
+                                            Text(
+                                                text = "${detailAmt}${tr(language, "Salio", "Bal")}: ${if (masked) "••••••" else FormatUtils.formatMoney(pending.balance, currency)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colors.warning
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = { onApprovePendingAlert(pending.id, true) },
+                                            shape = CircleShape,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("approve_pending_alert_${pending.id}")
+                                        ) {
+                                            Text(
+                                                text = tr(language, "Thibitisha & Ongeza", "Approve & Add"),
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onDismissPendingAlert(pending.id) },
+                                            shape = CircleShape,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("dismiss_pending_alert_${pending.id}")
+                                        ) {
+                                            Text(
+                                                text = tr(language, "Puuza", "Dismiss"),
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Notify-First Protection Banner (Zero Silent Auto-Add Guarantee)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = colors.incomeSoft,
+                border = BorderStroke(1.dp, colors.income.copy(alpha = 0.28f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("detected_accounts_auto_sync_switch")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = colors.income,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr(language, "Sawazisha Otomatiki", "Auto-Sync"),
+                            text = tr(
+                                language,
+                                "Ulinzi: Arifa Kwanza (Hakuna Auto-Add)",
+                                "Protected: Notify First (No Auto-Add)"
+                            ),
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            fontWeight = FontWeight.Bold,
+                            color = colors.income
                         )
-                        Switch(
-                            checked = autoSyncEnabled,
-                            onCheckedChange = onToggleAutoSync,
-                            modifier = Modifier.testTag("detected_accounts_auto_sync_switch")
+                        Text(
+                            text = tr(
+                                language,
+                                "Kiasi kipya kikiingia utapewa notification ukitaka ukiongeze mwenyewe.",
+                                "New arrivals trigger a notification first — nothing adds automatically."
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
+            @Suppress("UNUSED_VARIABLE")
+            val _compatAutoSync = autoSyncEnabled to onToggleAutoSync
 
             // Action buttons row
             Row(
@@ -554,7 +707,8 @@ fun DashboardDetectedAccountsStrip(
     currency: String,
     language: AppLanguage,
     masked: Boolean,
-    onOpenWallet: () -> Unit
+    onOpenWallet: () -> Unit,
+    pendingAlertsCount: Int = 0
 ) {
     val colors = LocalMengiColors.current
     MengiCard(
@@ -578,13 +732,13 @@ fun DashboardDetectedAccountsStrip(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(colors.incomeSoft),
+                        .background(if (pendingAlertsCount > 0) colors.warningSoft else colors.incomeSoft),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.AccountBalance,
+                        imageVector = if (pendingAlertsCount > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.AccountBalance,
                         contentDescription = null,
-                        tint = colors.income,
+                        tint = if (pendingAlertsCount > 0) colors.warning else colors.income,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -597,9 +751,15 @@ fun DashboardDetectedAccountsStrip(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (summary.accounts.isEmpty()) {
+                        text = if (pendingAlertsCount > 0) {
+                            tr(
+                                language,
+                                "Kitu kipya ($pendingAlertsCount) kinasubiri ruhusa yako",
+                                "$pendingAlertsCount new arrival(s) awaiting approval"
+                            )
+                        } else if (summary.accounts.isEmpty()) {
                             if (listenerEnabled) {
-                                tr(language, "Utambuzi Hai", "Live ON")
+                                tr(language, "Utambuzi Hai (Arifa Kwanza)", "Live ON (Notify First)")
                             } else {
                                 tr(language, "Changanua SMS / Washa", "Scan SMS / Setup")
                             }
@@ -611,13 +771,19 @@ fun DashboardDetectedAccountsStrip(
                             )
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (pendingAlertsCount > 0) colors.warning else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            if (summary.accounts.isNotEmpty()) {
+            if (pendingAlertsCount > 0) {
+                StatusPill(
+                    text = tr(language, "Kipya · $pendingAlertsCount", "New · $pendingAlertsCount"),
+                    containerColor = colors.warningSoft,
+                    contentColor = colors.warning
+                )
+            } else if (summary.accounts.isNotEmpty()) {
                 Text(
                     text = if (masked) "••••••" else FormatUtils.formatCompactMoney(summary.combinedTotal, currency),
                     style = MaterialTheme.typography.titleMedium,
@@ -648,7 +814,7 @@ fun ScanAccountAlertSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = LocalMengiColors.current
     var rawText by remember(initialText) { mutableStateOf(initialText) }
-    var alsoSyncWallet by remember { mutableStateOf(true) }
+    var alsoSyncWallet by remember { mutableStateOf(false) }
 
     val liveMatches = remember(rawText) {
         AccountAlertParser.parseBatch(rawText)
@@ -833,7 +999,7 @@ fun ManualAccountBalanceSheet(
 
     var balanceText by remember { mutableStateOf("") }
     var accountHint by remember { mutableStateOf("") }
-    var alsoSyncWallet by remember { mutableStateOf(true) }
+    var alsoSyncWallet by remember { mutableStateOf(false) }
 
     val parsedBalance = balanceText.replace(",", "").trim().toDoubleOrNull()
 

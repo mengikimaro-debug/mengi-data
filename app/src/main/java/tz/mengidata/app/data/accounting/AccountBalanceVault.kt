@@ -11,11 +11,16 @@ import tz.mengidata.app.i18n.FormatUtils
 /**
  * Process-wide persistent vault for live detected Bank & Mobile Money account balances.
  * Shared safely between [tz.mengidata.app.system.BankMobileMoneyNotificationService] and
- * [tz.mengidata.app.viewmodel.MengiViewModel] so live notifications update the UI immediately.
+ * [tz.mengidata.app.viewmodel.MengiViewModel].
+ *
+ * SECURITY & TRUTH GUARANTEE:
+ * Incoming automatic alerts are strictly queued in [pendingAlerts] and NEVER silently added
+ * to the Ledger or Wallet without sending a system notification and receiving explicit user approval.
  */
 object AccountBalanceVault {
     private const val PREFS_NAME = "mengidata_detected_accounts"
     private const val KEY_ACCOUNTS_JSON = "detected_accounts_v1"
+    private const val KEY_PENDING_ALERTS_JSON = "pending_incoming_alerts_v1"
     private const val KEY_AUTO_SYNC_WALLET = "auto_sync_detected_to_wallet"
 
     private val json = Json {
@@ -30,6 +35,10 @@ object AccountBalanceVault {
     private val _accounts = MutableStateFlow<List<DetectedAccountBalance>>(emptyList())
     val accounts: StateFlow<List<DetectedAccountBalance>> = _accounts.asStateFlow()
 
+    private val _pendingAlerts = MutableStateFlow<List<DetectedAccountBalance>>(emptyList())
+    val pendingAlerts: StateFlow<List<DetectedAccountBalance>> = _pendingAlerts.asStateFlow()
+
+    // Always false: automatic silent Wallet/Ledger reconciliation is strictly disabled.
     private val _autoSyncToWallet = MutableStateFlow(false)
     val autoSyncToWallet: StateFlow<Boolean> = _autoSyncToWallet.asStateFlow()
 
@@ -48,18 +57,113 @@ object AccountBalanceVault {
             } else {
                 emptyList()
             }
+            val rawPending = runCatching { prefs.getString(KEY_PENDING_ALERTS_JSON, null) }.getOrNull()
+            val loadedPending = if (!rawPending.isNullOrBlank()) {
+                runCatching { json.decodeFromString<List<DetectedAccountBalance>>(rawPending) }
+                    .getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
             _accounts.value = loaded
-            _autoSyncToWallet.value = runCatching {
-                prefs.getBoolean(KEY_AUTO_SYNC_WALLET, false)
-            }.getOrDefault(false)
+            _pendingAlerts.value = loadedPending
+            // Enforce zero silent auto-add across upgrades too
+            _autoSyncToWallet.value = false
+            runCatching { prefs.edit().putBoolean(KEY_AUTO_SYNC_WALLET, false).apply() }
             initialized = true
+        }
+    }
+
+    /**
+     * Queues a newly detected Bank / Mobile Money alert for notification & explicit user review.
+     * Returns the queued record if it is genuinely new (not a duplicate within 60s), or null if suppressed.
+     */
+    fun queueIncomingAlertForApproval(
+        context: Context,
+        parsed: ParsedAccountAlert,
+        sourceLabel: String = "auto_notification",
+        nowMillis: Long = System.currentTimeMillis()
+    ): DetectedAccountBalance? {
+        ensureInitialized(context)
+        val baseId = AccountAlertParser.accountIdFor(parsed.provider.providerKey, parsed.accountHint)
+        val incoming = DetectedAccountBalance(
+            id = "${baseId}_$nowMillis",
+            providerKey = parsed.provider.providerKey,
+            displayName = parsed.provider.displayName,
+            kind = parsed.provider.kind,
+            walletChannel = parsed.provider.walletChannel,
+            balance = FinancialMathEngine.safeMoney(parsed.balance),
+            currency = parsed.currency,
+            accountHint = parsed.accountHint,
+            lastTxnAmount = parsed.txnAmount,
+            lastTxnIsCredit = parsed.txnIsCredit,
+            lastReference = parsed.reference,
+            lastAlertSnippet = parsed.rawSnippet,
+            sourceLabel = sourceLabel,
+            updatedAtMillis = nowMillis,
+            updatedDateIso = FormatUtils.todayIso()
+        )
+        synchronized(lock) {
+            val latestSameAccount = _pendingAlerts.value.firstOrNull {
+                it.providerKey == incoming.providerKey && it.accountHint == incoming.accountHint
+            } ?: _accounts.value.firstOrNull { it.id == baseId }
+
+            if (isDuplicateAlert(latestSameAccount, incoming)) {
+                return null
+            }
+
+            val updatedPending = (_pendingAlerts.value.filterNot { it.id == incoming.id } + incoming)
+                .sortedByDescending { it.updatedAtMillis }
+                .take(25)
+            persistPendingLocked(context, updatedPending)
+            _pendingAlerts.value = updatedPending
+            _lastDetectedAlert.value = incoming
+            return incoming
+        }
+    }
+
+    /**
+     * Approves a queued incoming alert after user review, moving its balance into [accounts]
+     * and removing it from [pendingAlerts].
+     */
+    fun approvePendingAlert(context: Context, alertId: String): DetectedAccountBalance? {
+        ensureInitialized(context)
+        synchronized(lock) {
+            val target = _pendingAlerts.value.firstOrNull { it.id == alertId } ?: return null
+            val canonicalId = AccountAlertParser.accountIdFor(target.providerKey, target.accountHint)
+            val approvedRecord = target.copy(id = canonicalId)
+
+            val list = _accounts.value.toMutableList()
+            val idx = list.indexOfFirst { it.id == canonicalId }
+            if (idx >= 0) {
+                list[idx] = approvedRecord
+            } else {
+                list.add(approvedRecord)
+            }
+            val remainingPending = _pendingAlerts.value.filterNot { it.id == alertId }
+            persistLocked(context, list)
+            persistPendingLocked(context, remainingPending)
+            _accounts.value = list
+            _pendingAlerts.value = remainingPending
+            return approvedRecord
+        }
+    }
+
+    fun dismissPendingAlert(context: Context, alertId: String): Boolean {
+        ensureInitialized(context)
+        synchronized(lock) {
+            val before = _pendingAlerts.value.size
+            val remaining = _pendingAlerts.value.filterNot { it.id == alertId }
+            if (remaining.size == before) return false
+            persistPendingLocked(context, remaining)
+            _pendingAlerts.value = remaining
+            return true
         }
     }
 
     fun upsertFromAlert(
         context: Context,
         parsed: ParsedAccountAlert,
-        sourceLabel: String = "auto_notification",
+        sourceLabel: String = "sms_scan",
         nowMillis: Long = System.currentTimeMillis()
     ): DetectedAccountBalance {
         ensureInitialized(context)
@@ -81,7 +185,7 @@ object AccountBalanceVault {
             updatedAtMillis = nowMillis,
             updatedDateIso = FormatUtils.todayIso()
         )
-        upsertRecord(context, record, emitAlert = true)
+        upsertRecord(context, record, emitAlert = false)
         return record
     }
 
@@ -123,12 +227,13 @@ object AccountBalanceVault {
         }
     }
 
-    fun setAutoSyncToWallet(context: Context, enabled: Boolean) {
+    fun setAutoSyncToWallet(context: Context, @Suppress("UNUSED_PARAMETER") enabled: Boolean) {
         ensureInitialized(context)
         synchronized(lock) {
+            // Strictly prohibit silent auto-add without user notification & approval.
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            runCatching { prefs.edit().putBoolean(KEY_AUTO_SYNC_WALLET, enabled).apply() }
-            _autoSyncToWallet.value = enabled
+            runCatching { prefs.edit().putBoolean(KEY_AUTO_SYNC_WALLET, false).apply() }
+            _autoSyncToWallet.value = false
         }
     }
 
@@ -173,6 +278,14 @@ object AccountBalanceVault {
         runCatching {
             val encoded = json.encodeToString(list)
             prefs.edit().putString(KEY_ACCOUNTS_JSON, encoded).apply()
+        }
+    }
+
+    private fun persistPendingLocked(context: Context, list: List<DetectedAccountBalance>) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        runCatching {
+            val encoded = json.encodeToString(list)
+            prefs.edit().putString(KEY_PENDING_ALERTS_JSON, encoded).apply()
         }
     }
 }

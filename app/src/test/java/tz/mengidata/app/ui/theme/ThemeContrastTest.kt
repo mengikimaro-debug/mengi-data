@@ -77,4 +77,30 @@ class ThemeContrastTest {
         )
         assertSchemeMeetsTarget(corrected, ContrastAccessibility.WCAG_AA_NORMAL, "Corrected Dynamic Light")
     }
+
+    @Test
+    fun spendingAlertSchemes_meetWcagAA_and_AAA_inLightAndDark() {
+        val alerts = listOf(
+            tz.mengidata.app.data.accounting.SpendingAlertSeverity.WARNING,
+            tz.mengidata.app.data.accounting.SpendingAlertSeverity.CRITICAL
+        )
+        for (alert in alerts) {
+            for (dark in listOf(false, true)) {
+                val base = schemeForSpendingAlert(isDark = dark, spendingAlert = alert)
+                val aa = ContrastAccessibility.enforceAccessibleColorScheme(
+                    scheme = base,
+                    isDark = dark,
+                    highContrast = false
+                )
+                assertSchemeMeetsTarget(aa, ContrastAccessibility.WCAG_AA_NORMAL, "$alert dark=$dark AA")
+
+                val aaa = ContrastAccessibility.enforceAccessibleColorScheme(
+                    scheme = base,
+                    isDark = dark,
+                    highContrast = true
+                )
+                assertSchemeMeetsTarget(aaa, ContrastAccessibility.WCAG_AAA_NORMAL, "$alert dark=$dark AAA")
+            }
+        }
+    }
 }

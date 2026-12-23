@@ -238,4 +238,10 @@ class AccountAlertParserTest {
         val manualUpdate = existing.copy(sourceLabel = "manual", updatedAtMillis = baseTime + 5_000L)
         assertFalse(tz.mengidata.app.data.accounting.AccountBalanceVault.isDuplicateAlert(existing, manualUpdate))
     }
+
+    @Test
+    fun autoSyncToWalletDefaultsToDisabledForNotifyFirstProtection() {
+        assertFalse(tz.mengidata.app.data.accounting.AccountBalanceVault.autoSyncToWallet.value)
+        assertTrue(tz.mengidata.app.data.accounting.AccountBalanceVault.pendingAlerts.value.isEmpty())
+    }
 }

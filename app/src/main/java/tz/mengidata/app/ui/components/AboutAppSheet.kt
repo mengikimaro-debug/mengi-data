@@ -234,6 +234,7 @@ fun AboutAppSheet(
                     }
 
                     val highlights = listOf(
+                        tr(language, "v10.5.0 · Rangi za tahadhari matumizi yakiwa makubwa · Arifa kwanza bila auto-add", "v10.5.0 · Dynamic spending-alert colors · Notify-first protection (no silent auto-add)"),
                         tr(language, "v10.4.0 · Afya ya Biashara mpya: Radar ya mhimili 3, daraja la herufi (A+–D) & kadi za Bento", "v10.4.0 · Redesigned Business Health: Live 3-axis radar, letter grade (A+–D) & Bento telemetry"),
                         tr(language, "v10.3.0 · Animation za kipekee (Android & Windows) · Ledger mpya & fonti kali", "v10.3.0 · Signature animations (Android & Windows) · Upgraded Ledger & crisp fonts"),
                         tr(language, "v10.2.0 · Afya ya Biashara mpya · Maandishi mafupi · Windows x64", "v10.2.0 · New Business Health dial · Cleaner copy · Windows x64"),

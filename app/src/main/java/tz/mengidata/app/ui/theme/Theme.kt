@@ -2,6 +2,8 @@ package tz.mengidata.app.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -17,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
@@ -31,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import tz.mengidata.app.data.accounting.SpendingAlertSeverity
 import tz.mengidata.app.i18n.ThemeMode
 
 // Samsung One UI 8.5 / Android 17 High-Clarity Typography Pairing:
@@ -125,6 +129,7 @@ data class MengiThemeState(
     val dynamicColorEnabled: Boolean = false,
     val dynamicColorSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
     val highContrastEnabled: Boolean = false,
+    val spendingAlert: SpendingAlertSeverity = SpendingAlertSeverity.NORMAL,
     val onSetThemeMode: (ThemeMode) -> Unit = {},
     val onSetDynamicColor: (Boolean) -> Unit = {},
     val onSetHighContrast: (Boolean) -> Unit = {}
@@ -321,6 +326,148 @@ internal val MengiDarkColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFFFD9DF)
 )
 
+// ============================================================================
+// SPENDING ALERT THEMES: Distressed / Warning palettes triggered when expenses
+// climb dangerously high compared to income ("Matumizi Makubwa -> Ovyo / Tahadhari")
+// ============================================================================
+
+internal val MengiWarningLightColorScheme = lightColorScheme(
+    primary = Color(0xFF8C4900),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFF3DEC0),
+    onPrimaryContainer = Color(0xFF3E1E00),
+    secondary = Color(0xFF6B4C2B),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFEEDCC3),
+    onSecondaryContainer = Color(0xFF36220E),
+    tertiary = Color(0xFF7B3E16),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFF2D6C1),
+    onTertiaryContainer = Color(0xFF3A1905),
+    background = Color(0xFFF4E7D2),              // Distressed Amber-Parchment Canvas
+    onBackground = Color(0xFF21160A),
+    surface = Color(0xFFFFFAF0),                 // Tinted Warning Card Surface
+    onSurface = Color(0xFF21160A),
+    surfaceVariant = Color(0xFFEDE0CB),
+    onSurfaceVariant = Color(0xFF5D4830),
+    surfaceContainerLowest = Color(0xFFFFFCF6),
+    surfaceContainerLow = Color(0xFFF5E9D6),
+    surfaceContainer = Color(0xFFECDAC0),
+    surfaceContainerHigh = Color(0xFFE3CCB0),
+    surfaceContainerHighest = Color(0xFFD9BE9D),
+    outline = Color(0xFF9C7644),
+    outlineVariant = Color(0xFFD4B483),          // Distinct Amber Border Hairline
+    error = Color(0xFFA82032),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFF8DEE2),
+    onErrorContainer = Color(0xFF6E0E1D)
+)
+
+internal val MengiWarningDarkColorScheme = darkColorScheme(
+    primary = Color(0xFFF4BF68),
+    onPrimary = Color(0xFF1F1202),
+    primaryContainer = Color(0xFF473012),
+    onPrimaryContainer = Color(0xFFFBE7C4),
+    secondary = Color(0xFFD8BA8F),
+    onSecondary = Color(0xFF1E1407),
+    secondaryContainer = Color(0xFF362612),
+    onSecondaryContainer = Color(0xFFF4E4CA),
+    tertiary = Color(0xFFE6A57E),
+    onTertiary = Color(0xFF241106),
+    tertiaryContainer = Color(0xFF402213),
+    onTertiaryContainer = Color(0xFFF7DCD0),
+    background = Color(0xFF120C05),              // Charred Dark-Amber Canvas
+    onBackground = Color(0xFFF9EFE0),
+    surface = Color(0xFF21180D),                 // Smoked Amber-Charcoal Card
+    onSurface = Color(0xFFF9EFE0),
+    surfaceVariant = Color(0xFF181108),
+    onSurfaceVariant = Color(0xFFD4BE9B),
+    surfaceContainerLowest = Color(0xFF0B0702),
+    surfaceContainerLow = Color(0xFF181108),
+    surfaceContainer = Color(0xFF2B1F11),
+    surfaceContainerHigh = Color(0xFF362716),
+    surfaceContainerHighest = Color(0xFF42301C),
+    outline = Color(0xFFA6814D),
+    outlineVariant = Color(0xFF5D4220),
+    error = Color(0xFFF28C98),
+    onError = Color(0xFF1A0508),
+    errorContainer = Color(0xFF38161C),
+    onErrorContainer = Color(0xFFFFD9DF)
+)
+
+internal val MengiCriticalLightColorScheme = lightColorScheme(
+    primary = Color(0xFF9E142D),                 // Urgent Danger Crimson
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFF0CBD0),
+    onPrimaryContainer = Color(0xFF470612),
+    secondary = Color(0xFF6E3B43),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFECD5D8),
+    onSecondaryContainer = Color(0xFF38141A),
+    tertiary = Color(0xFF7D2E2E),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFEDD0D0),
+    onTertiaryContainer = Color(0xFF3B0D0D),
+    background = Color(0xFFEED9DC),              // Distressed Dull Ash-Rose Canvas ("Ovyo / Hatari")
+    onBackground = Color(0xFF240B10),
+    surface = Color(0xFFFDF2F3),                 // Tinted Alarm Card Surface
+    onSurface = Color(0xFF240B10),
+    surfaceVariant = Color(0xFFE8CED2),
+    onSurfaceVariant = Color(0xFF663C44),
+    surfaceContainerLowest = Color(0xFFFFF8F8),
+    surfaceContainerLow = Color(0xFFF3DFE2),
+    surfaceContainer = Color(0xFFEACBCE),
+    surfaceContainerHigh = Color(0xFFE1B8BD),
+    surfaceContainerHighest = Color(0xFFD7A5AC),
+    outline = Color(0xFF9E4E5A),
+    outlineVariant = Color(0xFFC97B86),          // Urgent Crimson-Tinted Card Hairline
+    error = Color(0xFFB0122A),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFF7CCD2),
+    onErrorContainer = Color(0xFF610614)
+)
+
+internal val MengiCriticalDarkColorScheme = darkColorScheme(
+    primary = Color(0xFFFFB2BD),
+    onPrimary = Color(0xFF29040B),
+    primaryContainer = Color(0xFF541824),
+    onPrimaryContainer = Color(0xFFFFE1E6),
+    secondary = Color(0xFFE3ACB4),
+    onSecondary = Color(0xFF22090E),
+    secondaryContainer = Color(0xFF3B1920),
+    onSecondaryContainer = Color(0xFFFCE4E7),
+    tertiary = Color(0xFFECA69E),
+    onTertiary = Color(0xFF260907),
+    tertiaryContainer = Color(0xFF421916),
+    onTertiaryContainer = Color(0xFFFCE0DC),
+    background = Color(0xFF140609),              // Deep Charred Danger-Crimson Canvas
+    onBackground = Color(0xFFFCECEE),
+    surface = Color(0xFF240E13),                 // Smoked Burgundy-Ash Alarm Card
+    onSurface = Color(0xFFFCECEE),
+    surfaceVariant = Color(0xFF1A090D),
+    onSurfaceVariant = Color(0xFFD9A6AE),
+    surfaceContainerLowest = Color(0xFF0A0204),
+    surfaceContainerLow = Color(0xFF1A090D),
+    surfaceContainer = Color(0xFF2F141A),
+    surfaceContainerHigh = Color(0xFF3C1B22),
+    surfaceContainerHighest = Color(0xFF4A222A),
+    outline = Color(0xFFB55B6A),
+    outlineVariant = Color(0xFF692330),          // Crimson Alarm Card Hairline
+    error = Color(0xFFFF8C9C),
+    onError = Color(0xFF260309),
+    errorContainer = Color(0xFF48121B),
+    onErrorContainer = Color(0xFFFFDADF)
+)
+
+internal fun schemeForSpendingAlert(
+    isDark: Boolean,
+    spendingAlert: SpendingAlertSeverity
+): ColorScheme = when (spendingAlert) {
+    SpendingAlertSeverity.NORMAL -> if (isDark) MengiDarkColorScheme else MengiLightColorScheme
+    SpendingAlertSeverity.WARNING -> if (isDark) MengiWarningDarkColorScheme else MengiWarningLightColorScheme
+    SpendingAlertSeverity.CRITICAL -> if (isDark) MengiCriticalDarkColorScheme else MengiCriticalLightColorScheme
+}
+
 // Samsung One UI 8.5 / Android 17 Expressive Typography Scale (Crisp & High-Readability)
 val MengiTypography = Typography(
     displayLarge = TextStyle(
@@ -424,7 +571,8 @@ private fun deriveExtendedColors(
     scheme: ColorScheme,
     isDark: Boolean,
     dynamicColorActive: Boolean,
-    highContrast: Boolean
+    highContrast: Boolean,
+    spendingAlert: SpendingAlertSeverity
 ): MengiExtendedColors {
     val base = if (isDark) DarkExtendedColors else LightExtendedColors
     val minRatio = if (highContrast) ContrastAccessibility.WCAG_AAA_NORMAL else ContrastAccessibility.WCAG_AA_NORMAL
@@ -434,22 +582,60 @@ private fun deriveExtendedColors(
     val warning = ContrastAccessibility.ensureAccessibleForeground(base.warning, base.warningSoft, minRatio)
     val savings = ContrastAccessibility.ensureAccessibleForeground(base.savings, base.savingsSoft, minRatio)
 
-    if (!dynamicColorActive) {
+    val (heroStart, heroMid, heroEnd, heroBorder) = when (spendingAlert) {
+        SpendingAlertSeverity.NORMAL -> listOf(
+            HeroSmokeStart,
+            HeroSmokeCherryMid,
+            HeroCherryEnd,
+            HeroSmokeCherryBorder
+        )
+        SpendingAlertSeverity.WARNING -> listOf(
+            Color(0xFF291D0F),
+            Color(0xFF422C12),
+            Color(0xFFB35B09),
+            Color(0xFF7D4B19)
+        )
+        SpendingAlertSeverity.CRITICAL -> listOf(
+            Color(0xFF240F14),
+            Color(0xFF3E121C),
+            Color(0xFFC21236),
+            Color(0xFF8C2437)
+        )
+    }
+
+    val alertDockSurface = when {
+        spendingAlert == SpendingAlertSeverity.NORMAL && dynamicColorActive -> scheme.surfaceContainer
+        spendingAlert != SpendingAlertSeverity.NORMAL -> scheme.surface
+        else -> base.dockSurface
+    }
+    val alertDockBorder = when {
+        spendingAlert != SpendingAlertSeverity.NORMAL || dynamicColorActive -> scheme.outlineVariant
+        else -> base.dockBorder
+    }
+
+    if (!dynamicColorActive || spendingAlert != SpendingAlertSeverity.NORMAL) {
         return base.copy(
+            heroStart = heroStart,
+            heroMid = heroMid,
+            heroEnd = heroEnd,
+            heroBorder = heroBorder,
             income = income,
             expense = expense,
             warning = warning,
             savings = savings,
             cardBorder = scheme.outlineVariant,
-            subtleSurface = scheme.surfaceContainerLow
+            subtleSurface = scheme.surfaceContainerLow,
+            glassHighlight = scheme.surfaceContainerHigh,
+            dockSurface = alertDockSurface,
+            dockBorder = alertDockBorder
         )
     }
 
     return base.copy(
-        heroStart = HeroSmokeStart,
-        heroMid = HeroSmokeCherryMid,
-        heroEnd = HeroCherryEnd,
-        heroBorder = HeroSmokeCherryBorder,
+        heroStart = heroStart,
+        heroMid = heroMid,
+        heroEnd = heroEnd,
+        heroBorder = heroBorder,
         heroTileBg = HeroInnerTileBg,
         heroTileBorder = HeroInnerTileBorder,
         heroAccentGlow = Color.Transparent,
@@ -464,9 +650,19 @@ private fun deriveExtendedColors(
         cardBorder = scheme.outlineVariant,
         subtleSurface = scheme.surfaceContainerLow,
         glassHighlight = scheme.surfaceContainerHigh,
-        dockSurface = scheme.surfaceContainer,
-        dockBorder = scheme.outlineVariant
+        dockSurface = alertDockSurface,
+        dockBorder = alertDockBorder
     )
+}
+
+@Composable
+private fun animateThemeColor(target: Color, label: String): Color {
+    val animated by animateColorAsState(
+        targetValue = target,
+        animationSpec = tween(durationMillis = 420),
+        label = label
+    )
+    return animated
 }
 
 @Composable
@@ -474,6 +670,7 @@ fun MengidataTheme(
     themeMode: ThemeMode = ThemeMode.LIGHT,
     dynamicColorEnabled: Boolean = false,
     highContrastEnabled: Boolean = false,
+    spendingAlert: SpendingAlertSeverity = SpendingAlertSeverity.NORMAL,
     onSetThemeMode: (ThemeMode) -> Unit = {},
     onSetDynamicColor: (Boolean) -> Unit = {},
     onSetHighContrast: (Boolean) -> Unit = {},
@@ -488,14 +685,15 @@ fun MengidataTheme(
 
     val context = LocalContext.current
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val useDynamic = dynamicColorEnabled && dynamicSupported
+    // Spending Alert takes priority over Material You wallpaper colors so high spending warnings are always unmistakable
+    val useDynamic = dynamicColorEnabled && dynamicSupported && spendingAlert == SpendingAlertSeverity.NORMAL
 
-    val baseScheme = remember(isDark, useDynamic) {
+    val baseScheme = remember(isDark, useDynamic, spendingAlert) {
         when {
+            spendingAlert != SpendingAlertSeverity.NORMAL -> schemeForSpendingAlert(isDark, spendingAlert)
             useDynamic && isDark -> dynamicDarkColorScheme(context)
             useDynamic && !isDark -> dynamicLightColorScheme(context)
-            isDark -> MengiDarkColorScheme
-            else -> MengiLightColorScheme
+            else -> schemeForSpendingAlert(isDark, SpendingAlertSeverity.NORMAL)
         }
     }
 
@@ -507,14 +705,43 @@ fun MengidataTheme(
         )
     }
 
-    val extended = remember(accessibleScheme, isDark, useDynamic, highContrastEnabled) {
+    val animatedScheme = accessibleScheme.copy(
+        primary = animateThemeColor(accessibleScheme.primary, "m3_primary"),
+        primaryContainer = animateThemeColor(accessibleScheme.primaryContainer, "m3_primary_c"),
+        onPrimaryContainer = animateThemeColor(accessibleScheme.onPrimaryContainer, "m3_on_primary_c"),
+        background = animateThemeColor(accessibleScheme.background, "m3_bg"),
+        onBackground = animateThemeColor(accessibleScheme.onBackground, "m3_on_bg"),
+        surface = animateThemeColor(accessibleScheme.surface, "m3_surface"),
+        onSurface = animateThemeColor(accessibleScheme.onSurface, "m3_on_surface"),
+        surfaceVariant = animateThemeColor(accessibleScheme.surfaceVariant, "m3_surface_v"),
+        onSurfaceVariant = animateThemeColor(accessibleScheme.onSurfaceVariant, "m3_on_surface_v"),
+        surfaceContainerLow = animateThemeColor(accessibleScheme.surfaceContainerLow, "m3_c_low"),
+        surfaceContainer = animateThemeColor(accessibleScheme.surfaceContainer, "m3_c"),
+        surfaceContainerHigh = animateThemeColor(accessibleScheme.surfaceContainerHigh, "m3_c_high"),
+        outline = animateThemeColor(accessibleScheme.outline, "m3_outline"),
+        outlineVariant = animateThemeColor(accessibleScheme.outlineVariant, "m3_outline_v")
+    )
+
+    val rawExtended = remember(accessibleScheme, isDark, useDynamic, highContrastEnabled, spendingAlert) {
         deriveExtendedColors(
             scheme = accessibleScheme,
             isDark = isDark,
             dynamicColorActive = useDynamic,
-            highContrast = highContrastEnabled
+            highContrast = highContrastEnabled,
+            spendingAlert = spendingAlert
         )
     }
+    val extended = rawExtended.copy(
+        heroStart = animateThemeColor(rawExtended.heroStart, "ext_hero_start"),
+        heroMid = animateThemeColor(rawExtended.heroMid, "ext_hero_mid"),
+        heroEnd = animateThemeColor(rawExtended.heroEnd, "ext_hero_end"),
+        heroBorder = animateThemeColor(rawExtended.heroBorder, "ext_hero_border"),
+        cardBorder = animateThemeColor(rawExtended.cardBorder, "ext_card_border"),
+        subtleSurface = animateThemeColor(rawExtended.subtleSurface, "ext_subtle"),
+        glassHighlight = animateThemeColor(rawExtended.glassHighlight, "ext_glass"),
+        dockSurface = animateThemeColor(rawExtended.dockSurface, "ext_dock"),
+        dockBorder = animateThemeColor(rawExtended.dockBorder, "ext_dock_border")
+    )
 
     val themeState = remember(
         themeMode,
@@ -522,6 +749,7 @@ fun MengidataTheme(
         dynamicColorEnabled,
         dynamicSupported,
         highContrastEnabled,
+        spendingAlert,
         onSetThemeMode,
         onSetDynamicColor,
         onSetHighContrast
@@ -532,6 +760,7 @@ fun MengidataTheme(
             dynamicColorEnabled = dynamicColorEnabled,
             dynamicColorSupported = dynamicSupported,
             highContrastEnabled = highContrastEnabled,
+            spendingAlert = spendingAlert,
             onSetThemeMode = onSetThemeMode,
             onSetDynamicColor = onSetDynamicColor,
             onSetHighContrast = onSetHighContrast
@@ -546,7 +775,7 @@ fun MengidataTheme(
             controller.isAppearanceLightStatusBars = !isDark
             controller.isAppearanceLightNavigationBars = !isDark
             runCatching {
-                window.decorView.setBackgroundColor(accessibleScheme.background.toArgb())
+                window.decorView.setBackgroundColor(animatedScheme.background.toArgb())
             }
         }
     }
@@ -556,7 +785,7 @@ fun MengidataTheme(
         LocalMengiThemeState provides themeState
     ) {
         MaterialTheme(
-            colorScheme = accessibleScheme,
+            colorScheme = animatedScheme,
             typography = MengiTypography,
             shapes = MengiShapes,
             content = content
