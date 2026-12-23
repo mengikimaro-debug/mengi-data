@@ -20,9 +20,17 @@ permissions:
   contents: write
 
 jobs:
-  build-and-release:
-    name: Build, Sign & Publish Mengidata.apk
+  build-android:
+    name: Build & Sign Mengidata.apk
     runs-on: ubuntu-latest
+    outputs:
+      app_version: ${{ steps.version.outputs.app_version }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      release_tag: ${{ steps.version.outputs.release_tag }}
+      apk_size: ${{ steps.sign.outputs.apk_size }}
+      apk_sha256: ${{ steps.sign.outputs.apk_sha256 }}
+      cert_sha256: ${{ steps.sign.outputs.cert_sha256 }}
+      signing_mode: ${{ steps.sign.outputs.signing_mode }}
 
     steps:
       - name: Checkout repository
@@ -275,25 +283,99 @@ jobs:
           echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
           echo "apk_size=$APK_MB" >> "$GITHUB_OUTPUT"
 
+      - name: Upload Android release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-assets
+          path: |
+            Mengidata.apk
+            Mengidata.apk.sha256
+
+  build-windows:
+    name: Build VaultLedger Windows x64 EXE & Setup
+    needs: build-android
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable (x86_64-pc-windows-msvc)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Test Rust Core
+        working-directory: rust_core
+        run: cargo test --locked || cargo test
+
+      - name: Build VaultLedger Windows x64 EXE
+        working-directory: windows_desktop
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Build Inno Setup Installer & Checksums
+        working-directory: windows_desktop
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "target\release" | Out-Null
+          Copy-Item "target\x86_64-pc-windows-msvc\release\VaultLedger.exe" "target\release\VaultLedger.exe" -Force
+          Copy-Item "target\x86_64-pc-windows-msvc\release\VaultLedger.exe" "target\release\VaultLedger-Windows-x64.exe" -Force
+
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (Test-Path $iscc) {
+            & $iscc "vaultledger_setup.iss"
+          } else {
+            Write-Warning "ISCC.exe not available; continuing with standalone EXE only."
+          }
+
+          $hashLines = @()
+          foreach ($f in Get-ChildItem "target\release\VaultLedger*.exe") {
+            $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            $hashLines += "$h  $($f.Name)"
+          }
+          $hashLines | Set-Content -Path "target\release\VaultLedger-Windows.sha256" -Encoding UTF8
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-assets
+          path: |
+            windows_desktop/target/release/VaultLedger-Windows-x64.exe
+            windows_desktop/target/release/VaultLedger_Setup_*.exe
+            windows_desktop/target/release/VaultLedger-Windows.sha256
+
+  publish-release:
+    name: Publish GitHub Release (Android + Windows)
+    needs: [build-android, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android & Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
       - name: Prepare release notes
         env:
           CUSTOM_NOTES: ${{ github.event.inputs.release_notes }}
-          APP_VERSION: ${{ steps.version.outputs.app_version }}
-          VERSION_CODE: ${{ steps.version.outputs.version_code }}
-          APK_SIZE: ${{ steps.sign.outputs.apk_size }}
-          APK_SHA256: ${{ steps.sign.outputs.apk_sha256 }}
-          CERT_SHA256: ${{ steps.sign.outputs.cert_sha256 }}
-          SIGNING_MODE: ${{ steps.sign.outputs.signing_mode }}
+          APP_VERSION: ${{ needs.build-android.outputs.app_version }}
+          VERSION_CODE: ${{ needs.build-android.outputs.version_code }}
+          APK_SIZE: ${{ needs.build-android.outputs.apk_size }}
+          APK_SHA256: ${{ needs.build-android.outputs.apk_sha256 }}
+          CERT_SHA256: ${{ needs.build-android.outputs.cert_sha256 }}
+          SIGNING_MODE: ${{ needs.build-android.outputs.signing_mode }}
         run: |
           set -euo pipefail
           BODY_FILE="${RUNNER_TEMP}/release-body.md"
           {
-            echo "## Mengidata v${APP_VERSION}"
+            echo "## Mengidata & VaultLedger v${APP_VERSION}"
             echo ""
             if [[ -n "$CUSTOM_NOTES" ]]; then
               printf '%s\n\n' "$CUSTOM_NOTES"
             fi
-            echo "### Taarifa za APK / Build Details"
+            echo "### Android (Mengidata.apk)"
             echo "- **Toleo (versionName):** \`${APP_VERSION}\`"
             echo "- **Build (versionCode):** \`${VERSION_CODE}\`"
             echo "- **Ukubwa (Size):** \`${APK_SIZE}\`"
@@ -302,31 +384,33 @@ jobs:
             if [[ -n "$CERT_SHA256" ]]; then
               echo "- **Cheti SHA-256:** \`${CERT_SHA256}\`"
             fi
+            echo ""
+            echo "### Windows 11 x64 (VaultLedger)"
+            echo "- **Installer:** \`VaultLedger_Setup_v${APP_VERSION}.exe\`"
+            echo "- **Portable EXE:** \`VaultLedger-Windows-x64.exe\`"
           } > "$BODY_FILE"
 
       - name: Publish GitHub Release (Immutable Release Compatible)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
-          APP_VERSION: ${{ steps.version.outputs.app_version }}
+          RELEASE_TAG: ${{ needs.build-android.outputs.release_tag }}
+          APP_VERSION: ${{ needs.build-android.outputs.app_version }}
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           BODY_FILE="${RUNNER_TEMP}/release-body.md"
           FINAL_TAG="$RELEASE_TAG"
 
-          # Clean up any leftover unpublished draft for this exact tag
           EXISTING_DRAFT_IDS=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=50" \
             --jq ".[] | select(.draft == true and .tag_name == \"${FINAL_TAG}\") | .id" 2>/dev/null || true)
           for DID in $EXISTING_DRAFT_IDS; do
             gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${DID}" >/dev/null 2>&1 || true
           done
 
-          # If a published release already exists for this tag, try uploading with --clobber first
           if gh release view "$FINAL_TAG" >/dev/null 2>&1; then
-            if gh release upload "$FINAL_TAG" Mengidata.apk Mengidata.apk.sha256 --clobber >/dev/null 2>&1; then
-              echo "Updated existing release $FINAL_TAG with Mengidata.apk and Mengidata.apk.sha256"
+            if gh release upload "$FINAL_TAG" release-assets/* --clobber >/dev/null 2>&1; then
+              echo "Updated existing release $FINAL_TAG with Android and Windows assets"
               exit 0
             else
               echo "::warning::Release $FINAL_TAG is locked by GitHub Release Immutability; removing and recreating draft-first."
@@ -334,13 +418,10 @@ jobs:
             fi
           fi
 
-          # Create as DRAFT first with all assets attached so GitHub Release Immutability never rejects asset uploads,
-          # then atomically publish the draft via REST API.
           gh release create "$FINAL_TAG" \
-            Mengidata.apk \
-            Mengidata.apk.sha256 \
+            release-assets/* \
             --target "$TARGET_SHA" \
-            --title "Mengidata ${FINAL_TAG}" \
+            --title "Mengidata & VaultLedger ${FINAL_TAG}" \
             --notes-file "$BODY_FILE" \
             --generate-notes \
             --draft
@@ -352,7 +433,7 @@ jobs:
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${DRAFT_ID}" \
               -F draft=false \
               -f make_latest=true >/dev/null
-            echo "Published Mengidata ${FINAL_TAG} (release id ${DRAFT_ID}) successfully!"
+            echo "Published ${FINAL_TAG} (release id ${DRAFT_ID}) successfully!"
           else
             gh release edit "$FINAL_TAG" --draft=false --latest
           fi

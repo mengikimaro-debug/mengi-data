@@ -1,4 +1,4 @@
-use egui::{Color32, Rounding, Stroke, Visuals};
+use egui::{Color32, Rounding, Stroke, TextStyle, Vec2, Visuals};
 
 use crate::models::{tr, AppLanguage, DesktopThemeMode};
 
@@ -48,9 +48,19 @@ pub fn evaluate_spending_alert(
 
     if is_critical {
         let headline = if !is_past_month && wallet_balance_cents < 0 && safe_out == 0 {
-            tr(lang, "HATARI: Salio la Wallet liko hasi!", "DANGER: Wallet balance is negative!").to_string()
+            tr(
+                lang,
+                "HATARI: Salio la Wallet liko hasi!",
+                "DANGER: Wallet balance is negative!",
+            )
+            .to_string()
         } else if safe_in == 0 {
-            tr(lang, "HATARI: Matumizi makubwa bila mapato!", "DANGER: High spending with zero income!").to_string()
+            tr(
+                lang,
+                "HATARI: Matumizi makubwa bila mapato!",
+                "DANGER: High spending with zero income!",
+            )
+            .to_string()
         } else {
             match lang {
                 AppLanguage::Sw => format!("HATARI: Matumizi makubwa ({ratio_pct}% ya mapato)!"),
@@ -91,12 +101,15 @@ pub struct Palette {
     pub card: Color32,
     pub card_low: Color32,
     pub card_high: Color32,
+    pub input_bg: Color32,
     pub border: Color32,
+    pub border_soft: Color32,
     pub ink: Color32,
     pub ink_muted: Color32,
     pub hero_start: Color32,
     pub hero_end: Color32,
     pub cherry: Color32,
+    pub cherry_soft: Color32,
     pub emerald: Color32,
     pub emerald_soft: Color32,
     pub emerald_border: Color32,
@@ -120,109 +133,91 @@ impl Palette {
 
     pub fn for_mode_and_alert(mode: DesktopThemeMode, alert: SpendingAlertSeverity) -> Self {
         let mut base = match mode {
-            // Exact 60% Jet Black + 30% Smoke Grey + 10% Jet Grey (Pure Neutral, Zero Blue Tint)
+            // Obsidian Deep Windows 11 Dark Theme: ultra-crisp high-contrast text and luminous cards
             DesktopThemeMode::Dark => Self {
                 is_dark: true,
-                canvas: Color32::from_rgb(0x05, 0x05, 0x06),
-                card: Color32::from_rgb(0x1A, 0x1A, 0x1C),
-                card_low: Color32::from_rgb(0x0C, 0x0C, 0x0D),
-                card_high: Color32::from_rgb(0x2C, 0x2C, 0x30),
-                border: Color32::from_rgb(0x32, 0x32, 0x36),
-                ink: Color32::from_rgb(0xF6, 0xF6, 0xF7),
-                ink_muted: Color32::from_rgb(0xB8, 0xB8, 0xBE),
-                hero_start: Color32::from_rgb(0x1F, 0x21, 0x27),
-                hero_end: Color32::from_rgb(0x9E, 0x19, 0x38),
-                cherry: Color32::from_rgb(0xE8, 0x48, 0x6A),
-                emerald: Color32::from_rgb(0x4A, 0xDE, 0x9B),
-                emerald_soft: Color32::from_rgb(0x14, 0x1C, 0x18),
-                emerald_border: Color32::from_rgb(0x28, 0x42, 0x37),
-                amber: Color32::from_rgb(0xE8, 0xB9, 0x68),
-                amber_soft: Color32::from_rgb(0x20, 0x1C, 0x14),
-                amber_border: Color32::from_rgb(0x42, 0x38, 0x26),
-                crimson: Color32::from_rgb(0xF2, 0x6D, 0x85),
-                crimson_soft: Color32::from_rgb(0x22, 0x15, 0x18),
-                crimson_border: Color32::from_rgb(0x46, 0x28, 0x2F),
-                neutral_active: Color32::from_rgb(0xE8, 0xE8, 0xEC),
-                neutral_soft: Color32::from_rgb(0x24, 0x24, 0x28),
-                neutral_border: Color32::from_rgb(0x3A, 0x3A, 0x40),
-                dial_track: Color32::from_rgb(0x2A, 0x2A, 0x2E),
-                dial_tick_off: Color32::from_rgb(0x2F, 0x2F, 0x34),
+                canvas: Color32::from_rgb(0x09, 0x0C, 0x15),
+                card: Color32::from_rgb(0x13, 0x19, 0x26),
+                card_low: Color32::from_rgb(0x0D, 0x11, 0x1A),
+                card_high: Color32::from_rgb(0x1D, 0x26, 0x3B),
+                input_bg: Color32::from_rgb(0x0B, 0x0F, 0x17),
+                border: Color32::from_rgb(0x26, 0x32, 0x4D),
+                border_soft: Color32::from_rgb(0x1C, 0x25, 0x38),
+                ink: Color32::from_rgb(0xF8, 0xFA, 0xFC),
+                ink_muted: Color32::from_rgb(0x94, 0xA3, 0xB8),
+                hero_start: Color32::from_rgb(0x16, 0x1F, 0x33),
+                hero_end: Color32::from_rgb(0xBE, 0x12, 0x3C),
+                cherry: Color32::from_rgb(0xF4, 0x3F, 0x5E),
+                cherry_soft: Color32::from_rgb(0x38, 0x13, 0x20),
+                emerald: Color32::from_rgb(0x10, 0xB9, 0x81),
+                emerald_soft: Color32::from_rgb(0x06, 0x28, 0x1E),
+                emerald_border: Color32::from_rgb(0x13, 0x5E, 0x43),
+                amber: Color32::from_rgb(0xF5, 0x9E, 0x0B),
+                amber_soft: Color32::from_rgb(0x33, 0x22, 0x0A),
+                amber_border: Color32::from_rgb(0x66, 0x44, 0x0E),
+                crimson: Color32::from_rgb(0xFB, 0x71, 0x85),
+                crimson_soft: Color32::from_rgb(0x38, 0x14, 0x1D),
+                crimson_border: Color32::from_rgb(0x70, 0x22, 0x34),
+                neutral_active: Color32::from_rgb(0xF1, 0xF5, 0xF9),
+                neutral_soft: Color32::from_rgb(0x1B, 0x24, 0x36),
+                neutral_border: Color32::from_rgb(0x33, 0x41, 0x55),
+                dial_track: Color32::from_rgb(0x26, 0x32, 0x4D),
+                dial_tick_off: Color32::from_rgb(0x2D, 0x3A, 0x56),
             },
-            // Crisp Porcelain Pearl + Pure Snow White Light Mode
+            // Porcelain Light Windows 11 Light Theme: crisp white cards, slate borders, razor-sharp black ink
             DesktopThemeMode::Light => Self {
                 is_dark: false,
-                canvas: Color32::from_rgb(0xF3, 0xF5, 0xF9),
+                canvas: Color32::from_rgb(0xF1, 0xF5, 0xF9),
                 card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-                card_low: Color32::from_rgb(0xED, 0xF1, 0xF7),
-                card_high: Color32::from_rgb(0xD9, 0xE0, 0xEC),
-                border: Color32::from_rgb(0xD8, 0xDF, 0xE9),
-                ink: Color32::from_rgb(0x0A, 0x0F, 0x1A),
-                ink_muted: Color32::from_rgb(0x42, 0x4B, 0x5E),
-                hero_start: Color32::from_rgb(0x1F, 0x21, 0x27),
+                card_low: Color32::from_rgb(0xE2, 0xE8, 0xF0),
+                card_high: Color32::from_rgb(0xCB, 0xD5, 0xE1),
+                input_bg: Color32::from_rgb(0xF8, 0xFA, 0xFC),
+                border: Color32::from_rgb(0xCB, 0xD5, 0xE1),
+                border_soft: Color32::from_rgb(0xDC, 0xE2, 0xED),
+                ink: Color32::from_rgb(0x0F, 0x17, 0x2A),
+                ink_muted: Color32::from_rgb(0x47, 0x55, 0x69),
+                hero_start: Color32::from_rgb(0x1E, 0x29, 0x3B),
                 hero_end: Color32::from_rgb(0x9E, 0x19, 0x38),
-                cherry: Color32::from_rgb(0xBE, 0x12, 0x3C),
-                emerald: Color32::from_rgb(0x0E, 0x7A, 0x55),
-                emerald_soft: Color32::from_rgb(0xEA, 0xF7, 0xF1),
-                emerald_border: Color32::from_rgb(0xBE, 0xE3, 0xD2),
-                amber: Color32::from_rgb(0xA6, 0x62, 0x0C),
-                amber_soft: Color32::from_rgb(0xFC, 0xF3, 0xE3),
-                amber_border: Color32::from_rgb(0xE8, 0xD1, 0xA3),
-                crimson: Color32::from_rgb(0xB8, 0x29, 0x40),
-                crimson_soft: Color32::from_rgb(0xFC, 0xEC, 0xEF),
-                crimson_border: Color32::from_rgb(0xEB, 0xC3, 0xCB),
-                neutral_active: Color32::from_rgb(0x16, 0x1C, 0x2B),
-                neutral_soft: Color32::from_rgb(0xEB, 0xEF, 0xF6),
-                neutral_border: Color32::from_rgb(0xCF, 0xD8, 0xE6),
-                dial_track: Color32::from_rgb(0xE3, 0xE8, 0xF1),
-                dial_tick_off: Color32::from_rgb(0xD5, 0xDC, 0xE8),
+                cherry: Color32::from_rgb(0xE1, 0x1D, 0x48),
+                cherry_soft: Color32::from_rgb(0xFF, 0xE4, 0xE6),
+                emerald: Color32::from_rgb(0x04, 0x78, 0x57),
+                emerald_soft: Color32::from_rgb(0xDC, 0xFCE7),
+                emerald_border: Color32::from_rgb(0x6E, 0xE7, 0xB7),
+                amber: Color32::from_rgb(0xB4, 0x53, 0x09),
+                amber_soft: Color32::from_rgb(0xFE, 0xF3, 0xC7),
+                amber_border: Color32::from_rgb(0xF8, 0xAF, 0x3C),
+                crimson: Color32::from_rgb(0xBE, 0x12, 0x3C),
+                crimson_soft: Color32::from_rgb(0xFF, 0xE4, 0xE6),
+                crimson_border: Color32::from_rgb(0xFA, 0xA5, 0xB5),
+                neutral_active: Color32::from_rgb(0x0F, 0x17, 0x2A),
+                neutral_soft: Color32::from_rgb(0xEA, 0xEE, 0xF4),
+                neutral_border: Color32::from_rgb(0xBC, 0xC4, 0xD4),
+                dial_track: Color32::from_rgb(0xD2, 0xDC, 0xEA),
+                dial_tick_off: Color32::from_rgb(0xBF, 0xCB, 0xDE),
             },
         };
 
         match (mode, alert) {
             (_, SpendingAlertSeverity::Normal) => {}
             (DesktopThemeMode::Light, SpendingAlertSeverity::Warning) => {
-                base.canvas = Color32::from_rgb(0xF4, 0xE7, 0xD2);
-                base.card = Color32::from_rgb(0xFF, 0xFA, 0xF0);
-                base.card_low = Color32::from_rgb(0xED, 0xDF, 0xCB);
-                base.card_high = Color32::from_rgb(0xE3, 0xCC, 0xB0);
-                base.border = Color32::from_rgb(0xD4, 0xB4, 0x83);
-                base.hero_start = Color32::from_rgb(0x29, 0x1D, 0x0F);
-                base.hero_end = Color32::from_rgb(0xB3, 0x5B, 0x09);
-                base.cherry = Color32::from_rgb(0xB3, 0x5B, 0x09);
-                base.neutral_active = Color32::from_rgb(0x8C, 0x49, 0x00);
+                base.border = Color32::from_rgb(0xE2, 0xCE, 0xA8);
+                base.hero_start = Color32::from_rgb(0x27, 0x1E, 0x14);
+                base.hero_end = Color32::from_rgb(0xB4, 0x58, 0x09);
             }
             (DesktopThemeMode::Dark, SpendingAlertSeverity::Warning) => {
-                base.canvas = Color32::from_rgb(0x12, 0x0C, 0x05);
-                base.card = Color32::from_rgb(0x21, 0x18, 0x0D);
-                base.card_low = Color32::from_rgb(0x18, 0x11, 0x08);
-                base.card_high = Color32::from_rgb(0x36, 0x27, 0x16);
-                base.border = Color32::from_rgb(0x5D, 0x42, 0x20);
-                base.hero_start = Color32::from_rgb(0x29, 0x1D, 0x0F);
-                base.hero_end = Color32::from_rgb(0xB3, 0x5B, 0x09);
-                base.cherry = Color32::from_rgb(0xE8, 0x9B, 0x3C);
-                base.neutral_active = Color32::from_rgb(0xF4, 0xBF, 0x68);
+                base.border = Color32::from_rgb(0x3D, 0x31, 0x21);
+                base.hero_start = Color32::from_rgb(0x23, 0x1C, 0x13);
+                base.hero_end = Color32::from_rgb(0xB4, 0x58, 0x09);
             }
             (DesktopThemeMode::Light, SpendingAlertSeverity::Critical) => {
-                base.canvas = Color32::from_rgb(0xEE, 0xD9, 0xDC);
-                base.card = Color32::from_rgb(0xFD, 0xF2, 0xF3);
-                base.card_low = Color32::from_rgb(0xEA, 0xCB, 0xCE);
-                base.card_high = Color32::from_rgb(0xE1, 0xB8, 0xBD);
-                base.border = Color32::from_rgb(0xC9, 0x7B, 0x86);
-                base.hero_start = Color32::from_rgb(0x24, 0x0F, 0x14);
-                base.hero_end = Color32::from_rgb(0xC2, 0x12, 0x36);
-                base.cherry = Color32::from_rgb(0xC2, 0x12, 0x36);
-                base.neutral_active = Color32::from_rgb(0x9E, 0x14, 0x2D);
+                base.border = Color32::from_rgb(0xE5, 0xB8, 0xC1);
+                base.hero_start = Color32::from_rgb(0x26, 0x13, 0x19);
+                base.hero_end = Color32::from_rgb(0xBE, 0x12, 0x3C);
             }
             (DesktopThemeMode::Dark, SpendingAlertSeverity::Critical) => {
-                base.canvas = Color32::from_rgb(0x14, 0x06, 0x09);
-                base.card = Color32::from_rgb(0x24, 0x0E, 0x13);
-                base.card_low = Color32::from_rgb(0x1A, 0x09, 0x0D);
-                base.card_high = Color32::from_rgb(0x3C, 0x1B, 0x22);
-                base.border = Color32::from_rgb(0x69, 0x23, 0x30);
-                base.hero_start = Color32::from_rgb(0x24, 0x0F, 0x14);
-                base.hero_end = Color32::from_rgb(0xC2, 0x12, 0x36);
-                base.cherry = Color32::from_rgb(0xF2, 0x4C, 0x6D);
-                base.neutral_active = Color32::from_rgb(0xFF, 0xB2, 0xBD);
+                base.border = Color32::from_rgb(0x45, 0x23, 0x2C);
+                base.hero_start = Color32::from_rgb(0x22, 0x12, 0x18);
+                base.hero_end = Color32::from_rgb(0xBE, 0x12, 0x3C);
             }
         }
         base
@@ -230,43 +225,113 @@ impl Palette {
 }
 
 pub fn apply_theme(ctx: &egui::Context, p: Palette) {
-    let mut visuals = if p.is_dark {
-        Visuals::dark()
-    } else {
-        Visuals::light()
-    };
-    visuals.panel_fill = p.canvas;
-    visuals.window_fill = p.card;
-    visuals.extreme_bg_color = p.card_low;
-    visuals.faint_bg_color = p.card_low;
-    visuals.override_text_color = Some(p.ink);
-    visuals.widgets.noninteractive.bg_fill = p.card;
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.border);
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.ink);
-    visuals.widgets.inactive.bg_fill = p.card_high;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border);
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.ink);
-    visuals.widgets.inactive.rounding = Rounding::same(10.0);
-    visuals.widgets.hovered.bg_fill = p.card_high;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.ink_muted);
-    visuals.widgets.hovered.rounding = Rounding::same(10.0);
-    visuals.widgets.active.bg_fill = p.neutral_active;
-    visuals.widgets.active.fg_stroke = Stroke::new(
-        1.0_f32,
-        if p.is_dark {
-            Color32::from_rgb(0x0A, 0x0A, 0x0B)
+    ctx.style_mut(|style| {
+        // Generous desktop spacing & comfortable Windows 11-grade control targets
+        style.spacing.item_spacing = Vec2::new(10.0, 10.0);
+        style.spacing.button_padding = Vec2::new(14.0, 9.0);
+        style.spacing.menu_margin = egui::Margin::same(8.0);
+        style.spacing.window_margin = egui::Margin::same(18.0);
+        style.spacing.interact_size = Vec2::new(40.0, 34.0);
+        style.spacing.text_edit_width = 190.0;
+        style.spacing.combo_height = 240.0;
+        style.spacing.scroll.bar_width = 8.0;
+        style.spacing.scroll.floating = true;
+
+        style.text_styles.insert(
+            TextStyle::Small,
+            egui::FontId::new(12.5, egui::FontFamily::Proportional),
+        );
+        style.text_styles.insert(
+            TextStyle::Body,
+            egui::FontId::new(14.5, egui::FontFamily::Proportional),
+        );
+        style.text_styles.insert(
+            TextStyle::Button,
+            egui::FontId::new(14.0, egui::FontFamily::Proportional),
+        );
+        style.text_styles.insert(
+            TextStyle::Heading,
+            egui::FontId::new(21.0, egui::FontFamily::Proportional),
+        );
+        style.text_styles.insert(
+            TextStyle::Monospace,
+            egui::FontId::new(14.0, egui::FontFamily::Monospace),
+        );
+
+        let mut visuals = if p.is_dark {
+            Visuals::dark()
         } else {
-            Color32::WHITE
-        },
-    );
-    visuals.widgets.active.rounding = Rounding::same(10.0);
-    ctx.set_visuals(visuals);
+            Visuals::light()
+        };
+        visuals.panel_fill = p.canvas;
+        visuals.window_fill = p.card;
+        visuals.extreme_bg_color = p.input_bg;
+        visuals.faint_bg_color = p.card_low;
+        visuals.override_text_color = Some(p.ink);
+        visuals.window_rounding = Rounding::same(16.0);
+        visuals.window_stroke = Stroke::new(1.0_f32, p.border);
+        visuals.menu_rounding = Rounding::same(12.0);
+        visuals.popup_shadow.color =
+            Color32::from_rgba_unmultiplied(0, 0, 0, if p.is_dark { 120 } else { 38 });
+
+        visuals.text_cursor.stroke = Stroke::new(1.8_f32, p.cherry);
+        visuals.selection.bg_fill =
+            Color32::from_rgba_unmultiplied(p.cherry.r(), p.cherry.g(), p.cherry.b(), 70);
+        visuals.selection.stroke = Stroke::new(1.2_f32, p.cherry);
+
+        // Non-interactive labels/separators cleanly avoid boxy borders
+        visuals.widgets.noninteractive.bg_fill = p.card;
+        visuals.widgets.noninteractive.weak_bg_fill = p.card_low;
+        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.border_soft);
+        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.ink);
+        visuals.widgets.noninteractive.rounding = Rounding::same(10.0);
+
+        // Buttons & inputs default state
+        visuals.widgets.inactive.bg_fill = p.card_high;
+        visuals.widgets.inactive.weak_bg_fill = p.card_high;
+        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border);
+        visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.ink);
+        visuals.widgets.inactive.rounding = Rounding::same(10.0);
+
+        // Hover state
+        visuals.widgets.hovered.bg_fill = if p.is_dark {
+            Color32::from_rgb(0x28, 0x33, 0x4D)
+        } else {
+            Color32::from_rgb(0xDC, 0xE4, 0xF0)
+        };
+        visuals.widgets.hovered.weak_bg_fill = visuals.widgets.hovered.bg_fill;
+        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.ink_muted);
+        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, p.ink);
+        visuals.widgets.hovered.rounding = Rounding::same(10.0);
+
+        // Active / pressed state
+        visuals.widgets.active.bg_fill = p.cherry;
+        visuals.widgets.active.weak_bg_fill = p.cherry;
+        visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, p.cherry);
+        visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
+        visuals.widgets.active.rounding = Rounding::same(10.0);
+
+        visuals.widgets.open.bg_fill = p.card_high;
+        visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, p.cherry);
+        visuals.widgets.open.fg_stroke = Stroke::new(1.0_f32, p.ink);
+        visuals.widgets.open.rounding = Rounding::same(10.0);
+
+        style.visuals = visuals;
+    });
 }
 
 pub fn card_frame(p: Palette) -> egui::Frame {
     egui::Frame::none()
         .fill(p.card)
         .stroke(Stroke::new(1.0_f32, p.border))
-        .rounding(Rounding::same(20.0))
-        .inner_margin(egui::Margin::same(18.0))
+        .rounding(Rounding::same(18.0))
+        .inner_margin(egui::Margin::same(20.0))
+}
+
+pub fn recessed_frame(p: Palette) -> egui::Frame {
+    egui::Frame::none()
+        .fill(p.card_low)
+        .stroke(Stroke::new(1.0_f32, p.border_soft))
+        .rounding(Rounding::same(12.0))
+        .inner_margin(egui::Margin::symmetric(14.0, 11.0))
 }

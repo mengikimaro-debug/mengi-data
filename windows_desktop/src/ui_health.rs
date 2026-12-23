@@ -115,23 +115,11 @@ pub fn draw_business_health_card(
     let shown_score = (score_p * 100.0).round() as i32;
     let now_t = ctx.input(|i| i.time);
 
-    let recessed_bg = if p.is_dark {
-        Color32::from_rgb(0x0C, 0x0C, 0x0D)
-    } else {
-        Color32::from_rgb(0xF3, 0xF6, 0xFB)
-    };
-    let recessed_border = if p.is_dark {
-        Color32::from_rgb(0x28, 0x28, 0x2C)
-    } else {
-        Color32::from_rgb(0xE0, 0xE6, 0xF0)
-    };
-    let inactive_dot = if p.is_dark {
-        Color32::from_rgb(0x2E, 0x2E, 0x33)
-    } else {
-        Color32::from_rgb(0xD7, 0xDF, 0xEC)
-    };
+    let recessed_bg = p.card_low;
+    let recessed_border = p.border_soft;
+    let inactive_dot = p.dial_track;
     let stamp_fg = if p.is_dark {
-        Color32::from_rgb(0x0A, 0x0A, 0x0B)
+        Color32::from_rgb(0x0D, 0x0F, 0x14)
     } else {
         Color32::WHITE
     };
@@ -139,7 +127,7 @@ pub fn draw_business_health_card(
     let frame = egui::Frame::none()
         .fill(p.card)
         .stroke(Stroke::new(1.0_f32, p.border))
-        .rounding(Rounding::same(24.0))
+        .rounding(Rounding::same(18.0))
         .inner_margin(Margin::same(20.0));
 
     let inner = frame.show(ui, |ui| {
@@ -473,11 +461,11 @@ pub fn draw_business_health_card(
             if report.insights.len() > 2 {
                 let hidden = report.insights.len() - 2;
                 let btn_label = if *insights_expanded {
-                    tr(lang, "Funga ▲", "Less ▲").to_string()
+                    tr(lang, "Funga ▲", "Show less ▲").to_string()
                 } else {
                     format!("+{} {} ▼", hidden, tr(lang, "zaidi", "more"))
                 };
-                if ui.button(btn_label).clicked() {
+                if crate::ui_kit::secondary_button(ui, &btn_label, p).clicked() {
                     *insights_expanded = !*insights_expanded;
                 }
             }
