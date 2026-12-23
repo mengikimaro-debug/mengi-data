@@ -275,7 +275,6 @@ fn parse_release_json(raw: &str) -> Result<ReleaseInfo, String> {
         .trim_start_matches(['v', 'V'])
         .to_string();
 
-    // Pick Setup installer first, otherwise standalone Windows EXE
     let mut picked: Option<(&GhAsset, bool)> = None;
     for asset in &gh.assets {
         let low = asset.name.to_ascii_lowercase();
@@ -317,9 +316,17 @@ fn fetch_latest_release() -> Result<ReleaseInfo, String> {
     #[cfg(target_os = "windows")]
     {
         let script = r#"
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$resp = Invoke-WebRequest -Uri $env:VL_API_URL -Headers @{'User-Agent'='VaultLedger-Windows-Updater'; 'Accept'='application/vnd.github+json'} -TimeoutSec 15 -UseBasicParsing
-Write-Output $resp.Content
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12, [Net.SecurityProtocolType]::Tls13
+$wc = New-Object System.Net.WebClient
+$wc.Headers.Add('User-Agent', 'VaultLedger-Windows-Updater')
+$wc.Headers.Add('Accept', 'application/vnd.github+json')
+try {
+    $json = $wc.DownloadString($env:VL_API_URL)
+    Write-Output $json
+} catch {
+    Write-Error $_.Exception.Message
+    exit 1
+}
 "#;
         let output = std::process::Command::new("powershell")
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", script])
@@ -329,7 +336,7 @@ Write-Output $resp.Content
         if !output.status.success() {
             let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
             return Err(if err.is_empty() {
-                "Network request failed".into()
+                "GitHub API request failed".into()
             } else {
                 err
             });
@@ -373,9 +380,15 @@ fn download_release_asset(
         }
 
         let script = r#"
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$ProgressPreference = 'SilentlyContinue'
-Invoke-WebRequest -Uri $env:VL_DL_URL -OutFile $env:VL_DL_OUT -Headers @{'User-Agent'='VaultLedger-Windows-Updater'} -TimeoutSec 180 -UseBasicParsing
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12, [Net.SecurityProtocolType]::Tls13
+$wc = New-Object System.Net.WebClient
+$wc.Headers.Add('User-Agent', 'VaultLedger-Windows-Updater')
+try {
+    $wc.DownloadFile($env:VL_DL_URL, $env:VL_DL_OUT)
+} catch {
+    Write-Error $_.Exception.Message
+    exit 1
+}
 "#;
         let output = std::process::Command::new("powershell")
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", script])
@@ -392,7 +405,7 @@ Invoke-WebRequest -Uri $env:VL_DL_URL -OutFile $env:VL_DL_OUT -Headers @{'User-A
             });
         }
         let meta = std::fs::metadata(&dest).map_err(|e| e.to_string())?;
-        if meta.len() < 100_000 {
+        if meta.len() < 50_000 {
             return Err("Downloaded file is incomplete.".into());
         }
         Ok(DownloadedAsset {
@@ -427,7 +440,7 @@ $target = $env:VL_CUR_EXE
 $newExe = $env:VL_NEW_EXE
 $oldPid = [int]$env:VL_OLD_PID
 try { Wait-Process -Id $oldPid -Timeout 15 -ErrorAction SilentlyContinue } catch {}
-Start-Sleep -Milliseconds 500
+Start-Sleep -Milliseconds 600
 Copy-Item -LiteralPath $newExe -Destination $target -Force
 Start-Process -FilePath $target
 "#;
