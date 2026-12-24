@@ -11,9 +11,198 @@ use crate::theme::Palette;
 
 const PLUS_JAKARTA_TTF: &[u8] =
     include_bytes!("../../app/src/main/res/font/plus_jakarta_sans.ttf");
+const INTER_TTF: &[u8] = include_bytes!("../../app/src/main/res/font/inter.ttf");
 const JETBRAINS_MONO_TTF: &[u8] =
     include_bytes!("../../app/src/main/res/font/jetbrains_mono.ttf");
 const APP_ICON_128_RGBA: &[u8] = include_bytes!("../assets/vaultledger_128.rgba");
+
+pub const FONT_SEMIBOLD: &str = "semibold";
+pub const FONT_BOLD: &str = "bold";
+pub const FONT_MONO_BOLD: &str = "mono_bold";
+
+#[inline]
+pub fn font_regular(size: f32) -> egui::FontId {
+    egui::FontId::new(size, FontFamily::Proportional)
+}
+
+#[inline]
+pub fn font_semi(size: f32) -> egui::FontId {
+    egui::FontId::new(size, FontFamily::Name(FONT_SEMIBOLD.into()))
+}
+
+#[inline]
+pub fn font_bold(size: f32) -> egui::FontId {
+    egui::FontId::new(size, FontFamily::Name(FONT_BOLD.into()))
+}
+
+#[inline]
+pub fn font_mono(size: f32) -> egui::FontId {
+    egui::FontId::new(size, FontFamily::Monospace)
+}
+
+#[inline]
+pub fn font_mono_bold(size: f32) -> egui::FontId {
+    egui::FontId::new(size, FontFamily::Name(FONT_MONO_BOLD.into()))
+}
+
+/// Crisp status pill with a painted vector indicator dot (avoids inconsistent Unicode bullet glyphs).
+pub fn draw_dot_pill(
+    ui: &mut egui::Ui,
+    dot_color: Color32,
+    text: &str,
+    ink: Color32,
+    bg: Color32,
+    border: Color32,
+) {
+    egui::Frame::none()
+        .fill(bg)
+        .stroke(Stroke::new(1.0_f32, border))
+        .rounding(Rounding::same(12.0))
+        .inner_margin(Margin::symmetric(9.5, 3.5))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 5.0;
+                let (dot_r, _) = ui.allocate_exact_size(Vec2::splat(7.0), Sense::hover());
+                ui.painter().circle_filled(dot_r.center(), 3.2, dot_color);
+                ui.label(RichText::new(text).font(font_semi(11.0)).color(ink));
+            });
+        });
+}
+
+/// Renders a sleek, centered, window-responsive Popup View modal with dimmed click-outside backdrop,
+/// subtle accent hairline header, crisp vector close button, and smooth scrollable body.
+/// Returns `true` if the user requested closing the popup (clicking backdrop or the × button).
+pub fn show_popup_modal(
+    ctx: &egui::Context,
+    id: &str,
+    title: &str,
+    subtitle: &str,
+    max_width: f32,
+    p: Palette,
+    add_body: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    let mut should_close = false;
+    let screen = ctx.screen_rect();
+
+    // Dimmed backdrop covering entire window (click outside to dismiss)
+    egui::Area::new(egui::Id::new(id).with("backdrop"))
+        .order(egui::Order::Middle)
+        .fixed_pos(screen.min)
+        .show(ctx, |ui| {
+            let (rect, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
+            let dim_a = if p.is_dark { 155 } else { 96 };
+            ui.painter()
+                .rect_filled(rect, Rounding::ZERO, Color32::from_rgba_unmultiplied(8, 10, 16, dim_a));
+            if resp.clicked() {
+                should_close = true;
+            }
+        });
+
+    let win_w = (screen.width() - 32.0).clamp(300.0, max_width);
+    let max_body_h = (screen.height() - 150.0).clamp(180.0, 620.0);
+
+    egui::Window::new(id)
+        .id(egui::Id::new(id).with("win"))
+        .title_bar(false)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+        .default_width(win_w)
+        .max_size(Vec2::new(win_w, max_body_h + 110.0))
+        .constrain_to(screen.shrink(12.0))
+        .order(egui::Order::Foreground)
+        .frame(
+            egui::Frame::none()
+                .fill(p.card)
+                .stroke(Stroke::new(1.1_f32, p.border))
+                .rounding(Rounding::same(20.0))
+                .inner_margin(Margin::same(0.0)),
+        )
+        .show(ctx, |ui| {
+            ui.set_width(win_w);
+            ui.set_max_width(win_w);
+
+            // Top subtle accent bar
+            let (top_bar, _) = ui.allocate_exact_size(Vec2::new(win_w, 3.0), Sense::hover());
+            ui.painter().rect_filled(
+                egui::Rect::from_min_size(top_bar.min, Vec2::new(win_w, 3.0)),
+                Rounding {
+                    nw: 20.0,
+                    ne: 20.0,
+                    sw: 0.0,
+                    se: 0.0,
+                },
+                p.cherry,
+            );
+
+            // Crisp header bar
+            egui::Frame::none()
+                .inner_margin(Margin::symmetric(20.0, 14.0))
+                .show(ui, |ui| {
+                    ui.set_width((win_w - 40.0).max(120.0));
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_max_width((win_w - 92.0).max(100.0));
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(title).font(font_bold(16.5)).color(p.ink),
+                                )
+                                .truncate(),
+                            );
+                            if !subtitle.is_empty() {
+                                ui.add_space(1.0);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(subtitle).size(11.5).color(p.ink_muted),
+                                    )
+                                    .truncate(),
+                                );
+                            }
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let (xr, xresp) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());
+                            let xbg = if xresp.hovered() { p.card_high } else { p.card_low };
+                            let xbd = if xresp.hovered() { p.ink_muted } else { p.border_soft };
+                            ui.painter().rect(xr, Rounding::same(9.0), xbg, Stroke::new(1.0_f32, xbd));
+                            let xc = xr.center();
+                            let xst = Stroke::new(1.6_f32, if xresp.hovered() { p.ink } else { p.ink_muted });
+                            ui.painter().line_segment(
+                                [Pos2::new(xc.x - 4.5, xc.y - 4.5), Pos2::new(xc.x + 4.5, xc.y + 4.5)],
+                                xst,
+                            );
+                            ui.painter().line_segment(
+                                [Pos2::new(xc.x + 4.5, xc.y - 4.5), Pos2::new(xc.x - 4.5, xc.y + 4.5)],
+                                xst,
+                            );
+                            if xresp.clicked() {
+                                should_close = true;
+                            }
+                        });
+                    });
+                });
+
+            // Hairline divider
+            let (div_r, _) = ui.allocate_exact_size(Vec2::new(win_w, 1.0), Sense::hover());
+            ui.painter().rect_filled(div_r, Rounding::ZERO, p.border_soft);
+
+            // Scrollable popup body
+            egui::Frame::none()
+                .inner_margin(Margin::symmetric(20.0, 16.0))
+                .show(ui, |ui| {
+                    ui.set_width((win_w - 40.0).max(120.0));
+                    egui::ScrollArea::vertical()
+                        .id_salt(egui::Id::new(id).with("scroll"))
+                        .max_height(max_body_h)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            add_body(ui);
+                        });
+                });
+        });
+
+    should_close
+}
 
 pub fn app_viewport_icon() -> egui::IconData {
     egui::IconData {
@@ -62,8 +251,9 @@ pub fn draw_app_brand_icon(ui: &mut egui::Ui, size: f32, fallback_accent: Color3
     draw_app_brand_icon_in_rect(ui.ctx(), ui.painter(), rect, fallback_accent);
 }
 
-/// Installs crisp bundled Plus Jakarta Sans (UI) & JetBrains Mono (figures)
-/// plus optional Windows Segoe UI Symbol/Emoji fallback so icons never render as tofu boxes.
+/// Installs native Windows ClearType-hinted fonts (Segoe UI Regular/Semibold/Bold + Consolas Regular/Bold)
+/// when running on Windows, with bundled Inter / Plus Jakarta Sans / JetBrains Mono and Windows Symbol/Emoji
+/// fallbacks so every weight, tabular number, and glyph renders crisply without tofu boxes.
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
 
@@ -71,37 +261,103 @@ pub fn install_fonts(ctx: &egui::Context) {
         "plus_jakarta".to_owned(),
         FontData::from_static(PLUS_JAKARTA_TTF),
     );
+    fonts
+        .font_data
+        .insert("inter_ui".to_owned(), FontData::from_static(INTER_TTF));
     fonts.font_data.insert(
         "jetbrains_mono".to_owned(),
         FontData::from_static(JETBRAINS_MONO_TTF),
     );
 
-    if let Some(fam) = fonts.families.get_mut(&FontFamily::Proportional) {
-        fam.insert(0, "plus_jakarta".to_owned());
-    }
-    if let Some(fam) = fonts.families.get_mut(&FontFamily::Monospace) {
-        fam.insert(0, "jetbrains_mono".to_owned());
-    }
+    let default_prop = fonts
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    let default_mono = fonts
+        .families
+        .get(&FontFamily::Monospace)
+        .cloned()
+        .unwrap_or_default();
+
+    let mut prop_chain = vec!["inter_ui".to_owned(), "plus_jakarta".to_owned()];
+    prop_chain.extend(default_prop);
+    let mut semi_chain = prop_chain.clone();
+    let mut bold_chain = prop_chain.clone();
+
+    let mut mono_chain = vec!["jetbrains_mono".to_owned()];
+    mono_chain.extend(default_mono);
+    let mut mono_bold_chain = mono_chain.clone();
 
     #[cfg(target_os = "windows")]
     {
-        for (key, path) in [
-            ("segoe_sym", r"C:\Windows\Fonts\seguisym.ttf"),
-            ("segoe_emj", r"C:\Windows\Fonts\seguiemj.ttf"),
-        ] {
+        let mut try_load = |key: &str, path: &str| -> bool {
             if let Ok(bytes) = std::fs::read(path) {
                 fonts
                     .font_data
                     .insert(key.to_owned(), FontData::from_owned(bytes));
-                if let Some(fam) = fonts.families.get_mut(&FontFamily::Proportional) {
-                    fam.push(key.to_owned());
-                }
-                if let Some(fam) = fonts.families.get_mut(&FontFamily::Monospace) {
-                    fam.push(key.to_owned());
-                }
+                true
+            } else {
+                false
+            }
+        };
+
+        // Native Windows Segoe UI gives razor-sharp ClearType weight separation (400 / 600 / 700)
+        // and full Latin/Swahili/punctuation coverage.
+        if try_load("win_segoe_reg", r"C:\Windows\Fonts\segoeui.ttf") {
+            prop_chain.insert(0, "win_segoe_reg".to_owned());
+        }
+        if try_load("win_segoe_semi", r"C:\Windows\Fonts\seguisb.ttf") {
+            semi_chain.insert(0, "win_segoe_semi".to_owned());
+        } else if fonts.font_data.contains_key("win_segoe_reg") {
+            semi_chain.insert(0, "win_segoe_reg".to_owned());
+        }
+        if try_load("win_segoe_bold", r"C:\Windows\Fonts\segoeuib.ttf") {
+            bold_chain.insert(0, "win_segoe_bold".to_owned());
+        } else if fonts.font_data.contains_key("win_segoe_semi") {
+            bold_chain.insert(0, "win_segoe_semi".to_owned());
+        } else if fonts.font_data.contains_key("win_segoe_reg") {
+            bold_chain.insert(0, "win_segoe_reg".to_owned());
+        }
+
+        // Native Windows Consolas gives perfectly aligned tabular numbers for ledgers & KPIs.
+        if try_load("win_consola_reg", r"C:\Windows\Fonts\consola.ttf") {
+            mono_chain.insert(0, "win_consola_reg".to_owned());
+        }
+        if try_load("win_consola_bold", r"C:\Windows\Fonts\consolab.ttf") {
+            mono_bold_chain.insert(0, "win_consola_bold".to_owned());
+        } else if fonts.font_data.contains_key("win_consola_reg") {
+            mono_bold_chain.insert(0, "win_consola_reg".to_owned());
+        }
+
+        // Fallback symbol & emoji fonts appended to EVERY family so glyphs never render as boxes.
+        for (key, path) in [
+            ("segoe_sym", r"C:\Windows\Fonts\seguisym.ttf"),
+            ("segoe_emj", r"C:\Windows\Fonts\seguiemj.ttf"),
+        ] {
+            if try_load(key, path) {
+                prop_chain.push(key.to_owned());
+                semi_chain.push(key.to_owned());
+                bold_chain.push(key.to_owned());
+                mono_chain.push(key.to_owned());
+                mono_bold_chain.push(key.to_owned());
             }
         }
     }
+
+    fonts
+        .families
+        .insert(FontFamily::Proportional, prop_chain);
+    fonts
+        .families
+        .insert(FontFamily::Name(FONT_SEMIBOLD.into()), semi_chain);
+    fonts
+        .families
+        .insert(FontFamily::Name(FONT_BOLD.into()), bold_chain);
+    fonts.families.insert(FontFamily::Monospace, mono_chain);
+    fonts
+        .families
+        .insert(FontFamily::Name(FONT_MONO_BOLD.into()), mono_bold_chain);
 
     ctx.set_fonts(fonts);
 }
@@ -147,8 +403,7 @@ pub fn primary_button(ui: &mut egui::Ui, label: &str, p: Palette) -> egui::Respo
     ui.add(
         egui::Button::new(
             RichText::new(label)
-                .size(13.5)
-                .strong()
+                .font(font_semi(13.0))
                 .color(Color32::WHITE),
         )
         .fill(p.cherry)
@@ -160,7 +415,7 @@ pub fn primary_button(ui: &mut egui::Ui, label: &str, p: Palette) -> egui::Respo
 
 pub fn secondary_button(ui: &mut egui::Ui, label: &str, p: Palette) -> egui::Response {
     ui.add(
-        egui::Button::new(RichText::new(label).size(13.0).strong().color(p.ink))
+        egui::Button::new(RichText::new(label).font(font_semi(12.5)).color(p.ink))
             .fill(p.card_high)
             .stroke(Stroke::new(1.0_f32, p.border))
             .rounding(Rounding::same(10.0))
@@ -170,7 +425,7 @@ pub fn secondary_button(ui: &mut egui::Ui, label: &str, p: Palette) -> egui::Res
 
 pub fn danger_button(ui: &mut egui::Ui, label: &str, p: Palette) -> egui::Response {
     ui.add(
-        egui::Button::new(RichText::new(label).size(13.0).strong().color(p.crimson))
+        egui::Button::new(RichText::new(label).font(font_semi(12.5)).color(p.crimson))
             .fill(p.crimson_soft)
             .stroke(Stroke::new(1.0_f32, p.crimson_border))
             .rounding(Rounding::same(10.0))
@@ -186,7 +441,7 @@ pub fn compact_action_btn(
     bd: Color32,
 ) -> egui::Response {
     ui.add(
-        egui::Button::new(RichText::new(label).size(12.0).strong().color(fg))
+        egui::Button::new(RichText::new(label).font(font_semi(11.5)).color(fg))
             .fill(bg)
             .stroke(Stroke::new(1.0_f32, bd))
             .rounding(Rounding::same(8.0))
@@ -241,9 +496,15 @@ pub fn quick_action_tile(
                 }
                 ui.add_space(4.0);
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(title).size(13.0).strong().color(p.ink));
+                    ui.add(
+                        egui::Label::new(RichText::new(title).font(font_semi(12.5)).color(p.ink))
+                            .truncate(),
+                    );
                     if !subtitle.is_empty() {
-                        ui.label(RichText::new(subtitle).size(11.0).color(p.ink_muted));
+                        ui.add(
+                            egui::Label::new(RichText::new(subtitle).size(10.8).color(p.ink_muted))
+                                .truncate(),
+                        );
                     }
                 });
             });
@@ -270,7 +531,7 @@ pub fn seg_pill(ui: &mut egui::Ui, selected: bool, label: &str, p: Palette) -> e
         (Color32::TRANSPARENT, p.ink_muted, Color32::TRANSPARENT)
     };
     ui.add(
-        egui::Button::new(RichText::new(label).size(12.5).strong().color(fg))
+        egui::Button::new(RichText::new(label).font(font_semi(12.0)).color(fg))
             .fill(bg)
             .stroke(Stroke::new(1.0_f32, bd))
             .rounding(Rounding::same(8.0))
@@ -285,7 +546,7 @@ pub fn filter_chip(ui: &mut egui::Ui, selected: bool, label: &str, p: Palette) -
         (p.card_low, p.ink_muted, p.border)
     };
     ui.add(
-        egui::Button::new(RichText::new(label).size(12.5).strong().color(fg))
+        egui::Button::new(RichText::new(label).font(font_semi(12.0)).color(fg))
             .fill(bg)
             .stroke(Stroke::new(1.0_f32, bd))
             .rounding(Rounding::same(16.0))
@@ -306,8 +567,7 @@ pub fn labeled_input(
         ui.set_width(w);
         ui.label(
             RichText::new(label)
-                .size(11.5)
-                .strong()
+                .font(font_semi(11.0))
                 .color(p.ink_muted),
         );
         ui.add_space(2.0);
@@ -339,8 +599,7 @@ pub fn labeled_password(
         ui.set_width(w);
         ui.label(
             RichText::new(label)
-                .size(11.5)
-                .strong()
+                .font(font_semi(11.0))
                 .color(p.ink_muted),
         );
         ui.add_space(2.0);
@@ -364,8 +623,7 @@ pub fn labeled_slot<R>(
     ui.vertical(|ui| {
         ui.label(
             RichText::new(label)
-                .size(11.5)
-                .strong()
+                .font(font_semi(11.0))
                 .color(p.ink_muted),
         );
         ui.add_space(2.0);
@@ -379,13 +637,12 @@ pub fn page_header(ui: &mut egui::Ui, title: &str, subtitle: &str, p: Palette) {
     ui.vertical(|ui| {
         ui.label(
             RichText::new(title)
-                .size(if compact { 19.5 } else { 22.5 })
-                .strong()
+                .font(font_bold(if compact { 19.0 } else { 22.0 }))
                 .color(p.ink),
         );
         if !subtitle.is_empty() {
             ui.add_space(2.0);
-            ui.label(RichText::new(subtitle).size(12.5).color(p.ink_muted));
+            ui.label(RichText::new(subtitle).size(12.2).color(p.ink_muted));
         }
     });
     ui.add_space(12.0);
@@ -393,9 +650,9 @@ pub fn page_header(ui: &mut egui::Ui, title: &str, subtitle: &str, p: Palette) {
 
 pub fn card_header(ui: &mut egui::Ui, title: &str, subtitle: &str, p: Palette) {
     ui.vertical(|ui| {
-        ui.label(RichText::new(title).size(15.5).strong().color(p.ink));
+        ui.label(RichText::new(title).font(font_bold(15.0)).color(p.ink));
         if !subtitle.is_empty() {
-            ui.label(RichText::new(subtitle).size(12.0).color(p.ink_muted));
+            ui.label(RichText::new(subtitle).size(11.8).color(p.ink_muted));
         }
     });
 }
@@ -432,40 +689,48 @@ pub fn kpi_tile_animated(
 
     let bg = lerp_color(p.card, p.card_high, hover_t * 0.45);
     let border = lerp_color(p.border, accent, hover_t * 0.55);
-    let compact = ui.available_width() < 210.0;
+    let compact = ui.available_width() < 215.0;
 
     let inner = egui::Frame::none()
         .fill(bg)
         .stroke(Stroke::new(1.0_f32, border))
         .rounding(Rounding::same(16.0))
-        .inner_margin(Margin::symmetric(16.0, 14.0))
+        .inner_margin(Margin::symmetric(15.0, 13.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                let (dot, _) = ui.allocate_exact_size(Vec2::new(4.0, 13.0), Sense::hover());
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let (dot, _) = ui.allocate_exact_size(Vec2::new(3.5, 12.0), Sense::hover());
                 ui.painter().rect_filled(dot, Rounding::same(2.0), accent);
-                ui.label(
-                    RichText::new(title)
-                        .size(if compact { 10.5 } else { 11.5 })
-                        .strong()
-                        .color(p.ink_muted),
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(title)
+                            .font(font_semi(if compact { 10.2 } else { 11.0 }))
+                            .color(p.ink_muted),
+                    )
+                    .truncate(),
                 );
             });
-            ui.add_space(6.0);
-            ui.label(
-                RichText::new(value)
-                    .size(if compact { 18.0 } else { 21.0 })
-                    .strong()
-                    .color(p.ink),
+            ui.add_space(7.0);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(value)
+                        .font(font_mono_bold(if compact { 16.5 } else { 19.0 }))
+                        .color(p.ink),
+                )
+                .truncate(),
             );
             if show_meter {
-                ui.add_space(7.0);
+                ui.add_space(8.0);
                 let (bar_r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 4.5), Sense::hover());
                 draw_animated_bar(ui.painter(), bar_r, anim_frac, p.card_low, accent, now_t, 3.0);
             }
             if !sub.is_empty() {
-                ui.add_space(if show_meter { 5.0 } else { 3.0 });
-                ui.label(RichText::new(sub).size(11.5).color(accent));
+                ui.add_space(if show_meter { 6.0 } else { 3.0 });
+                ui.add(
+                    egui::Label::new(RichText::new(sub).font(font_semi(11.0)).color(accent))
+                        .truncate(),
+                );
             }
         });
 
@@ -766,21 +1031,24 @@ pub fn draw_sub_hero_card(
                 draw_pulse_dot(ui.painter(), dot_r.center(), 3.2, now_t, p.cherry);
                 ui.label(
                     RichText::new(eyebrow)
-                        .size(11.5)
-                        .strong()
+                        .font(font_semi(11.0))
                         .color(Color32::from_rgb(0xC6, 0xCF, 0xDF)),
                 );
             });
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(headline).size(29.0).strong().color(Color32::WHITE));
+                    ui.label(
+                        RichText::new(headline)
+                            .font(font_bold(27.0))
+                            .color(Color32::WHITE),
+                    );
                     if !caption.is_empty() {
                         ui.add_space(2.0);
                         ui.label(
                             RichText::new(caption)
                                 .size(12.0)
-                                .color(Color32::from_rgba_unmultiplied(255, 255, 255, 195)),
+                                .color(Color32::from_rgba_unmultiplied(255, 255, 255, 200)),
                         );
                     }
                 });
@@ -788,19 +1056,22 @@ pub fn draw_sub_hero_card(
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         for (lbl, val, accent) in chips.iter().rev() {
                             egui::Frame::none()
-                                .fill(Color32::from_rgba_unmultiplied(15, 17, 22, 165))
-                                .stroke(Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 38)))
+                                .fill(Color32::from_rgba_unmultiplied(15, 17, 22, 168))
+                                .stroke(Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 42)))
                                 .rounding(Rounding::same(12.0))
                                 .inner_margin(Margin::symmetric(12.0, 7.0))
                                 .show(ui, |ui| {
                                     ui.vertical(|ui| {
                                         ui.label(
                                             RichText::new(*lbl)
-                                                .size(10.0)
-                                                .strong()
-                                                .color(Color32::from_rgba_unmultiplied(220, 225, 235, 190)),
+                                                .font(font_semi(10.0))
+                                                .color(Color32::from_rgba_unmultiplied(220, 225, 235, 195)),
                                         );
-                                        ui.label(RichText::new(val).size(13.5).strong().color(*accent));
+                                        ui.label(
+                                            RichText::new(val)
+                                                .font(font_mono_bold(13.0))
+                                                .color(*accent),
+                                        );
                                     });
                                 });
                         }
@@ -1337,7 +1608,7 @@ pub fn draw_cashflow_bar_chart(
                     Pos2::new(plot_left, plot_top - 2.0),
                     egui::Align2::LEFT_TOP,
                     format_compact_cents(max_val as i64, currency),
-                    egui::FontId::proportional(10.0),
+                    font_mono(10.0),
                     p.ink_muted,
                 );
             }

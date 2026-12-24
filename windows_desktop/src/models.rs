@@ -130,6 +130,74 @@ impl AccentTheme {
     }
 }
 
+/// Controls how UI & font sizes scale with the Windows window size and system display scale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiScaleMode {
+    Auto,
+    S90,
+    S100,
+    S110,
+    S125,
+    S140,
+}
+
+impl UiScaleMode {
+    pub fn all() -> [UiScaleMode; 6] {
+        [
+            UiScaleMode::Auto,
+            UiScaleMode::S90,
+            UiScaleMode::S100,
+            UiScaleMode::S110,
+            UiScaleMode::S125,
+            UiScaleMode::S140,
+        ]
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            UiScaleMode::Auto => "auto",
+            UiScaleMode::S90 => "90",
+            UiScaleMode::S100 => "100",
+            UiScaleMode::S110 => "110",
+            UiScaleMode::S125 => "125",
+            UiScaleMode::S140 => "140",
+        }
+    }
+
+    pub fn from_code(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "90" => UiScaleMode::S90,
+            "100" => UiScaleMode::S100,
+            "110" => UiScaleMode::S110,
+            "125" => UiScaleMode::S125,
+            "140" => UiScaleMode::S140,
+            _ => UiScaleMode::Auto,
+        }
+    }
+
+    pub fn fixed_factor(self) -> Option<f32> {
+        match self {
+            UiScaleMode::Auto => None,
+            UiScaleMode::S90 => Some(0.90),
+            UiScaleMode::S100 => Some(1.00),
+            UiScaleMode::S110 => Some(1.10),
+            UiScaleMode::S125 => Some(1.25),
+            UiScaleMode::S140 => Some(1.40),
+        }
+    }
+
+    pub fn label(self, lang: AppLanguage) -> &'static str {
+        match self {
+            UiScaleMode::Auto => tr(lang, "Otomatiki (Window & System)", "Auto (Window & System)"),
+            UiScaleMode::S90 => "90%",
+            UiScaleMode::S100 => "100%",
+            UiScaleMode::S110 => "110%",
+            UiScaleMode::S125 => "125%",
+            UiScaleMode::S140 => "140%",
+        }
+    }
+}
+
 pub const PAYMENT_CHANNELS: &[&str] = &[
     "Taslimu",
     "M-Pesa",

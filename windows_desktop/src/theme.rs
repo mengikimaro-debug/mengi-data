@@ -293,6 +293,110 @@ pub fn apply_theme(ctx: &egui::Context, p: Palette) {
     apply_theme_with_density(ctx, p, false);
 }
 
+/// Computes the target UI/font zoom factor from the OS-reported window width (at 1x zoom)
+/// combined with the user's Windows system text scale preference (`UiScaleMode`).
+/// Uses `screen_rect * zoom_factor` so updating `zoom_factor` never creates a feedback loop.
+pub fn compute_window_scale(ctx: &egui::Context, mode: crate::models::UiScaleMode) -> f32 {
+    if let Some(fixed) = mode.fixed_factor() {
+        return fixed.clamp(0.80, 1.50);
+    }
+
+    let current_zoom = ctx.zoom_factor().max(0.5);
+    let inner_size = ctx.input(|i| {
+        i.viewport().inner_rect.map(|r| r.size()).unwrap_or_else(|| {
+            let sr = i.screen_rect();
+            Vec2::new(sr.width() * current_zoom, sr.height() * current_zoom)
+        })
+    });
+    let base_w = inner_size.x.max(480.0);
+    let base_h = inner_size.y.max(400.0);
+
+    // Responsive curve calibrated to Windows display logical sizes (already adjusted by Windows DPI 100%-200%):
+    //   540px  -> 0.86x (compact split/snap window)
+    //   960px  -> 0.94x (half-screen / small laptop)
+    //  1280px  -> 1.00x (native Windows desktop reference)
+    //  1600px  -> 1.08x (wide 1080p/1440p monitor)
+    //  1920px+ -> 1.15x (full-HD / 4K maximized)
+    let w_scale = if base_w <= 1280.0 {
+        let t = ((base_w - 540.0) / (1280.0 - 540.0)).clamp(0.0, 1.0);
+        0.86 + t * 0.14
+    } else {
+        let t = ((base_w - 1280.0) / (2100.0 - 1280.0)).clamp(0.0, 1.0);
+        1.00 + t * 0.18
+    };
+    let h_scale = if base_h < 680.0 {
+        let t = ((base_h - 460.0) / (680.0 - 460.0)).clamp(0.0, 1.0);
+        0.88 + t * 0.12
+    } else {
+        1.18
+    };
+
+    // Optional Windows accessibility text-scale hint (HKCU\Software\Microsoft\Accessibility\TextScaleFactor)
+    // stays 1.0 on default Windows systems and tracks user Settings -> Accessibility -> Text size.
+    let os_text_scale = windows_text_scale_factor();
+    (w_scale.min(h_scale) * os_text_scale).clamp(0.82, 1.45)
+}
+
+#[cfg(target_os = "windows")]
+fn windows_text_scale_factor() -> f32 {
+    // Query Windows DPI / accessibility cleanly using a cached registry/env read at startup
+    use std::sync::OnceLock;
+    static FACTOR: OnceLock<f32> = OnceLock::new();
+    *FACTOR.get_or_init(|| {
+        // Fallback 1.0 unless Windows Accessibility text scale is explicitly raised
+        #[link(name = "advapi32")]
+        extern "system" {
+            fn RegGetValueW(
+                hkey: isize,
+                subkey: *const u16,
+                value: *const u16,
+                flags: u32,
+                pdw_type: *mut u32,
+                pv_data: *mut u8,
+                pcb_data: *mut u32,
+            ) -> i32;
+        }
+        const HKEY_CURRENT_USER: isize = 0x80000001u32 as i32 as isize;
+        const RRF_RT_REG_DWORD: u32 = 0x00000010;
+        let subkey: Vec<u16> = "Software\\Microsoft\\Accessibility\0".encode_utf16().collect();
+        let val: Vec<u16> = "TextScaleFactor\0".encode_utf16().collect();
+        let mut pct: u32 = 100;
+        let mut size: u32 = std::mem::size_of::<u32>() as u32;
+        let mut kind: u32 = 0;
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                subkey.as_ptr(),
+                val.as_ptr(),
+                RRF_RT_REG_DWORD,
+                &mut kind,
+                (&mut pct as *mut u32).cast::<u8>(),
+                &mut size,
+            )
+        };
+        if status == 0 && (100..=225).contains(&pct) {
+            // Apply gently so desktop layout remains crisp and never overflows at high OS text sizes
+            let raw = (pct as f32) / 100.0;
+            (1.0 + (raw - 1.0) * 0.55).clamp(1.0, 1.35)
+        } else {
+            1.0
+        }
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+fn windows_text_scale_factor() -> f32 {
+    1.0
+}
+
+pub fn apply_window_scale(ctx: &egui::Context, mode: crate::models::UiScaleMode) {
+    let target = compute_window_scale(ctx, mode);
+    let current = ctx.zoom_factor();
+    if (target - current).abs() > 0.015 {
+        ctx.set_zoom_factor(target);
+    }
+}
+
 pub fn apply_theme_with_density(ctx: &egui::Context, p: Palette, compact: bool) {
     ctx.style_mut(|style| {
         // Generous desktop spacing & comfortable Windows 11-grade control targets
@@ -314,23 +418,23 @@ pub fn apply_theme_with_density(ctx: &egui::Context, p: Palette, compact: bool) 
 
         style.text_styles.insert(
             TextStyle::Small,
-            egui::FontId::new(12.5, egui::FontFamily::Proportional),
+            egui::FontId::new(12.0, egui::FontFamily::Proportional),
         );
         style.text_styles.insert(
             TextStyle::Body,
-            egui::FontId::new(14.5, egui::FontFamily::Proportional),
-        );
-        style.text_styles.insert(
-            TextStyle::Button,
             egui::FontId::new(13.5, egui::FontFamily::Proportional),
         );
         style.text_styles.insert(
+            TextStyle::Button,
+            egui::FontId::new(12.5, egui::FontFamily::Name(crate::ui_kit::FONT_SEMIBOLD.into())),
+        );
+        style.text_styles.insert(
             TextStyle::Heading,
-            egui::FontId::new(21.0, egui::FontFamily::Proportional),
+            egui::FontId::new(20.5, egui::FontFamily::Name(crate::ui_kit::FONT_BOLD.into())),
         );
         style.text_styles.insert(
             TextStyle::Monospace,
-            egui::FontId::new(14.0, egui::FontFamily::Monospace),
+            egui::FontId::new(13.0, egui::FontFamily::Monospace),
         );
 
         let mut visuals = if p.is_dark {

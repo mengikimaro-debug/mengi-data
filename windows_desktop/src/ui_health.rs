@@ -7,6 +7,7 @@ use crate::models::{
 };
 use crate::motion::draw_pulse_dot;
 use crate::theme::Palette;
+use crate::ui_kit::{font_bold, font_mono_bold, font_semi};
 
 fn health_letter_grade(score: i32, is_empty: bool) -> &'static str {
     if is_empty {
@@ -175,8 +176,7 @@ pub fn draw_business_health_card(
                     draw_pulse_dot(ui.painter(), dot_rect.center(), 3.6, now_t, accent);
                     ui.label(
                         egui::RichText::new(tr(lang, "FAHIRISI YA AFYA", "HEALTH INDEX"))
-                            .size(10.5)
-                            .strong()
+                            .font(font_semi(10.5))
                             .color(p.ink_muted),
                     );
                 });
@@ -187,8 +187,7 @@ pub fn draw_business_health_card(
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new(format!("{shown_score}"))
-                            .size(if compact_card { 40.0 } else { 48.0 })
-                            .strong()
+                            .font(font_mono_bold(if compact_card { 38.0 } else { 44.0 }))
                             .color(p.ink),
                     );
                     ui.add_space(4.0);
@@ -202,16 +201,14 @@ pub fn draw_business_health_card(
                             .show(ui, |ui| {
                                 ui.label(
                                     egui::RichText::new(letter)
-                                        .size(12.0)
-                                        .strong()
+                                        .font(font_bold(12.0))
                                         .color(stamp_fg),
                                 );
                             });
                         ui.add_space(2.0);
                         ui.label(
                             egui::RichText::new("/100")
-                                .size(11.0)
-                                .strong()
+                                .font(font_semi(11.0))
                                 .color(p.ink_muted),
                         );
                     });
