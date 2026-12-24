@@ -1,10 +1,10 @@
 ; VaultLedger Windows x64 Inno Setup Script
-; Generates a professional Windows Setup installer (VaultLedger_Setup_v10.6.0.exe)
+; Generates a professional Windows Setup installer (VaultLedger_Setup_v10.8.0.exe)
 
 [Setup]
 AppId={{8E9B7D12-4F6A-4A3E-9C1B-2E7F0A5D1060}
 AppName=VaultLedger
-AppVersion=10.6.0
+AppVersion=10.8.0
 AppPublisher=Mengi Data Ltd
 AppPublisherURL=https://github.com/mengikimaro-debug/mengi-data
 DefaultDirName={autopf}\VaultLedger
@@ -13,7 +13,7 @@ AllowNoIcons=yes
 SetupIconFile=assets\vaultledger.ico
 UninstallDisplayIcon={app}\VaultLedger.exe
 OutputDir=target\release
-OutputBaseFilename=VaultLedger_Setup_v10.6.0
+OutputBaseFilename=VaultLedger_Setup_v10.8.0
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

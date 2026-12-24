@@ -387,6 +387,17 @@ pub struct BackupBundle {
     pub network_fees: Vec<NetworkFeeRecord>,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct RestoreSummary {
+    pub transactions: usize,
+    pub bills: usize,
+    pub invoices: usize,
+    pub pending: usize,
+    pub savings_goals: usize,
+    pub savings_logs: usize,
+    pub network_fees: usize,
+}
+
 pub fn default_categories() -> Vec<(&'static str, bool, &'static str)> {
     vec![
         ("Mauzo ya bidhaa", true, "#3FB984"),

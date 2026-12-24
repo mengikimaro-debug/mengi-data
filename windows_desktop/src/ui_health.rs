@@ -159,10 +159,15 @@ pub fn draw_business_health_card(
             dy += 16.0;
         }
 
-        // 1. TOP STAGE: Asymmetric Monumental Index (Left) + Live 3-Axis Radar Triangle (Right)
-        ui.horizontal(|ui| {
+        let avail_w = ui.available_width();
+        let compact_card = avail_w < 380.0;
+
+        // 1. TOP STAGE: Asymmetric Monumental Index + Live 3-Axis Radar Triangle (stacks cleanly when narrow)
+        let draw_index = |ui: &mut egui::Ui| {
             ui.vertical(|ui| {
-                ui.set_min_width((ui.available_width() - 150.0).max(160.0));
+                if !compact_card {
+                    ui.set_min_width((avail_w - 150.0).max(160.0));
+                }
 
                 // Micro-kicker with pulsing sonar dot
                 ui.horizontal(|ui| {
@@ -182,13 +187,13 @@ pub fn draw_business_health_card(
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new(format!("{shown_score}"))
-                            .size(48.0)
+                            .size(if compact_card { 40.0 } else { 48.0 })
                             .strong()
                             .color(p.ink),
                     );
                     ui.add_space(4.0);
                     ui.vertical(|ui| {
-                        ui.add_space(10.0);
+                        ui.add_space(8.0);
                         egui::Frame::none()
                             .fill(accent)
                             .stroke(Stroke::new(0.6_f32, border_col))
@@ -217,19 +222,25 @@ pub fn draw_business_health_card(
                 ui.add_space(8.0);
                 draw_pill_badge(ui, badge_text, accent, soft_bg, border_col);
             });
+        };
 
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let radar_ring_col = if p.is_dark {
+            Color32::from_rgb(0x3A, 0x3A, 0x40)
+        } else {
+            Color32::from_rgb(0xD0, 0xD8, 0xE5)
+        };
+
+        if compact_card {
+            draw_index(ui);
+            ui.add_space(10.0);
+            ui.centered_and_justified(|ui| {
                 draw_radar_triangle(
                     ui,
                     anim_m,
                     anim_c,
                     anim_r,
                     accent,
-                    if p.is_dark {
-                        Color32::from_rgb(0x3A, 0x3A, 0x40)
-                    } else {
-                        Color32::from_rgb(0xD0, 0xD8, 0xE5)
-                    },
+                    radar_ring_col,
                     p.card,
                     p.ink_muted,
                     report.is_empty,
@@ -239,11 +250,32 @@ pub fn draw_business_health_card(
                     tr(lang, "U", "R"),
                 );
             });
-        });
+        } else {
+            ui.horizontal(|ui| {
+                draw_index(ui);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    draw_radar_triangle(
+                        ui,
+                        anim_m,
+                        anim_c,
+                        anim_r,
+                        accent,
+                        radar_ring_col,
+                        p.card,
+                        p.ink_muted,
+                        report.is_empty,
+                        now_t,
+                        tr(lang, "F", "M"),
+                        tr(lang, "M", "C"),
+                        tr(lang, "U", "R"),
+                    );
+                });
+            });
+        }
 
         ui.add_space(16.0);
 
-        // 2. MIDDLE STAGE: 3 Equal Side-by-Side Bento Pillar Tiles with 5-Dot Signal Strength
+        // 2. MIDDLE STAGE: 3 Responsive Bento Pillar Tiles with 5-Dot Signal Strength
         let margin_col = if report.is_empty {
             p.ink_muted
         } else if report.profit_margin_pct >= 20.0 {
@@ -272,10 +304,15 @@ pub fn draw_business_health_card(
             p.amber
         };
 
+        let tile_cols = if avail_w < 340.0 { 1 } else { 3 };
         let gap = ui.spacing().item_spacing.x;
-        let tile_w = ((ui.available_width() - gap * 2.0) / 3.0).max(90.0);
+        let tile_w = if tile_cols == 1 {
+            avail_w
+        } else {
+            ((avail_w - gap * 2.0) / 3.0).max(88.0)
+        };
 
-        ui.horizontal(|ui| {
+        if tile_cols == 1 {
             draw_bento_pillar_tile(
                 ui,
                 tile_w,
@@ -297,6 +334,7 @@ pub fn draw_business_health_card(
                 inactive_dot,
                 p,
             );
+            ui.add_space(6.0);
             draw_bento_pillar_tile(
                 ui,
                 tile_w,
@@ -318,6 +356,7 @@ pub fn draw_business_health_card(
                 inactive_dot,
                 p,
             );
+            ui.add_space(6.0);
             draw_bento_pillar_tile(
                 ui,
                 tile_w,
@@ -339,7 +378,73 @@ pub fn draw_business_health_card(
                 inactive_dot,
                 p,
             );
-        });
+        } else {
+            ui.horizontal(|ui| {
+                draw_bento_pillar_tile(
+                    ui,
+                    tile_w,
+                    tr(lang, "FAIDA", "MARGIN"),
+                    &format!("{:.0}%", report.profit_margin_pct),
+                    if report.is_empty {
+                        "—"
+                    } else if report.profit_margin_pct >= 20.0 {
+                        tr(lang, "Juu", "Strong")
+                    } else if report.profit_margin_pct >= 0.0 {
+                        tr(lang, "Wastani", "Fair")
+                    } else {
+                        tr(lang, "Hasara", "Loss")
+                    },
+                    anim_m,
+                    margin_col,
+                    recessed_bg,
+                    recessed_border,
+                    inactive_dot,
+                    p,
+                );
+                draw_bento_pillar_tile(
+                    ui,
+                    tile_w,
+                    tr(lang, "MAKUSANYO", "COLLECT"),
+                    &format!("{:.0}%", report.collection_rate_pct),
+                    if report.is_empty {
+                        "—"
+                    } else if report.collection_rate_pct >= 85.0 {
+                        tr(lang, "Safi", "High")
+                    } else if report.collection_rate_pct >= 55.0 {
+                        tr(lang, "Wastani", "Fair")
+                    } else {
+                        tr(lang, "Chini", "Low")
+                    },
+                    anim_c,
+                    collect_col,
+                    recessed_bg,
+                    recessed_border,
+                    inactive_dot,
+                    p,
+                );
+                draw_bento_pillar_tile(
+                    ui,
+                    tile_w,
+                    tr(lang, "UHIMILIVU", "RUNWAY"),
+                    &format!("{:.1}m", report.cash_runway_months),
+                    if report.is_empty {
+                        "—"
+                    } else if report.cash_runway_months >= 3.0 {
+                        tr(lang, "Salama", "Safe")
+                    } else if report.cash_runway_months >= 1.0 {
+                        tr(lang, "Wastani", "Fair")
+                    } else {
+                        tr(lang, "Chini", "Low")
+                    },
+                    anim_r,
+                    runway_col,
+                    recessed_bg,
+                    recessed_border,
+                    inactive_dot,
+                    p,
+                );
+            });
+        }
 
         // 3. Compact Risk Alert Badges
         if report.overdue_bills_count > 0 || report.overdue_invoices_count > 0 {

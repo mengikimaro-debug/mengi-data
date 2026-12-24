@@ -14,16 +14,22 @@ use crate::models::{
     BusinessProfile, CategoryRecord, DeletedRecord, DesktopThemeMode, InvoiceRecord, NavTab,
     NetworkFeeRecord, PendingRecord, SavingsGoal, SavingsLogRecord, TxnRecord, PAYMENT_CHANNELS,
 };
-use crate::motion::{draw_hero_backdrop, draw_pulse_dot, MotionState};
+use crate::motion::{
+    animated_fraction, draw_animated_bar, draw_hero_backdrop, draw_pulse_dot, lerp_color,
+    stagger_progress, MotionState,
+};
+use crate::pdf_statement::build_financial_statement_pdf;
 use crate::storage::VaultStorage;
 use crate::theme::{card_frame, recessed_frame, Palette};
 use crate::ui_health::draw_business_health_card;
 use crate::ui_kit::{
-    card_header, channel_accent, compact_action_btn, filter_chip, install_fonts, kpi_tile,
-    labeled_input, labeled_slot, page_header, primary_button, secondary_button, seg_pill,
-    seg_tray_frame,
+    build_hero_gradient_shape, card_header, channel_accent, compact_action_btn,
+    draw_cashflow_bar_chart, draw_flow_icon, draw_pipeline_board, filter_chip, install_fonts,
+    kpi_tile_animated, labeled_input, labeled_slot, page_header, primary_button,
+    quick_action_tile, responsive_cols, responsive_grid, secondary_button, seg_pill,
+    seg_tray_frame, FlowIconKind, PipelineCardItem, PipelineColumn,
 };
-use crate::updater::UpdaterState;
+use crate::updater::{open_path_or_url_natively, UpdaterState};
 use crate::views::{channel_picker, pill};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +83,7 @@ pub struct VaultLedgerApp {
     pub(crate) today_iso: String,
     pub(crate) status_msg: Option<(String, bool)>,
     pub(crate) insights_expanded: bool,
+    pub(crate) sidebar_collapsed: bool,
 
     pub(crate) transactions: Vec<TxnRecord>,
     pub(crate) pending: Vec<PendingRecord>,
@@ -242,6 +249,7 @@ impl VaultLedgerApp {
             today_iso: today_iso.clone(),
             status_msg: None,
             insights_expanded: false,
+            sidebar_collapsed: false,
 
             transactions: Vec::new(),
             pending: Vec::new(),
@@ -446,9 +454,10 @@ impl VaultLedgerApp {
             out_cents
         };
 
-        let subtle_border = Color32::from_rgba_unmultiplied(255, 255, 255, 34);
+        let subtle_border = Color32::from_rgba_unmultiplied(255, 255, 255, 36);
+        let bg_shape_idx = ui.painter().add(egui::Shape::Noop);
         let frame_resp = egui::Frame::none()
-            .fill(p.hero_start)
+            .fill(Color32::TRANSPARENT)
             .stroke(Stroke::new(1.0_f32, subtle_border))
             .rounding(Rounding::same(20.0))
             .inner_margin(Margin::symmetric(24.0, 22.0))
@@ -498,38 +507,81 @@ impl VaultLedgerApp {
                     pill(
                         ui,
                         &format!(
-                            "↑ {}  {}",
+                            "+ {}  {}",
                             tr(lang, "Kuingia", "In"),
                             format_money_cents(shown_in, currency, masked)
                         ),
                         Color32::from_rgb(0x6E, 0xE7, 0xB7),
-                        Color32::from_rgba_unmultiplied(16, 42, 34, 210),
-                        Color32::from_rgba_unmultiplied(52, 211, 153, 85),
+                        Color32::from_rgba_unmultiplied(16, 42, 34, 215),
+                        Color32::from_rgba_unmultiplied(52, 211, 153, 90),
                     );
                     pill(
                         ui,
                         &format!(
-                            "↓ {}  {}",
+                            "- {}  {}",
                             tr(lang, "Kutoka", "Out"),
                             format_money_cents(shown_out, currency, masked)
                         ),
                         Color32::from_rgb(0xFD, 0xA4, 0xAF),
-                        Color32::from_rgba_unmultiplied(48, 20, 29, 210),
-                        Color32::from_rgba_unmultiplied(251, 113, 133, 85),
+                        Color32::from_rgba_unmultiplied(48, 20, 29, 215),
+                        Color32::from_rgba_unmultiplied(251, 113, 133, 90),
                     );
                 });
             });
 
-        // Subtle atmospheric hero sheen kept neatly inside card bounds
+        // Paint silky bilinear gradient behind frame text, plus subtle specular bloom
         let rect = frame_resp.response.rect;
-        let bloom_r = (rect.height() * 0.48).min(88.0);
-        let bloom_center = Pos2::new(rect.right() - bloom_r - 12.0, rect.center().y + 6.0);
+        ui.painter().set(
+            bg_shape_idx,
+            build_hero_gradient_shape(rect, p.hero_start, p.hero_end, 20.0),
+        );
+        let bloom_r = (rect.height() * 0.44).min(80.0);
+        let bloom_center = Pos2::new(rect.right() - bloom_r - 14.0, rect.center().y + 4.0);
         ui.painter().circle_filled(
             bloom_center,
             bloom_r,
-            Color32::from_rgba_unmultiplied(p.hero_end.r(), p.hero_end.g(), p.hero_end.b(), 54),
+            Color32::from_rgba_unmultiplied(p.hero_end.r(), p.hero_end.g(), p.hero_end.b(), 26),
         );
         draw_hero_backdrop(ui.painter(), rect, now_t, p.hero_end);
+    }
+
+    pub(crate) fn export_statement_pdf(&mut self, snap: &FullWalletSnapshot) {
+        let lang = self.lang;
+        let default_name = format!("VaultLedger_Statement_{}.pdf", self.today_iso);
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("PDF Document", &["pdf"])
+            .set_file_name(&default_name)
+            .save_file()
+        {
+            let pdf_bytes = build_financial_statement_pdf(
+                &self.profile,
+                &self.currency,
+                lang,
+                self.period,
+                self.period_label(),
+                Some(self.selected_past_month.as_str()),
+                self.today,
+                snap,
+                &self.transactions,
+                &self.bills,
+                &self.invoices,
+                &self.pending,
+                &self.savings_goals,
+                &self.savings_logs,
+            );
+            match fs::write(&path, pdf_bytes) {
+                Ok(_) => {
+                    let path_str = path.to_string_lossy().into_owned();
+                    let _ = open_path_or_url_natively(&path_str);
+                    self.set_ok(format!(
+                        "{}: {}",
+                        tr(lang, "Taarifa ya PDF imehifadhiwa", "PDF Statement saved"),
+                        path.display()
+                    ));
+                }
+                Err(e) => self.set_err(e.to_string()),
+            }
+        }
     }
 
     pub(crate) fn period_label(&self) -> &'static str {
@@ -544,10 +596,19 @@ impl VaultLedgerApp {
         }
     }
 
-    pub(crate) fn draw_dashboard(&mut self, ui: &mut egui::Ui, snap: &FullWalletSnapshot, p: Palette) {
+    pub(crate) fn draw_dashboard(
+        &mut self,
+        ui: &mut egui::Ui,
+        snap: &FullWalletSnapshot,
+        enter_p: f32,
+        p: Palette,
+    ) {
         let lang = self.lang;
         let currency = self.currency.clone();
         let masked = self.hide_amounts;
+        let ctx = ui.ctx().clone();
+        let now_t = ctx.input(|i| i.time);
+        let avail_w = ui.available_width();
 
         let biz_sub = if self.profile.business_name.trim().is_empty() {
             format!("{} · {}", self.period_label(), self.today_iso)
@@ -559,27 +620,137 @@ impl VaultLedgerApp {
                 self.today_iso
             )
         };
-        page_header(
-            ui,
-            tr(lang, "Muhtasari wa Biashara", "Executive Overview"),
-            &biz_sub,
-            p,
-        );
+        ui.horizontal_wrapped(|ui| {
+            page_header(
+                ui,
+                tr(lang, "Muhtasari wa Biashara", "Executive Overview"),
+                &biz_sub,
+                p,
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if primary_button(
+                    ui,
+                    tr(lang, "Taarifa ya Fedha (PDF)", "Statement PDF"),
+                    p,
+                )
+                .clicked()
+                {
+                    self.export_statement_pdf(snap);
+                }
+            });
+        });
 
-        self.draw_hero_banner(
-            ui,
-            tr(lang, "SALIO LA WALLET (KUTOKA LEDGER)", "WALLET BALANCE (FROM LEDGER)"),
-            snap.wallet_balance.cents() as i64,
-            snap.all_cash_in.cents() as i64,
-            snap.all_cash_out.cents() as i64,
-            snap.depends_balance.cents() as i64,
-            snap.total_cash_with_depends.cents() as i64,
-            p,
-        );
+        let s0 = stagger_progress(enter_p, 0);
+        if s0 < 0.99 {
+            ui.add_space((1.0 - s0) * 6.0);
+        }
+
+        // Row 1: Bento Hero Banner (Left) + Quick Command Launchpad (Right)
+        let draw_quick_launchpad = |ui: &mut egui::Ui, app: &mut VaultLedgerApp| {
+            card_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    card_header(
+                        ui,
+                        tr(lang, "Vitendo vya Haraka", "Quick Workspace"),
+                        tr(lang, "Rukia popote kwa kubofya mara moja", "One-click navigation"),
+                        p,
+                    );
+                });
+                ui.add_space(10.0);
+                let q_cols = responsive_cols(ui, 155.0, 2);
+                let pairs = [
+                    (
+                        "qa_txn",
+                        "+",
+                        tr(lang, "Muamala Mpya", "New Entry"),
+                        tr(lang, "Mapato / Matumizi", "Income / Expense"),
+                        p.cherry,
+                        NavTab::Transactions,
+                    ),
+                    (
+                        "qa_wallet",
+                        "⇄",
+                        tr(lang, "Wallet & Transfer", "Wallet & Transfer"),
+                        tr(lang, "Akaunti & SMS", "Channels & SMS"),
+                        p.emerald,
+                        NavTab::Wallet,
+                    ),
+                    (
+                        "qa_inv",
+                        "▣",
+                        tr(lang, "Ankara Mpya", "New Invoice"),
+                        tr(lang, "VAT & Malipo", "Billing & VAT"),
+                        Color32::from_rgb(0x38, 0xBD, 0xF8),
+                        NavTab::Invoices,
+                    ),
+                    (
+                        "qa_bills",
+                        "★",
+                        tr(lang, "Bili & Akiba", "Bills & Savings"),
+                        tr(lang, "Malengo & Ahadi", "Goals & Bills"),
+                        p.amber,
+                        NavTab::Savings,
+                    ),
+                ];
+                for (row_i, chunk) in pairs.chunks(q_cols).enumerate() {
+                    if row_i > 0 {
+                        ui.add_space(8.0);
+                    }
+                    ui.columns(q_cols, |cols| {
+                        for (c_i, &(id_s, glyph, title, sub, acc, target)) in chunk.iter().enumerate() {
+                            if quick_action_tile(&mut cols[c_i], id_s, glyph, title, sub, acc, p).clicked() {
+                                app.active_tab = target;
+                            }
+                        }
+                    });
+                }
+            });
+        };
+
+        if avail_w >= 920.0 {
+            let gap = ui.spacing().item_spacing.x;
+            let left_w = ((avail_w - gap) * 0.61).max(360.0);
+            let right_w = (avail_w - gap - left_w).max(260.0);
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_min_width(left_w);
+                    ui.set_max_width(left_w);
+                    self.draw_hero_banner(
+                        ui,
+                        tr(lang, "SALIO LA WALLET (KUTOKA LEDGER)", "WALLET BALANCE (FROM LEDGER)"),
+                        snap.wallet_balance.cents() as i64,
+                        snap.all_cash_in.cents() as i64,
+                        snap.all_cash_out.cents() as i64,
+                        snap.depends_balance.cents() as i64,
+                        snap.total_cash_with_depends.cents() as i64,
+                        p,
+                    );
+                });
+                ui.vertical(|ui| {
+                    ui.set_min_width(right_w);
+                    ui.set_max_width(right_w);
+                    draw_quick_launchpad(ui, self);
+                });
+            });
+        } else {
+            self.draw_hero_banner(
+                ui,
+                tr(lang, "SALIO LA WALLET (KUTOKA LEDGER)", "WALLET BALANCE (FROM LEDGER)"),
+                snap.wallet_balance.cents() as i64,
+                snap.all_cash_in.cents() as i64,
+                snap.all_cash_out.cents() as i64,
+                snap.depends_balance.cents() as i64,
+                snap.total_cash_with_depends.cents() as i64,
+                p,
+            );
+            ui.add_space(12.0);
+            draw_quick_launchpad(ui, self);
+        }
 
         ui.add_space(16.0);
 
-        // 3 Executive KPI Tiles
+        // Row 2: Responsive 4-Card Animated Executive KPI Strip
         let net_flow = (snap.operating_income.cents() - snap.real_expense_out.cents()) as i64;
         let open_pending_in: i64 = self
             .pending
@@ -587,101 +758,83 @@ impl VaultLedgerApp {
             .filter(|x| x.is_income && !x.is_fully_paid())
             .map(|x| x.remaining_cents())
             .sum();
+        let pending_count = self
+            .pending
+            .iter()
+            .filter(|x| x.is_income && !x.is_fully_paid())
+            .count();
         let unpaid_bills: i64 = self
             .bills
             .iter()
             .filter(|b| !b.paid)
             .map(|b| b.amount_cents)
             .sum();
+        let unpaid_bills_cnt = self.bills.iter().filter(|b| !b.paid).count();
+        let savings_net = snap.savings_deposits_out.cents() as i64;
+        let gross_vol = (snap.operating_income.cents() + snap.real_expense_out.cents()).max(1) as f32;
+        let net_ratio = ((snap.operating_income.cents() as f32) / gross_vol).clamp(0.0, 1.0);
+        let bills_ratio = ((unpaid_bills_cnt as f32) / (self.bills.len().max(1) as f32)).clamp(0.0, 1.0);
+        let pending_ratio = ((pending_count as f32) / (self.pending.len().max(1) as f32)).clamp(0.0, 1.0);
+        let sav_ratio = if snap.all_cash_in.cents() > 0 {
+            ((savings_net as f32) / (snap.all_cash_in.cents() as f32) * 3.0).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
 
-        ui.columns(3, |cols| {
-            kpi_tile(
-                &mut cols[0],
+        let kpi_items = [
+            (
+                "dash_net",
                 tr(lang, "MTIRIRIKO HALISI", "NET OPERATING FLOW"),
-                &format_money_cents(net_flow, &currency, masked),
-                &format!(
-                    "{}: {}",
-                    tr(lang, "Kipindi", "Period"),
-                    self.period_label()
-                ),
+                format_money_cents(net_flow, &currency, masked),
+                format!("{}: {}", tr(lang, "Kipindi", "Period"), self.period_label()),
+                net_ratio,
                 if net_flow >= 0 { p.emerald } else { p.crimson },
-                p,
-            );
-            kpi_tile(
-                &mut cols[1],
+            ),
+            (
+                "dash_pend",
                 tr(lang, "TUNADAI (ZINAZOSUBIRI)", "RECEIVABLES OPEN"),
-                &format_money_cents(open_pending_in, &currency, masked),
-                tr(lang, "Bonyeza Pending kuona", "Open Pending tab"),
+                format_money_cents(open_pending_in, &currency, masked),
+                format!("{} {}", pending_count, tr(lang, "zinazosubiri", "open items")),
+                pending_ratio,
                 p.amber,
-                p,
-            );
-            kpi_tile(
-                &mut cols[2],
+            ),
+            (
+                "dash_bills",
                 tr(lang, "BILI AMBAZO HAZIJALIPWA", "UNPAID BILLS"),
-                &format_money_cents(unpaid_bills, &currency, masked),
-                &format!(
-                    "{}: {}",
-                    tr(lang, "Akiba", "Savings"),
-                    format_compact_cents(snap.savings_deposits_out.cents() as i64, &currency)
-                ),
+                format_money_cents(unpaid_bills, &currency, masked),
+                format!("{} {}", unpaid_bills_cnt, tr(lang, "hazijalipwa", "due bills")),
+                bills_ratio,
                 if unpaid_bills > 0 { p.crimson } else { p.emerald },
+            ),
+            (
+                "dash_sav",
+                tr(lang, "AKIBA YA KIPINDI", "PERIOD SAVINGS"),
+                format_money_cents(savings_net, &currency, masked),
+                format!(
+                    "{} {}",
+                    self.savings_goals.len(),
+                    tr(lang, "malengo ya akiba", "savings goals")
+                ),
+                sav_ratio,
+                Color32::from_rgb(0x38, 0xBD, 0xF8),
+            ),
+        ];
+
+        responsive_grid(ui, &kpi_items, 220.0, 4, 12.0, |col, _idx, item| {
+            kpi_tile_animated(
+                col,
+                item.0,
+                item.1,
+                &item.2,
+                &item.3,
+                item.4 * stagger_progress(enter_p, 1),
+                true,
+                item.5,
                 p,
             );
         });
 
         ui.add_space(16.0);
-
-        // 4-Segment Proportion Bar
-        let inc = (snap.all_cash_in.cents().max(0)) as f32;
-        let exp = (snap.real_expense_out.cents().saturating_sub(snap.household_out.cents()).max(0)) as f32;
-        let home = (snap.household_out.cents().max(0)) as f32;
-        let sav = (snap.savings_deposits_out.cents().max(0)) as f32;
-        let sum = (inc + exp + home + sav).max(1.0);
-        if inc + exp + home + sav > 0.0 {
-            card_frame(p).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(tr(lang, "Mgawanyo wa Fedha", "Cash Flow Allocation"))
-                            .size(14.5)
-                            .strong()
-                            .color(p.ink),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            egui::RichText::new(self.period_label())
-                                .size(12.0)
-                                .color(p.ink_muted),
-                        );
-                    });
-                });
-                ui.add_space(10.0);
-                let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 11.0), Sense::hover());
-                ui.painter().rect_filled(rect, Rounding::same(6.0), p.card_low);
-                let mut x = rect.left();
-                for (val, col) in [
-                    (inc, p.emerald),
-                    (exp, p.crimson),
-                    (home, p.amber),
-                    (sav, p.neutral_active),
-                ] {
-                    let w = rect.width() * (val / sum);
-                    if w > 1.0 {
-                        let seg = egui::Rect::from_min_size(Pos2::new(x, rect.top()), Vec2::new(w, rect.height()));
-                        ui.painter().rect_filled(seg, Rounding::same(5.0), col);
-                        x += w;
-                    }
-                }
-                ui.add_space(10.0);
-                ui.horizontal_wrapped(|ui| {
-                    pill(ui, &format!("● {} {}", tr(lang, "Mapato", "In"), format_compact_cents(inc as i64, &currency)), p.emerald, p.emerald_soft, p.emerald_border);
-                    pill(ui, &format!("● {} {}", tr(lang, "Matumizi", "Out"), format_compact_cents(exp as i64, &currency)), p.crimson, p.crimson_soft, p.crimson_border);
-                    pill(ui, &format!("● {} {}", tr(lang, "Nyumbani", "Home"), format_compact_cents(home as i64, &currency)), p.amber, p.amber_soft, p.amber_border);
-                    pill(ui, &format!("● {} {}", tr(lang, "Akiba", "Savings"), format_compact_cents(sav as i64, &currency)), p.neutral_active, p.neutral_soft, p.neutral_border);
-                });
-            });
-            ui.add_space(16.0);
-        }
 
         // Pending Incoming Alert Banner
         if open_pending_in > 0 {
@@ -689,9 +842,11 @@ impl VaultLedgerApp {
                 .fill(p.amber_soft)
                 .stroke(Stroke::new(1.0_f32, p.amber_border))
                 .rounding(Rounding::same(14.0))
-                .inner_margin(Margin::symmetric(18.0, 12.0))
+                .inner_margin(Margin::symmetric(18.0, 11.0))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
+                        let (dot_r, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+                        draw_pulse_dot(ui.painter(), dot_r.center(), 3.2, now_t, p.amber);
                         ui.label(
                             egui::RichText::new(format!(
                                 "{}: {}",
@@ -712,30 +867,461 @@ impl VaultLedgerApp {
             ui.add_space(14.0);
         }
 
-        // Quick Actions Strip
-        ui.horizontal_wrapped(|ui| {
-            if primary_button(ui, tr(lang, "+ Rekodi Muamala", "+ New Entry"), p).clicked() {
-                self.active_tab = NavTab::Transactions;
+        // Row 2B: Interactive 4-Column Business Pipeline Board (Income | Expenses | Pending | Bills & Invoices)
+        {
+            let safe_mono = |s: &str, fallback: &str| -> String {
+                let letters: String = s
+                    .trim()
+                    .chars()
+                    .filter(|c| c.is_alphanumeric())
+                    .take(2)
+                    .collect();
+                if letters.is_empty() {
+                    fallback.to_string()
+                } else {
+                    letters.to_uppercase()
+                }
+            };
+            let short_date = |iso: &str| -> String {
+                let chars: Vec<char> = iso.trim().chars().collect();
+                if chars.len() >= 10 {
+                    chars[5..10].iter().collect()
+                } else {
+                    iso.trim().to_string()
+                }
+            };
+
+            let mut inc_txns: Vec<&TxnRecord> = self
+                .transactions
+                .iter()
+                .filter(|t| {
+                    t.is_income
+                        && t.parsed_flow_kind() == FlowKind::Normal
+                        && is_date_in_period(
+                            &t.date_iso,
+                            self.period,
+                            Some(self.selected_past_month.as_str()),
+                            self.today,
+                        )
+                })
+                .collect();
+            inc_txns.sort_by(|a, b| b.date_iso.cmp(&a.date_iso).then_with(|| b.id.cmp(&a.id)));
+
+            let mut exp_txns: Vec<&TxnRecord> = self
+                .transactions
+                .iter()
+                .filter(|t| {
+                    !t.is_income
+                        && t.parsed_flow_kind() == FlowKind::Normal
+                        && is_date_in_period(
+                            &t.date_iso,
+                            self.period,
+                            Some(self.selected_past_month.as_str()),
+                            self.today,
+                        )
+                })
+                .collect();
+            exp_txns.sort_by(|a, b| b.date_iso.cmp(&a.date_iso).then_with(|| b.id.cmp(&a.id)));
+
+            let mut open_pendings: Vec<&PendingRecord> = self
+                .pending
+                .iter()
+                .filter(|x| !x.is_fully_paid())
+                .collect();
+            open_pendings.sort_by(|a, b| b.expected_date.cmp(&a.expected_date).then_with(|| b.id.cmp(&a.id)));
+            let open_pending_total: i64 = open_pendings.iter().map(|x| x.remaining_cents()).sum();
+
+            let mut open_invs: Vec<&InvoiceRecord> =
+                self.invoices.iter().filter(|inv| !inv.is_paid()).collect();
+            open_invs.sort_by(|a, b| b.due_date.cmp(&a.due_date).then_with(|| b.id.cmp(&a.id)));
+            let open_inv_total: i64 = open_invs.iter().map(|inv| inv.balance_cents()).sum();
+
+            let mut due_bills: Vec<&BillRecord> =
+                self.bills.iter().filter(|b| !b.paid).collect();
+            due_bills.sort_by(|a, b| b.due_date.cmp(&a.due_date).then_with(|| b.id.cmp(&a.id)));
+
+            let inc_cards: Vec<PipelineCardItem> = inc_txns
+                .iter()
+                .take(4)
+                .map(|t| {
+                    let title = if !t.category.trim().is_empty() {
+                        t.category.clone()
+                    } else if !t.party.trim().is_empty() {
+                        t.party.clone()
+                    } else {
+                        tr(lang, "Mapato", "Income").to_string()
+                    };
+                    let sub = if !t.party.trim().is_empty() {
+                        format!("{} · {}", t.party.trim(), t.channel.trim())
+                    } else {
+                        t.channel.clone()
+                    };
+                    PipelineCardItem {
+                        title,
+                        subtitle: sub,
+                        amount_text: format_money_cents(t.amount_cents, &currency, masked),
+                        date_tag: short_date(&t.date_iso),
+                        badge_accent: p.emerald,
+                        monogram: safe_mono(
+                            if !t.party.trim().is_empty() { &t.party } else { &t.channel },
+                            "IN",
+                        ),
+                        target_tab: NavTab::Transactions,
+                    }
+                })
+                .collect();
+
+            let exp_cards: Vec<PipelineCardItem> = exp_txns
+                .iter()
+                .take(4)
+                .map(|t| {
+                    let title = if !t.category.trim().is_empty() {
+                        t.category.clone()
+                    } else if !t.party.trim().is_empty() {
+                        t.party.clone()
+                    } else {
+                        tr(lang, "Matumizi", "Expense").to_string()
+                    };
+                    let sub = if !t.party.trim().is_empty() {
+                        format!("{} · {}", t.party.trim(), t.channel.trim())
+                    } else {
+                        t.channel.clone()
+                    };
+                    PipelineCardItem {
+                        title,
+                        subtitle: sub,
+                        amount_text: format_money_cents(t.amount_cents, &currency, masked),
+                        date_tag: short_date(&t.date_iso),
+                        badge_accent: Color32::from_rgb(0x3B, 0x82, 0xF6),
+                        monogram: safe_mono(
+                            if !t.party.trim().is_empty() { &t.party } else { &t.channel },
+                            "EX",
+                        ),
+                        target_tab: NavTab::Transactions,
+                    }
+                })
+                .collect();
+
+            let pend_cards: Vec<PipelineCardItem> = open_pendings
+                .iter()
+                .take(4)
+                .map(|item| {
+                    let title = if !item.party.trim().is_empty() {
+                        item.party.clone()
+                    } else {
+                        item.category.clone()
+                    };
+                    let sub = format!(
+                        "{} · {}",
+                        if item.is_income {
+                            tr(lang, "Kuingia", "Receivable")
+                        } else {
+                            tr(lang, "Kulipa", "Payable")
+                        },
+                        item.channel
+                    );
+                    PipelineCardItem {
+                        title,
+                        subtitle: sub,
+                        amount_text: format_money_cents(item.remaining_cents(), &currency, masked),
+                        date_tag: short_date(&item.expected_date),
+                        badge_accent: p.amber,
+                        monogram: safe_mono(&item.party, "PD"),
+                        target_tab: NavTab::Pending,
+                    }
+                })
+                .collect();
+
+            let mut bill_inv_cards: Vec<PipelineCardItem> = Vec::new();
+            for inv in open_invs.iter().take(2) {
+                bill_inv_cards.push(PipelineCardItem {
+                    title: format!("#{} · {}", inv.number, inv.customer),
+                    subtitle: tr(lang, "Ankara Inayosubiri", "Open Invoice").to_string(),
+                    amount_text: format_money_cents(inv.balance_cents(), &currency, masked),
+                    date_tag: short_date(&inv.due_date),
+                    badge_accent: Color32::from_rgb(0x8B, 0x5C, 0xF6),
+                    monogram: safe_mono(&inv.customer, "IV"),
+                    target_tab: NavTab::Invoices,
+                });
             }
-            if secondary_button(ui, tr(lang, "Wallet & Transfer", "Wallet & Transfer"), p).clicked() {
-                self.active_tab = NavTab::Wallet;
+            for bill in due_bills.iter().take(4usize.saturating_sub(bill_inv_cards.len())) {
+                bill_inv_cards.push(PipelineCardItem {
+                    title: bill.payee.clone(),
+                    subtitle: format!("{} · {}", bill.category, bill.channel),
+                    amount_text: format_money_cents(bill.amount_cents, &currency, masked),
+                    date_tag: short_date(&bill.due_date),
+                    badge_accent: p.cherry,
+                    monogram: safe_mono(&bill.payee, "BL"),
+                    target_tab: NavTab::Bills,
+                });
             }
-            if secondary_button(ui, tr(lang, "Ankara Mpya", "New Invoice"), p).clicked() {
-                self.active_tab = NavTab::Invoices;
+
+            let columns = vec![
+                PipelineColumn {
+                    dot_color: p.emerald,
+                    title: tr(lang, "Mapato", "Income").to_string(),
+                    count: inc_txns.len(),
+                    total_text: if masked {
+                        "***".into()
+                    } else {
+                        format_compact_cents(snap.operating_income.cents() as i64, &currency)
+                    },
+                    empty_text: tr(lang, "Hakuna mapato kwenye kipindi", "No income entries yet").to_string(),
+                    target_tab: NavTab::Transactions,
+                    cards: inc_cards,
+                },
+                PipelineColumn {
+                    dot_color: Color32::from_rgb(0x3B, 0x82, 0xF6),
+                    title: tr(lang, "Matumizi", "Expenses").to_string(),
+                    count: exp_txns.len(),
+                    total_text: if masked {
+                        "***".into()
+                    } else {
+                        format_compact_cents(snap.real_expense_out.cents() as i64, &currency)
+                    },
+                    empty_text: tr(lang, "Hakuna matumizi kwenye kipindi", "No expense entries yet").to_string(),
+                    target_tab: NavTab::Transactions,
+                    cards: exp_cards,
+                },
+                PipelineColumn {
+                    dot_color: p.amber,
+                    title: tr(lang, "Zinazosubiri", "Pending").to_string(),
+                    count: open_pendings.len(),
+                    total_text: if masked {
+                        "***".into()
+                    } else {
+                        format_compact_cents(open_pending_total, &currency)
+                    },
+                    empty_text: tr(lang, "Hakuna madeni yanayosubiri", "No open pending items").to_string(),
+                    target_tab: NavTab::Pending,
+                    cards: pend_cards,
+                },
+                PipelineColumn {
+                    dot_color: Color32::from_rgb(0x8B, 0x5C, 0xF6),
+                    title: tr(lang, "Bili & Ankara", "Bills & Invoices").to_string(),
+                    count: open_invs.len() + due_bills.len(),
+                    total_text: if masked {
+                        "***".into()
+                    } else {
+                        format_compact_cents(unpaid_bills + open_inv_total, &currency)
+                    },
+                    empty_text: tr(lang, "Bili na ankara zote zimelipwa", "All bills & invoices settled").to_string(),
+                    target_tab: if !open_invs.is_empty() { NavTab::Invoices } else { NavTab::Bills },
+                    cards: bill_inv_cards,
+                },
+            ];
+
+            let total_pipe_items = inc_txns.len() + exp_txns.len() + open_pendings.len() + open_invs.len() + due_bills.len();
+            ui.horizontal(|ui| {
+                card_header(
+                    ui,
+                    tr(lang, "Bodi ya Mwenendo wa Biashara", "Pipeline Board"),
+                    &format!(
+                        "{} {} · {}",
+                        total_pipe_items,
+                        tr(lang, "rekodi hai", "active items"),
+                        self.period_label()
+                    ),
+                    p,
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if secondary_button(ui, tr(lang, "+ Muamala Mpya", "+ New Entry"), p).clicked() {
+                        self.active_tab = NavTab::Transactions;
+                    }
+                    if compact_action_btn(ui, tr(lang, "Ledger →", "Ledger →"), p.ink_muted, p.card, p.border_soft).clicked() {
+                        self.active_tab = NavTab::Transactions;
+                    }
+                });
+            });
+            ui.add_space(10.0);
+            if let Some(target_tab) = draw_pipeline_board(ui, &columns, p) {
+                self.active_tab = target_tab;
             }
-            if secondary_button(ui, tr(lang, "Bili", "Bills"), p).clicked() {
-                self.active_tab = NavTab::Bills;
-            }
-            if secondary_button(ui, tr(lang, "Akiba", "Savings"), p).clicked() {
-                self.active_tab = NavTab::Savings;
-            }
-            if secondary_button(ui, tr(lang, "Takwimu", "Analytics"), p).clicked() {
-                self.active_tab = NavTab::Analytics;
-            }
-        });
+            ui.add_space(16.0);
+        }
+
+        // Row 3: Animated Cash Flow Allocation (Left) + Channel Liquidity Mix (Right)
+        let inc = (snap.all_cash_in.cents().max(0)) as f32;
+        let exp = (snap.real_expense_out.cents().saturating_sub(snap.household_out.cents()).max(0)) as f32;
+        let home = (snap.household_out.cents().max(0)) as f32;
+        let sav = (snap.savings_deposits_out.cents().max(0)) as f32;
+        let sum = (inc + exp + home + sav).max(1.0);
+
+        let draw_allocation_card = |ui: &mut egui::Ui| {
+            card_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    card_header(
+                        ui,
+                        tr(lang, "Mgawanyo wa Fedha", "Cash Flow Allocation"),
+                        tr(lang, "Mapato, Biashara, Nyumbani & Akiba", "Inflow, Business, Home & Savings"),
+                        p,
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        pill(ui, self.period_label(), p.ink_muted, p.card_low, p.border_soft);
+                    });
+                });
+                ui.add_space(12.0);
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 12.0), Sense::hover());
+                ui.painter().rect_filled(rect, Rounding::same(6.0), p.card_low);
+                let mut x = rect.left();
+                for (seg_id, val, col) in [
+                    ("cf_inc", inc, p.emerald),
+                    ("cf_exp", exp, p.crimson),
+                    ("cf_home", home, p.amber),
+                    ("cf_sav", sav, Color32::from_rgb(0x38, 0xBD, 0xF8)),
+                ] {
+                    let target_frac = val / sum;
+                    let anim_f = animated_fraction(&ctx, ui.id().with(seg_id), target_frac, enter_p);
+                    let w = rect.width() * anim_f;
+                    if w > 1.5 {
+                        let seg = egui::Rect::from_min_size(Pos2::new(x, rect.top()), Vec2::new(w, rect.height()));
+                        ui.painter().rect_filled(seg, Rounding::same(5.0), col);
+                        x += w;
+                    }
+                }
+                ui.add_space(12.0);
+                ui.horizontal_wrapped(|ui| {
+                    pill(ui, &format!("● {} {}", tr(lang, "Mapato", "In"), format_compact_cents(inc as i64, &currency)), p.emerald, p.emerald_soft, p.emerald_border);
+                    pill(ui, &format!("● {} {}", tr(lang, "Matumizi", "Out"), format_compact_cents(exp as i64, &currency)), p.crimson, p.crimson_soft, p.crimson_border);
+                    pill(ui, &format!("● {} {}", tr(lang, "Nyumbani", "Home"), format_compact_cents(home as i64, &currency)), p.amber, p.amber_soft, p.amber_border);
+                    pill(
+                        ui,
+                        &format!("● {} {}", tr(lang, "Akiba", "Savings"), format_compact_cents(sav as i64, &currency)),
+                        Color32::from_rgb(0x38, 0xBD, 0xF8),
+                        p.neutral_soft,
+                        p.neutral_border,
+                    );
+                });
+            });
+        };
+
+        let mut ch_clicked: Option<String> = None;
+        let draw_channel_mix_card = |ui: &mut egui::Ui| {
+            card_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    card_header(
+                        ui,
+                        tr(lang, "Salio kwa Akaunti", "Channel Liquidity Mix"),
+                        tr(lang, "Bofya akaunti kufungua Wallet", "Click channel to inspect Wallet"),
+                        p,
+                    );
+                });
+                ui.add_space(10.0);
+                let mut rows: Vec<(&str, i64)> = PAYMENT_CHANNELS
+                    .iter()
+                    .map(|&ch| {
+                        let bal = snap.channel_balances.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
+                        (ch, bal)
+                    })
+                    .collect();
+                rows.sort_by(|a, b| b.1.abs().cmp(&a.1.abs()));
+                let max_abs = rows.iter().map(|r| r.1.abs()).max().unwrap_or(1).max(1) as f32;
+
+                for &(ch, bal) in rows.iter().take(4) {
+                    let accent = channel_accent(ch, p);
+                    let frac = animated_fraction(
+                        &ctx,
+                        ui.id().with("ch_bar").with(ch),
+                        (bal.max(0) as f32) / max_abs,
+                        enter_p,
+                    );
+                    let row_resp = egui::Frame::none()
+                        .fill(p.card_low)
+                        .stroke(Stroke::new(0.8_f32, p.border_soft))
+                        .rounding(Rounding::same(10.0))
+                        .inner_margin(Margin::symmetric(10.0, 6.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                let (dot, _) = ui.allocate_exact_size(Vec2::new(4.0, 12.0), Sense::hover());
+                                ui.painter().rect_filled(dot, Rounding::same(2.0), accent);
+                                ui.label(egui::RichText::new(ch).size(12.5).strong().color(p.ink));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.label(
+                                        egui::RichText::new(format_money_cents(bal, &currency, masked))
+                                            .size(12.5)
+                                            .strong()
+                                            .color(if bal >= 0 { p.ink } else { p.crimson }),
+                                    );
+                                });
+                            });
+                            ui.add_space(4.0);
+                            let (bar_r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 5.0), Sense::hover());
+                            draw_animated_bar(ui.painter(), bar_r, frac, p.card, accent, now_t, 3.0);
+                        })
+                        .response
+                        .interact(Sense::click());
+                    if row_resp.clicked() {
+                        ch_clicked = Some(ch.to_string());
+                    }
+                    ui.add_space(5.0);
+                }
+            });
+        };
+
+        if avail_w >= 920.0 {
+            ui.columns(2, |cols| {
+                draw_allocation_card(&mut cols[0]);
+                draw_channel_mix_card(&mut cols[1]);
+            });
+        } else {
+            draw_allocation_card(ui);
+            ui.add_space(12.0);
+            draw_channel_mix_card(ui);
+        }
+
+        if let Some(ch) = ch_clicked {
+            self.wallet_selected_channel = Some(ch);
+            self.active_tab = NavTab::Wallet;
+        }
 
         ui.add_space(16.0);
 
+        // Cashflow Trend Chart (Income vs Expense across recent active dates in period)
+        {
+            let mut by_date: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+            for t in &self.transactions {
+                if !is_date_in_period(
+                    &t.date_iso,
+                    self.period,
+                    Some(self.selected_past_month.as_str()),
+                    self.today,
+                ) {
+                    continue;
+                }
+                if t.parsed_flow_kind() == FlowKind::Transfer {
+                    continue;
+                }
+                let entry = by_date.entry(t.date_iso.clone()).or_insert((0, 0));
+                if t.is_income {
+                    entry.0 += t.amount_cents;
+                } else {
+                    entry.1 += t.amount_cents;
+                }
+            }
+            let total_dates = by_date.len();
+            let skip_n = total_dates.saturating_sub(10);
+            let buckets: Vec<(String, i64, i64)> = by_date
+                .into_iter()
+                .skip(skip_n)
+                .map(|(iso, (inc, out))| {
+                    let chars: Vec<char> = iso.chars().collect();
+                    let short = if chars.len() >= 10 {
+                        chars[5..10].iter().collect()
+                    } else {
+                        iso
+                    };
+                    (short, inc, out)
+                })
+                .collect();
+            draw_cashflow_bar_chart(ui, &buckets, &currency, masked, lang, enter_p, p);
+        }
+
+        ui.add_space(16.0);
+
+        // Row 4: Business Health Radar Index (Left) + Recent Ledger Card (Right)
         let health = evaluate_business_health(
             &self.transactions,
             &self.bills,
@@ -748,16 +1334,10 @@ impl VaultLedgerApp {
             &currency,
         );
 
-        ui.columns(2, |cols| {
-            draw_business_health_card(
-                &mut cols[0],
-                &health,
-                lang,
-                p,
-                &mut self.insights_expanded,
-            );
-
-            card_frame(p).show(&mut cols[1], |ui| {
+        let mut want_all_ledger = false;
+        let recent_card = |ui: &mut egui::Ui, app: &VaultLedgerApp| -> bool {
+            let mut jump = false;
+            card_frame(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     card_header(
@@ -768,23 +1348,23 @@ impl VaultLedgerApp {
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if secondary_button(ui, tr(lang, "Yote →", "View all →"), p).clicked() {
-                            self.active_tab = NavTab::Transactions;
+                            jump = true;
                         }
                     });
                 });
                 ui.add_space(10.0);
-                let recent: Vec<&TxnRecord> = self
+                let recent: Vec<&TxnRecord> = app
                     .transactions
                     .iter()
                     .filter(|t| {
                         is_date_in_period(
                             &t.date_iso,
-                            self.period,
-                            Some(self.selected_past_month.as_str()),
-                            self.today,
+                            app.period,
+                            Some(app.selected_past_month.as_str()),
+                            app.today,
                         )
                     })
-                    .take(7)
+                    .take(8)
                     .collect();
                 if recent.is_empty() {
                     recessed_frame(p).show(ui, |ui| {
@@ -800,10 +1380,32 @@ impl VaultLedgerApp {
                     });
                 }
                 for t in recent {
-                    let _ = self.draw_ledger_row(ui, t, p, false);
+                    let _ = app.draw_ledger_row(ui, t, p, false);
                 }
             });
-        });
+            jump
+        };
+
+        if avail_w >= 920.0 {
+            ui.columns(2, |cols| {
+                draw_business_health_card(
+                    &mut cols[0],
+                    &health,
+                    lang,
+                    p,
+                    &mut self.insights_expanded,
+                );
+                want_all_ledger = recent_card(&mut cols[1], self);
+            });
+        } else {
+            draw_business_health_card(ui, &health, lang, p, &mut self.insights_expanded);
+            ui.add_space(14.0);
+            want_all_ledger = recent_card(ui, self);
+        }
+
+        if want_all_ledger {
+            self.active_tab = NavTab::Transactions;
+        }
     }
 
     pub(crate) fn draw_wallet(&mut self, ui: &mut egui::Ui, snap: &FullWalletSnapshot, p: Palette) {
@@ -880,66 +1482,98 @@ impl VaultLedgerApp {
 
         ui.add_space(10.0);
 
-        // 3x2 Interactive Account Cards
-        ui.columns(3, |cols| {
-            for (idx, &ch) in PAYMENT_CHANNELS.iter().enumerate() {
-                let bal = snap.channel_balances.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
-                let cin = snap.channel_in.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
-                let cout = snap.channel_out.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
-                let fee = snap.channel_fees.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
-                let cnt = *snap.channel_counts.get(ch).unwrap_or(&0);
-                let accent = channel_accent(ch, p);
-                let selected = self.wallet_selected_channel.as_deref() == Some(ch);
-                let col_ui = &mut cols[idx % 3];
+        // Responsive Interactive Account Cards (3 cols on wide, 2 on medium, 1 on narrow)
+        let wallet_total_pos: f32 = PAYMENT_CHANNELS
+            .iter()
+            .map(|&ch| snap.channel_balances.get(ch).map(|m| m.cents().max(0)).unwrap_or(0))
+            .sum::<i128>()
+            .max(1) as f32;
+        let ctx = ui.ctx().clone();
+        let now_t = ctx.input(|i| i.time);
+        let mut clicked_ch: Option<String> = None;
 
-                let card_resp = egui::Frame::none()
-                    .fill(if selected { p.card_high } else { p.card })
-                    .stroke(Stroke::new(
-                        if selected { 1.6_f32 } else { 1.0_f32 },
-                        if selected { accent } else { p.border },
-                    ))
-                    .rounding(Rounding::same(16.0))
-                    .inner_margin(Margin::symmetric(16.0, 14.0))
-                    .show(col_ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            let (bar, _) = ui.allocate_exact_size(Vec2::new(4.0, 16.0), Sense::hover());
-                            ui.painter().rect_filled(bar, Rounding::same(2.0), accent);
-                            ui.label(egui::RichText::new(ch).size(14.5).strong().color(p.ink));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                pill(ui, &format!("{cnt} tx"), p.ink_muted, p.card_low, p.border_soft);
-                            });
+        responsive_grid(ui, PAYMENT_CHANNELS, 250.0, 3, 10.0, |col_ui, _idx, &ch| {
+            let bal = snap.channel_balances.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
+            let cin = snap.channel_in.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
+            let cout = snap.channel_out.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
+            let fee = snap.channel_fees.get(ch).map(|m| m.cents() as i64).unwrap_or(0);
+            let cnt = *snap.channel_counts.get(ch).unwrap_or(&0);
+            let accent = channel_accent(ch, p);
+            let selected = self.wallet_selected_channel.as_deref() == Some(ch);
+
+            let card_id = col_ui.id().with("w_card").with(ch);
+            let was_hv = ctx.data(|d| d.get_temp::<bool>(card_id)).unwrap_or(false);
+            let hv_t = ctx.animate_bool_with_time(card_id.with("hv"), was_hv, 0.18);
+            let share_t = ctx.animate_value_with_time(
+                card_id.with("sh"),
+                ((bal.max(0) as f32) / wallet_total_pos).clamp(0.0, 1.0),
+                0.55,
+            );
+
+            let fill_col = if selected {
+                p.card_high
+            } else {
+                lerp_color(p.card, p.card_high, hv_t * 0.55)
+            };
+            let stroke_col = if selected {
+                accent
+            } else {
+                lerp_color(p.border, accent, hv_t * 0.50)
+            };
+
+            let card_resp = egui::Frame::none()
+                .fill(fill_col)
+                .stroke(Stroke::new(if selected { 1.6_f32 } else { 1.0_f32 }, stroke_col))
+                .rounding(Rounding::same(16.0))
+                .inner_margin(Margin::symmetric(16.0, 14.0))
+                .show(col_ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let (bar, _) = ui.allocate_exact_size(Vec2::new(4.0, 16.0), Sense::hover());
+                        ui.painter().rect_filled(bar, Rounding::same(2.0), accent);
+                        ui.label(egui::RichText::new(ch).size(14.5).strong().color(p.ink));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            pill(ui, &format!("{cnt} tx"), p.ink_muted, p.card_low, p.border_soft);
                         });
-                        ui.add_space(6.0);
-                        ui.label(
-                            egui::RichText::new(format_money_cents(bal, &currency, masked))
-                                .size(20.0)
-                                .strong()
-                                .color(if bal >= 0 { p.ink } else { p.crimson }),
-                        );
-                        ui.add_space(4.0);
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "↑ {}   ↓ {}{}",
-                                format_compact_cents(cin, &currency),
-                                format_compact_cents(cout, &currency),
-                                if fee > 0 {
-                                    format!("   ·   Ada {}", format_compact_cents(fee, &currency))
-                                } else {
-                                    String::new()
-                                }
-                            ))
-                            .size(11.5)
-                            .color(p.ink_muted),
-                        );
                     });
-                if card_resp.response.interact(Sense::click()).clicked() {
-                    self.wallet_selected_channel = if selected { None } else { Some(ch.to_string()) };
-                    self.w_from_channel = ch.to_string();
-                }
-                col_ui.add_space(10.0);
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(format_money_cents(bal, &currency, masked))
+                            .size(19.5)
+                            .strong()
+                            .color(if bal >= 0 { p.ink } else { p.crimson }),
+                    );
+                    ui.add_space(6.0);
+                    let (bar_r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 4.5), Sense::hover());
+                    draw_animated_bar(ui.painter(), bar_r, share_t, p.card_low, accent, now_t, 3.0);
+                    ui.add_space(5.0);
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "↑ {}   ↓ {}{}",
+                            format_compact_cents(cin, &currency),
+                            format_compact_cents(cout, &currency),
+                            if fee > 0 {
+                                format!("   ·   Ada {}", format_compact_cents(fee, &currency))
+                            } else {
+                                String::new()
+                            }
+                        ))
+                        .size(11.5)
+                        .color(p.ink_muted),
+                    );
+                })
+                .response
+                .interact(Sense::click());
+            ctx.data_mut(|d| d.insert_temp(card_id, card_resp.hovered()));
+            if card_resp.clicked() {
+                clicked_ch = Some(ch.to_string());
             }
         });
+        if let Some(ch) = clicked_ch {
+            let already = self.wallet_selected_channel.as_deref() == Some(ch.as_str());
+            self.wallet_selected_channel = if already { None } else { Some(ch.clone()) };
+            self.w_from_channel = ch;
+        }
 
         ui.add_space(10.0);
 
@@ -1272,6 +1906,9 @@ impl VaultLedgerApp {
                     p,
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if primary_button(ui, tr(lang, "Taarifa PDF", "Statement PDF"), p).clicked() {
+                        self.export_statement_pdf(snap);
+                    }
                     if secondary_button(ui, tr(lang, "Hamisha CSV", "Export CSV"), p).clicked() {
                         let csv = VaultStorage::export_transactions_csv(&self.transactions, &currency);
                         if let Some(path) = rfd::FileDialog::new()
@@ -1641,131 +2278,133 @@ impl VaultLedgerApp {
         let mut edited = false;
         let mut deleted = false;
         let fk = t.parsed_flow_kind();
-        let (accent, soft_bg, border_col, glyph, tag_text) = match fk {
+        let (accent, soft_bg, border_col, icon_kind, tag_text) = match fk {
             FlowKind::Transfer => (
                 p.ink_muted,
                 p.neutral_soft,
                 p.neutral_border,
-                "⇄",
+                FlowIconKind::Transfer,
                 "Transfer",
             ),
             FlowKind::BalanceSync => (
                 p.amber,
                 p.amber_soft,
                 p.amber_border,
-                "≈",
+                FlowIconKind::BalanceSync,
                 "Sync",
             ),
             FlowKind::SavingsDeposit | FlowKind::SavingsWithdraw => (
                 p.neutral_active,
                 p.neutral_soft,
                 p.neutral_border,
-                "★",
+                FlowIconKind::Savings,
                 tr(self.lang, "Akiba", "Savings"),
             ),
             FlowKind::DependsSpend => (
                 p.amber,
                 p.amber_soft,
                 p.amber_border,
-                "◆",
+                FlowIconKind::Depends,
                 DEPENDS_CHANNEL,
             ),
             FlowKind::NetworkFee => (
                 p.crimson,
                 p.crimson_soft,
                 p.crimson_border,
-                "%",
+                FlowIconKind::NetworkFee,
                 tr(self.lang, "Ada", "Fee"),
             ),
             FlowKind::Normal if t.is_household => (
                 p.amber,
                 p.amber_soft,
                 p.amber_border,
-                "⌂",
+                FlowIconKind::Household,
                 tr(self.lang, "Nyumbani", "Home"),
             ),
             FlowKind::Normal if t.is_income => (
                 p.emerald,
                 p.emerald_soft,
                 p.emerald_border,
-                "↓",
+                FlowIconKind::Income,
                 t.channel.as_str(),
             ),
             FlowKind::Normal => (
                 p.crimson,
                 p.crimson_soft,
                 p.crimson_border,
-                "↑",
+                FlowIconKind::Expense,
                 t.channel.as_str(),
             ),
         };
 
-        ui.separator();
-        ui.add_space(2.0);
-        ui.horizontal(|ui| {
-            let (badge_rect, _) = ui.allocate_exact_size(Vec2::splat(38.0), Sense::hover());
-            ui.painter().rect(
-                badge_rect,
-                Rounding::same(11.0),
-                soft_bg,
-                Stroke::new(1.0_f32, border_col),
-            );
-            ui.painter().text(
-                badge_rect.center(),
-                egui::Align2::CENTER_CENTER,
-                glyph,
-                egui::FontId::proportional(16.0),
-                accent,
-            );
-            ui.add_space(6.0);
+        ui.add_space(3.0);
+        let row_bg = if show_actions { p.card_low } else { Color32::TRANSPARENT };
+        egui::Frame::none()
+            .fill(row_bg)
+            .stroke(Stroke::new(if show_actions { 0.8_f32 } else { 0.0_f32 }, p.border_soft))
+            .rounding(Rounding::same(12.0))
+            .inner_margin(Margin::symmetric(if show_actions { 12.0 } else { 4.0 }, 8.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let (badge_rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                    ui.painter().rect(
+                        badge_rect,
+                        Rounding::same(10.0),
+                        soft_bg,
+                        Stroke::new(1.0_f32, border_col),
+                    );
+                    draw_flow_icon(ui.painter(), badge_rect.center(), 15.0, icon_kind, accent);
+                    ui.add_space(6.0);
 
-            ui.vertical(|ui| {
-                let title = if !t.party.trim().is_empty() {
-                    t.party.as_str()
-                } else {
-                    t.category.as_str()
-                };
-                ui.label(egui::RichText::new(title).size(14.5).strong().color(p.ink));
-                let mut meta = format!("{} · {}", t.category, t.channel);
-                if !t.note.trim().is_empty() {
-                    meta.push_str(&format!(" · {}", t.note.trim()));
-                }
-                ui.label(egui::RichText::new(meta).size(12.0).color(p.ink_muted));
-            });
+                    ui.vertical(|ui| {
+                        let title = if !t.party.trim().is_empty() {
+                            t.party.as_str()
+                        } else {
+                            t.category.as_str()
+                        };
+                        ui.label(egui::RichText::new(title).size(14.0).strong().color(p.ink));
+                        let mut meta = format!("{} · {}", t.category, t.channel);
+                        if !t.note.trim().is_empty() {
+                            meta.push_str(&format!(" · {}", t.note.trim()));
+                        }
+                        ui.label(egui::RichText::new(meta).size(11.5).color(p.ink_muted));
+                    });
 
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if show_actions {
-                    if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
-                        deleted = true;
-                    }
-                    if compact_action_btn(ui, "✎", p.ink_muted, p.card_low, p.border).clicked() {
-                        edited = true;
-                    }
-                }
-                let sign = if fk == FlowKind::Transfer {
-                    ""
-                } else if t.is_income {
-                    "+"
-                } else {
-                    "-"
-                };
-                ui.vertical(|ui| {
-                    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{sign}{}",
-                                format_money_cents(t.amount_cents, &self.currency, self.hide_amounts)
-                            ))
-                            .size(14.5)
-                            .strong()
-                            .color(accent),
-                        );
-                        pill(ui, tag_text, accent, soft_bg, border_col);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if show_actions {
+                            if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
+                                deleted = true;
+                            }
+                            if compact_action_btn(ui, "✎", p.ink_muted, p.card, p.border).clicked() {
+                                edited = true;
+                            }
+                        }
+                        let sign = if fk == FlowKind::Transfer {
+                            ""
+                        } else if t.is_income {
+                            "+"
+                        } else {
+                            "-"
+                        };
+                        ui.vertical(|ui| {
+                            ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "{sign}{}",
+                                        format_money_cents(t.amount_cents, &self.currency, self.hide_amounts)
+                                    ))
+                                    .size(14.0)
+                                    .strong()
+                                    .color(accent),
+                                );
+                                pill(ui, tag_text, accent, soft_bg, border_col);
+                            });
+                        });
                     });
                 });
             });
-        });
-        ui.add_space(2.0);
+        ui.add_space(4.0);
 
         (edited, deleted)
     }

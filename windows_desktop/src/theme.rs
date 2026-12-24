@@ -133,50 +133,50 @@ impl Palette {
 
     pub fn for_mode_and_alert(mode: DesktopThemeMode, alert: SpendingAlertSeverity) -> Self {
         let mut base = match mode {
-            // Obsidian Deep Windows 11 Dark Theme: ultra-crisp high-contrast text and luminous cards
+            // Obsidian Graphite Matte Theme (inspired by modern desktop pipeline workspaces)
             DesktopThemeMode::Dark => Self {
                 is_dark: true,
-                canvas: Color32::from_rgb(0x09, 0x0C, 0x15),
-                card: Color32::from_rgb(0x13, 0x19, 0x26),
-                card_low: Color32::from_rgb(0x0D, 0x11, 0x1A),
-                card_high: Color32::from_rgb(0x1D, 0x26, 0x3B),
-                input_bg: Color32::from_rgb(0x0B, 0x0F, 0x17),
-                border: Color32::from_rgb(0x26, 0x32, 0x4D),
-                border_soft: Color32::from_rgb(0x1C, 0x25, 0x38),
-                ink: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-                ink_muted: Color32::from_rgb(0x94, 0xA3, 0xB8),
-                hero_start: Color32::from_rgb(0x16, 0x1F, 0x33),
-                hero_end: Color32::from_rgb(0xBE, 0x12, 0x3C),
+                canvas: Color32::from_rgb(0x10, 0x11, 0x15),
+                card: Color32::from_rgb(0x1C, 0x1E, 0x25),
+                card_low: Color32::from_rgb(0x15, 0x16, 0x1C),
+                card_high: Color32::from_rgb(0x25, 0x28, 0x32),
+                input_bg: Color32::from_rgb(0x12, 0x13, 0x18),
+                border: Color32::from_rgb(0x2B, 0x2E, 0x3A),
+                border_soft: Color32::from_rgb(0x21, 0x23, 0x2D),
+                ink: Color32::from_rgb(0xF4, 0xF5, 0xF7),
+                ink_muted: Color32::from_rgb(0x96, 0x9C, 0xAA),
+                hero_start: Color32::from_rgb(0x18, 0x1A, 0x22),
+                hero_end: Color32::from_rgb(0xA6, 0x1B, 0x42),
                 cherry: Color32::from_rgb(0xF4, 0x3F, 0x5E),
-                cherry_soft: Color32::from_rgb(0x38, 0x13, 0x20),
+                cherry_soft: Color32::from_rgb(0x36, 0x16, 0x22),
                 emerald: Color32::from_rgb(0x10, 0xB9, 0x81),
-                emerald_soft: Color32::from_rgb(0x06, 0x28, 0x1E),
-                emerald_border: Color32::from_rgb(0x13, 0x5E, 0x43),
+                emerald_soft: Color32::from_rgb(0x0D, 0x2B, 0x22),
+                emerald_border: Color32::from_rgb(0x18, 0x5C, 0x44),
                 amber: Color32::from_rgb(0xF5, 0x9E, 0x0B),
-                amber_soft: Color32::from_rgb(0x33, 0x22, 0x0A),
-                amber_border: Color32::from_rgb(0x66, 0x44, 0x0E),
+                amber_soft: Color32::from_rgb(0x33, 0x24, 0x0E),
+                amber_border: Color32::from_rgb(0x66, 0x46, 0x14),
                 crimson: Color32::from_rgb(0xFB, 0x71, 0x85),
-                crimson_soft: Color32::from_rgb(0x38, 0x14, 0x1D),
-                crimson_border: Color32::from_rgb(0x70, 0x22, 0x34),
-                neutral_active: Color32::from_rgb(0xF1, 0xF5, 0xF9),
-                neutral_soft: Color32::from_rgb(0x1B, 0x24, 0x36),
-                neutral_border: Color32::from_rgb(0x33, 0x41, 0x55),
-                dial_track: Color32::from_rgb(0x26, 0x32, 0x4D),
-                dial_tick_off: Color32::from_rgb(0x2D, 0x3A, 0x56),
+                crimson_soft: Color32::from_rgb(0x36, 0x16, 0x20),
+                crimson_border: Color32::from_rgb(0x6D, 0x25, 0x36),
+                neutral_active: Color32::from_rgb(0xF4, 0xF5, 0xF7),
+                neutral_soft: Color32::from_rgb(0x21, 0x24, 0x2E),
+                neutral_border: Color32::from_rgb(0x33, 0x37, 0x45),
+                dial_track: Color32::from_rgb(0x2A, 0x2E, 0x3A),
+                dial_tick_off: Color32::from_rgb(0x35, 0x3A, 0x49),
             },
-            // Porcelain Light Windows 11 Light Theme: crisp white cards, slate borders, razor-sharp black ink
+            // Soft Porcelain Light Theme: crisp floating cards on cool neutral stone canvas
             DesktopThemeMode::Light => Self {
                 is_dark: false,
-                canvas: Color32::from_rgb(0xF1, 0xF5, 0xF9),
+                canvas: Color32::from_rgb(0xF1, 0xF3, 0xF8),
                 card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-                card_low: Color32::from_rgb(0xE2, 0xE8, 0xF0),
-                card_high: Color32::from_rgb(0xCB, 0xD5, 0xE1),
+                card_low: Color32::from_rgb(0xE8, 0xEC, 0xF4),
+                card_high: Color32::from_rgb(0xDD, 0xE3, 0xEE),
                 input_bg: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-                border: Color32::from_rgb(0xCB, 0xD5, 0xE1),
-                border_soft: Color32::from_rgb(0xDC, 0xE2, 0xED),
-                ink: Color32::from_rgb(0x0F, 0x17, 0x2A),
-                ink_muted: Color32::from_rgb(0x47, 0x55, 0x69),
-                hero_start: Color32::from_rgb(0x1E, 0x29, 0x3B),
+                border: Color32::from_rgb(0xD0, 0xD6, 0xE2),
+                border_soft: Color32::from_rgb(0xE2, 0xE6, 0xF0),
+                ink: Color32::from_rgb(0x11, 0x14, 0x1D),
+                ink_muted: Color32::from_rgb(0x52, 0x5B, 0x6E),
+                hero_start: Color32::from_rgb(0x19, 0x1C, 0x24),
                 hero_end: Color32::from_rgb(0x9E, 0x19, 0x38),
                 cherry: Color32::from_rgb(0xE1, 0x1D, 0x48),
                 cherry_soft: Color32::from_rgb(0xFF, 0xE4, 0xE6),
@@ -189,9 +189,9 @@ impl Palette {
                 crimson: Color32::from_rgb(0xBE, 0x12, 0x3C),
                 crimson_soft: Color32::from_rgb(0xFF, 0xE4, 0xE6),
                 crimson_border: Color32::from_rgb(0xFA, 0xA5, 0xB5),
-                neutral_active: Color32::from_rgb(0x0F, 0x17, 0x2A),
-                neutral_soft: Color32::from_rgb(0xEA, 0xEE, 0xF4),
-                neutral_border: Color32::from_rgb(0xBC, 0xC4, 0xD4),
+                neutral_active: Color32::from_rgb(0x11, 0x14, 0x1D),
+                neutral_soft: Color32::from_rgb(0xEA, 0xEE, 0xF5),
+                neutral_border: Color32::from_rgb(0xC2, 0xC9, 0xD8),
                 dial_track: Color32::from_rgb(0xD2, 0xDC, 0xEA),
                 dial_tick_off: Color32::from_rgb(0xBF, 0xCB, 0xDE),
             },
@@ -228,7 +228,7 @@ pub fn apply_theme(ctx: &egui::Context, p: Palette) {
     ctx.style_mut(|style| {
         // Generous desktop spacing & comfortable Windows 11-grade control targets
         style.spacing.item_spacing = Vec2::new(10.0, 10.0);
-        style.spacing.button_padding = Vec2::new(14.0, 9.0);
+        style.spacing.button_padding = Vec2::new(14.0, 8.5);
         style.spacing.menu_margin = egui::Margin::same(8.0);
         style.spacing.window_margin = egui::Margin::same(18.0);
         style.spacing.interact_size = Vec2::new(40.0, 34.0);
@@ -247,7 +247,7 @@ pub fn apply_theme(ctx: &egui::Context, p: Palette) {
         );
         style.text_styles.insert(
             TextStyle::Button,
-            egui::FontId::new(14.0, egui::FontFamily::Proportional),
+            egui::FontId::new(13.5, egui::FontFamily::Proportional),
         );
         style.text_styles.insert(
             TextStyle::Heading,

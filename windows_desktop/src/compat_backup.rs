@@ -43,33 +43,138 @@ pub fn normalize_android_channel(raw: &str) -> String {
 }
 
 pub fn is_android_v4_value(v: &Value) -> bool {
-    v.get("version").and_then(|x| x.as_u64()).is_some()
-        || v.get("settings").and_then(|x| x.as_object()).is_some()
-        || v.get("savings").and_then(|x| x.as_array()).is_some()
+    let obj = unwrap_backup_root(v);
+    if obj.get("business_profile").is_some()
+        || obj.get("pending_transactions").is_some()
+        || obj.get("savings_goals").is_some()
+        || obj.get("savings_logs").is_some()
+    {
+        return false;
+    }
+    obj.get("version").and_then(|x| x.as_u64()).is_some()
+        || obj.get("settings").and_then(|x| x.as_object()).is_some()
+        || obj.get("exportedAt").is_some()
+        || obj.get("pendingTransactions").and_then(|x| x.as_array()).is_some()
+        || obj.get("savings").and_then(|x| x.as_array()).is_some()
+        || obj.get("savingsLogs").and_then(|x| x.as_array()).is_some()
+        || obj
+            .get("transactions")
+            .and_then(|x| x.as_array())
+            .and_then(|arr| arr.first())
+            .map(|first| first.get("method").is_some() || first.get("date").is_some())
+            .unwrap_or(false)
+}
+
+pub fn unwrap_backup_root(v: &Value) -> &Value {
+    if let Some(inner) = v.get("data").filter(|d| d.is_object()) {
+        if inner.get("transactions").is_some()
+            || inner.get("invoices").is_some()
+            || inner.get("bills").is_some()
+            || inner.get("settings").is_some()
+        {
+            return inner;
+        }
+    }
+    v
 }
 
 fn to_cents(v: Option<&Value>) -> i64 {
-    let num = v.and_then(|x| x.as_f64()).unwrap_or(0.0);
-    if num.is_finite() && num >= 0.0 {
-        Money::from_major_f64(num).cents().clamp(0, i64::MAX as i128) as i64
+    let Some(val) = v else {
+        return 0;
+    };
+    let num_opt = if let Some(n) = val.as_f64() {
+        Some(n)
+    } else if let Some(i) = val.as_i64() {
+        Some(i as f64)
+    } else if let Some(u) = val.as_u64() {
+        Some(u as f64)
+    } else if let Some(s) = val.as_str() {
+        let cleaned: String = s
+            .trim()
+            .chars()
+            .filter(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
+            .collect();
+        if cleaned.is_empty() {
+            None
+        } else {
+            cleaned.parse::<f64>().ok()
+        }
     } else {
-        0
+        None
+    };
+
+    if let Some(num) = num_opt {
+        if num.is_finite() && num >= 0.0 {
+            return Money::from_major_f64(num).cents().clamp(0, i64::MAX as i128) as i64;
+        }
+    }
+    0
+}
+
+fn f_field(v: Option<&Value>, default: f64) -> f64 {
+    let Some(val) = v else {
+        return default;
+    };
+    if let Some(n) = val.as_f64() {
+        return if n.is_finite() { n } else { default };
+    }
+    if let Some(s) = val.as_str() {
+        if let Ok(n) = s.trim().replace(',', "").parse::<f64>() {
+            if n.is_finite() {
+                return n;
+            }
+        }
+    }
+    default
+}
+
+fn b_field(obj: &Value, key: &str, default: bool) -> bool {
+    match obj.get(key) {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_i64().unwrap_or(0) != 0,
+        Some(Value::String(s)) => matches!(s.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"),
+        _ => default,
     }
 }
 
 fn s_field(obj: &Value, key: &str) -> String {
-    obj.get(key)
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim()
-        .to_string()
+    match obj.get(key) {
+        Some(Value::String(s)) => s.trim().to_string(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    }
 }
 
-pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> {
+fn s_field_any(obj: &Value, keys: &[&str]) -> String {
+    for &k in keys {
+        let val = s_field(obj, k);
+        if !val.is_empty() && !val.eq_ignore_ascii_case("null") {
+            return val;
+        }
+    }
+    String::new()
+}
+
+pub fn parse_android_v4_to_bundle(raw_root: &Value) -> Result<BackupBundle, String> {
+    let root = unwrap_backup_root(raw_root);
+    let has_any_table = root.get("transactions").is_some()
+        || root.get("invoices").is_some()
+        || root.get("bills").is_some()
+        || root.get("savings").is_some()
+        || root.get("pendingTransactions").is_some()
+        || root.get("categories").is_some();
+    if !has_any_table {
+        return Err(
+            "Faili hili si backup halali ya VaultLedger/Mengidata (halina jedwali lolote)."
+                .to_string(),
+        );
+    }
+
+    let empty_arr: Vec<Value> = Vec::new();
     let txns_arr = root
         .get("transactions")
         .and_then(|v| v.as_array())
-        .ok_or_else(|| "Backup JSON missing 'transactions' array.".to_string())?;
+        .unwrap_or(&empty_arr);
 
     let settings = root.get("settings");
     let currency = settings
@@ -105,6 +210,7 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
     let mut txn_id_map: HashMap<String, i64> = HashMap::new();
     let mut transactions: Vec<TxnRecord> = Vec::with_capacity(txns_arr.len());
     let mut pending_linked_strings: Vec<Option<String>> = Vec::with_capacity(txns_arr.len());
+    let mut derived_network_fees: Vec<crate::models::NetworkFeeRecord> = Vec::new();
 
     for (idx, o) in txns_arr.iter().enumerate() {
         let new_id = (idx as i64) + 1;
@@ -112,7 +218,8 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
         if !orig_id.is_empty() {
             txn_id_map.insert(orig_id, new_id);
         }
-        let is_income = s_field(o, "type").eq_ignore_ascii_case("income");
+        let t_type = s_field(o, "type");
+        let is_income = t_type.eq_ignore_ascii_case("income") || b_field(o, "isIncome", false);
         let category = {
             let c = s_field(o, "category");
             if c.is_empty() {
@@ -125,13 +232,19 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
                 c
             }
         };
-        let channel = normalize_android_channel(&s_field(o, "method"));
+        let channel = normalize_android_channel(&s_field_any(o, &["method", "channel"]));
         let source = s_field(o, "source").to_ascii_lowercase();
         let reference = s_field(o, "reference");
         let desc = s_field(o, "description");
-        let notes = s_field(o, "notes");
+        let notes = s_field_any(o, &["notes", "note"]);
         let note = match (desc.is_empty(), notes.is_empty()) {
-            (false, false) => format!("{desc} · {notes}"),
+            (false, false) => {
+                if desc == notes {
+                    desc
+                } else {
+                    format!("{desc} · {notes}")
+                }
+            }
             (false, true) => desc,
             (true, false) => notes,
             (true, true) => String::new(),
@@ -144,9 +257,19 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
                 p
             }
         };
-        let date_iso = s_field(o, "date");
+        let date_iso = {
+            let d = s_field_any(o, &["date", "date_iso", "createdAt"]);
+            if d.len() >= 10 {
+                d[..10].to_string()
+            } else if d.is_empty() {
+                Local::now().format("%Y-%m-%d").to_string()
+            } else {
+                d
+            }
+        };
 
         let is_household = source == "household"
+            || b_field(o, "isHousehold", false)
             || category.to_ascii_lowercase().contains("nyumbani")
             || category.to_ascii_lowercase().contains("household");
 
@@ -160,7 +283,7 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
             "balance_sync"
         } else if source == "network_fee" {
             "network_fee"
-        } else if source == "depends" || channel.eq_ignore_ascii_case("Depends") && !is_income {
+        } else if source == "depends" || (channel.eq_ignore_ascii_case("Depends") && !is_income) {
             "depends_spend"
         } else if source == "savings_deposit" {
             "savings_deposit"
@@ -171,18 +294,32 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
         }
         .to_string();
 
-        let linked_str = o
-            .get("linkedId")
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && *s != "null")
-            .map(ToString::to_string);
+        let amount_cents = to_cents(o.get("amount"));
+        if flow_kind == "network_fee" && amount_cents > 0 {
+            derived_network_fees.push(crate::models::NetworkFeeRecord {
+                id: (derived_network_fees.len() as i64) + 1,
+                channel: channel.clone(),
+                fee_cents: amount_cents,
+                note: note.clone(),
+                date_iso: date_iso.clone(),
+                linked_txn_id: Some(new_id),
+            });
+        }
+
+        let linked_str = {
+            let s = s_field_any(o, &["linkedId", "linked_id"]);
+            if s.is_empty() {
+                None
+            } else {
+                Some(s)
+            }
+        };
         pending_linked_strings.push(linked_str);
 
         transactions.push(TxnRecord {
             id: new_id,
             is_income,
-            amount_cents: to_cents(o.get("amount")),
+            amount_cents,
             category,
             party,
             channel,
@@ -243,13 +380,9 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
             let mut labour_cents: i64 = 0;
             if let Some(items) = o.get("items").and_then(|v| v.as_array()) {
                 for it in items {
-                    let qty = it.get("qty").and_then(|v| v.as_f64()).unwrap_or(1.0).max(0.0);
-                    let price = it
-                        .get("price")
-                        .and_then(|v| v.as_f64())
-                        .unwrap_or(0.0)
-                        .max(0.0);
-                    let line_cents = Money::from_major_f64(qty * price).cents() as i64;
+                    let qty = f_field(it.get("qty"), 1.0).max(0.0);
+                    let price = to_cents(it.get("price")) as f64 / 100.0;
+                    let line_cents = Money::from_major_f64(qty * price).cents().clamp(0, i64::MAX as i128) as i64;
                     if s_field(it, "itemType").eq_ignore_ascii_case("labour") {
                         labour_cents = labour_cents.saturating_add(line_cents);
                     } else {
@@ -257,30 +390,45 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
                     }
                 }
             }
+            if subtotal_cents == 0 && labour_cents == 0 {
+                subtotal_cents = to_cents(o.get("subtotal").or_else(|| o.get("total")));
+                labour_cents = to_cents(o.get("labour"));
+            }
             let disc_cents = to_cents(o.get("discount"));
-            let vat_pct = o
-                .get("vatRate")
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.0)
-                .clamp(0.0, 100.0);
-            let paid_cents = to_cents(o.get("amountPaid"));
+            let vat_pct = f_field(o.get("vatRate"), 0.0).clamp(0.0, 100.0);
+            let paid_cents = to_cents(o.get("amountPaid").or_else(|| o.get("paid")));
             let bd = compute_invoice_breakdown(
                 &[(1.0, Money::from_cents((subtotal_cents + labour_cents) as i128))],
                 Money::from_cents(disc_cents as i128),
                 vat_pct,
                 Money::from_cents(paid_cents as i128),
             );
+            let issue_date = {
+                let d = s_field_any(o, &["issueDate", "date", "createdAt"]);
+                if d.len() >= 10 {
+                    d[..10].to_string()
+                } else {
+                    Local::now().format("%Y-%m-%d").to_string()
+                }
+            };
             invoices.push(InvoiceRecord {
                 id: (idx as i64) + 1,
-                number: s_field(o, "number"),
-                customer: s_field(o, "customerName"),
+                number: {
+                    let n = s_field(o, "number");
+                    if n.is_empty() {
+                        format!("INV-{:03}", idx + 1)
+                    } else {
+                        n
+                    }
+                },
+                customer: s_field_any(o, &["customerName", "customer"]),
                 subtotal_cents,
                 labour_cents,
                 discount_cents: bd.effective_discount.cents() as i64,
                 vat_rate_pct: vat_pct,
                 total_cents: bd.total.cents() as i64,
                 paid_cents: bd.effective_paid.cents() as i64,
-                issue_date: s_field(o, "issueDate"),
+                issue_date,
                 due_date: s_field(o, "dueDate"),
                 notes: s_field(o, "notes"),
             });
@@ -292,9 +440,9 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
     if let Some(arr) = root.get("bills").and_then(|v| v.as_array()) {
         for (idx, o) in arr.iter().enumerate() {
             let payee = {
-                let p = s_field(o, "payee");
+                let p = s_field_any(o, &["payee", "name"]);
                 if p.is_empty() {
-                    s_field(o, "name")
+                    "Bill".to_string()
                 } else {
                     p
                 }
@@ -304,10 +452,14 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
             let is_household = scope == "household"
                 || cat.to_ascii_lowercase().contains("nyumbani")
                 || cat.to_ascii_lowercase().contains("household");
-            let linked_txn_id = o
-                .get("linkedTxnId")
-                .and_then(|v| v.as_str())
-                .and_then(|s| txn_id_map.get(s.trim()).copied());
+            let linked_txn_id = {
+                let s = s_field(o, "linkedTxnId");
+                if s.is_empty() {
+                    None
+                } else {
+                    txn_id_map.get(&s).copied()
+                }
+            };
 
             bills.push(BillRecord {
                 id: (idx as i64) + 1,
@@ -318,11 +470,18 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
                     cat
                 },
                 amount_cents: to_cents(o.get("amount")),
-                due_date: s_field(o, "dueDate"),
-                paid: o.get("paid").and_then(|v| v.as_bool()).unwrap_or(false),
+                due_date: {
+                    let d = s_field(o, "dueDate");
+                    if d.is_empty() {
+                        Local::now().format("%Y-%m-%d").to_string()
+                    } else {
+                        d
+                    }
+                },
+                paid: b_field(o, "paid", false),
                 paid_date: s_field(o, "paidDate"),
                 is_household,
-                channel: normalize_android_channel(&s_field(o, "method")),
+                channel: normalize_android_channel(&s_field_any(o, &["method", "channel"])),
                 linked_txn_id,
             });
         }
@@ -340,9 +499,23 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
             }
             savings_goals.push(SavingsGoal {
                 id: new_gid,
-                title: s_field(o, "title"),
+                title: {
+                    let t = s_field(o, "title");
+                    if t.is_empty() {
+                        format!("Lengo {}", idx + 1)
+                    } else {
+                        t
+                    }
+                },
                 target_cents: to_cents(o.get("targetAmount")),
-                created_at: s_field(o, "createdAt"),
+                created_at: {
+                    let c = s_field(o, "createdAt");
+                    if c.is_empty() {
+                        Local::now().format("%Y-%m-%d").to_string()
+                    } else {
+                        c
+                    }
+                },
             });
         }
     }
@@ -351,7 +524,14 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
     if let Some(arr) = root.get("savingsLogs").and_then(|v| v.as_array()) {
         for (idx, o) in arr.iter().enumerate() {
             let s_id = s_field(o, "savingsId");
-            if let Some(&gid) = goal_id_map.get(&s_id) {
+            let mapped_gid = goal_id_map.get(&s_id).copied().or_else(|| {
+                if savings_goals.len() == 1 {
+                    Some(savings_goals[0].id)
+                } else {
+                    None
+                }
+            });
+            if let Some(gid) = mapped_gid {
                 let is_deposit = !s_field(o, "type").eq_ignore_ascii_case("withdraw");
                 savings_logs.push(SavingsLogRecord {
                     id: (idx as i64) + 1,
@@ -359,9 +539,16 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
                     is_deposit,
                     amount_cents: to_cents(o.get("amount")),
                     note: s_field(o, "note"),
-                    date_iso: s_field(o, "date"),
-                    channel: "M-Pesa".to_string(),
-                    is_external: false,
+                    date_iso: {
+                        let d = s_field(o, "date");
+                        if d.is_empty() {
+                            Local::now().format("%Y-%m-%d").to_string()
+                        } else {
+                            d
+                        }
+                    },
+                    channel: normalize_android_channel(&s_field_any(o, &["method", "channel"])),
+                    is_external: b_field(o, "isExternal", false),
                     linked_txn_id: None,
                 });
             }
@@ -374,25 +561,22 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
         for (idx, o) in arr.iter().enumerate() {
             let is_income = s_field(o, "type").eq_ignore_ascii_case("income");
             let party = {
-                let p = s_field(o, "party");
+                let p = s_field_any(o, &["party", "description"]);
                 if p.is_empty() {
-                    s_field(o, "description")
+                    "Mteja".to_string()
                 } else {
                     p
                 }
             };
-            let note = {
-                let d = s_field(o, "details");
-                if d.is_empty() {
-                    s_field(o, "description")
+            let note = s_field_any(o, &["details", "description"]);
+            let linked_txn_id = {
+                let s = s_field(o, "linkedTxnId");
+                if s.is_empty() {
+                    None
                 } else {
-                    d
+                    txn_id_map.get(&s).copied()
                 }
             };
-            let linked_txn_id = o
-                .get("linkedTxnId")
-                .and_then(|v| v.as_str())
-                .and_then(|s| txn_id_map.get(s.trim()).copied());
 
             pending_transactions.push(PendingRecord {
                 id: (idx as i64) + 1,
@@ -410,9 +594,16 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
                 party,
                 phone: s_field(o, "phoneNumber"),
                 location: s_field(o, "location"),
-                expected_date: s_field(o, "expectedDate"),
+                expected_date: {
+                    let d = s_field(o, "expectedDate");
+                    if d.is_empty() {
+                        Local::now().format("%Y-%m-%d").to_string()
+                    } else {
+                        d
+                    }
+                },
                 note,
-                channel: normalize_android_channel(&s_field(o, "method")),
+                channel: normalize_android_channel(&s_field_any(o, &["method", "channel"])),
                 linked_txn_id,
             });
         }
@@ -430,7 +621,7 @@ pub fn parse_android_v4_to_bundle(root: &Value) -> Result<BackupBundle, String> 
         invoices,
         savings_goals,
         savings_logs,
-        network_fees: Vec::new(),
+        network_fees: derived_network_fees,
     })
 }
 

@@ -10,11 +10,12 @@ use vaultledger_core::{
 
 use crate::compat_backup::{
     build_android_v4_json, hash_pin, is_android_v4_value, parse_android_v4_to_bundle,
+    unwrap_backup_root,
 };
 use crate::models::{
     default_categories, AppLanguage, BackupBundle, BillRecord, BusinessProfile, CategoryRecord,
-    DeletedRecord, DesktopThemeMode, InvoiceRecord, NetworkFeeRecord, PendingRecord, SavingsGoal,
-    SavingsLogRecord, TxnRecord,
+    DeletedRecord, DesktopThemeMode, InvoiceRecord, NetworkFeeRecord, PendingRecord,
+    RestoreSummary, SavingsGoal, SavingsLogRecord, TxnRecord,
 };
 
 pub struct VaultStorage {
@@ -1469,13 +1470,24 @@ impl VaultStorage {
         build_android_v4_json(&bundle)
     }
 
-    pub fn import_backup_json(&mut self, json: &str) -> Result<(), String> {
-        let val: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    pub fn import_backup_json(&mut self, raw_json: &str) -> Result<RestoreSummary, String> {
+        let cleaned_json = raw_json.trim_start_matches('\u{FEFF}').trim();
+        if cleaned_json.is_empty() {
+            return Err("Faili la JSON ni tupu (Empty JSON file).".to_string());
+        }
+        let val: serde_json::Value = serde_json::from_str(cleaned_json)
+            .map_err(|e| format!("Muundo wa JSON si sahihi: {e}"))?;
         let bundle: BackupBundle = if is_android_v4_value(&val) {
             parse_android_v4_to_bundle(&val)?
         } else {
-            serde_json::from_value(val).map_err(|e| e.to_string())?
+            let root = unwrap_backup_root(&val).clone();
+            match serde_json::from_value::<BackupBundle>(root) {
+                Ok(b) => b,
+                Err(pc_err) => parse_android_v4_to_bundle(&val)
+                    .map_err(|_| format!("Faili la backup halikubaliki: {pc_err}"))?,
+            }
         };
+
         let tx = self.conn.transaction().map_err(|e| e.to_string())?;
         tx.execute_batch(
             "DELETE FROM savings_logs;
@@ -1488,47 +1500,91 @@ impl VaultStorage {
         )
         .map_err(|e| e.to_string())?;
 
+        // 1. Categories (dedup & fresh sequential IDs so PRIMARY KEY never collides)
         if !bundle.categories.is_empty() {
             tx.execute("DELETE FROM categories", []).map_err(|e| e.to_string())?;
-            for c in &bundle.categories {
+            for (idx, c) in bundle.categories.iter().enumerate() {
+                if c.name.trim().is_empty() {
+                    continue;
+                }
+                let new_id = (idx as i64) + 1;
+                let hex = if c.color_hex.trim().is_empty() {
+                    if c.is_income { "#3FB984" } else { "#EF5370" }
+                } else {
+                    c.color_hex.trim()
+                };
                 tx.execute(
                     "INSERT INTO categories(id, name, is_income, color_hex) VALUES (?1, ?2, ?3, ?4)",
-                    params![c.id, c.name, if c.is_income { 1 } else { 0 }, c.color_hex],
+                    params![new_id, c.name.trim(), if c.is_income { 1 } else { 0 }, hex],
                 )
                 .map_err(|e| e.to_string())?;
             }
         }
 
-        for t in &bundle.transactions {
+        // 2. Transactions with clean sequential ID remapping (preserves linked_id)
+        let mut txn_id_remap: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
+        for (idx, t) in bundle.transactions.iter().enumerate() {
+            let new_id = (idx as i64) + 1;
+            if t.id > 0 {
+                txn_id_remap.entry(t.id).or_insert(new_id);
+            }
+        }
+        for (idx, t) in bundle.transactions.iter().enumerate() {
+            let new_id = (idx as i64) + 1;
+            let mapped_linked = t.linked_id.and_then(|old| txn_id_remap.get(&old).copied());
+            let fk = if t.flow_kind.trim().is_empty() {
+                "normal"
+            } else {
+                t.flow_kind.trim()
+            };
+            let src = if t.source.trim().is_empty() {
+                "manual"
+            } else {
+                t.source.trim()
+            };
+            let ch = if t.channel.trim().is_empty() {
+                "M-Pesa"
+            } else {
+                t.channel.trim()
+            };
             tx.execute(
                 "INSERT INTO transactions(id, is_income, amount_cents, category, party, channel, note,
                                           date_iso, is_household, flow_kind, reference, linked_id, source)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                 params![
-                    t.id,
+                    new_id,
                     if t.is_income { 1 } else { 0 },
                     t.amount_cents.max(0),
                     t.category,
                     t.party,
-                    t.channel,
+                    ch,
                     t.note,
                     t.date_iso,
                     if t.is_household { 1 } else { 0 },
-                    t.flow_kind,
+                    fk,
                     t.reference,
-                    t.linked_id,
-                    t.source
+                    mapped_linked,
+                    src
                 ],
             )
             .map_err(|e| e.to_string())?;
         }
-        for p in &bundle.pending_transactions {
+
+        // 3. Pending Transactions
+        for (idx, p) in bundle.pending_transactions.iter().enumerate() {
+            let new_id = (idx as i64) + 1;
+            let mapped_linked = p.linked_txn_id.and_then(|old| txn_id_remap.get(&old).copied());
+            let ch = if p.channel.trim().is_empty() {
+                "M-Pesa"
+            } else {
+                p.channel.trim()
+            };
             tx.execute(
                 "INSERT INTO pending_transactions(id, is_income, amount_cents, paid_cents, category, party,
                                                   phone, location, expected_date, note, channel, linked_txn_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
-                    p.id,
+                    new_id,
                     if p.is_income { 1 } else { 0 },
                     p.amount_cents.max(0),
                     p.paid_cents.max(0),
@@ -1538,18 +1594,27 @@ impl VaultStorage {
                     p.location,
                     p.expected_date,
                     p.note,
-                    p.channel,
-                    p.linked_txn_id
+                    ch,
+                    mapped_linked
                 ],
             )
             .map_err(|e| e.to_string())?;
         }
-        for b in &bundle.bills {
+
+        // 4. Bills
+        for (idx, b) in bundle.bills.iter().enumerate() {
+            let new_id = (idx as i64) + 1;
+            let mapped_linked = b.linked_txn_id.and_then(|old| txn_id_remap.get(&old).copied());
+            let ch = if b.channel.trim().is_empty() {
+                "M-Pesa"
+            } else {
+                b.channel.trim()
+            };
             tx.execute(
                 "INSERT INTO bills(id, payee, category, amount_cents, due_date, paid, paid_date, is_household, channel, linked_txn_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
-                    b.id,
+                    new_id,
                     b.payee,
                     b.category,
                     b.amount_cents.max(0),
@@ -1557,19 +1622,22 @@ impl VaultStorage {
                     if b.paid { 1 } else { 0 },
                     b.paid_date,
                     if b.is_household { 1 } else { 0 },
-                    b.channel,
-                    b.linked_txn_id
+                    ch,
+                    mapped_linked
                 ],
             )
             .map_err(|e| e.to_string())?;
         }
-        for inv in &bundle.invoices {
+
+        // 5. Invoices
+        for (idx, inv) in bundle.invoices.iter().enumerate() {
+            let new_id = (idx as i64) + 1;
             tx.execute(
                 "INSERT INTO invoices(id, number, customer, subtotal_cents, labour_cents, discount_cents,
                                       vat_rate_pct, total_cents, paid_cents, issue_date, due_date, notes)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
-                    inv.id,
+                    new_id,
                     inv.number,
                     inv.customer,
                     inv.subtotal_cents.max(0),
@@ -1585,51 +1653,125 @@ impl VaultStorage {
             )
             .map_err(|e| e.to_string())?;
         }
+
+        // 6. Savings Goals & Logs (safe against missing goal_id foreign keys)
+        let mut goal_id_remap: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
+        let mut next_goal_id = 1i64;
         for g in &bundle.savings_goals {
+            let new_gid = next_goal_id;
+            next_goal_id += 1;
+            if g.id > 0 {
+                goal_id_remap.entry(g.id).or_insert(new_gid);
+            }
             tx.execute(
                 "INSERT INTO savings_goals(id, title, target_cents, created_at) VALUES (?1, ?2, ?3, ?4)",
-                params![g.id, g.title, g.target_cents.max(0), g.created_at],
+                params![new_gid, g.title, g.target_cents.max(0), g.created_at],
             )
             .map_err(|e| e.to_string())?;
         }
-        for l in &bundle.savings_logs {
+        let mut fallback_goal_id: Option<i64> = None;
+        let mut actual_goals = bundle.savings_goals.len();
+        for (idx, l) in bundle.savings_logs.iter().enumerate() {
+            let new_id = (idx as i64) + 1;
+            let gid = if let Some(&mapped) = goal_id_remap.get(&l.goal_id) {
+                mapped
+            } else if let Some(fb) = fallback_goal_id {
+                fb
+            } else if next_goal_id > 1 {
+                1
+            } else {
+                let created_gid = next_goal_id;
+                next_goal_id += 1;
+                actual_goals += 1;
+                fallback_goal_id = Some(created_gid);
+                tx.execute(
+                    "INSERT INTO savings_goals(id, title, target_cents, created_at) VALUES (?1, ?2, ?3, ?4)",
+                    params![
+                        created_gid,
+                        "Akiba (Imerejeshwa)",
+                        l.amount_cents.max(0),
+                        l.date_iso
+                    ],
+                )
+                .map_err(|e| e.to_string())?;
+                created_gid
+            };
+            let mapped_linked = l.linked_txn_id.and_then(|old| txn_id_remap.get(&old).copied());
+            let ch = if l.channel.trim().is_empty() {
+                "M-Pesa"
+            } else {
+                l.channel.trim()
+            };
             tx.execute(
                 "INSERT INTO savings_logs(id, goal_id, is_deposit, amount_cents, note, date_iso, channel, is_external, linked_txn_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
-                    l.id,
-                    l.goal_id,
+                    new_id,
+                    gid,
                     if l.is_deposit { 1 } else { 0 },
                     l.amount_cents.max(0),
                     l.note,
                     l.date_iso,
-                    l.channel,
+                    ch,
                     if l.is_external { 1 } else { 0 },
-                    l.linked_txn_id
+                    mapped_linked
                 ],
             )
             .map_err(|e| e.to_string())?;
         }
-        for f in &bundle.network_fees {
+
+        // 7. Network Fees
+        for (idx, f) in bundle.network_fees.iter().enumerate() {
+            let new_id = (idx as i64) + 1;
+            let mapped_linked = f.linked_txn_id.and_then(|old| txn_id_remap.get(&old).copied());
             tx.execute(
                 "INSERT INTO network_fees(id, channel, fee_cents, note, date_iso, linked_txn_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
-                    f.id,
+                    new_id,
                     f.channel,
                     f.fee_cents.max(0),
                     f.note,
                     f.date_iso,
-                    f.linked_txn_id
+                    mapped_linked
                 ],
             )
             .map_err(|e| e.to_string())?;
         }
+
+        // Reset autoincrement counters cleanly to max inserted IDs
+        let _ = tx.execute_batch(
+            "DELETE FROM sqlite_sequence;
+             INSERT INTO sqlite_sequence(name, seq) SELECT 'transactions', COALESCE(MAX(id), 0) FROM transactions;
+             INSERT INTO sqlite_sequence(name, seq) SELECT 'pending_transactions', COALESCE(MAX(id), 0) FROM pending_transactions;
+             INSERT INTO sqlite_sequence(name, seq) SELECT 'bills', COALESCE(MAX(id), 0) FROM bills;
+             INSERT INTO sqlite_sequence(name, seq) SELECT 'invoices', COALESCE(MAX(id), 0) FROM invoices;
+             INSERT INTO sqlite_sequence(name, seq) SELECT 'savings_goals', COALESCE(MAX(id), 0) FROM savings_goals;
+             INSERT INTO sqlite_sequence(name, seq) SELECT 'savings_logs', COALESCE(MAX(id), 0) FROM savings_logs;
+             INSERT INTO sqlite_sequence(name, seq) SELECT 'network_fees', COALESCE(MAX(id), 0) FROM network_fees;
+             INSERT INTO sqlite_sequence(name, seq) SELECT 'categories', COALESCE(MAX(id), 0) FROM categories;",
+        );
+
         tx.commit().map_err(|e| e.to_string())?;
-        self.set_pref("currency", &bundle.currency)
+
+        let safe_currency = if bundle.currency.trim().is_empty() {
+            "TZS"
+        } else {
+            bundle.currency.trim()
+        };
+        self.set_pref("currency", safe_currency)
             .map_err(|e| e.to_string())?;
         let _ = self.save_profile(&bundle.business_profile);
-        Ok(())
+
+        Ok(RestoreSummary {
+            transactions: bundle.transactions.len(),
+            bills: bundle.bills.len(),
+            invoices: bundle.invoices.len(),
+            pending: bundle.pending_transactions.len(),
+            savings_goals: actual_goals,
+            savings_logs: bundle.savings_logs.len(),
+            network_fees: bundle.network_fees.len(),
+        })
     }
 
     pub fn export_transactions_csv(txns: &[TxnRecord], currency: &str) -> String {
