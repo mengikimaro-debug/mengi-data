@@ -1,6 +1,9 @@
 use egui::{Color32, FontData, FontDefinitions, FontFamily, Margin, Pos2, RichText, Rounding, Sense, Stroke, Vec2};
 
-use crate::models::{format_compact_cents, format_money_cents, tr, AppLanguage, NavTab};
+use crate::models::{
+    format_compact_cents, format_money_cents, tr, AccentTheme, AppLanguage, NavTab,
+    SettingsSection,
+};
 use crate::motion::{
     animated_fraction, draw_animated_bar, draw_hero_backdrop, draw_pulse_dot, lerp_color,
 };
@@ -1069,6 +1072,23 @@ pub fn draw_nav_icon(
                 st,
             );
         }
+        NavTab::Pipeline => {
+            // Crisp 3-column Kanban board icon
+            let bw = r * 0.42;
+            let gap = r * 0.16;
+            let heights = [r * 1.48, r * 1.04, r * 1.32];
+            for (i, h) in heights.iter().enumerate() {
+                let x = center.x + (i as f32 - 1.0) * (bw + gap);
+                painter.rect_stroke(
+                    egui::Rect::from_min_max(
+                        Pos2::new(x - bw * 0.5, center.y - r * 0.74),
+                        Pos2::new(x + bw * 0.5, center.y - r * 0.74 + *h),
+                    ),
+                    Rounding::same(1.8),
+                    st,
+                );
+            }
+        }
         NavTab::Wallet => {
             // Android Icons.Rounded.AccountBalanceWallet: wallet + side coin pocket + clasp dot
             painter.rect_stroke(
@@ -1432,7 +1452,7 @@ pub fn icon_circle_btn(
     resp.on_hover_text(tooltip)
 }
 
-/// Obsidian Smoke floating dock button with active Hero Cherry halo & smooth hover elevation.
+/// Vibrant V45 floating glass dock circle with rich color tile, glossy sheen & active halo.
 pub fn dock_tab_circle(
     ui: &mut egui::Ui,
     active: bool,
@@ -1444,51 +1464,251 @@ pub fn dock_tab_circle(
     let ctx = ui.ctx().clone();
     let tid = ui.id().with("dock_icon").with(tooltip);
     let was_hv = ctx.data(|d| d.get_temp::<bool>(tid)).unwrap_or(false);
-    let hv_t = ctx.animate_bool_with_time(tid.with("hv"), was_hv, 0.15);
+    let hv_t = ctx.animate_bool_with_time(tid.with("hv"), was_hv, 0.14);
 
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(38.0, 42.0), Sense::click());
-    let cy = rect.center().y - 2.0 - hv_t * 2.5;
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(40.0, 44.0), Sense::click());
+    let cy = rect.center().y - 2.5 - hv_t * 3.8;
     let center = Pos2::new(rect.center().x, cy);
-    let radius = 16.5 + hv_t * 1.1;
+    let radius = 16.5 + hv_t * 1.4;
 
-    let idle_fill = if p.is_dark { p.card_high } else { p.card_low };
+    // Soft elevated drop shadow under the glossy circle
+    ui.painter().circle_filled(
+        Pos2::new(center.x, center.y + 3.0),
+        radius,
+        Color32::from_rgba_unmultiplied(0, 0, 0, if p.is_dark { 95 } else { 32 }),
+    );
+
+    // Rich vibrant color fill (slightly brighter on hover/active)
     let fill = if active {
-        p.cherry
+        lerp_color(accent, Color32::WHITE, 0.10)
     } else {
-        lerp_color(idle_fill, accent, hv_t * 0.22)
-    };
-    let border_col = if active {
-        Color32::from_rgba_unmultiplied(p.cherry.r(), p.cherry.g(), p.cherry.b(), 200)
-    } else {
-        lerp_color(p.border_soft, accent, hv_t * 0.55)
-    };
-    let icon_col = if active {
-        Color32::WHITE
-    } else {
-        lerp_color(p.ink_muted, p.ink, hv_t)
+        lerp_color(accent, Color32::BLACK, if p.is_dark { 0.12 - hv_t * 0.10 } else { 0.04 })
     };
 
     if active {
         ui.painter().circle_stroke(
             center,
-            radius + 3.0,
-            Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(p.cherry.r(), p.cherry.g(), p.cherry.b(), 155)),
+            radius + 3.2,
+            Stroke::new(
+                1.7_f32,
+                Color32::from_rgba_unmultiplied(255, 255, 255, if p.is_dark { 170 } else { 200 }),
+            ),
         );
     }
+
     ui.painter().circle_filled(center, radius, fill);
-    ui.painter().circle_stroke(center, radius, Stroke::new(1.0_f32, border_col));
-    draw_nav_icon(ui.painter(), center, 15.0, tab, icon_col);
+    // Crisp glossy inner upper highlight ring (V45 glass feel)
+    ui.painter().circle_stroke(
+        center,
+        radius,
+        Stroke::new(
+            1.0_f32,
+            Color32::from_rgba_unmultiplied(255, 255, 255, if active { 150 } else { 78 }),
+        ),
+    );
+    ui.painter().circle_filled(
+        Pos2::new(center.x, center.y - radius * 0.36),
+        radius * 0.44,
+        Color32::from_rgba_unmultiplied(255, 255, 255, 26),
+    );
+    draw_nav_icon(ui.painter(), center, 15.0, tab, Color32::WHITE);
 
     if active {
         ui.painter().circle_filled(
             Pos2::new(rect.center().x, rect.bottom() - 2.0),
-            2.4,
-            p.cherry,
+            2.6,
+            if p.is_dark { Color32::WHITE } else { accent },
         );
     }
 
     ctx.data_mut(|d| d.insert_temp(tid, resp.hovered()));
     resp.on_hover_text(tooltip)
+}
+
+/// Subtle ambient studio glow painted behind floating glass dashboard cards (V45 Foyer aesthetic).
+pub fn draw_ambient_glass_backdrop(painter: &egui::Painter, rect: egui::Rect, p: Palette) {
+    let base_alpha_1 = if p.is_dark { 22u8 } else { 14u8 };
+    let base_alpha_2 = if p.is_dark { 18u8 } else { 10u8 };
+    let c1 = if p.is_dark {
+        Color32::from_rgba_unmultiplied(0x3B, 0x82, 0xF6, base_alpha_1)
+    } else {
+        Color32::from_rgba_unmultiplied(0x60, 0xA5, 0xFA, base_alpha_1)
+    };
+    let c2 = Color32::from_rgba_unmultiplied(p.hero_end.r(), p.hero_end.g(), p.hero_end.b(), base_alpha_2);
+
+    // Layered concentric ultra-soft radial sheen circles (zero texture cost, crisp at any DPI)
+    let p1 = Pos2::new(rect.left() + rect.width() * 0.14, rect.top() + 90.0);
+    let p2 = Pos2::new(rect.right() - rect.width() * 0.12, rect.bottom() - 120.0);
+    for (center, col, max_r) in [(p1, c1, 320.0_f32), (p2, c2, 340.0_f32)] {
+        for step in 0..3 {
+            let frac = 1.0_f32 - (step as f32) * 0.28;
+            let a = (col.a() as f32 * (0.45 + (step as f32) * 0.22)) as u8;
+            let lc = Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), a);
+            painter.circle_filled(center, max_r * frac, lc);
+        }
+    }
+}
+
+/// Strips Windows-forbidden path characters (`\ / : * ? " < > |`) so PDF/HTML exports never fail.
+pub fn sanitize_filename_stem(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.trim().chars() {
+        if matches!(ch, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || ch.is_control() {
+            out.push('-');
+        } else {
+            out.push(ch);
+        }
+    }
+    let trimmed = out.trim().trim_matches('.').trim();
+    if trimmed.is_empty() {
+        "Document".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+pub fn accent_swatch_color(accent: AccentTheme, is_dark: bool) -> Color32 {
+    match (accent, is_dark) {
+        (AccentTheme::Cherry, true) => Color32::from_rgb(0xE8, 0x35, 0x58),
+        (AccentTheme::Cherry, false) => Color32::from_rgb(0xD8, 0x1B, 0x47),
+        (AccentTheme::Emerald, true) => Color32::from_rgb(0x10, 0xB9, 0x81),
+        (AccentTheme::Emerald, false) => Color32::from_rgb(0x05, 0x96, 0x69),
+        (AccentTheme::Sapphire, true) => Color32::from_rgb(0x3B, 0x82, 0xF6),
+        (AccentTheme::Sapphire, false) => Color32::from_rgb(0x25, 0x63, 0xEB),
+        (AccentTheme::Amber, true) => Color32::from_rgb(0xF5, 0x9E, 0x0B),
+        (AccentTheme::Amber, false) => Color32::from_rgb(0xD9, 0x77, 0x06),
+        (AccentTheme::Violet, true) => Color32::from_rgb(0xA8, 0x55, 0xF7),
+        (AccentTheme::Violet, false) => Color32::from_rgb(0x7C, 0x3A, 0xED),
+    }
+}
+
+/// Smooth animated Windows 11 / Material 3 pill toggle switch.
+pub fn toggle_switch(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    on: &mut bool,
+    p: Palette,
+) -> egui::Response {
+    let desired = Vec2::new(46.0, 26.0);
+    let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
+    if resp.clicked() {
+        *on = !*on;
+    }
+    let ctx = ui.ctx();
+    let tid = ui.id().with("tgl").with(id_salt);
+    let t = ctx.animate_bool_with_time(tid, *on, 0.16);
+    let track_bg = lerp_color(p.card_high, p.cherry, t);
+    let track_bd = lerp_color(p.border, p.cherry, t);
+    let rounding = Rounding::same(13.0);
+    ui.painter()
+        .rect(rect, rounding, track_bg, Stroke::new(1.0_f32, track_bd));
+    let pad = 3.0_f32;
+    let r = (rect.height() - pad * 2.0) * 0.5;
+    let x_off = rect.left() + pad + r;
+    let x_on = rect.right() - pad - r;
+    let cx = x_off + (x_on - x_off) * t;
+    let thumb_col = if *on {
+        Color32::WHITE
+    } else if p.is_dark {
+        Color32::from_rgb(0xD0, 0xD0, 0xD6)
+    } else {
+        Color32::WHITE
+    };
+    ui.painter()
+        .circle_filled(Pos2::new(cx, rect.center().y), r, thumb_col);
+    if !*on && !p.is_dark {
+        ui.painter().circle_stroke(
+            Pos2::new(cx, rect.center().y),
+            r,
+            Stroke::new(0.8_f32, p.border),
+        );
+    }
+    resp
+}
+
+/// Crisp procedural vector icons for the categorized Settings workspace.
+pub fn draw_settings_icon(
+    painter: &egui::Painter,
+    center: Pos2,
+    s: f32,
+    section: SettingsSection,
+    color: Color32,
+) {
+    let st = Stroke::new((s * 0.12).max(1.45_f32), color);
+    let r = s * 0.45;
+    match section {
+        SettingsSection::Business => {
+            let body = egui::Rect::from_center_size(
+                Pos2::new(center.x, center.y + r * 0.14),
+                Vec2::new(r * 1.66, r * 1.18),
+            );
+            painter.rect_stroke(body, Rounding::same(2.4), st);
+            painter.rect_stroke(
+                egui::Rect::from_min_max(
+                    Pos2::new(center.x - r * 0.36, body.top() - r * 0.34),
+                    Pos2::new(center.x + r * 0.36, body.top()),
+                ),
+                Rounding {
+                    nw: 2.0,
+                    ne: 2.0,
+                    sw: 0.0,
+                    se: 0.0,
+                },
+                st,
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(body.left(), body.center().y - r * 0.05),
+                    Pos2::new(body.right(), body.center().y - r * 0.05),
+                ],
+                st,
+            );
+        }
+        SettingsSection::Appearance => {
+            painter.circle_stroke(center, r * 0.82, st);
+            painter.circle_filled(Pos2::new(center.x - r * 0.32, center.y - r * 0.18), r * 0.17, color);
+            painter.circle_filled(Pos2::new(center.x + r * 0.14, center.y - r * 0.36), r * 0.17, color);
+            painter.circle_filled(Pos2::new(center.x + r * 0.34, center.y + r * 0.12), r * 0.17, color);
+        }
+        SettingsSection::Security => {
+            let top = center.y - r * 0.86;
+            let mid = center.y + r * 0.08;
+            let bot = center.y + r * 0.88;
+            let lx = center.x - r * 0.66;
+            let rx = center.x + r * 0.66;
+            painter.line_segment([Pos2::new(center.x, top), Pos2::new(rx, top + r * 0.32)], st);
+            painter.line_segment([Pos2::new(rx, top + r * 0.32), Pos2::new(rx, mid)], st);
+            painter.line_segment([Pos2::new(rx, mid), Pos2::new(center.x, bot)], st);
+            painter.line_segment([Pos2::new(center.x, bot), Pos2::new(lx, mid)], st);
+            painter.line_segment([Pos2::new(lx, mid), Pos2::new(lx, top + r * 0.32)], st);
+            painter.line_segment([Pos2::new(lx, top + r * 0.32), Pos2::new(center.x, top)], st);
+            painter.circle_filled(Pos2::new(center.x, center.y - r * 0.04), r * 0.18, color);
+        }
+        SettingsSection::Backup => {
+            for dy in [-r * 0.42_f32, 0.0, r * 0.42] {
+                let disc = egui::Rect::from_center_size(
+                    Pos2::new(center.x, center.y + dy),
+                    Vec2::new(r * 1.48, r * 0.48),
+                );
+                painter.rect_stroke(disc, Rounding::same(r * 0.24), st);
+            }
+        }
+        SettingsSection::System => {
+            for (idx, dy) in [-r * 0.48_f32, 0.0, r * 0.48].iter().enumerate() {
+                let y = center.y + *dy;
+                painter.line_segment(
+                    [Pos2::new(center.x - r * 0.78, y), Pos2::new(center.x + r * 0.78, y)],
+                    st,
+                );
+                let kx = match idx {
+                    0 => center.x - r * 0.26,
+                    1 => center.x + r * 0.32,
+                    _ => center.x - r * 0.06,
+                };
+                painter.circle_filled(Pos2::new(kx, y), r * 0.22, color);
+            }
+        }
+    }
 }
 
 

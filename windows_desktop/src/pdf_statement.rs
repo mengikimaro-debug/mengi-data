@@ -125,6 +125,8 @@ fn sanitize_ascii(s: &str) -> String {
             '→' => out.push_str("->"),
             '↑' => out.push('+'),
             '↓' => out.push('-'),
+            '×' => out.push('x'),
+            '÷' => out.push('/'),
             '★' | '◈' | '▤' | '≡' | '◷' | '◧' | '▣' | '◎' | '◔' | '⊘' | '⚙' => {}
             '‘' | '’' => out.push('\''),
             '“' | '”' => out.push('"'),
@@ -780,7 +782,16 @@ pub fn build_invoice_pdf(
         y += row_h;
     }
 
-    y += 14.0;
+    if y > PAGE_H - 220.0 {
+        pages.push(std::mem::replace(&mut c.buf, PdfCanvas::new().buf));
+        c.fill_rect(0.0, 0.0, PAGE_W, 38.0, 18, 20, 26);
+        c.fill_rect(0.0, 36.0, PAGE_W, 2.0, 158, 25, 56);
+        c.text_left("F2", 10.0, MARGIN_L, 23.0, &truncate_str(&biz_name, 42), 255, 255, 255);
+        c.text_right("F1", 8.5, PAGE_W - MARGIN_R, 23.0, &format!("Invoice #{}", truncate_str(&inv.number, 24)), 203, 213, 225);
+        y = 58.0;
+    } else {
+        y += 14.0;
+    }
     let sum_w = 246.0;
     let sum_x = PAGE_W - MARGIN_R - sum_w;
     let vat_cents = ((inv.subtotal_cents + inv.labour_cents - inv.discount_cents).max(0) as f64

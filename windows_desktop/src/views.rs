@@ -8,19 +8,21 @@ use vaultledger_core::{
 
 use crate::app::{PendingFilter, TxnFilterMode, VaultLedgerApp};
 use crate::models::{
-    format_compact_cents, format_money_cents, parse_major_to_cents, tr, AppLanguage, BillRecord,
-    DesktopThemeMode, InvoiceFilterMode, InvoiceItemRecord, InvoiceLineDraft, InvoiceRecord,
-    NavTab, PendingRecord, SavingsLogRecord, CURRENCIES, PAYMENT_CHANNELS,
+    format_compact_cents, format_money_cents, parse_major_to_cents, tr, AccentTheme, AppLanguage,
+    BillRecord, DesktopThemeMode, InvoiceFilterMode, InvoiceItemRecord, InvoiceLineDraft,
+    InvoiceRecord, NavTab, PendingRecord, SavingsLogRecord, SettingsSection, CURRENCIES,
+    PAYMENT_CHANNELS,
 };
 use crate::motion::{animated_fraction, draw_active_nav_bar, draw_animated_bar, draw_pulse_dot};
-use crate::pdf_statement::build_invoice_pdf;
 use crate::storage::VaultStorage;
-use crate::theme::{apply_theme, card_frame, recessed_frame, Palette};
+use crate::theme::{apply_theme_with_density, card_frame, recessed_frame, Palette};
 use crate::ui_kit::{
-    card_header, compact_action_btn, danger_button, dock_tab_circle, draw_app_brand_icon,
-    draw_app_brand_icon_in_rect, draw_nav_icon, draw_payment_brand_badge, draw_sub_hero_card,
-    filter_chip, icon_circle_btn, labeled_input, labeled_password, labeled_slot, page_header,
-    primary_button, secondary_button, seg_pill, seg_tray_frame,
+    accent_swatch_color, build_hero_gradient_shape, card_header, compact_action_btn,
+    danger_button, dock_tab_circle, draw_ambient_glass_backdrop, draw_app_brand_icon,
+    draw_app_brand_icon_in_rect, draw_nav_icon, draw_payment_brand_badge, draw_settings_icon,
+    draw_sub_hero_card, filter_chip, icon_circle_btn, labeled_input, labeled_password,
+    labeled_slot, page_header, primary_button, secondary_button, seg_pill, seg_tray_frame,
+    toggle_switch,
 };
 use crate::updater::{
     create_windows_shortcuts_native, format_bytes_mb, format_eta, format_speed,
@@ -1227,8 +1229,9 @@ impl VaultLedgerApp {
                                 self.i_subtotal.clear();
                                 self.i_labour.clear();
                                 self.i_discount.clear();
+                                self.i_vat = self.default_vat_pct.clone();
                                 self.i_paid.clear();
-                                self.i_notes.clear();
+                                self.i_notes = self.default_invoice_terms.clone();
                             }
                         });
                     }
@@ -1556,8 +1559,9 @@ impl VaultLedgerApp {
                                             self.i_subtotal.clear();
                                             self.i_labour.clear();
                                             self.i_discount.clear();
+                                            self.i_vat = self.default_vat_pct.clone();
                                             self.i_paid.clear();
-                                            self.i_notes.clear();
+                                            self.i_notes = self.default_invoice_terms.clone();
                                             self.reload();
                                             self.set_ok(if is_editing {
                                                 tr(lang, "Ankara imesasishwa.", "Invoice updated.")
@@ -1602,22 +1606,11 @@ impl VaultLedgerApp {
                                 if secondary_button(ui, tr(lang, "Funga", "Close"), p).clicked() {
                                     self.i_detail_id = None;
                                 }
+                                if secondary_button(ui, tr(lang, "HTML", "HTML"), p).clicked() {
+                                    self.export_invoice_html(&det);
+                                }
                                 if primary_button(ui, tr(lang, "Chapisha PDF", "Export A4 PDF"), p).clicked() {
-                                    let pdf = build_invoice_pdf(&det, &self.profile, &currency, lang);
-                                    if let Some(path) = rfd::FileDialog::new()
-                                        .add_filter("PDF Document", &["pdf"])
-                                        .set_file_name(format!("Invoice_{}.pdf", det.number))
-                                        .save_file()
-                                    {
-                                        match fs::write(&path, pdf) {
-                                            Ok(_) => {
-                                                let ps = path.to_string_lossy().into_owned();
-                                                let _ = open_path_or_url_natively(&ps);
-                                                self.set_ok(format!("PDF: {}", path.display()));
-                                            }
-                                            Err(e) => self.set_err(e.to_string()),
-                                        }
-                                    }
+                                    self.export_invoice_pdf(&det);
                                 }
                             });
                         });
@@ -2004,37 +1997,9 @@ impl VaultLedgerApp {
                 self.i_due = inv.due_date.clone();
                 self.i_notes = inv.notes.clone();
             } else if let Some(inv) = export_pdf_inv {
-                let pdf_bytes = build_invoice_pdf(&inv, &self.profile, &currency, lang);
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("PDF Document", &["pdf"])
-                    .set_file_name(format!("Invoice_{}.pdf", inv.number))
-                    .save_file()
-                {
-                    match fs::write(&path, pdf_bytes) {
-                        Ok(_) => {
-                            let ps = path.to_string_lossy().into_owned();
-                            let _ = open_path_or_url_natively(&ps);
-                            self.set_ok(format!("PDF: {}", path.display()));
-                        }
-                        Err(e) => self.set_err(e.to_string()),
-                    }
-                }
+                self.export_invoice_pdf(&inv);
             } else if let Some(inv) = export_html_inv {
-                let html = VaultStorage::export_invoice_html(&inv, &self.profile, &currency);
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("HTML Document", &["html"])
-                    .set_file_name(format!("{}.html", inv.number))
-                    .save_file()
-                {
-                    match fs::write(&path, html) {
-                        Ok(_) => {
-                            let ps = path.to_string_lossy().into_owned();
-                            let _ = open_path_or_url_natively(&ps);
-                            self.set_ok(format!("HTML: {}", path.display()));
-                        }
-                        Err(e) => self.set_err(e.to_string()),
-                    }
-                }
+                self.export_invoice_html(&inv);
             }
         });
     }
@@ -2635,403 +2600,1163 @@ impl VaultLedgerApp {
         p: Palette,
     ) {
         let lang = self.lang;
+        let now_t = ctx.input(|i| i.time);
+        let biz_title = if self.profile.business_name.trim().is_empty() {
+            "VaultLedger Workspace".to_string()
+        } else {
+            self.profile.business_name.trim().to_string()
+        };
+        let biz_sub = if self.profile.tagline.trim().is_empty() {
+            tr(
+                lang,
+                "Kituo cha mipangilio ya biashara, mwonekano, usalama na mfumo",
+                "Business identity, visual themes, security & Windows system center",
+            )
+            .to_string()
+        } else {
+            self.profile.tagline.trim().to_string()
+        };
+        let initials = business_initials(&biz_title);
 
         page_header(
             ui,
-            tr(lang, "Mipangilio ya Programu", "Workspace Settings"),
+            tr(lang, "Mipangilio", "Settings Hub"),
             tr(
                 lang,
-                "Wasifu wa biashara, mandhari, usalama wa PIN, masasisho ya Windows na hifadhi ya Simu↔PC",
-                "Configure business identity, appearance, PIN lock, Windows updates, and Android↔Windows backups",
+                "Panga biashara yako, badilisha mandhari na rangi, dhibiti PIN na hifadhi ya Simu ↔ PC",
+                "Personalize your brand, theme accents, PIN security, backups and Windows integration",
             ),
             p,
         );
 
-        // Business Profile
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            card_header(ui, tr(lang, "Wasifu wa Biashara", "Business Profile"), "", p);
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                labeled_input(ui, tr(lang, "Jina la Biashara", "Business Name"), &mut self.profile.business_name, 210.0, "Mengi Data Ltd", p);
-                labeled_input(ui, tr(lang, "Mmiliki", "Owner Name"), &mut self.profile.owner_name, 180.0, "", p);
-                labeled_input(ui, tr(lang, "Simu", "Phone"), &mut self.profile.phone, 150.0, "+255...", p);
-                labeled_input(ui, "Email", &mut self.profile.email, 210.0, "info@company.co.tz", p);
-            });
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                labeled_input(ui, tr(lang, "Kauli Mbiu", "Tagline"), &mut self.profile.tagline, 230.0, "", p);
-                labeled_input(ui, tr(lang, "Anwani", "Address"), &mut self.profile.address, 230.0, "Dar es Salaam", p);
-                labeled_input(ui, tr(lang, "Kiambishi Ankara", "Invoice Prefix"), &mut self.profile.invoice_prefix, 115.0, "MD", p);
-                ui.vertical(|ui| {
-                    ui.add_space(18.0);
-                    if primary_button(ui, tr(lang, "Hifadhi Wasifu", "Save Profile"), p).clicked() {
-                        match self.store.save_profile(&self.profile) {
-                            Ok(_) => self.set_ok(tr(lang, "Wasifu umehifadhiwa.", "Profile saved.")),
-                            Err(e) => self.set_err(e.to_string()),
-                        }
-                    }
-                });
-            });
-        });
-
-        ui.add_space(16.0);
-
-        // Appearance, Language & Currency
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            card_header(ui, tr(lang, "Muonekano, Lugha & Sarafu", "Appearance, Language & Currency"), "", p);
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                labeled_slot(ui, tr(lang, "Lugha", "Language"), p, |ui| {
-                    seg_tray_frame(p).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            if seg_pill(ui, self.lang == AppLanguage::Sw, "Kiswahili", p).clicked() {
-                                self.lang = AppLanguage::Sw;
-                                let _ = self.store.set_pref("language", self.lang.code());
-                            }
-                            if seg_pill(ui, self.lang == AppLanguage::En, "English", p).clicked() {
-                                self.lang = AppLanguage::En;
-                                let _ = self.store.set_pref("language", self.lang.code());
+        // Hero Identity Banner
+        {
+            let bg_idx = ui.painter().add(egui::Shape::Noop);
+            let subtle_border = Color32::from_rgba_unmultiplied(255, 255, 255, 42);
+            let resp = egui::Frame::none()
+                .fill(Color32::TRANSPARENT)
+                .stroke(Stroke::new(1.0_f32, subtle_border))
+                .rounding(Rounding::same(22.0))
+                .inner_margin(Margin::symmetric(24.0, 20.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        // Circular monogram avatar
+                        let (av_rect, _) = ui.allocate_exact_size(Vec2::splat(58.0), Sense::hover());
+                        ui.painter().circle_filled(
+                            av_rect.center(),
+                            29.0,
+                            Color32::from_rgba_unmultiplied(255, 255, 255, 34),
+                        );
+                        ui.painter().circle_stroke(
+                            av_rect.center(),
+                            29.0,
+                            Stroke::new(1.4_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 86)),
+                        );
+                        ui.painter().text(
+                            av_rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            &initials,
+                            egui::FontId::proportional(20.0),
+                            Color32::WHITE,
+                        );
+                        ui.add_space(12.0);
+                        ui.vertical(|ui| {
+                            ui.label(
+                                egui::RichText::new(&biz_title)
+                                    .size(21.0)
+                                    .strong()
+                                    .color(Color32::WHITE),
+                            );
+                            ui.label(
+                                egui::RichText::new(&biz_sub)
+                                    .size(12.5)
+                                    .color(Color32::from_rgba_unmultiplied(255, 255, 255, 205)),
+                            );
+                            ui.add_space(6.0);
+                            ui.horizontal_wrapped(|ui| {
+                                egui::Frame::none()
+                                    .fill(Color32::from_rgba_unmultiplied(16, 185, 129, 44))
+                                    .stroke(Stroke::new(
+                                        1.0_f32,
+                                        Color32::from_rgba_unmultiplied(110, 231, 183, 95),
+                                    ))
+                                    .rounding(Rounding::same(12.0))
+                                    .inner_margin(Margin::symmetric(9.0, 3.0))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            let (dot_r, _) =
+                                                ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+                                            draw_pulse_dot(
+                                                ui.painter(),
+                                                dot_r.center(),
+                                                3.0,
+                                                now_t,
+                                                Color32::from_rgb(0x6E, 0xE7, 0xB7),
+                                            );
+                                            ui.label(
+                                                egui::RichText::new(tr(
+                                                    lang,
+                                                    "SQLite Iko Tayari",
+                                                    "SQLite Active",
+                                                ))
+                                                .size(11.0)
+                                                .strong()
+                                                .color(Color32::from_rgb(0xEC, 0xFD, 0xF5)),
+                                            );
+                                        });
+                                    });
+                                pill(
+                                    ui,
+                                    &format!("v{}", env!("CARGO_PKG_VERSION")),
+                                    Color32::WHITE,
+                                    Color32::from_rgba_unmultiplied(255, 255, 255, 32),
+                                    Color32::from_rgba_unmultiplied(255, 255, 255, 72),
+                                );
+                                pill(
+                                    ui,
+                                    &format!(
+                                        "{} · {}",
+                                        self.currency,
+                                        self.accent_theme.label(lang)
+                                    ),
+                                    Color32::from_rgb(0xE2, 0xE8, 0xF0),
+                                    Color32::from_rgba_unmultiplied(255, 255, 255, 20),
+                                    Color32::from_rgba_unmultiplied(255, 255, 255, 48),
+                                );
+                            });
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let pdf_btn = egui::Button::new(
+                                egui::RichText::new(tr(lang, "Taarifa PDF", "Statement PDF"))
+                                    .size(12.5)
+                                    .strong()
+                                    .color(Color32::WHITE),
+                            )
+                            .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 36))
+                            .stroke(Stroke::new(
+                                1.0_f32,
+                                Color32::from_rgba_unmultiplied(255, 255, 255, 86),
+                            ))
+                            .rounding(Rounding::same(12.0))
+                            .min_size(Vec2::new(124.0, 38.0));
+                            if ui.add(pdf_btn).clicked() {
+                                self.export_statement_pdf(snap);
                             }
                         });
                     });
                 });
-                labeled_slot(ui, tr(lang, "Mandhari", "Theme"), p, |ui| {
-                    seg_tray_frame(p).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            if seg_pill(ui, self.theme_mode == DesktopThemeMode::Dark, tr(lang, "Giza (Slate)", "Dark (Slate)"), p).clicked() {
-                                self.theme_mode = DesktopThemeMode::Dark;
-                                let _ = self.store.set_pref("theme_mode", self.theme_mode.code());
-                            }
-                            if seg_pill(ui, self.theme_mode == DesktopThemeMode::Light, tr(lang, "Mwanga (Light)", "Light"), p).clicked() {
-                                self.theme_mode = DesktopThemeMode::Light;
-                                let _ = self.store.set_pref("theme_mode", self.theme_mode.code());
-                            }
-                        });
-                    });
-                });
-                labeled_slot(ui, tr(lang, "Sarafu", "Currency"), p, |ui| {
-                    let prev = self.currency.clone();
-                    egui::ComboBox::from_id_salt("set_curr")
-                        .selected_text(prev.clone())
-                        .width(120.0)
-                        .show_ui(ui, |ui| {
-                            for &c in CURRENCIES {
-                                ui.selectable_value(&mut self.currency, c.to_string(), c);
-                            }
-                        });
-                    if self.currency != prev {
-                        let _ = self.store.set_pref("currency", &self.currency);
-                    }
-                });
-            });
-        });
-
-        ui.add_space(16.0);
-
-        // Security / PIN Lock
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                card_header(ui, tr(lang, "Usalama wa PIN", "PIN Lock Security"), "", p);
-                if self.pin_enabled {
-                    pill(ui, tr(lang, "Imewashwa", "Enabled"), p.emerald, p.emerald_soft, p.emerald_border);
-                } else {
-                    pill(ui, tr(lang, "Imezimwa", "Off"), p.ink_muted, p.neutral_soft, p.neutral_border);
-                }
-            });
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                if self.pin_enabled {
-                    labeled_password(ui, tr(lang, "PIN ya Sasa", "Current PIN"), &mut self.pin_current_input, 130.0, "••••", p);
-                }
-                labeled_password(ui, tr(lang, "PIN Mpya (4-8)", "New PIN (4-8)"), &mut self.pin_new_input, 145.0, "••••", p);
-                labeled_password(ui, tr(lang, "Thibitisha PIN", "Confirm PIN"), &mut self.pin_confirm_input, 145.0, "••••", p);
-                ui.vertical(|ui| {
-                    ui.add_space(18.0);
-                    ui.horizontal(|ui| {
-                        if primary_button(ui, tr(lang, "Hifadhi PIN", "Save PIN"), p).clicked() {
-                            if self.pin_enabled && !self.store.verify_pin(&self.pin_current_input) {
-                                self.set_err(tr(lang, "PIN ya sasa si sahihi.", "Current PIN is incorrect."));
-                            } else if self.pin_new_input != self.pin_confirm_input {
-                                self.set_err(tr(lang, "PIN hazifanani.", "PINs do not match."));
-                            } else {
-                                match self.store.set_pin(&self.pin_new_input) {
-                                    Ok(_) => {
-                                        self.pin_current_input.clear();
-                                        self.pin_new_input.clear();
-                                        self.pin_confirm_input.clear();
-                                        self.reload();
-                                        self.set_ok(tr(lang, "PIN imehifadhiwa.", "PIN saved."));
-                                    }
-                                    Err(e) => self.set_err(e),
-                                }
-                            }
-                        }
-                        if self.pin_enabled && danger_button(ui, tr(lang, "Ondoa PIN", "Remove PIN"), p).clicked() {
-                            if !self.store.verify_pin(&self.pin_current_input) {
-                                self.set_err(tr(lang, "Weka PIN ya sasa kwanza.", "Enter current PIN first."));
-                            } else {
-                                let _ = self.store.clear_pin();
-                                self.pin_current_input.clear();
-                                self.pin_new_input.clear();
-                                self.pin_confirm_input.clear();
-                                self.app_locked = false;
-                                self.reload();
-                                self.set_ok(tr(lang, "PIN imeondolewa.", "PIN removed."));
-                            }
-                        }
-                    });
-                });
-            });
-        });
-
-        ui.add_space(16.0);
-
-        // Data & Cross-Platform Backup
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            card_header(
-                ui,
-                tr(lang, "Hifadhi & Ripoti (Simu ↔ PC)", "Backup & Data Sync (Android ↔ PC)"),
-                &format!("SQLite: {}", self.store.db_path().display()),
-                p,
+            let r = resp.response.rect;
+            ui.painter().set(
+                bg_idx,
+                build_hero_gradient_shape(r, p.hero_start, p.hero_end, 22.0),
             );
-            ui.add_space(12.0);
-            ui.horizontal_wrapped(|ui| {
-                if primary_button(ui, tr(lang, "Taarifa ya Fedha (PDF)", "Export Statement (PDF)"), p).clicked() {
-                    self.export_statement_pdf(snap);
-                }
-                if secondary_button(ui, tr(lang, "Backup ya Simu (Android JSON)", "Export Android JSON"), p).clicked() {
-                    match self.store.export_android_compat_json(&self.currency) {
-                        Ok(json) => {
-                            if let Some(path) = rfd::FileDialog::new()
-                                .set_file_name("mengidata_android_backup.json")
-                                .save_file()
-                            {
-                                match fs::write(&path, json) {
-                                    Ok(_) => self.set_ok(format!("Android JSON: {}", path.display())),
-                                    Err(e) => self.set_err(e.to_string()),
-                                }
-                            }
+            // Soft geometric sheen circles in the banner corner
+            ui.painter().circle_filled(
+                Pos2::new(r.right() - 48.0, r.top() + 18.0),
+                64.0,
+                Color32::from_rgba_unmultiplied(255, 255, 255, 16),
+            );
+            ui.painter().circle_filled(
+                Pos2::new(r.right() - 120.0, r.bottom() + 12.0),
+                52.0,
+                Color32::from_rgba_unmultiplied(255, 255, 255, 11),
+            );
+        }
+
+        ui.add_space(16.0);
+
+        let sections: [(SettingsSection, &str, &str); 5] = [
+            (
+                SettingsSection::Business,
+                tr(lang, "Biashara", "Business"),
+                tr(lang, "Wasifu na Ankara", "Profile & Invoices"),
+            ),
+            (
+                SettingsSection::Appearance,
+                tr(lang, "Muonekano", "Appearance"),
+                tr(lang, "Mandhari na Rangi", "Themes & Density"),
+            ),
+            (
+                SettingsSection::Security,
+                tr(lang, "Usalama", "Security"),
+                tr(lang, "Kufuli la PIN", "PIN Lock & Access"),
+            ),
+            (
+                SettingsSection::Backup,
+                tr(lang, "Hifadhi", "Backup & Data"),
+                tr(lang, "Simu ↔ PC & SQLite", "Sync & Telemetry"),
+            ),
+            (
+                SettingsSection::System,
+                tr(lang, "Mfumo", "System"),
+                tr(lang, "Update na Mikato", "Updates & Shortcuts"),
+            ),
+        ];
+
+        let avail = ui.available_width();
+        let active_section = self.settings_section;
+
+        let mut render_section_content = |ui: &mut egui::Ui, app: &mut Self| {
+            match app.settings_section {
+                SettingsSection::Business => {
+                    card_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        card_header(
+                            ui,
+                            tr(lang, "Wasifu wa Biashara & Ankara", "Business Identity & Invoice Defaults"),
+                            tr(
+                                lang,
+                                "Maelezo haya yanaonekana moja kwa moja kwenye kichwa cha PDF na HTML za ankara zako",
+                                "These details appear automatically on every exported A4 PDF and HTML invoice",
+                            ),
+                            p,
+                        );
+                        ui.add_space(14.0);
+                        let wide_form = ui.available_width() >= 540.0;
+                        if wide_form {
+                            ui.columns(2, |cols| {
+                                let w = (cols[0].available_width() - 8.0).max(160.0);
+                                labeled_input(&mut cols[0], tr(lang, "Jina la Biashara", "Business Name"), &mut app.profile.business_name, w, "Mengi Data Ltd", p);
+                                cols[0].add_space(10.0);
+                                labeled_input(&mut cols[0], tr(lang, "Simu ya Biashara", "Business Phone"), &mut app.profile.phone, w, "+255 7XX XXX XXX", p);
+                                cols[0].add_space(10.0);
+                                labeled_input(&mut cols[0], tr(lang, "Kauli Mbiu", "Tagline"), &mut app.profile.tagline, w, tr(lang, "Huduma bora kwa wakati", "Reliable quality service"), p);
+                                cols[0].add_space(10.0);
+                                labeled_input(&mut cols[0], tr(lang, "Kiambishi Ankara", "Invoice Prefix"), &mut app.profile.invoice_prefix, w, "MD", p);
+
+                                let wr = (cols[1].available_width() - 8.0).max(160.0);
+                                labeled_input(&mut cols[1], tr(lang, "Mmiliki / Mkurugenzi", "Owner Name"), &mut app.profile.owner_name, wr, "", p);
+                                cols[1].add_space(10.0);
+                                labeled_input(&mut cols[1], "Email", &mut app.profile.email, wr, "info@company.co.tz", p);
+                                cols[1].add_space(10.0);
+                                labeled_input(&mut cols[1], tr(lang, "Anwani / Jiji", "Address / City"), &mut app.profile.address, wr, "Dar es Salaam, TZ", p);
+                                cols[1].add_space(10.0);
+                                labeled_input(&mut cols[1], tr(lang, "VAT ya Kawaida (%)", "Default VAT (%)"), &mut app.default_vat_pct, wr, "18", p);
+                            });
+                        } else {
+                            let w = (ui.available_width() - 8.0).max(160.0);
+                            labeled_input(ui, tr(lang, "Jina la Biashara", "Business Name"), &mut app.profile.business_name, w, "Mengi Data Ltd", p);
+                            ui.add_space(8.0);
+                            labeled_input(ui, tr(lang, "Mmiliki / Mkurugenzi", "Owner Name"), &mut app.profile.owner_name, w, "", p);
+                            ui.add_space(8.0);
+                            labeled_input(ui, tr(lang, "Simu ya Biashara", "Business Phone"), &mut app.profile.phone, w, "+255...", p);
+                            ui.add_space(8.0);
+                            labeled_input(ui, "Email", &mut app.profile.email, w, "info@company.co.tz", p);
+                            ui.add_space(8.0);
+                            labeled_input(ui, tr(lang, "Kauli Mbiu", "Tagline"), &mut app.profile.tagline, w, "", p);
+                            ui.add_space(8.0);
+                            labeled_input(ui, tr(lang, "Anwani / Jiji", "Address / City"), &mut app.profile.address, w, "Dar es Salaam", p);
+                            ui.add_space(8.0);
+                            labeled_input(ui, tr(lang, "Kiambishi Ankara", "Invoice Prefix"), &mut app.profile.invoice_prefix, w, "MD", p);
+                            ui.add_space(8.0);
+                            labeled_input(ui, tr(lang, "VAT ya Kawaida (%)", "Default VAT (%)"), &mut app.default_vat_pct, w, "18", p);
                         }
-                        Err(e) => self.set_err(e),
-                    }
-                }
-                if secondary_button(ui, tr(lang, "Backup ya PC (JSON)", "Export PC JSON"), p).clicked() {
-                    match self.store.export_backup_json(&self.currency) {
-                        Ok(json) => {
-                            if let Some(path) = rfd::FileDialog::new()
-                                .set_file_name("vaultledger_pc_backup.json")
-                                .save_file()
+                        ui.add_space(10.0);
+                        let terms_w = (ui.available_width() - 8.0).max(180.0);
+                        labeled_input(
+                            ui,
+                            tr(lang, "Masharti ya Malipo ya Ankara (Chaguomsingi)", "Default Invoice Payment Terms / Notes"),
+                            &mut app.default_invoice_terms,
+                            terms_w,
+                            tr(lang, "Malipo ndani ya siku 14 kupitia M-Pesa / Benki", "Payment due within 14 days via M-Pesa / Bank"),
+                            p,
+                        );
+                        ui.add_space(14.0);
+                        ui.horizontal_wrapped(|ui| {
+                            if primary_button(
+                                ui,
+                                tr(lang, "Hifadhi Wasifu & Mipangilio", "Save Business & Defaults"),
+                                p,
+                            )
+                            .clicked()
                             {
-                                match fs::write(&path, json) {
-                                    Ok(_) => self.set_ok(format!("Backup: {}", path.display())),
-                                    Err(e) => self.set_err(e.to_string()),
-                                }
-                            }
-                        }
-                        Err(e) => self.set_err(e),
-                    }
-                }
-                if secondary_button(ui, tr(lang, "Rejesha Backup (Simu/PC)", "Restore JSON (Android/PC)"), p).clicked() {
-                    if let Some(path) = rfd::FileDialog::new()
-                        .add_filter("VaultLedger Backup (JSON)", &["json", "JSON", "txt"])
-                        .pick_file()
-                    {
-                        match fs::read(&path) {
-                            Ok(bytes) => {
-                                let json = String::from_utf8_lossy(&bytes).into_owned();
-                                match self.store.import_backup_json(&json) {
-                                    Ok(sum) => {
-                                        self.reload();
-                                        self.set_ok(format!(
-                                            "{}: {} ({}: {}, {}: {}, {}: {}, {}: {}, {}: {})",
-                                            tr(lang, "Backup imerejeshwa kikamilifu", "Backup restored"),
-                                            path.file_name().and_then(|n| n.to_str()).unwrap_or("JSON"),
-                                            tr(lang, "Miamala", "Txns"),
-                                            sum.transactions,
-                                            tr(lang, "Ankara", "Invoices"),
-                                            sum.invoices,
-                                            tr(lang, "Bili", "Bills"),
-                                            sum.bills,
-                                            tr(lang, "Zinazosubiri", "Pending"),
-                                            sum.pending,
-                                            tr(lang, "Akiba", "Savings"),
-                                            sum.savings_goals,
+                                let clean_vat = app
+                                    .default_vat_pct
+                                    .trim()
+                                    .parse::<f64>()
+                                    .unwrap_or(0.0)
+                                    .clamp(0.0, 100.0);
+                                app.default_vat_pct = if (clean_vat - clean_vat.round()).abs() < 0.01 {
+                                    format!("{:.0}", clean_vat)
+                                } else {
+                                    format!("{:.2}", clean_vat)
+                                };
+                                match app.store.save_profile(&app.profile) {
+                                    Ok(_) => {
+                                        let _ = app.store.set_pref("default_vat_pct", &app.default_vat_pct);
+                                        let _ = app.store.set_pref(
+                                            "default_invoice_terms",
+                                            app.default_invoice_terms.trim(),
+                                        );
+                                        if app.i_editing_id.is_none() {
+                                            app.i_vat = app.default_vat_pct.clone();
+                                            app.i_notes = app.default_invoice_terms.clone();
+                                        }
+                                        app.set_ok(tr(
+                                            lang,
+                                            "Wasifu wa biashara na chaguomsingi za ankara zimehifadhiwa.",
+                                            "Business profile & invoice defaults saved.",
                                         ));
                                     }
-                                    Err(e) => self.set_err(e),
+                                    Err(e) => app.set_err(e.to_string()),
                                 }
                             }
-                            Err(e) => self.set_err(format!("{}: {}", tr(lang, "Imeshindwa kusoma faili", "Failed to read file"), e)),
+                            if secondary_button(
+                                ui,
+                                tr(lang, "Fungua Ankara →", "Go to Invoices →"),
+                                p,
+                            )
+                            .clicked()
+                            {
+                                app.active_tab = NavTab::Invoices;
+                            }
+                        });
+                    });
+
+                    ui.add_space(14.0);
+
+                    // Live Invoice Header Preview Card
+                    card_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        card_header(
+                            ui,
+                            tr(lang, "Mwonekano wa Kichwa cha Ankara (PDF)", "Live Invoice Masthead Preview"),
+                            tr(
+                                lang,
+                                "Hivi ndivyo kichwa cha PDF ya ankara yako kitakavyoonekana",
+                                "Preview of how your exported A4 invoice header will render",
+                            ),
+                            p,
+                        );
+                        ui.add_space(10.0);
+                        let pfx = if app.profile.invoice_prefix.trim().is_empty() {
+                            "MD"
+                        } else {
+                            app.profile.invoice_prefix.trim()
+                        };
+                        let name_prev = if app.profile.business_name.trim().is_empty() {
+                            "VaultLedger Business"
+                        } else {
+                            app.profile.business_name.trim()
+                        };
+                        let contact_parts: Vec<&str> = [
+                            app.profile.phone.trim(),
+                            app.profile.email.trim(),
+                            app.profile.address.trim(),
+                        ]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                        let contact_line = if contact_parts.is_empty() {
+                            tr(lang, "Weka simu, email na anwani hapo juu", "Add phone, email & address above")
+                                .to_string()
+                        } else {
+                            contact_parts.join("  ·  ")
+                        };
+                        egui::Frame::none()
+                            .fill(Color32::from_rgb(0x18, 0x1B, 0x24))
+                            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0x2D, 0x33, 0x42)))
+                            .rounding(Rounding::same(14.0))
+                            .inner_margin(Margin::same(0.0))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                let (stripe_r, _) = ui.allocate_exact_size(
+                                    Vec2::new(ui.available_width(), 5.0),
+                                    Sense::hover(),
+                                );
+                                ui.painter().rect_filled(
+                                    stripe_r,
+                                    Rounding { nw: 14.0, ne: 14.0, sw: 0.0, se: 0.0 },
+                                    p.hero_end,
+                                );
+                                egui::Frame::none()
+                                    .inner_margin(Margin::symmetric(18.0, 14.0))
+                                    .show(ui, |ui| {
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.vertical(|ui| {
+                                                ui.label(
+                                                    egui::RichText::new(name_prev)
+                                                        .size(16.5)
+                                                        .strong()
+                                                        .color(Color32::WHITE),
+                                                );
+                                                if !app.profile.tagline.trim().is_empty() {
+                                                    ui.label(
+                                                        egui::RichText::new(app.profile.tagline.trim())
+                                                            .size(11.5)
+                                                            .color(Color32::from_rgb(0xC6, 0xCF, 0xDF)),
+                                                    );
+                                                }
+                                                ui.add_space(3.0);
+                                                ui.label(
+                                                    egui::RichText::new(&contact_line)
+                                                        .size(11.0)
+                                                        .color(Color32::from_rgb(0x9C, 0xA6, 0xB8)),
+                                                );
+                                            });
+                                            ui.with_layout(
+                                                egui::Layout::right_to_left(egui::Align::Center),
+                                                |ui| {
+                                                    ui.vertical(|ui| {
+                                                        ui.label(
+                                                            egui::RichText::new("TAX INVOICE")
+                                                                .size(13.0)
+                                                                .strong()
+                                                                .color(Color32::from_rgb(0xF8, 0xFA, 0xFC)),
+                                                        );
+                                                        ui.label(
+                                                            egui::RichText::new(format!("#{pfx}-001"))
+                                                                .size(12.0)
+                                                                .monospace()
+                                                                .color(accent_swatch_color(app.accent_theme, true)),
+                                                        );
+                                                        let vat_disp = if app.default_vat_pct.trim().is_empty() {
+                                                            "0"
+                                                        } else {
+                                                            app.default_vat_pct.trim()
+                                                        };
+                                                        ui.label(
+                                                            egui::RichText::new(format!("VAT: {vat_disp}%"))
+                                                                .size(10.5)
+                                                                .color(Color32::from_rgb(0x9C, 0xA6, 0xB8)),
+                                                        );
+                                                    });
+                                                },
+                                            );
+                                        });
+                                        if !app.default_invoice_terms.trim().is_empty() {
+                                            ui.add_space(8.0);
+                                            ui.label(
+                                                egui::RichText::new(format!(
+                                                    "{}: {}",
+                                                    tr(lang, "Masharti", "Terms"),
+                                                    app.default_invoice_terms.trim()
+                                                ))
+                                                .size(10.5)
+                                                .color(Color32::from_rgb(0xB8, 0xC2, 0xD3)),
+                                            );
+                                        }
+                                    });
+                            });
+                    });
+                }
+                SettingsSection::Appearance => {
+                    card_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        card_header(
+                            ui,
+                            tr(lang, "Mandhari ya Mwonekano", "Theme Mode"),
+                            tr(
+                                lang,
+                                "Chagua kati ya giza la Obsidian au mwanga wa Porcelain",
+                                "Pick between deep Obsidian Dark or crisp Porcelain Light",
+                            ),
+                            p,
+                        );
+                        ui.add_space(12.0);
+                        ui.columns(2, |cols| {
+                            if draw_theme_preview_card(
+                                &mut cols[0],
+                                "theme_dark_card",
+                                true,
+                                app.theme_mode == DesktopThemeMode::Dark,
+                                tr(lang, "Giza (Obsidian)", "Obsidian Dark"),
+                                tr(lang, "Nyeusi safi & rangi laini kwa macho", "High-contrast studio dark canvas"),
+                                p,
+                            )
+                            .clicked()
+                            {
+                                app.theme_mode = DesktopThemeMode::Dark;
+                                let _ = app.store.set_pref("theme_mode", app.theme_mode.code());
+                            }
+                            if draw_theme_preview_card(
+                                &mut cols[1],
+                                "theme_light_card",
+                                false,
+                                app.theme_mode == DesktopThemeMode::Light,
+                                tr(lang, "Mwanga (Porcelain)", "Porcelain Light"),
+                                tr(lang, "Nyeupe angavu kwa mchana", "Clean daylight executive workspace"),
+                                p,
+                            )
+                            .clicked()
+                            {
+                                app.theme_mode = DesktopThemeMode::Light;
+                                let _ = app.store.set_pref("theme_mode", app.theme_mode.code());
+                            }
+                        });
+                    });
+
+                    ui.add_space(14.0);
+
+                    card_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        card_header(
+                            ui,
+                            tr(lang, "Rangi Kuu ya Programu (Accent)", "Accent Color Theme"),
+                            tr(
+                                lang,
+                                "Inabadilisha vitufe, kadi ya Hero, viashiria vya menyu na michoro",
+                                "Updates buttons, Hero banner gradient, active navigation and toggles",
+                            ),
+                            p,
+                        );
+                        ui.add_space(12.0);
+                        ui.horizontal_wrapped(|ui| {
+                            for &accent in AccentTheme::ALL {
+                                let sw = accent_swatch_color(accent, p.is_dark);
+                                let selected = app.accent_theme == accent;
+                                let (rect, resp) =
+                                    ui.allocate_exact_size(Vec2::new(174.0, 58.0), Sense::click());
+                                let bg = if selected {
+                                    p.card_high
+                                } else if resp.hovered() {
+                                    p.input_bg
+                                } else {
+                                    p.card_low
+                                };
+                                let bd = if selected { sw } else { p.border_soft };
+                                ui.painter().rect(
+                                    rect,
+                                    Rounding::same(14.0),
+                                    bg,
+                                    Stroke::new(if selected { 1.8_f32 } else { 1.0_f32 }, bd),
+                                );
+                                let c = Pos2::new(rect.left() + 24.0, rect.center().y);
+                                ui.painter().circle_filled(c, 11.0, sw);
+                                if selected {
+                                    ui.painter().circle_stroke(
+                                        c,
+                                        14.5,
+                                        Stroke::new(1.5_f32, sw),
+                                    );
+                                    ui.painter().circle_filled(c, 3.8, Color32::WHITE);
+                                }
+                                let lp = ui.painter().with_clip_rect(rect.shrink(6.0));
+                                lp.text(
+                                    Pos2::new(rect.left() + 46.0, rect.center().y - 7.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    accent.label(lang),
+                                    egui::FontId::proportional(12.0),
+                                    p.ink,
+                                );
+                                lp.text(
+                                    Pos2::new(rect.left() + 46.0, rect.center().y + 9.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    if selected {
+                                        tr(lang, "Inatumika", "Active")
+                                    } else {
+                                        tr(lang, "Bofya kuchagua", "Click to apply")
+                                    },
+                                    egui::FontId::proportional(10.5),
+                                    if selected { sw } else { p.ink_muted },
+                                );
+                                if resp.clicked() {
+                                    app.accent_theme = accent;
+                                    let _ = app.store.set_pref("accent_theme", accent.code());
+                                }
+                            }
+                        });
+                    });
+
+                    ui.add_space(14.0);
+
+                    card_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        card_header(
+                            ui,
+                            tr(lang, "Lugha, Sarafu & Mpangilio", "Language, Currency & Display"),
+                            "",
+                            p,
+                        );
+                        ui.add_space(10.0);
+                        ui.horizontal_wrapped(|ui| {
+                            labeled_slot(ui, tr(lang, "Lugha ya Programu", "Interface Language"), p, |ui| {
+                                seg_tray_frame(p).show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        if seg_pill(ui, app.lang == AppLanguage::Sw, "Kiswahili", p).clicked() {
+                                            app.lang = AppLanguage::Sw;
+                                            let _ = app.store.set_pref("language", app.lang.code());
+                                        }
+                                        if seg_pill(ui, app.lang == AppLanguage::En, "English", p).clicked() {
+                                            app.lang = AppLanguage::En;
+                                            let _ = app.store.set_pref("language", app.lang.code());
+                                        }
+                                    });
+                                });
+                            });
+                            labeled_slot(ui, tr(lang, "Sarafu Kuu", "Default Currency"), p, |ui| {
+                                let prev = app.currency.clone();
+                                egui::ComboBox::from_id_salt("set_curr")
+                                    .selected_text(prev.clone())
+                                    .width(132.0)
+                                    .show_ui(ui, |ui| {
+                                        for &c in CURRENCIES {
+                                            ui.selectable_value(&mut app.currency, c.to_string(), c);
+                                        }
+                                    });
+                                if app.currency != prev {
+                                    let _ = app.store.set_pref("currency", &app.currency);
+                                }
+                            });
+                        });
+                        ui.add_space(12.0);
+                        if draw_toggle_row(
+                            ui,
+                            "set_compact_ui",
+                            tr(lang, "Mwonekano wa Kubana (Compact Density)", "Compact UI Density"),
+                            tr(
+                                lang,
+                                "Punguza nafasi kati ya kadi ili kuona taarifa nyingi kwenye skrini ndogo",
+                                "Tighter spacing and padding to fit more rows on smaller laptop displays",
+                            ),
+                            &mut app.compact_ui,
+                            p,
+                        ) {
+                            let _ = app.store.set_pref("compact_ui", if app.compact_ui { "1" } else { "0" });
                         }
-                    }
-                }
-                if secondary_button(ui, tr(lang, "Hamisha Ledger CSV", "Export Ledger CSV"), p).clicked() {
-                    let csv = VaultStorage::export_transactions_csv(&self.transactions, &self.currency);
-                    if let Some(path) = rfd::FileDialog::new()
-                        .set_file_name("vaultledger_ledger.csv")
-                        .save_file()
-                    {
-                        match fs::write(&path, csv) {
-                            Ok(_) => self.set_ok(format!("CSV: {}", path.display())),
-                            Err(e) => self.set_err(e.to_string()),
+                        ui.add_space(8.0);
+                        if draw_toggle_row(
+                            ui,
+                            "set_start_masked",
+                            tr(lang, "Ficha Kiasi Wakati wa Kufungua", "Mask Amounts on Startup"),
+                            tr(
+                                lang,
+                                "Weka faragha kwa kuficha salio na namba za fedha kila app inapofunguka (Ctrl+H)",
+                                "Start in privacy mode with hidden monetary amounts until toggled (Ctrl+H)",
+                            ),
+                            &mut app.start_masked,
+                            p,
+                        ) {
+                            let _ = app.store.set_pref("start_masked", if app.start_masked { "1" } else { "0" });
+                            app.hide_amounts = app.start_masked;
                         }
-                    }
+                    });
                 }
-                if secondary_button(ui, tr(lang, "Boresha DB (WAL)", "Compact DB"), p).clicked() {
-                    match self.store.checkpoint_wal() {
-                        Ok(_) => self.set_ok(tr(lang, "Database imeboreshwa.", "Database optimized.")),
-                        Err(e) => self.set_err(e.to_string()),
-                    }
+                SettingsSection::Security => {
+                    card_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            card_header(
+                                ui,
+                                tr(lang, "Usalama wa Kufuli la PIN", "PIN Lock Security"),
+                                tr(
+                                    lang,
+                                    "Linda miamala, ankara na salio lako kwa namba ya siri ya ndani (4–8)",
+                                    "Protect ledger records, invoices and balances with a local 4–8 digit PIN",
+                                ),
+                                p,
+                            );
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if app.pin_enabled {
+                                    pill(ui, tr(lang, "Imewashwa", "Protected"), p.emerald, p.emerald_soft, p.emerald_border);
+                                } else {
+                                    pill(ui, tr(lang, "Haijawashwa", "Not Set"), p.ink_muted, p.neutral_soft, p.neutral_border);
+                                }
+                            });
+                        });
+                        ui.add_space(12.0);
+                        ui.horizontal_wrapped(|ui| {
+                            if app.pin_enabled {
+                                labeled_password(ui, tr(lang, "PIN ya Sasa", "Current PIN"), &mut app.pin_current_input, 150.0, "••••", p);
+                            }
+                            labeled_password(ui, tr(lang, "PIN Mpya (4-8)", "New PIN (4-8)"), &mut app.pin_new_input, 160.0, "••••", p);
+                            labeled_password(ui, tr(lang, "Thibitisha PIN", "Confirm PIN"), &mut app.pin_confirm_input, 160.0, "••••", p);
+                        });
+                        ui.add_space(12.0);
+                        ui.horizontal_wrapped(|ui| {
+                            if primary_button(
+                                ui,
+                                if app.pin_enabled {
+                                    tr(lang, "Sasisha PIN", "Update PIN")
+                                } else {
+                                    tr(lang, "Washa Kufuli la PIN", "Enable PIN Lock")
+                                },
+                                p,
+                            )
+                            .clicked()
+                            {
+                                if app.pin_enabled && !app.store.verify_pin(&app.pin_current_input) {
+                                    app.set_err(tr(lang, "PIN ya sasa si sahihi.", "Current PIN is incorrect."));
+                                } else if app.pin_new_input != app.pin_confirm_input {
+                                    app.set_err(tr(lang, "PIN hazifanani.", "PINs do not match."));
+                                } else {
+                                    match app.store.set_pin(&app.pin_new_input) {
+                                        Ok(_) => {
+                                            app.pin_current_input.clear();
+                                            app.pin_new_input.clear();
+                                            app.pin_confirm_input.clear();
+                                            app.reload();
+                                            app.set_ok(tr(lang, "PIN imehifadhiwa kikamilifu.", "PIN saved successfully."));
+                                        }
+                                        Err(e) => app.set_err(e),
+                                    }
+                                }
+                            }
+                            if app.pin_enabled {
+                                if secondary_button(
+                                    ui,
+                                    tr(lang, "Funga Sasa (Ctrl+L)", "Lock Now (Ctrl+L)"),
+                                    p,
+                                )
+                                .clicked()
+                                {
+                                    app.app_locked = true;
+                                }
+                                if danger_button(ui, tr(lang, "Ondoa PIN", "Remove PIN"), p).clicked() {
+                                    if !app.store.verify_pin(&app.pin_current_input) {
+                                        app.set_err(tr(lang, "Weka PIN ya sasa kwanza.", "Enter current PIN first."));
+                                    } else {
+                                        let _ = app.store.clear_pin();
+                                        app.pin_current_input.clear();
+                                        app.pin_new_input.clear();
+                                        app.pin_confirm_input.clear();
+                                        app.app_locked = false;
+                                        app.reload();
+                                        app.set_ok(tr(lang, "PIN imeondolewa.", "PIN removed."));
+                                    }
+                                }
+                            }
+                        });
+                        ui.add_space(12.0);
+                        recessed_frame(p).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(
+                                egui::RichText::new(tr(
+                                    lang,
+                                    "Usalama wa Ndani: PIN yako inahifadhiwa ikiwa imefichwa kwa hash (SHA-256) kwenye hifadhidata ya kompyuta yako pekee — haitumwi mtandaoni.",
+                                    "Local-only protection: Your PIN is stored as a salted SHA-256 hash inside your local SQLite database and never leaves this PC.",
+                                ))
+                                .size(12.0)
+                                .color(p.ink_muted),
+                            );
+                        });
+                    });
                 }
-            });
-        });
+                SettingsSection::Backup => {
+                    let db_bytes = fs::metadata(app.store.db_path())
+                        .map(|m| m.len())
+                        .unwrap_or(0);
+                    let db_size_txt = format_file_size(db_bytes);
 
-        ui.add_space(16.0);
+                    card_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        card_header(
+                            ui,
+                            tr(lang, "Hali ya Hifadhidata (SQLite)", "Database Telemetry"),
+                            &format!("{}", app.store.db_path().display()),
+                            p,
+                        );
+                        ui.add_space(12.0);
+                        let stats: [(&str, String); 6] = [
+                            (tr(lang, "Miamala", "Transactions"), app.transactions.len().to_string()),
+                            (tr(lang, "Ankara", "Invoices"), app.invoices.len().to_string()),
+                            (tr(lang, "Bili", "Bills"), app.bills.len().to_string()),
+                            (tr(lang, "Zinazosubiri", "Pending"), app.pending.len().to_string()),
+                            (tr(lang, "Akiba", "Goals"), app.savings_goals.len().to_string()),
+                            (tr(lang, "Ukubwa wa DB", "DB Size"), db_size_txt),
+                        ];
+                        ui.horizontal_wrapped(|ui| {
+                            for (lbl, val) in stats {
+                                egui::Frame::none()
+                                    .fill(p.card_low)
+                                    .stroke(Stroke::new(1.0_f32, p.border_soft))
+                                    .rounding(Rounding::same(12.0))
+                                    .inner_margin(Margin::symmetric(14.0, 10.0))
+                                    .show(ui, |ui| {
+                                        ui.set_min_width(96.0);
+                                        ui.label(
+                                            egui::RichText::new(lbl)
+                                                .size(11.0)
+                                                .color(p.ink_muted),
+                                        );
+                                        ui.label(
+                                            egui::RichText::new(val)
+                                                .size(17.0)
+                                                .strong()
+                                                .color(p.ink),
+                                        );
+                                    });
+                            }
+                        });
+                        ui.add_space(10.0);
+                        ui.horizontal_wrapped(|ui| {
+                            if secondary_button(
+                                ui,
+                                tr(lang, "Fungua Folda ya Data", "Open Data Folder"),
+                                p,
+                            )
+                            .clicked()
+                            {
+                                if let Some(parent) = app.store.db_path().parent() {
+                                    let ps = parent.to_string_lossy().into_owned();
+                                    if let Err(e) = open_path_or_url_natively(&ps) {
+                                        app.set_err(e);
+                                    }
+                                }
+                            }
+                            if secondary_button(ui, tr(lang, "Boresha DB (WAL)", "Optimize DB (WAL)"), p).clicked() {
+                                match app.store.checkpoint_wal() {
+                                    Ok(_) => app.set_ok(tr(lang, "Database imeboreshwa.", "Database optimized.")),
+                                    Err(e) => app.set_err(e.to_string()),
+                                }
+                            }
+                        });
+                    });
 
-        // Windows Taskbar Pinning & Shortcuts
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            card_header(
-                ui,
-                tr(lang, "Ikoni ya Windows & Taskbar", "Windows Icon & Taskbar Pinning"),
-                tr(
-                    lang,
-                    "Weka shortcut ya Desktop/Start Menu au pini programu chini kwenye Taskbar",
-                    "Create Desktop/Start Menu shortcuts or pin VaultLedger to the Windows Taskbar",
-                ),
-                p,
-            );
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                draw_app_brand_icon(ui, 36.0, p.cherry);
-                ui.add_space(6.0);
-                ui.vertical(|ui| {
-                    ui.label(
-                        egui::RichText::new(tr(
-                            lang,
-                            "Jinsi ya kuweka Pin kwenye Taskbar: Bofya kulia ikoni ya VaultLedger chini kwenye Taskbar -> chagua 'Pin to taskbar'.",
-                            "How to Pin to Taskbar: Right-click the VaultLedger icon on your bottom Windows Taskbar -> select 'Pin to taskbar'.",
-                        ))
-                        .size(12.5)
-                        .color(p.ink),
-                    );
-                    ui.label(
-                        egui::RichText::new(tr(
-                            lang,
-                            "Pia unaweza kutengeneza shortcut za Desktop & Start Menu zenye ikoni kamili hapa chini.",
-                            "You can also create Desktop & Start Menu shortcuts with the full app icon below.",
-                        ))
-                        .size(12.0)
-                        .color(p.ink_muted),
-                    );
-                });
-            });
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                if primary_button(
-                    ui,
-                    tr(lang, "Unda Shortcut (Desktop & Start Menu)", "Create Desktop & Start Menu Shortcuts"),
-                    p,
-                )
-                .clicked()
-                {
-                    match create_windows_shortcuts_native(lang) {
-                        Ok(msg) => self.set_ok(msg),
-                        Err(e) => self.set_err(e),
-                    }
+                    ui.add_space(14.0);
+
+                    card_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        card_header(
+                            ui,
+                            tr(lang, "Hifadhi, Rejesha & Ripoti (Simu ↔ PC)", "Backup, Restore & Exports"),
+                            tr(
+                                lang,
+                                "Hamisha taarifa za PDF/CSV au sawazisha nakala za Android JSON na Windows",
+                                "Export PDF statements, CSV ledgers, and interoperable Android v4 / PC JSON backups",
+                            ),
+                            p,
+                        );
+                        ui.add_space(12.0);
+                        ui.horizontal_wrapped(|ui| {
+                            if primary_button(ui, tr(lang, "Taarifa ya Fedha (PDF)", "Export Statement (PDF)"), p).clicked() {
+                                app.export_statement_pdf(snap);
+                            }
+                            if secondary_button(ui, tr(lang, "Backup ya Simu (Android JSON)", "Export Android JSON"), p).clicked() {
+                                match app.store.export_android_compat_json(&app.currency) {
+                                    Ok(json) => {
+                                        if let Some(path) = rfd::FileDialog::new()
+                                            .add_filter("JSON Backup", &["json"])
+                                            .set_file_name("mengidata_android_backup.json")
+                                            .save_file()
+                                        {
+                                            let path = if path.extension().is_none() {
+                                                path.with_extension("json")
+                                            } else {
+                                                path
+                                            };
+                                            match fs::write(&path, json) {
+                                                Ok(_) => app.set_ok(format!("Android JSON: {}", path.display())),
+                                                Err(e) => app.set_err(e.to_string()),
+                                            }
+                                        }
+                                    }
+                                    Err(e) => app.set_err(e),
+                                }
+                            }
+                            if secondary_button(ui, tr(lang, "Backup ya PC (JSON)", "Export PC JSON"), p).clicked() {
+                                match app.store.export_backup_json(&app.currency) {
+                                    Ok(json) => {
+                                        if let Some(path) = rfd::FileDialog::new()
+                                            .add_filter("JSON Backup", &["json"])
+                                            .set_file_name("vaultledger_pc_backup.json")
+                                            .save_file()
+                                        {
+                                            let path = if path.extension().is_none() {
+                                                path.with_extension("json")
+                                            } else {
+                                                path
+                                            };
+                                            match fs::write(&path, json) {
+                                                Ok(_) => app.set_ok(format!("Backup: {}", path.display())),
+                                                Err(e) => app.set_err(e.to_string()),
+                                            }
+                                        }
+                                    }
+                                    Err(e) => app.set_err(e),
+                                }
+                            }
+                            if secondary_button(ui, tr(lang, "Rejesha Backup (Simu/PC)", "Restore JSON (Android/PC)"), p).clicked() {
+                                if let Some(path) = rfd::FileDialog::new()
+                                    .add_filter("VaultLedger Backup (JSON)", &["json", "JSON", "txt"])
+                                    .pick_file()
+                                {
+                                    match fs::read(&path) {
+                                        Ok(bytes) => {
+                                            let json = String::from_utf8_lossy(&bytes).into_owned();
+                                            match app.store.import_backup_json(&json) {
+                                                Ok(sum) => {
+                                                    app.reload();
+                                                    app.set_ok(format!(
+                                                        "{}: {} ({}: {}, {}: {}, {}: {}, {}: {}, {}: {})",
+                                                        tr(lang, "Backup imerejeshwa kikamilifu", "Backup restored"),
+                                                        path.file_name().and_then(|n| n.to_str()).unwrap_or("JSON"),
+                                                        tr(lang, "Miamala", "Txns"),
+                                                        sum.transactions,
+                                                        tr(lang, "Ankara", "Invoices"),
+                                                        sum.invoices,
+                                                        tr(lang, "Bili", "Bills"),
+                                                        sum.bills,
+                                                        tr(lang, "Zinazosubiri", "Pending"),
+                                                        sum.pending,
+                                                        tr(lang, "Akiba", "Savings"),
+                                                        sum.savings_goals,
+                                                    ));
+                                                }
+                                                Err(e) => app.set_err(e),
+                                            }
+                                        }
+                                        Err(e) => app.set_err(format!(
+                                            "{}: {}",
+                                            tr(lang, "Imeshindwa kusoma faili", "Failed to read file"),
+                                            e
+                                        )),
+                                    }
+                                }
+                            }
+                            if secondary_button(ui, tr(lang, "Hamisha Ledger CSV", "Export Ledger CSV"), p).clicked() {
+                                let csv = VaultStorage::export_transactions_csv(&app.transactions, &app.currency);
+                                if let Some(path) = rfd::FileDialog::new()
+                                    .add_filter("CSV Spreadsheet", &["csv"])
+                                    .set_file_name("vaultledger_ledger.csv")
+                                    .save_file()
+                                {
+                                    let path = if path.extension().is_none() {
+                                        path.with_extension("csv")
+                                    } else {
+                                        path
+                                    };
+                                    match fs::write(&path, csv) {
+                                        Ok(_) => app.set_ok(format!("CSV: {}", path.display())),
+                                        Err(e) => app.set_err(e.to_string()),
+                                    }
+                                }
+                            }
+                        });
+                    });
                 }
-                if secondary_button(
-                    ui,
-                    tr(lang, "Onyesha Faili la Programu (Explorer)", "Show App in Explorer"),
-                    p,
-                )
-                .clicked()
-                {
-                    if let Err(e) = reveal_exe_in_explorer() {
-                        self.set_err(e);
-                    }
+                SettingsSection::System => {
+                    card_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            card_header(
+                                ui,
+                                tr(lang, "Masasisho ya App (Software Update)", "Software Update"),
+                                &format!("VaultLedger Windows x64 · v{}", env!("CARGO_PKG_VERSION")),
+                                p,
+                            );
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let (st_ink, st_bg, st_bd) = match app.updater.stage {
+                                    UpdateStage::UpToDate => (p.emerald, p.emerald_soft, p.emerald_border),
+                                    UpdateStage::Available
+                                    | UpdateStage::ReadyToInstall
+                                    | UpdateStage::Downloading => (p.amber, p.amber_soft, p.amber_border),
+                                    UpdateStage::Failed => (p.crimson, p.crimson_soft, p.crimson_border),
+                                    UpdateStage::Checking | UpdateStage::Idle => {
+                                        (p.ink_muted, p.neutral_soft, p.neutral_border)
+                                    }
+                                };
+                                let badge_txt = if !app.updater.status_text.is_empty() {
+                                    app.updater.status_text.clone()
+                                } else {
+                                    format!("v{}", env!("CARGO_PKG_VERSION"))
+                                };
+                                pill(ui, &badge_txt, st_ink, st_bg, st_bd);
+                            });
+                        });
+                        ui.add_space(10.0);
+                        if draw_toggle_row(
+                            ui,
+                            "sys_auto_upd",
+                            tr(lang, "Kagua Masasisho Kiotomatiki", "Auto-Check on Startup"),
+                            tr(
+                                lang,
+                                "Kagua toleo jipya la GitHub kila programu inapofunguka",
+                                "Silently check GitHub Releases whenever VaultLedger launches",
+                            ),
+                            &mut app.auto_update_check,
+                            p,
+                        ) {
+                            let _ = app.store.set_pref(
+                                "auto_update_check",
+                                if app.auto_update_check { "1" } else { "0" },
+                            );
+                        }
+                        ui.add_space(10.0);
+                        ui.horizontal_wrapped(|ui| {
+                            if primary_button(
+                                ui,
+                                tr(lang, "Fungua Kituo cha Masasisho →", "Open Update Center →"),
+                                p,
+                            )
+                            .clicked()
+                            {
+                                app.active_tab = NavTab::Updates;
+                            }
+                            if secondary_button(
+                                ui,
+                                tr(lang, "Angalia Update Sasa", "Check Now"),
+                                p,
+                            )
+                            .clicked()
+                            {
+                                app.updater.start_check(ctx, lang, false);
+                                app.active_tab = NavTab::Updates;
+                            }
+                        });
+                    });
+
+                    ui.add_space(14.0);
+
+                    card_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        card_header(
+                            ui,
+                            tr(lang, "Ikoni ya Windows & Taskbar", "Windows Shortcuts & Taskbar"),
+                            tr(
+                                lang,
+                                "Weka shortcut ya Desktop/Start Menu au pini VaultLedger chini kwenye Taskbar",
+                                "Create Desktop/Start Menu shortcuts or pin the app to your Taskbar",
+                            ),
+                            p,
+                        );
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            draw_app_brand_icon(ui, 38.0, p.cherry);
+                            ui.add_space(8.0);
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    egui::RichText::new(tr(
+                                        lang,
+                                        "Bofya kulia ikoni ya VaultLedger chini kwenye Taskbar -> 'Pin to taskbar'.",
+                                        "Right-click the VaultLedger icon on your bottom Windows Taskbar -> 'Pin to taskbar'.",
+                                    ))
+                                    .size(12.5)
+                                    .color(p.ink),
+                                );
+                                ui.label(
+                                    egui::RichText::new(tr(
+                                        lang,
+                                        "Unaweza pia kutengeneza shortcut zenye ikoni rasmi ya programu.",
+                                        "You can also generate official Desktop & Start Menu shortcuts below.",
+                                    ))
+                                    .size(11.5)
+                                    .color(p.ink_muted),
+                                );
+                            });
+                        });
+                        ui.add_space(10.0);
+                        ui.horizontal_wrapped(|ui| {
+                            if primary_button(
+                                ui,
+                                tr(lang, "Unda Shortcut (Desktop & Start Menu)", "Create Shortcuts"),
+                                p,
+                            )
+                            .clicked()
+                            {
+                                match create_windows_shortcuts_native(lang) {
+                                    Ok(msg) => app.set_ok(msg),
+                                    Err(e) => app.set_err(e),
+                                }
+                            }
+                            if secondary_button(
+                                ui,
+                                tr(lang, "Onyesha kwenye Explorer", "Show App in Explorer"),
+                                p,
+                            )
+                            .clicked()
+                            {
+                                if let Err(e) = reveal_exe_in_explorer() {
+                                    app.set_err(e);
+                                }
+                            }
+                        });
+                    });
+
+                    ui.add_space(14.0);
+
+                    card_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        card_header(
+                            ui,
+                            tr(lang, "Mikato ya Kibodi", "Keyboard Shortcuts"),
+                            tr(
+                                lang,
+                                "Endesha programu kwa haraka zaidi bila kutumia kipanya",
+                                "Navigate and control VaultLedger rapidly from the keyboard",
+                            ),
+                            p,
+                        );
+                        ui.add_space(10.0);
+                        draw_keycap_row(ui, "Ctrl + K", tr(lang, "Tafuta Popote (Miamala, Ankara, Bili)", "Global Quick Search"), p);
+                        ui.add_space(6.0);
+                        draw_keycap_row(ui, "Ctrl + 0", tr(lang, "Fungua Pipeline Board (Kanban)", "Open Kanban Pipeline Board"), p);
+                        ui.add_space(6.0);
+                        draw_keycap_row(ui, "Ctrl + 1..9", tr(lang, "Badilisha kurasa (Tabs)", "Switch navigation tabs"), p);
+                        ui.add_space(6.0);
+                        draw_keycap_row(ui, "Ctrl + D", tr(lang, "Badili Mandhari (Giza / Mwanga)", "Toggle Dark / Light theme"), p);
+                        ui.add_space(6.0);
+                        draw_keycap_row(ui, "Ctrl + H", tr(lang, "Ficha / Onyesha Kiasi cha Fedha", "Hide / Reveal monetary amounts"), p);
+                        ui.add_space(6.0);
+                        draw_keycap_row(ui, "Ctrl + L", tr(lang, "Funga Programu kwa PIN", "Lock workspace with PIN"), p);
+                        ui.add_space(6.0);
+                        draw_keycap_row(ui, "F5", tr(lang, "Onyesha upya taarifa kutoka SQLite", "Reload data from SQLite"), p);
+                    });
                 }
-            });
-        });
+            }
+        };
 
-        ui.add_space(16.0);
-
-        // Windows Auto-Updater Link Card (Full experience in dedicated Software Update tab)
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                card_header(
-                    ui,
-                    tr(lang, "Masasisho ya App (Software Update)", "Software Update"),
-                    &format!("VaultLedger Windows x64 · v{}", env!("CARGO_PKG_VERSION")),
-                    p,
+        if avail >= 780.0 {
+            ui.horizontal_top(|ui| {
+                // Left Category Navigation Rail
+                ui.allocate_ui_with_layout(
+                    Vec2::new(236.0, 10.0),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        egui::Frame::none()
+                            .fill(p.card)
+                            .stroke(Stroke::new(1.0_f32, p.border_soft))
+                            .rounding(Rounding::same(18.0))
+                            .inner_margin(Margin::same(10.0))
+                            .show(ui, |ui| {
+                                ui.set_width(214.0);
+                                ui.label(
+                                    egui::RichText::new(tr(lang, "VIPENGELE", "CATEGORIES"))
+                                        .size(10.5)
+                                        .strong()
+                                        .color(p.ink_muted),
+                                );
+                                ui.add_space(6.0);
+                                for (sec, title, sub) in sections {
+                                    if draw_settings_nav_item(
+                                        ui,
+                                        sec,
+                                        title,
+                                        sub,
+                                        active_section == sec,
+                                        p,
+                                    )
+                                    .clicked()
+                                    {
+                                        self.settings_section = sec;
+                                    }
+                                    ui.add_space(4.0);
+                                }
+                            });
+                    },
                 );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (st_ink, st_bg, st_bd) = match self.updater.stage {
-                        UpdateStage::UpToDate => (p.emerald, p.emerald_soft, p.emerald_border),
-                        UpdateStage::Available
-                        | UpdateStage::ReadyToInstall
-                        | UpdateStage::Downloading => (p.amber, p.amber_soft, p.amber_border),
-                        UpdateStage::Failed => (p.crimson, p.crimson_soft, p.crimson_border),
-                        UpdateStage::Checking | UpdateStage::Idle => {
-                            (p.ink_muted, p.neutral_soft, p.neutral_border)
-                        }
-                    };
-                    let badge_txt = if !self.updater.status_text.is_empty() {
-                        self.updater.status_text.clone()
-                    } else {
-                        format!("v{}", env!("CARGO_PKG_VERSION"))
-                    };
-                    pill(ui, &badge_txt, st_ink, st_bg, st_bd);
+                ui.add_space(14.0);
+                ui.vertical(|ui| {
+                    ui.set_width(ui.available_width());
+                    render_section_content(ui, self);
                 });
             });
-            ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new(tr(
-                    lang,
-                    "Kagua matoleo mapya ya GitHub, pakua na usakinishe kwa kubofya mara moja ukitumia kituo maalum cha masasisho.",
-                    "Check GitHub Releases, track live download speed, and install Windows updates in the dedicated Update Center.",
-                ))
-                .size(12.5)
-                .color(p.ink_muted),
-            );
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                if primary_button(
-                    ui,
-                    tr(lang, "Fungua Kituo cha Masasisho →", "Open Software Update →"),
-                    p,
-                )
-                .clicked()
-                {
-                    self.active_tab = NavTab::Updates;
-                }
-                if secondary_button(
-                    ui,
-                    tr(lang, "Angalia Update Sasa", "Check for Updates"),
-                    p,
-                )
-                .clicked()
-                {
-                    self.updater.start_check(ctx, lang, false);
-                    self.active_tab = NavTab::Updates;
-                }
+        } else {
+            // Compact horizontal section bar for narrow windows
+            seg_tray_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    for (sec, title, _) in sections {
+                        if seg_pill(ui, active_section == sec, title, p).clicked() {
+                            self.settings_section = sec;
+                        }
+                    }
+                });
             });
-            ui.add_space(10.0);
-            ui.label(
-                egui::RichText::new(tr(
-                    lang,
-                    "Mikato ya Kibodi (Shortcuts): Ctrl+1..9 kurasa · Ctrl+D Mandhari · Ctrl+H Ficha Kiasi · Ctrl+L Funga PIN · F5 Onyesha Upya",
-                    "Keyboard Shortcuts: Ctrl+1..9 Tabs · Ctrl+D Dark/Light · Ctrl+H Hide Amounts · Ctrl+L Lock PIN · F5 Refresh",
-                ))
-                .size(11.5)
-                .color(p.ink_muted),
-            );
-        });
+            ui.add_space(12.0);
+            render_section_content(ui, self);
+        }
     }
 
     pub(crate) fn draw_updates(
@@ -3625,13 +4350,7 @@ impl VaultLedgerApp {
                             );
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let label = if self.auto_update_check {
-                                tr(lang, "IMEWASHWA", "ON")
-                            } else {
-                                tr(lang, "IMEZIMWA", "OFF")
-                            };
-                            if seg_pill(ui, self.auto_update_check, label, p).clicked() {
-                                self.auto_update_check = !self.auto_update_check;
+                            if toggle_switch(ui, "upd_auto_check", &mut self.auto_update_check, p).clicked() {
                                 let _ = self.store.set_pref(
                                     "auto_update_check",
                                     if self.auto_update_check { "1" } else { "0" },
@@ -3967,8 +4686,12 @@ impl eframe::App for VaultLedgerApp {
             self.period == PeriodFilter::LastMonth,
             lang,
         );
-        let p = Palette::for_mode_and_alert(self.theme_mode, spending_alert.severity);
-        apply_theme(ctx, p);
+        let p = Palette::for_mode_alert_and_accent(
+            self.theme_mode,
+            spending_alert.severity,
+            self.accent_theme,
+        );
+        apply_theme_with_density(ctx, p, self.compact_ui);
         let (now_t, enter_p) = self.motion.tick(
             ctx,
             self.active_tab,
@@ -3978,11 +4701,31 @@ impl eframe::App for VaultLedgerApp {
             snap.all_cash_out.cents() as i64,
         );
 
+        // Global Escape closes overlays even while typing in search box
+        if !self.app_locked && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if self.search_open {
+                self.search_open = false;
+            }
+            if self.notif_open {
+                self.notif_open = false;
+            }
+        }
+        // Global Ctrl+K Command Search works anywhere when unlocked
+        if !self.app_locked && ctx.input(|i| (i.modifiers.ctrl || i.modifiers.command) && i.key_pressed(egui::Key::K)) {
+            self.search_open = !self.search_open;
+            self.notif_open = false;
+            if self.search_open {
+                self.search_query.clear();
+            }
+        }
+
         // Windows Desktop Keyboard Shortcuts (only when not locked & not typing inside an input)
         if !self.app_locked && !ctx.wants_keyboard_input() {
             let (f5, ctrl_d, ctrl_h, ctrl_l, tab_num) = ctx.input(|i| {
                 let ctrl = i.modifiers.ctrl || i.modifiers.command;
-                let tab = if ctrl && i.key_pressed(egui::Key::Num1) {
+                let tab = if ctrl && i.key_pressed(egui::Key::Num0) {
+                    Some(NavTab::Pipeline)
+                } else if ctrl && i.key_pressed(egui::Key::Num1) {
                     Some(NavTab::Dashboard)
                 } else if ctrl && i.key_pressed(egui::Key::Num2) {
                     Some(NavTab::Wallet)
@@ -4251,12 +4994,19 @@ impl eframe::App for VaultLedgerApp {
                             if !is_compact {
                                 draw_nav_section_label(ui, tr(lang, "MUHTASARI", "OVERVIEW"), p);
                             }
-                            for (tab, label) in [
-                                (NavTab::Dashboard, tr(lang, "Mwanzo", "Dashboard")),
-                                (NavTab::Wallet, tr(lang, "Wallet & Transfer", "Wallet & Transfer")),
-                                (NavTab::Transactions, tr(lang, "Ledger (Miamala)", "Ledger")),
+                            let pipe_total_badge = {
+                                let t = pending_badge.unwrap_or(0)
+                                    + bills_badge.unwrap_or(0)
+                                    + invoices_badge.unwrap_or(0);
+                                (t > 0).then_some(t)
+                            };
+                            for (tab, label, badge) in [
+                                (NavTab::Dashboard, tr(lang, "Mwanzo", "Dashboard"), None),
+                                (NavTab::Pipeline, tr(lang, "Pipeline", "Pipeline"), pipe_total_badge),
+                                (NavTab::Wallet, tr(lang, "Wallet & Transfer", "Wallet & Transfer"), None),
+                                (NavTab::Transactions, tr(lang, "Ledger (Miamala)", "Ledger"), None),
                             ] {
-                                if draw_sidebar_item(ui, self.active_tab == tab, is_compact, tab, label, None, now_t, p).clicked() {
+                                if draw_sidebar_item(ui, self.active_tab == tab, is_compact, tab, label, badge, now_t, p).clicked() {
                                     self.active_tab = tab;
                                 }
                                 ui.add_space(2.0);
@@ -4523,6 +5273,84 @@ impl eframe::App for VaultLedgerApp {
                             let _ = self.store.set_pref("theme_mode", self.theme_mode.code());
                         }
 
+                        // Global Notification Bell circular button (real overdue/open alerts + update indicator)
+                        let overdue_alerts = {
+                            let inv_ov = self.invoices.iter().filter(|i| i.is_overdue(&self.today_iso)).count();
+                            let bill_ov = self.bills.iter().filter(|b| b.is_overdue(&self.today_iso)).count();
+                            let pend_ov = self.pending.iter().filter(|x| x.is_overdue(&self.today_iso)).count();
+                            let upd = if self.updater.has_newer_update() { 1 } else { 0 };
+                            inv_ov + bill_ov + pend_ov + upd
+                        };
+                        let notif_tip = if overdue_alerts > 0 {
+                            format!("{} ({})", tr(lang, "Arifa", "Notifications"), overdue_alerts)
+                        } else {
+                            tr(lang, "Arifa & Tahadhari", "Notifications").to_string()
+                        };
+                        if icon_circle_btn(
+                            ui,
+                            "top_notif",
+                            32.0,
+                            if self.notif_open { p.cherry_soft } else { p.card_high },
+                            if self.notif_open { p.cherry } else { p.border },
+                            &notif_tip,
+                            |painter, center| {
+                                let bell_col = if self.notif_open { p.cherry } else { p.ink };
+                                let st = Stroke::new(1.5_f32, bell_col);
+                                painter.line_segment(
+                                    [Pos2::new(center.x - 5.5, center.y + 3.0), Pos2::new(center.x + 5.5, center.y + 3.0)],
+                                    st,
+                                );
+                                painter.rect_stroke(
+                                    egui::Rect::from_center_size(Pos2::new(center.x, center.y - 0.8), Vec2::new(8.2, 7.6)),
+                                    Rounding { nw: 4.1, ne: 4.1, sw: 1.0, se: 1.0 },
+                                    st,
+                                );
+                                painter.circle_filled(Pos2::new(center.x, center.y + 5.2), 1.4, bell_col);
+                                if overdue_alerts > 0 {
+                                    painter.circle_filled(Pos2::new(center.x + 7.5, center.y - 7.5), 4.2, p.crimson);
+                                    painter.circle_stroke(
+                                        Pos2::new(center.x + 7.5, center.y - 7.5),
+                                        4.2,
+                                        Stroke::new(1.0_f32, p.card_high),
+                                    );
+                                }
+                            },
+                        )
+                        .clicked()
+                        {
+                            self.notif_open = !self.notif_open;
+                            if self.notif_open {
+                                self.search_open = false;
+                            }
+                        }
+
+                        // Global Command Search circular button (Ctrl+K)
+                        if icon_circle_btn(
+                            ui,
+                            "top_search",
+                            32.0,
+                            if self.search_open { p.cherry_soft } else { p.card_high },
+                            if self.search_open { p.cherry } else { p.border },
+                            tr(lang, "Tafuta Popote (Ctrl+K)", "Quick Search (Ctrl+K)"),
+                            |painter, center| {
+                                let sc = if self.search_open { p.cherry } else { p.ink };
+                                let st = Stroke::new(1.55_f32, sc);
+                                painter.circle_stroke(Pos2::new(center.x - 1.5, center.y - 1.5), 4.6, st);
+                                painter.line_segment(
+                                    [Pos2::new(center.x + 1.9, center.y + 1.9), Pos2::new(center.x + 5.6, center.y + 5.6)],
+                                    st,
+                                );
+                            },
+                        )
+                        .clicked()
+                        {
+                            self.search_open = !self.search_open;
+                            if self.search_open {
+                                self.notif_open = false;
+                                self.search_query.clear();
+                            }
+                        }
+
                         // Privacy Mask Hide/Show circular button
                         let is_masked = self.hide_amounts;
                         if icon_circle_btn(
@@ -4605,9 +5433,9 @@ impl eframe::App for VaultLedgerApp {
             )
             .show(ctx, |ui| {
                 let avail_w = ui.available_width();
-                let show_live_pill = avail_w >= 620.0;
+                let show_live_pill = avail_w >= 820.0;
                 let dock_w_id = ui.id().with("bottom_dock_capsule_w").with(show_live_pill);
-                let fallback_w = if show_live_pill { 560.0 } else { 400.0 };
+                let fallback_w = if show_live_pill { 690.0 } else { 440.0 };
                 let last_w = ctx.data(|d| d.get_temp::<f32>(dock_w_id)).unwrap_or(fallback_w);
                 let left_pad = ((avail_w - last_w) * 0.5).max(0.0);
 
@@ -4615,25 +5443,34 @@ impl eframe::App for VaultLedgerApp {
                     ui.add_space(left_pad);
                     let cap_resp = egui::Frame::none()
                         .fill(if p.is_dark {
-                            Color32::from_rgb(0x1B, 0x1D, 0x25)
+                            Color32::from_rgba_unmultiplied(0x1B, 0x1D, 0x26, 238)
                         } else {
-                            p.card
+                            Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 240)
                         })
-                        .stroke(Stroke::new(1.0_f32, p.border))
-                        .rounding(Rounding::same(26.0))
-                        .inner_margin(Margin::symmetric(12.0, 5.0))
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if p.is_dark {
+                                Color32::from_rgba_unmultiplied(255, 255, 255, 34)
+                            } else {
+                                p.border
+                            },
+                        ))
+                        .rounding(Rounding::same(28.0))
+                        .inner_margin(Margin::symmetric(14.0, 5.0))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 6.0;
+                                ui.spacing_mut().item_spacing.x = if avail_w < 920.0 { 4.0 } else { 6.0 };
+                                // Signature Admin Dashboard V45 vibrant multi-color dock tiles
                                 let dock_items = [
-                                    (NavTab::Dashboard, p.cherry, tr(lang, "Mwanzo", "Dashboard")),
-                                    (NavTab::Wallet, p.emerald, tr(lang, "Wallet & Transfer", "Wallet & Transfer")),
+                                    (NavTab::Dashboard, Color32::from_rgb(0x25, 0x63, 0xEB), tr(lang, "Mwanzo", "Dashboard")),
+                                    (NavTab::Pipeline, Color32::from_rgb(0x0E, 0xA5, 0xE9), tr(lang, "Pipeline", "Pipeline Board")),
+                                    (NavTab::Wallet, Color32::from_rgb(0x63, 0x66, 0xF1), tr(lang, "Wallet & Transfer", "Wallet & Transfer")),
                                     (NavTab::Transactions, p.cherry, tr(lang, "Ledger (Miamala)", "Ledger")),
-                                    (NavTab::Pending, p.amber, tr(lang, "Zinazosubiri", "Pending")),
-                                    (NavTab::Bills, p.crimson, tr(lang, "Bili", "Bills")),
-                                    (NavTab::Invoices, p.cherry, tr(lang, "Ankara", "Invoices")),
-                                    (NavTab::Analytics, p.emerald, tr(lang, "Takwimu", "Analytics")),
-                                    (NavTab::Savings, p.amber, tr(lang, "Akiba", "Savings")),
+                                    (NavTab::Pending, Color32::from_rgb(0xF5, 0x9E, 0x0B), tr(lang, "Zinazosubiri", "Pending")),
+                                    (NavTab::Bills, Color32::from_rgb(0xF9, 0x73, 0x16), tr(lang, "Bili", "Bills")),
+                                    (NavTab::Invoices, Color32::from_rgb(0xEC, 0x48, 0x99), tr(lang, "Ankara", "Invoices")),
+                                    (NavTab::Analytics, Color32::from_rgb(0x10, 0xB9, 0x81), tr(lang, "Takwimu", "Analytics")),
+                                    (NavTab::Savings, Color32::from_rgb(0x8B, 0x5C, 0xF6), tr(lang, "Akiba", "Savings")),
                                 ];
                                 for (tab, accent_col, tip) in dock_items {
                                     if dock_tab_circle(ui, self.active_tab == tab, tab, accent_col, tip, p).clicked() {
@@ -4735,8 +5572,10 @@ impl eframe::App for VaultLedgerApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(p.canvas).inner_margin(Margin::symmetric(central_pad, 18.0)))
             .show(ctx, |ui| {
+                // Soft ambient studio glow behind floating glass dashboard cards
+                draw_ambient_glass_backdrop(ui.painter(), ui.max_rect(), p);
                 let avail = ui.available_width();
-                let max_w = 1360.0_f32.min(avail);
+                let max_w = 1380.0_f32.min(avail);
                 let side_pad = ((avail - max_w) * 0.5).max(0.0);
 
                 egui::Frame::none()
@@ -5053,6 +5892,7 @@ impl eframe::App for VaultLedgerApp {
                             }
                             match self.active_tab {
                                 NavTab::Dashboard => self.draw_dashboard(ui, &snap, enter_p, p),
+                                NavTab::Pipeline => self.draw_pipeline(ui, p),
                                 NavTab::Wallet => self.draw_wallet(ui, &snap, p),
                                 NavTab::Transactions => self.draw_transactions(ui, &snap, p),
                                 NavTab::Pending => self.draw_pending(ui, p),
@@ -5070,6 +5910,14 @@ impl eframe::App for VaultLedgerApp {
                         });
                     });
             });
+
+        // Floating V45 Global Command Search & Notification Center Overlays
+        if self.search_open {
+            self.draw_global_search_modal(ctx, p);
+        }
+        if self.notif_open {
+            self.draw_notifications_modal(ctx, p);
+        }
     }
 }
 
@@ -5088,3 +5936,1156 @@ fn reveal_exe_in_explorer() -> Result<(), String> {
         Err("Available on Windows only.".into())
     }
 }
+
+fn business_initials(name: &str) -> String {
+    let words: Vec<&str> = name.split_whitespace().filter(|w| !w.is_empty()).collect();
+    let mut out = String::new();
+    for w in words.iter().take(2) {
+        if let Some(ch) = w.chars().next() {
+            for up in ch.to_uppercase() {
+                out.push(up);
+            }
+        }
+    }
+    if out.is_empty() {
+        "VL".to_string()
+    } else {
+        out
+    }
+}
+
+fn format_file_size(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 {
+        format!("{:.2} MB", (bytes as f64) / (1024.0 * 1024.0))
+    } else if bytes >= 1024 {
+        format!("{:.1} KB", (bytes as f64) / 1024.0)
+    } else {
+        format!("{} B", bytes)
+    }
+}
+
+fn draw_settings_nav_item(
+    ui: &mut egui::Ui,
+    section: SettingsSection,
+    title: &str,
+    sub: &str,
+    active: bool,
+    p: Palette,
+) -> egui::Response {
+    let w = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 50.0), Sense::click());
+    let bg = if active {
+        p.cherry_soft
+    } else if resp.hovered() {
+        p.card_low
+    } else {
+        Color32::TRANSPARENT
+    };
+    let bd = if active {
+        Color32::from_rgba_unmultiplied(p.cherry.r(), p.cherry.g(), p.cherry.b(), 120)
+    } else {
+        Color32::TRANSPARENT
+    };
+    ui.painter().rect(
+        rect,
+        Rounding::same(12.0),
+        bg,
+        Stroke::new(if active { 1.0_f32 } else { 0.0_f32 }, bd),
+    );
+    if active {
+        let bar = egui::Rect::from_min_max(
+            Pos2::new(rect.left() + 4.0, rect.top() + 12.0),
+            Pos2::new(rect.left() + 7.5, rect.bottom() - 12.0),
+        );
+        ui.painter().rect_filled(bar, Rounding::same(2.0), p.cherry);
+    }
+    let ic_col = if active { p.cherry } else { p.ink_muted };
+    let ic_center = Pos2::new(rect.left() + 26.0, rect.center().y);
+    ui.painter().circle_filled(
+        ic_center,
+        14.0,
+        if active {
+            Color32::from_rgba_unmultiplied(p.cherry.r(), p.cherry.g(), p.cherry.b(), 28)
+        } else {
+            p.card_low
+        },
+    );
+    draw_settings_icon(ui.painter(), ic_center, 15.0, section, ic_col);
+    ui.painter().text(
+        Pos2::new(rect.left() + 48.0, rect.center().y - 7.5),
+        egui::Align2::LEFT_CENTER,
+        title,
+        egui::FontId::proportional(13.0),
+        if active { p.ink } else { p.ink_muted },
+    );
+    ui.painter().text(
+        Pos2::new(rect.left() + 48.0, rect.center().y + 8.5),
+        egui::Align2::LEFT_CENTER,
+        sub,
+        egui::FontId::proportional(10.5),
+        p.ink_muted,
+    );
+    resp
+}
+
+fn draw_theme_preview_card(
+    ui: &mut egui::Ui,
+    _id_salt: &str,
+    is_dark_card: bool,
+    selected: bool,
+    title: &str,
+    subtitle: &str,
+    p: Palette,
+) -> egui::Response {
+    let w = (ui.available_width() - 4.0).max(160.0);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 128.0), Sense::click());
+    let outer_bg = if selected {
+        p.card_high
+    } else if resp.hovered() {
+        p.input_bg
+    } else {
+        p.card_low
+    };
+    let outer_bd = if selected { p.cherry } else { p.border_soft };
+    ui.painter().rect(
+        rect,
+        Rounding::same(14.0),
+        outer_bg,
+        Stroke::new(if selected { 1.8_f32 } else { 1.0_f32 }, outer_bd),
+    );
+
+    // Mini window thumbnail
+    let prev_r = egui::Rect::from_min_max(
+        Pos2::new(rect.left() + 12.0, rect.top() + 12.0),
+        Pos2::new(rect.right() - 12.0, rect.top() + 80.0),
+    );
+    let win_bg = if is_dark_card {
+        Color32::from_rgb(0x09, 0x0A, 0x0E)
+    } else {
+        Color32::from_rgb(0xEE, 0xF2, 0xF7)
+    };
+    let card_col = if is_dark_card {
+        Color32::from_rgb(0x1C, 0x1D, 0x22)
+    } else {
+        Color32::from_rgb(0xFF, 0xFF, 0xFF)
+    };
+    let side_col = if is_dark_card {
+        Color32::from_rgb(0x11, 0x12, 0x17)
+    } else {
+        Color32::from_rgb(0xE2, 0xE8, 0xF0)
+    };
+    ui.painter().rect(
+        prev_r,
+        Rounding::same(8.0),
+        win_bg,
+        Stroke::new(1.0_f32, if is_dark_card { Color32::from_rgb(0x2B, 0x2E, 0x38) } else { Color32::from_rgb(0xCB, 0xD5, 0xE1) }),
+    );
+    let side_r = egui::Rect::from_min_max(prev_r.min, Pos2::new(prev_r.left() + 34.0, prev_r.bottom()));
+    ui.painter().rect_filled(
+        side_r,
+        Rounding { nw: 8.0, ne: 0.0, sw: 8.0, se: 0.0 },
+        side_col,
+    );
+    let hero_r = egui::Rect::from_min_max(
+        Pos2::new(prev_r.left() + 42.0, prev_r.top() + 8.0),
+        Pos2::new(prev_r.right() - 8.0, prev_r.top() + 30.0),
+    );
+    ui.painter().rect_filled(hero_r, Rounding::same(5.0), p.hero_end);
+    let tile_y = prev_r.top() + 36.0;
+    let tile_w = ((prev_r.right() - 8.0) - (prev_r.left() + 42.0) - 6.0) * 0.5;
+    let t1 = egui::Rect::from_min_max(
+        Pos2::new(prev_r.left() + 42.0, tile_y),
+        Pos2::new(prev_r.left() + 42.0 + tile_w, prev_r.bottom() - 8.0),
+    );
+    let t2 = egui::Rect::from_min_max(
+        Pos2::new(t1.right() + 6.0, tile_y),
+        Pos2::new(prev_r.right() - 8.0, prev_r.bottom() - 8.0),
+    );
+    ui.painter().rect_filled(t1, Rounding::same(4.0), card_col);
+    ui.painter().rect_filled(t2, Rounding::same(4.0), card_col);
+
+    // Mini sidebar dots
+    for i in 0..3 {
+        let dy = prev_r.top() + 14.0 + (i as f32) * 14.0;
+        let dc = if i == 0 { p.cherry } else { if is_dark_card { Color32::from_rgb(0x46, 0x4A, 0x57) } else { Color32::from_rgb(0x94, 0xA3, 0xB8) } };
+        ui.painter().rect_filled(
+            egui::Rect::from_center_size(Pos2::new(prev_r.left() + 17.0, dy), Vec2::new(18.0, 5.0)),
+            Rounding::same(2.5),
+            dc,
+        );
+    }
+
+    // Label + Active radio dot
+    ui.painter().text(
+        Pos2::new(rect.left() + 14.0, rect.bottom() - 32.0),
+        egui::Align2::LEFT_CENTER,
+        title,
+        egui::FontId::proportional(13.0),
+        p.ink,
+    );
+    ui.painter().text(
+        Pos2::new(rect.left() + 14.0, rect.bottom() - 16.0),
+        egui::Align2::LEFT_CENTER,
+        subtitle,
+        egui::FontId::proportional(10.5),
+        p.ink_muted,
+    );
+    let radio_c = Pos2::new(rect.right() - 22.0, rect.bottom() - 24.0);
+    if selected {
+        ui.painter().circle_filled(radio_c, 8.0, p.cherry);
+        ui.painter().circle_filled(radio_c, 3.0, Color32::WHITE);
+    } else {
+        ui.painter().circle_stroke(radio_c, 7.5, Stroke::new(1.4_f32, p.border));
+    }
+    resp
+}
+
+fn draw_toggle_row(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    title: &str,
+    subtitle: &str,
+    value: &mut bool,
+    p: Palette,
+) -> bool {
+    let mut changed = false;
+    recessed_frame(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new(title).size(13.0).strong().color(p.ink));
+                ui.label(egui::RichText::new(subtitle).size(11.5).color(p.ink_muted));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if toggle_switch(ui, id_salt, value, p).clicked() {
+                    changed = true;
+                }
+            });
+        });
+    });
+    changed
+}
+
+fn draw_keycap_row(ui: &mut egui::Ui, keycap: &str, desc: &str, p: Palette) {
+    ui.horizontal(|ui| {
+        egui::Frame::none()
+            .fill(p.card_low)
+            .stroke(Stroke::new(1.0_f32, p.border))
+            .rounding(Rounding::same(7.0))
+            .inner_margin(Margin::symmetric(10.0, 4.0))
+            .show(ui, |ui| {
+                ui.set_min_width(86.0);
+                ui.label(
+                    egui::RichText::new(keycap)
+                        .size(11.5)
+                        .strong()
+                        .monospace()
+                        .color(p.ink),
+                );
+            });
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new(desc).size(12.5).color(p.ink_muted));
+    });
+}
+
+#[derive(Clone)]
+struct KanbanCardData {
+    title: String,
+    subtitle: String,
+    amount_cents: i64,
+    status_label: String,
+    status_color: Color32,
+    icon_color: Color32,
+    initials: String,
+    nav_tab: NavTab,
+    invoice_detail_id: Option<i64>,
+    badge_glyph: &'static str,
+}
+
+fn draw_kanban_card(
+    ui: &mut egui::Ui,
+    card: &KanbanCardData,
+    currency: &str,
+    masked: bool,
+    p: Palette,
+) -> egui::Response {
+    let w = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 98.0), Sense::click());
+    let hv = resp.hovered();
+    let bg = if hv {
+        p.card_high
+    } else if p.is_dark {
+        Color32::from_rgba_unmultiplied(0x1D, 0x1F, 0x28, 240)
+    } else {
+        p.card
+    };
+    let bd = if hv {
+        card.icon_color
+    } else if p.is_dark {
+        Color32::from_rgba_unmultiplied(255, 255, 255, 22)
+    } else {
+        p.border_soft
+    };
+    ui.painter().rect(
+        rect,
+        Rounding::same(14.0),
+        bg,
+        Stroke::new(if hv { 1.3_f32 } else { 1.0_f32 }, bd),
+    );
+
+    // Circular vibrant icon badge (Admin Dashboard V45 signature card header)
+    let ic_c = Pos2::new(rect.left() + 26.0, rect.top() + 28.0);
+    ui.painter().circle_filled(
+        ic_c,
+        14.0,
+        Color32::from_rgba_unmultiplied(card.icon_color.r(), card.icon_color.g(), card.icon_color.b(), 38),
+    );
+    ui.painter().circle_stroke(
+        ic_c,
+        14.0,
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(card.icon_color.r(), card.icon_color.g(), card.icon_color.b(), 120)),
+    );
+    ui.painter().text(
+        ic_c,
+        egui::Align2::CENTER_CENTER,
+        card.badge_glyph,
+        egui::FontId::proportional(12.0),
+        card.icon_color,
+    );
+
+    let title_disp = if card.title.chars().count() > 28 {
+        let mut s: String = card.title.chars().take(27).collect();
+        s.push('…');
+        s
+    } else {
+        card.title.clone()
+    };
+    let sub_disp = if card.subtitle.chars().count() > 32 {
+        let mut s: String = card.subtitle.chars().take(31).collect();
+        s.push('…');
+        s
+    } else {
+        card.subtitle.clone()
+    };
+
+    let text_clip = rect.shrink(6.0);
+    let tp = ui.painter().with_clip_rect(text_clip);
+    tp.text(
+        Pos2::new(rect.left() + 48.0, rect.top() + 20.5),
+        egui::Align2::LEFT_CENTER,
+        title_disp,
+        egui::FontId::proportional(12.5),
+        p.ink,
+    );
+    tp.text(
+        Pos2::new(rect.left() + 48.0, rect.top() + 36.5),
+        egui::Align2::LEFT_CENTER,
+        sub_disp,
+        egui::FontId::proportional(10.5),
+        p.ink_muted,
+    );
+
+    // Dedicated amount line above the footer row so long figures never collide with pill/avatar
+    tp.text(
+        Pos2::new(rect.left() + 14.0, rect.bottom() - 37.5),
+        egui::Align2::LEFT_CENTER,
+        format_money_cents(card.amount_cents, currency, masked),
+        egui::FontId::proportional(13.5),
+        p.ink,
+    );
+
+    // Footer row: status pill (left) + circular initials avatar (right)
+    let av_c = Pos2::new(rect.right() - 21.0, rect.bottom() - 16.5);
+    ui.painter().circle_filled(av_c, 10.0, card.icon_color);
+    ui.painter().text(
+        av_c,
+        egui::Align2::CENTER_CENTER,
+        &card.initials,
+        egui::FontId::proportional(8.5),
+        Color32::WHITE,
+    );
+
+    let pill_txt = &card.status_label;
+    let max_pw = (av_c.x - 16.0 - (rect.left() + 14.0)).max(38.0);
+    let pw = ((pill_txt.chars().count() as f32) * 6.0 + 12.0).clamp(38.0, max_pw.min(110.0));
+    let pr = egui::Rect::from_min_max(
+        Pos2::new(rect.left() + 14.0, rect.bottom() - 25.0),
+        Pos2::new(rect.left() + 14.0 + pw, rect.bottom() - 8.0),
+    );
+    ui.painter().rect(
+        pr,
+        Rounding::same(8.5),
+        Color32::from_rgba_unmultiplied(card.status_color.r(), card.status_color.g(), card.status_color.b(), 32),
+        Stroke::new(0.8_f32, Color32::from_rgba_unmultiplied(card.status_color.r(), card.status_color.g(), card.status_color.b(), 105)),
+    );
+    ui.painter().with_clip_rect(pr.shrink(3.0)).text(
+        pr.center(),
+        egui::Align2::CENTER_CENTER,
+        pill_txt,
+        egui::FontId::proportional(9.5),
+        card.status_color,
+    );
+
+    resp
+}
+
+impl VaultLedgerApp {
+    pub(crate) fn draw_pipeline(&mut self, ui: &mut egui::Ui, p: Palette) {
+        let lang = self.lang;
+        let currency = self.currency.clone();
+        let masked = self.hide_amounts;
+        let today = self.today_iso.clone();
+
+        ui.horizontal_wrapped(|ui| {
+            page_header(
+                ui,
+                tr(lang, "Pipeline ya Fedha", "Financial Pipeline"),
+                tr(
+                    lang,
+                    "Mwonekano wa Kanban wa madai yanayosubiri, bili, ankara na mapato yaliyokamilika",
+                    "V45 Kanban overview across receivables, unpaid bills, open invoices & won collections",
+                ),
+                p,
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if primary_button(ui, tr(lang, "+ Ankara Mpya", "+ New Invoice"), p).clicked() {
+                    self.active_tab = NavTab::Invoices;
+                }
+                if secondary_button(ui, tr(lang, "+ Bili Mpya", "+ New Bill"), p).clicked() {
+                    self.active_tab = NavTab::Bills;
+                }
+                if secondary_button(ui, tr(lang, "+ Dai Jipya", "+ Pending"), p).clicked() {
+                    self.active_tab = NavTab::Pending;
+                }
+            });
+        });
+
+        // Scope filter tray
+        ui.horizontal_wrapped(|ui| {
+            seg_tray_frame(p).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    for (code, lbl) in [
+                        (0u8, tr(lang, "Zote", "All")),
+                        (1u8, tr(lang, "Zilizochelewa", "Overdue")),
+                        (2u8, tr(lang, "Biashara", "Business")),
+                        (3u8, tr(lang, "Binafsi / Nyumbani", "Personal")),
+                    ] {
+                        if seg_pill(ui, self.pipeline_scope == code, lbl, p).clicked() {
+                            self.pipeline_scope = code;
+                        }
+                    }
+                });
+            });
+        });
+        ui.add_space(12.0);
+
+        let scope = self.pipeline_scope;
+        let blue = Color32::from_rgb(0x3B, 0x82, 0xF6);
+        let amber = Color32::from_rgb(0xF5, 0x9E, 0x0B);
+        let violet = Color32::from_rgb(0xA8, 0x55, 0xF7);
+        let emerald = Color32::from_rgb(0x10, 0xB9, 0x81);
+        let crimson = Color32::from_rgb(0xEF, 0x44, 0x44);
+
+        let mut col_pending: Vec<KanbanCardData> = Vec::new();
+        let mut col_bills: Vec<KanbanCardData> = Vec::new();
+        let mut col_invoices: Vec<KanbanCardData> = Vec::new();
+        let mut col_won: Vec<KanbanCardData> = Vec::new();
+
+        // Column 1: Open Receivables (Pending money in)
+        if scope != 3 {
+            for x in &self.pending {
+                if !x.is_income || x.is_fully_paid() {
+                    continue;
+                }
+                let overdue = x.is_overdue(&today);
+                if scope == 1 && !overdue {
+                    continue;
+                }
+                let rem = x.remaining_cents();
+                let (st_lbl, st_col) = if overdue {
+                    (tr(lang, "Imechelewa", "Overdue").to_string(), crimson)
+                } else if x.is_partially_paid() {
+                    (tr(lang, "Nusu", "Partial").to_string(), amber)
+                } else {
+                    (tr(lang, "Inasubiri", "Pending").to_string(), blue)
+                };
+                col_pending.push(KanbanCardData {
+                    title: if x.party.trim().is_empty() {
+                        x.category.clone()
+                    } else {
+                        x.party.clone()
+                    },
+                    subtitle: format!("{} · {}", x.channel, x.expected_date),
+                    amount_cents: rem,
+                    status_label: st_lbl,
+                    status_color: st_col,
+                    icon_color: blue,
+                    initials: business_initials(&x.party),
+                    nav_tab: NavTab::Pending,
+                    invoice_detail_id: None,
+                    badge_glyph: "↙",
+                });
+            }
+        }
+
+        // Column 2: Unpaid Bills
+        for b in &self.bills {
+            if b.paid {
+                continue;
+            }
+            if scope == 2 && b.is_household {
+                continue;
+            }
+            if scope == 3 && !b.is_household {
+                continue;
+            }
+            let overdue = b.is_overdue(&today);
+            if scope == 1 && !overdue {
+                continue;
+            }
+            col_bills.push(KanbanCardData {
+                title: b.payee.clone(),
+                subtitle: format!("{} · {}", b.category, b.due_date),
+                amount_cents: b.amount_cents,
+                status_label: if overdue {
+                    tr(lang, "Imechelewa", "Overdue").to_string()
+                } else {
+                    tr(lang, "Inadaiwa", "Due").to_string()
+                },
+                status_color: if overdue { crimson } else { amber },
+                icon_color: amber,
+                initials: business_initials(&b.payee),
+                nav_tab: NavTab::Bills,
+                invoice_detail_id: None,
+                badge_glyph: "!",
+            });
+        }
+
+        // Column 3 & 4: Open Invoices vs Paid Invoices (Won)
+        if scope != 3 {
+            for inv in &self.invoices {
+                if inv.is_paid() {
+                    if scope == 1 {
+                        continue;
+                    }
+                    col_won.push(KanbanCardData {
+                        title: inv.customer.clone(),
+                        subtitle: format!("#{} · {}", inv.number, inv.issue_date),
+                        amount_cents: inv.total_cents,
+                        status_label: tr(lang, "Imelipwa", "Paid").to_string(),
+                        status_color: emerald,
+                        icon_color: emerald,
+                        initials: business_initials(&inv.customer),
+                        nav_tab: NavTab::Invoices,
+                        invoice_detail_id: Some(inv.id),
+                        badge_glyph: "✓",
+                    });
+                } else {
+                    let overdue = inv.is_overdue(&today);
+                    if scope == 1 && !overdue {
+                        continue;
+                    }
+                    let due_amt = (inv.total_cents - inv.paid_cents).max(0);
+                    let (st_lbl, st_col) = if overdue {
+                        (tr(lang, "Imechelewa", "Overdue").to_string(), crimson)
+                    } else if inv.is_partial() {
+                        (tr(lang, "Nusu", "Partial").to_string(), amber)
+                    } else {
+                        (tr(lang, "Imetumwa", "Open").to_string(), violet)
+                    };
+                    col_invoices.push(KanbanCardData {
+                        title: inv.customer.clone(),
+                        subtitle: format!("#{} · {}", inv.number, inv.due_date),
+                        amount_cents: due_amt,
+                        status_label: st_lbl,
+                        status_color: st_col,
+                        icon_color: violet,
+                        initials: business_initials(&inv.customer),
+                        nav_tab: NavTab::Invoices,
+                        invoice_detail_id: Some(inv.id),
+                        badge_glyph: "#",
+                    });
+                }
+            }
+        }
+
+        // Also enrich Won column with recent income ledger entries
+        if scope != 1 {
+            for t in self.transactions.iter().filter(|t| t.is_income).take(8) {
+                if scope == 2 && t.is_household {
+                    continue;
+                }
+                if scope == 3 && !t.is_household {
+                    continue;
+                }
+                if col_won.len() >= 12 {
+                    break;
+                }
+                col_won.push(KanbanCardData {
+                    title: if t.party.trim().is_empty() {
+                        t.category.clone()
+                    } else {
+                        t.party.clone()
+                    },
+                    subtitle: format!("{} · {}", t.channel, t.date_iso),
+                    amount_cents: t.amount_cents,
+                    status_label: tr(lang, "Mapato", "Won").to_string(),
+                    status_color: emerald,
+                    icon_color: emerald,
+                    initials: business_initials(if t.party.trim().is_empty() {
+                        &t.category
+                    } else {
+                        &t.party
+                    }),
+                    nav_tab: NavTab::Transactions,
+                    invoice_detail_id: None,
+                    badge_glyph: "↗",
+                });
+            }
+        }
+
+        let columns_data: [(&str, Color32, Vec<KanbanCardData>, NavTab); 4] = [
+            (tr(lang, "Madai Wazi", "Pending Claims"), blue, col_pending, NavTab::Pending),
+            (tr(lang, "Bili Wazi", "Unpaid Bills"), amber, col_bills, NavTab::Bills),
+            (tr(lang, "Ankara Wazi", "Open Invoices"), violet, col_invoices, NavTab::Invoices),
+            (tr(lang, "Zilizolipwa", "Collected"), emerald, col_won, NavTab::Transactions),
+        ];
+
+        // Total open summary banner
+        let open_sum: i64 = columns_data[0..3]
+            .iter()
+            .flat_map(|c| c.2.iter())
+            .map(|k| k.amount_cents)
+            .sum();
+        let open_cnt: usize = columns_data[0..3].iter().map(|c| c.2.len()).sum();
+        let won_sum: i64 = columns_data[3].2.iter().map(|k| k.amount_cents).sum();
+        ui.horizontal_wrapped(|ui| {
+            pill(
+                ui,
+                &format!(
+                    "{}: {} ({})",
+                    tr(lang, "Wazi", "Active"),
+                    format_money_cents(open_sum, &currency, masked),
+                    open_cnt
+                ),
+                blue,
+                Color32::from_rgba_unmultiplied(blue.r(), blue.g(), blue.b(), 28),
+                Color32::from_rgba_unmultiplied(blue.r(), blue.g(), blue.b(), 95),
+            );
+            pill(
+                ui,
+                &format!(
+                    "{}: {}",
+                    tr(lang, "Yaliyokamilika", "Won / Collected"),
+                    format_money_cents(won_sum, &currency, masked)
+                ),
+                emerald,
+                Color32::from_rgba_unmultiplied(emerald.r(), emerald.g(), emerald.b(), 28),
+                Color32::from_rgba_unmultiplied(emerald.r(), emerald.g(), emerald.b(), 95),
+            );
+        });
+        ui.add_space(12.0);
+
+        let mut jump_to: Option<(NavTab, Option<i64>)> = None;
+        let avail_w = ui.available_width();
+        let num_cols = if avail_w >= 1020.0 {
+            4
+        } else if avail_w >= 580.0 {
+            2
+        } else {
+            1
+        };
+
+        for (ri, chunk) in columns_data.chunks(num_cols).enumerate() {
+            if ri > 0 {
+                ui.add_space(12.0);
+            }
+            ui.columns(num_cols, |cols| {
+                for (ci, (stage_title, accent, items, fallback_tab)) in chunk.iter().enumerate() {
+                    let ui_c = &mut cols[ci];
+                    let stage_sum: i64 = items.iter().map(|k| k.amount_cents).sum();
+                    let col_bg = if p.is_dark {
+                        Color32::from_rgba_unmultiplied(0x13, 0x15, 0x1C, 218)
+                    } else {
+                        Color32::from_rgba_unmultiplied(0xF8, 0xFA, 0xFC, 232)
+                    };
+                    egui::Frame::none()
+                        .fill(col_bg)
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if p.is_dark {
+                                Color32::from_rgba_unmultiplied(255, 255, 255, 20)
+                            } else {
+                                p.border_soft
+                            },
+                        ))
+                        .rounding(Rounding::same(18.0))
+                        .inner_margin(Margin::same(12.0))
+                        .show(ui_c, |ui| {
+                            ui.set_width(ui.available_width());
+                            // Stage header bar (dot + title + count + total)
+                            ui.horizontal(|ui| {
+                                let (dot_r, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                                ui.painter().circle_filled(dot_r.center(), 4.2, *accent);
+                                ui.label(
+                                    egui::RichText::new(*stage_title)
+                                        .size(13.0)
+                                        .strong()
+                                        .color(p.ink),
+                                );
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.label(
+                                        egui::RichText::new(format!("{}", items.len()))
+                                            .size(11.5)
+                                            .strong()
+                                            .color(*accent),
+                                    );
+                                });
+                            });
+                            ui.label(
+                                egui::RichText::new(format_money_cents(stage_sum, &currency, masked))
+                                    .size(12.0)
+                                    .strong()
+                                    .color(p.ink_muted),
+                            );
+                            let (bar_r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 2.5), Sense::hover());
+                            ui.painter().rect_filled(bar_r, Rounding::same(1.5), *accent);
+                            ui.add_space(10.0);
+
+                            if items.is_empty() {
+                                recessed_frame(p).show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    ui.vertical_centered(|ui| {
+                                        ui.add_space(8.0);
+                                        ui.label(
+                                            egui::RichText::new(tr(lang, "Hakuna rekodi", "No items here"))
+                                                .size(12.0)
+                                                .color(p.ink_muted),
+                                        );
+                                        ui.add_space(4.0);
+                                        if secondary_button(ui, tr(lang, "+ Ongeza", "+ Add"), p).clicked() {
+                                            jump_to = Some((*fallback_tab, None));
+                                        }
+                                        ui.add_space(6.0);
+                                    });
+                                });
+                            } else {
+                                for card in items.iter().take(12) {
+                                    if draw_kanban_card(ui, card, &currency, masked, p).clicked() {
+                                        jump_to = Some((card.nav_tab, card.invoice_detail_id));
+                                    }
+                                    ui.add_space(8.0);
+                                }
+                                if items.len() > 12 && secondary_button(
+                                    ui,
+                                    &format!("+{} {}", items.len() - 12, tr(lang, "zaidi →", "more →")),
+                                    p,
+                                ).clicked() {
+                                    jump_to = Some((*fallback_tab, None));
+                                }
+                            }
+                        });
+                }
+            });
+        }
+
+        if let Some((tab, inv_id)) = jump_to {
+            if let Some(id) = inv_id {
+                self.i_detail_id = Some(id);
+            }
+            self.active_tab = tab;
+        }
+    }
+
+    pub(crate) fn draw_global_search_modal(&mut self, ctx: &egui::Context, p: Palette) {
+        let lang = self.lang;
+        let currency = self.currency.clone();
+        let masked = self.hide_amounts;
+        let mut close_it = false;
+        let mut jump_to: Option<(NavTab, Option<i64>)> = None;
+
+        // Subtle dimmed click-away scrim
+        let screen = ctx.screen_rect();
+        egui::Area::new(egui::Id::new("search_scrim"))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let (_, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
+                ui.painter().rect_filled(screen, Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, 125));
+                if resp.clicked() {
+                    close_it = true;
+                }
+            });
+
+        egui::Window::new("global_search_modal")
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_TOP, Vec2::new(0.0, 88.0))
+            .fixed_size(Vec2::new((screen.width() - 36.0).clamp(320.0, 620.0), 420.0))
+            .order(egui::Order::Foreground)
+            .frame(
+                egui::Frame::none()
+                    .fill(p.card)
+                    .stroke(Stroke::new(1.2_f32, p.border))
+                    .rounding(Rounding::same(20.0))
+                    .inner_margin(Margin::same(16.0)),
+            )
+            .show(ctx, |ui| {
+                let edit_id = ui.id().with("cmd_search_input");
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("🔍").size(15.0).color(p.ink_muted));
+                    let resp = ui.add_sized(
+                        Vec2::new((ui.available_width() - 68.0).max(160.0), 32.0),
+                        egui::TextEdit::singleline(&mut self.search_query)
+                            .id(edit_id)
+                            .hint_text(tr(
+                                lang,
+                                "Tafuta miamala, ankara, bili, wateja au kurasa...",
+                                "Search transactions, invoices, bills, pending or jump to a tab...",
+                            )),
+                    );
+                    if ui.memory(|m| m.focused().is_none()) {
+                        resp.request_focus();
+                    }
+                    if secondary_button(ui, "Esc", p).clicked() {
+                        close_it = true;
+                    }
+                });
+                ui.add_space(10.0);
+
+                let q = self.search_query.trim().to_ascii_lowercase();
+                egui::ScrollArea::vertical().max_height(330.0).show(ui, |ui| {
+                    if q.is_empty() {
+                        ui.label(
+                            egui::RichText::new(tr(lang, "KURASA ZA HARAKA", "QUICK JUMP"))
+                                .size(10.5)
+                                .strong()
+                                .color(p.ink_muted),
+                        );
+                        ui.add_space(6.0);
+                        for (tab, label, hint, col) in [
+                            (NavTab::Pipeline, tr(lang, "Pipeline Board", "Pipeline Board"), "Ctrl+0", Color32::from_rgb(0x0E, 0xA5, 0xE9)),
+                            (NavTab::Transactions, tr(lang, "Ledger (Miamala)", "Ledger"), "Ctrl+3", p.cherry),
+                            (NavTab::Invoices, tr(lang, "Ankara (Invoices)", "Invoices"), "Ctrl+6", Color32::from_rgb(0xEC, 0x48, 0x99)),
+                            (NavTab::Bills, tr(lang, "Bili (Bills)", "Bills"), "Ctrl+5", Color32::from_rgb(0xF9, 0x73, 0x16)),
+                            (NavTab::Pending, tr(lang, "Zinazosubiri", "Pending"), "Ctrl+4", Color32::from_rgb(0xF5, 0x9E, 0x0B)),
+                            (NavTab::Settings, tr(lang, "Mipangilio", "Settings Hub"), "", Color32::from_rgb(0x63, 0x66, 0xF1)),
+                        ] {
+                            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 38.0), Sense::click());
+                            if resp.hovered() {
+                                ui.painter().rect_filled(r, Rounding::same(10.0), p.card_high);
+                            }
+                            let ic_c = Pos2::new(r.left() + 20.0, r.center().y);
+                            ui.painter().circle_filled(ic_c, 11.0, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 38));
+                            draw_nav_icon(ui.painter(), ic_c, 12.0, tab, col);
+                            ui.painter().text(Pos2::new(r.left() + 40.0, r.center().y), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(13.0), p.ink);
+                            if !hint.is_empty() {
+                                ui.painter().text(Pos2::new(r.right() - 12.0, r.center().y), egui::Align2::RIGHT_CENTER, hint, egui::FontId::monospace(10.5), p.ink_muted);
+                            }
+                            if resp.clicked() {
+                                jump_to = Some((tab, None));
+                                close_it = true;
+                            }
+                        }
+                    } else {
+                        let mut hits = 0usize;
+                        for inv in &self.invoices {
+                            if hits >= 24 {
+                                break;
+                            }
+                            if inv.number.to_ascii_lowercase().contains(&q)
+                                || inv.customer.to_ascii_lowercase().contains(&q)
+                                || inv.notes.to_ascii_lowercase().contains(&q)
+                            {
+                                hits += 1;
+                                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::click());
+                                if resp.hovered() {
+                                    ui.painter().rect_filled(r, Rounding::same(10.0), p.card_high);
+                                }
+                                let ic_c = Pos2::new(r.left() + 20.0, r.center().y);
+                                let col = Color32::from_rgb(0xEC, 0x48, 0x99);
+                                ui.painter().circle_filled(ic_c, 11.0, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 38));
+                                draw_nav_icon(ui.painter(), ic_c, 11.5, NavTab::Invoices, col);
+                                let tp = ui.painter().with_clip_rect(egui::Rect::from_min_max(r.min, Pos2::new((r.right() - 124.0).max(r.left() + 80.0), r.bottom())));
+                                tp.text(Pos2::new(r.left() + 40.0, r.center().y - 7.0), egui::Align2::LEFT_CENTER, format!("{} #{} · {}", tr(lang, "Ankara", "Invoice"), inv.number, inv.customer), egui::FontId::proportional(12.5), p.ink);
+                                tp.text(Pos2::new(r.left() + 40.0, r.center().y + 8.5), egui::Align2::LEFT_CENTER, format!("{} · {}", inv.issue_date, inv.due_date), egui::FontId::proportional(10.5), p.ink_muted);
+                                ui.painter().with_clip_rect(r.shrink(4.0)).text(Pos2::new(r.right() - 10.0, r.center().y), egui::Align2::RIGHT_CENTER, format_money_cents(inv.total_cents, &currency, masked), egui::FontId::proportional(12.0), col);
+                                if resp.clicked() {
+                                    jump_to = Some((NavTab::Invoices, Some(inv.id)));
+                                    close_it = true;
+                                }
+                            }
+                        }
+                        for b in &self.bills {
+                            if hits >= 24 {
+                                break;
+                            }
+                            if b.payee.to_ascii_lowercase().contains(&q) || b.category.to_ascii_lowercase().contains(&q) {
+                                hits += 1;
+                                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::click());
+                                if resp.hovered() {
+                                    ui.painter().rect_filled(r, Rounding::same(10.0), p.card_high);
+                                }
+                                let ic_c = Pos2::new(r.left() + 20.0, r.center().y);
+                                let col = Color32::from_rgb(0xF9, 0x73, 0x16);
+                                ui.painter().circle_filled(ic_c, 11.0, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 38));
+                                draw_nav_icon(ui.painter(), ic_c, 11.5, NavTab::Bills, col);
+                                let tp = ui.painter().with_clip_rect(egui::Rect::from_min_max(r.min, Pos2::new((r.right() - 124.0).max(r.left() + 80.0), r.bottom())));
+                                tp.text(Pos2::new(r.left() + 40.0, r.center().y - 7.0), egui::Align2::LEFT_CENTER, format!("{} · {}", b.payee, b.category), egui::FontId::proportional(12.5), p.ink);
+                                tp.text(Pos2::new(r.left() + 40.0, r.center().y + 8.5), egui::Align2::LEFT_CENTER, &b.due_date, egui::FontId::proportional(10.5), p.ink_muted);
+                                ui.painter().with_clip_rect(r.shrink(4.0)).text(Pos2::new(r.right() - 10.0, r.center().y), egui::Align2::RIGHT_CENTER, format_money_cents(b.amount_cents, &currency, masked), egui::FontId::proportional(12.0), col);
+                                if resp.clicked() {
+                                    jump_to = Some((NavTab::Bills, None));
+                                    close_it = true;
+                                }
+                            }
+                        }
+                        for x in &self.pending {
+                            if hits >= 24 {
+                                break;
+                            }
+                            if x.party.to_ascii_lowercase().contains(&q)
+                                || x.category.to_ascii_lowercase().contains(&q)
+                                || x.note.to_ascii_lowercase().contains(&q)
+                            {
+                                hits += 1;
+                                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::click());
+                                if resp.hovered() {
+                                    ui.painter().rect_filled(r, Rounding::same(10.0), p.card_high);
+                                }
+                                let ic_c = Pos2::new(r.left() + 20.0, r.center().y);
+                                let col = Color32::from_rgb(0xF5, 0x9E, 0x0B);
+                                ui.painter().circle_filled(ic_c, 11.0, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 38));
+                                draw_nav_icon(ui.painter(), ic_c, 11.5, NavTab::Pending, col);
+                                let tp = ui.painter().with_clip_rect(egui::Rect::from_min_max(r.min, Pos2::new((r.right() - 124.0).max(r.left() + 80.0), r.bottom())));
+                                tp.text(Pos2::new(r.left() + 40.0, r.center().y - 7.0), egui::Align2::LEFT_CENTER, format!("{} · {}", x.party, x.category), egui::FontId::proportional(12.5), p.ink);
+                                tp.text(Pos2::new(r.left() + 40.0, r.center().y + 8.5), egui::Align2::LEFT_CENTER, &x.expected_date, egui::FontId::proportional(10.5), p.ink_muted);
+                                ui.painter().with_clip_rect(r.shrink(4.0)).text(Pos2::new(r.right() - 10.0, r.center().y), egui::Align2::RIGHT_CENTER, format_money_cents(x.remaining_cents(), &currency, masked), egui::FontId::proportional(12.0), col);
+                                if resp.clicked() {
+                                    jump_to = Some((NavTab::Pending, None));
+                                    close_it = true;
+                                }
+                            }
+                        }
+                        for t in &self.transactions {
+                            if hits >= 24 {
+                                break;
+                            }
+                            if t.party.to_ascii_lowercase().contains(&q)
+                                || t.category.to_ascii_lowercase().contains(&q)
+                                || t.note.to_ascii_lowercase().contains(&q)
+                                || t.channel.to_ascii_lowercase().contains(&q)
+                            {
+                                hits += 1;
+                                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::click());
+                                if resp.hovered() {
+                                    ui.painter().rect_filled(r, Rounding::same(10.0), p.card_high);
+                                }
+                                let ic_c = Pos2::new(r.left() + 20.0, r.center().y);
+                                let col = if t.is_income { p.emerald } else { p.crimson };
+                                ui.painter().circle_filled(ic_c, 11.0, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 38));
+                                draw_nav_icon(ui.painter(), ic_c, 11.5, NavTab::Transactions, col);
+                                let tp = ui.painter().with_clip_rect(egui::Rect::from_min_max(r.min, Pos2::new((r.right() - 124.0).max(r.left() + 80.0), r.bottom())));
+                                tp.text(Pos2::new(r.left() + 40.0, r.center().y - 7.0), egui::Align2::LEFT_CENTER, format!("{} · {}", if t.party.is_empty() { &t.category } else { &t.party }, t.channel), egui::FontId::proportional(12.5), p.ink);
+                                tp.text(Pos2::new(r.left() + 40.0, r.center().y + 8.5), egui::Align2::LEFT_CENTER, &t.date_iso, egui::FontId::proportional(10.5), p.ink_muted);
+                                ui.painter().with_clip_rect(r.shrink(4.0)).text(Pos2::new(r.right() - 10.0, r.center().y), egui::Align2::RIGHT_CENTER, format_money_cents(t.amount_cents, &currency, masked), egui::FontId::proportional(12.0), col);
+                                if resp.clicked() {
+                                    jump_to = Some((NavTab::Transactions, None));
+                                    close_it = true;
+                                }
+                            }
+                        }
+                        if hits == 0 {
+                            ui.add_space(20.0);
+                            ui.vertical_centered(|ui| {
+                                ui.label(
+                                    egui::RichText::new(tr(
+                                        lang,
+                                        "Hakuna matokeo yanayolingana.",
+                                        "No matching records found.",
+                                    ))
+                                    .color(p.ink_muted),
+                                );
+                            });
+                        }
+                    }
+                });
+            });
+
+        if let Some((tab, inv_id)) = jump_to {
+            if let Some(id) = inv_id {
+                self.i_detail_id = Some(id);
+            }
+            self.active_tab = tab;
+        }
+        if close_it {
+            self.search_open = false;
+        }
+    }
+
+    pub(crate) fn draw_notifications_modal(&mut self, ctx: &egui::Context, p: Palette) {
+        let lang = self.lang;
+        let currency = self.currency.clone();
+        let masked = self.hide_amounts;
+        let today = self.today_iso.clone();
+        let mut close_it = false;
+        let mut jump_to: Option<(NavTab, Option<i64>)> = None;
+
+        let screen = ctx.screen_rect();
+        egui::Area::new(egui::Id::new("notif_scrim"))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let (_, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
+                ui.painter().rect_filled(screen, Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, 80));
+                if resp.clicked() {
+                    close_it = true;
+                }
+            });
+
+        egui::Window::new("notif_center_modal")
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::RIGHT_TOP, Vec2::new(-18.0, 62.0))
+            .fixed_size(Vec2::new((screen.width() - 36.0).clamp(300.0, 380.0), 400.0))
+            .order(egui::Order::Foreground)
+            .frame(
+                egui::Frame::none()
+                    .fill(p.card)
+                    .stroke(Stroke::new(1.2_f32, p.border))
+                    .rounding(Rounding::same(18.0))
+                    .inner_margin(Margin::same(16.0)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(tr(lang, "Arifa & Tahadhari", "Notifications"))
+                            .size(15.0)
+                            .strong()
+                            .color(p.ink),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if compact_action_btn(ui, "×", p.ink_muted, p.card_low, p.border_soft).clicked() {
+                            close_it = true;
+                        }
+                    });
+                });
+                ui.add_space(10.0);
+
+                egui::ScrollArea::vertical().max_height(330.0).show(ui, |ui| {
+                    let mut count = 0usize;
+
+                    if self.updater.has_newer_update() {
+                        count += 1;
+                        let tag = self.updater.release.as_ref().map(|r| r.tag.as_str()).unwrap_or("New");
+                        recessed_frame(p).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(egui::RichText::new(format!("VaultLedger {tag}")).size(12.5).strong().color(p.emerald));
+                                    ui.label(egui::RichText::new(tr(lang, "Toleo jipya la Windows lipo tayari.", "New Windows update available.")).size(11.0).color(p.ink_muted));
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if compact_action_btn(ui, "→", Color32::WHITE, p.emerald, p.emerald).clicked() {
+                                        jump_to = Some((NavTab::Updates, None));
+                                        close_it = true;
+                                    }
+                                });
+                            });
+                        });
+                        ui.add_space(6.0);
+                    }
+
+                    for inv in self.invoices.iter().filter(|i| i.is_overdue(&today)).take(6) {
+                        count += 1;
+                        let rem = (inv.total_cents - inv.paid_cents).max(0);
+                        recessed_frame(p).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(egui::RichText::new(format!("{} #{}", tr(lang, "Ankara Imechelewa", "Overdue Invoice"), inv.number)).size(12.0).strong().color(p.crimson));
+                                    ui.label(egui::RichText::new(format!("{} · {}", inv.customer, format_money_cents(rem, &currency, masked))).size(11.0).color(p.ink_muted));
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if compact_action_btn(ui, "→", p.ink, p.card_high, p.border).clicked() {
+                                        jump_to = Some((NavTab::Invoices, Some(inv.id)));
+                                        close_it = true;
+                                    }
+                                });
+                            });
+                        });
+                        ui.add_space(6.0);
+                    }
+
+                    for b in self.bills.iter().filter(|b| b.is_overdue(&today)).take(6) {
+                        count += 1;
+                        recessed_frame(p).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(egui::RichText::new(format!("{}: {}", tr(lang, "Bili Imechelewa", "Overdue Bill"), b.payee)).size(12.0).strong().color(p.amber));
+                                    ui.label(egui::RichText::new(format!("{} · {}", b.due_date, format_money_cents(b.amount_cents, &currency, masked))).size(11.0).color(p.ink_muted));
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if compact_action_btn(ui, "→", p.ink, p.card_high, p.border).clicked() {
+                                        jump_to = Some((NavTab::Bills, None));
+                                        close_it = true;
+                                    }
+                                });
+                            });
+                        });
+                        ui.add_space(6.0);
+                    }
+
+                    for x in self.pending.iter().filter(|x| x.is_overdue(&today)).take(6) {
+                        count += 1;
+                        recessed_frame(p).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(egui::RichText::new(format!("{}: {}", tr(lang, "Dai Limechelewa", "Overdue Pending"), x.party)).size(12.0).strong().color(Color32::from_rgb(0x3B, 0x82, 0xF6)));
+                                    ui.label(egui::RichText::new(format!("{} · {}", x.expected_date, format_money_cents(x.remaining_cents(), &currency, masked))).size(11.0).color(p.ink_muted));
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if compact_action_btn(ui, "→", p.ink, p.card_high, p.border).clicked() {
+                                        jump_to = Some((NavTab::Pending, None));
+                                        close_it = true;
+                                    }
+                                });
+                            });
+                        });
+                        ui.add_space(6.0);
+                    }
+
+                    if count == 0 {
+                        ui.add_space(28.0);
+                        ui.vertical_centered(|ui| {
+                            ui.label(
+                                egui::RichText::new(tr(
+                                    lang,
+                                    "Kila kitu kipo sawa! Hakuna tahadhari za dharura.",
+                                    "All caught up! No overdue bills or invoices.",
+                                ))
+                                .size(12.5)
+                                .color(p.emerald),
+                            );
+                        });
+                    }
+                });
+            });
+
+        if let Some((tab, inv_id)) = jump_to {
+            if let Some(id) = inv_id {
+                self.i_detail_id = Some(id);
+            }
+            self.active_tab = tab;
+        }
+        if close_it {
+            self.notif_open = false;
+        }
+    }
+}
+
+

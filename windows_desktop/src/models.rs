@@ -57,6 +57,7 @@ impl DesktopThemeMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NavTab {
     Dashboard,
+    Pipeline,
     Wallet,
     Transactions,
     Pending,
@@ -69,6 +70,64 @@ pub enum NavTab {
     Trash,
     Updates,
     Settings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsSection {
+    Business,
+    Appearance,
+    Security,
+    Backup,
+    System,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AccentTheme {
+    Cherry,
+    Emerald,
+    Sapphire,
+    Amber,
+    Violet,
+}
+
+impl AccentTheme {
+    pub const ALL: &'static [AccentTheme] = &[
+        AccentTheme::Cherry,
+        AccentTheme::Emerald,
+        AccentTheme::Sapphire,
+        AccentTheme::Amber,
+        AccentTheme::Violet,
+    ];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            AccentTheme::Cherry => "cherry",
+            AccentTheme::Emerald => "emerald",
+            AccentTheme::Sapphire => "sapphire",
+            AccentTheme::Amber => "amber",
+            AccentTheme::Violet => "violet",
+        }
+    }
+
+    pub fn from_code(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "emerald" => AccentTheme::Emerald,
+            "sapphire" | "blue" => AccentTheme::Sapphire,
+            "amber" | "gold" => AccentTheme::Amber,
+            "violet" | "purple" => AccentTheme::Violet,
+            _ => AccentTheme::Cherry,
+        }
+    }
+
+    pub fn label(self, lang: AppLanguage) -> &'static str {
+        match self {
+            AccentTheme::Cherry => tr(lang, "Cherry Nyekundu", "Hero Cherry"),
+            AccentTheme::Emerald => tr(lang, "Zumaridi Kijani", "Emerald Mint"),
+            AccentTheme::Sapphire => tr(lang, "Bluu Safira", "Sapphire Blue"),
+            AccentTheme::Amber => tr(lang, "Dhahabu Amber", "Amber Gold"),
+            AccentTheme::Violet => tr(lang, "Zambarau Violet", "Violet Pulse"),
+        }
+    }
 }
 
 pub const PAYMENT_CHANNELS: &[&str] = &[

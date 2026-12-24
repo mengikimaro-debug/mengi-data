@@ -1,6 +1,6 @@
 use egui::{Color32, Rounding, Stroke, TextStyle, Vec2, Visuals};
 
-use crate::models::{tr, AppLanguage, DesktopThemeMode};
+use crate::models::{tr, AccentTheme, AppLanguage, DesktopThemeMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpendingAlertSeverity {
@@ -127,11 +127,21 @@ pub struct Palette {
 }
 
 impl Palette {
+    #[allow(dead_code)]
     pub fn for_mode(mode: DesktopThemeMode) -> Self {
-        Self::for_mode_and_alert(mode, SpendingAlertSeverity::Normal)
+        Self::for_mode_alert_and_accent(mode, SpendingAlertSeverity::Normal, AccentTheme::Cherry)
     }
 
+    #[allow(dead_code)]
     pub fn for_mode_and_alert(mode: DesktopThemeMode, alert: SpendingAlertSeverity) -> Self {
+        Self::for_mode_alert_and_accent(mode, alert, AccentTheme::Cherry)
+    }
+
+    pub fn for_mode_alert_and_accent(
+        mode: DesktopThemeMode,
+        alert: SpendingAlertSeverity,
+        accent: AccentTheme,
+    ) -> Self {
         let mut base = match mode {
             // Android Theme.kt Dark Mode -> 60% Jet Black + 30% Smoke Grey + 10% Jet Grey (Pure Neutral)
             DesktopThemeMode::Dark => Self {
@@ -228,18 +238,75 @@ impl Palette {
                 base.hero_end = Color32::from_rgb(0xC2, 0x12, 0x36);
             }
         }
+        // Apply customizable accent theme (when no spending alert overrides the hero palette)
+        if alert == SpendingAlertSeverity::Normal {
+            match (mode, accent) {
+                (_, AccentTheme::Cherry) => {}
+                (DesktopThemeMode::Dark, AccentTheme::Emerald) => {
+                    base.cherry = Color32::from_rgb(0x10, 0xB9, 0x81);
+                    base.cherry_soft = Color32::from_rgb(0x0D, 0x2B, 0x22);
+                    base.hero_end = Color32::from_rgb(0x06, 0x7A, 0x57);
+                }
+                (DesktopThemeMode::Light, AccentTheme::Emerald) => {
+                    base.cherry = Color32::from_rgb(0x05, 0x96, 0x69);
+                    base.cherry_soft = Color32::from_rgb(0xE6, 0xF7, 0xF1);
+                    base.hero_end = Color32::from_rgb(0x06, 0x7A, 0x57);
+                }
+                (DesktopThemeMode::Dark, AccentTheme::Sapphire) => {
+                    base.cherry = Color32::from_rgb(0x3B, 0x82, 0xF6);
+                    base.cherry_soft = Color32::from_rgb(0x11, 0x21, 0x3D);
+                    base.hero_end = Color32::from_rgb(0x1D, 0x4E, 0xD8);
+                }
+                (DesktopThemeMode::Light, AccentTheme::Sapphire) => {
+                    base.cherry = Color32::from_rgb(0x25, 0x63, 0xEB);
+                    base.cherry_soft = Color32::from_rgb(0xE8, 0xF0, 0xFE);
+                    base.hero_end = Color32::from_rgb(0x1E, 0x40, 0xAF);
+                }
+                (DesktopThemeMode::Dark, AccentTheme::Amber) => {
+                    base.cherry = Color32::from_rgb(0xF5, 0x9E, 0x0B);
+                    base.cherry_soft = Color32::from_rgb(0x2E, 0x20, 0x09);
+                    base.hero_end = Color32::from_rgb(0xB4, 0x53, 0x09);
+                }
+                (DesktopThemeMode::Light, AccentTheme::Amber) => {
+                    base.cherry = Color32::from_rgb(0xD9, 0x77, 0x06);
+                    base.cherry_soft = Color32::from_rgb(0xFE, 0xF3, 0xC7);
+                    base.hero_end = Color32::from_rgb(0xB4, 0x53, 0x09);
+                }
+                (DesktopThemeMode::Dark, AccentTheme::Violet) => {
+                    base.cherry = Color32::from_rgb(0xA8, 0x55, 0xF7);
+                    base.cherry_soft = Color32::from_rgb(0x24, 0x13, 0x38);
+                    base.hero_end = Color32::from_rgb(0x6D, 0x28, 0xD9);
+                }
+                (DesktopThemeMode::Light, AccentTheme::Violet) => {
+                    base.cherry = Color32::from_rgb(0x7C, 0x3A, 0xED);
+                    base.cherry_soft = Color32::from_rgb(0xF1, 0xEA, 0xFE);
+                    base.hero_end = Color32::from_rgb(0x5B, 0x21, 0xB6);
+                }
+            }
+        }
         base
     }
 }
 
+#[allow(dead_code)]
 pub fn apply_theme(ctx: &egui::Context, p: Palette) {
+    apply_theme_with_density(ctx, p, false);
+}
+
+pub fn apply_theme_with_density(ctx: &egui::Context, p: Palette, compact: bool) {
     ctx.style_mut(|style| {
         // Generous desktop spacing & comfortable Windows 11-grade control targets
-        style.spacing.item_spacing = Vec2::new(10.0, 10.0);
-        style.spacing.button_padding = Vec2::new(14.0, 8.5);
+        if compact {
+            style.spacing.item_spacing = Vec2::new(7.5, 7.5);
+            style.spacing.button_padding = Vec2::new(11.0, 6.5);
+            style.spacing.interact_size = Vec2::new(36.0, 30.0);
+        } else {
+            style.spacing.item_spacing = Vec2::new(10.0, 10.0);
+            style.spacing.button_padding = Vec2::new(14.0, 8.5);
+            style.spacing.interact_size = Vec2::new(40.0, 34.0);
+        }
         style.spacing.menu_margin = egui::Margin::same(8.0);
         style.spacing.window_margin = egui::Margin::same(18.0);
-        style.spacing.interact_size = Vec2::new(40.0, 34.0);
         style.spacing.text_edit_width = 190.0;
         style.spacing.combo_height = 240.0;
         style.spacing.scroll.bar_width = 8.0;

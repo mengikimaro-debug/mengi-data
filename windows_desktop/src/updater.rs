@@ -976,7 +976,28 @@ mod win_native {
 pub fn open_path_or_url_natively(target: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        win_native::shell_open(target, None, "open")
+        match win_native::shell_open(target, None, "open") {
+            Ok(()) => Ok(()),
+            Err(first_err) => {
+                // Fallback for clean Windows machines lacking a default PDF/HTML handler
+                let trimmed = target.trim();
+                let is_local = !trimmed.starts_with("http://") && !trimmed.starts_with("https://");
+                if is_local {
+                    let quoted = format!("\"{trimmed}\"");
+                    if win_native::shell_open("msedge.exe", Some(&quoted), "open").is_ok() {
+                        return Ok(());
+                    }
+                    if std::process::Command::new("explorer.exe")
+                        .arg(format!("/select,{trimmed}"))
+                        .spawn()
+                        .is_ok()
+                    {
+                        return Ok(());
+                    }
+                }
+                Err(first_err)
+            }
+        }
     }
     #[cfg(not(target_os = "windows"))]
     {

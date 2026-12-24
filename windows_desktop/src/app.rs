@@ -10,16 +10,16 @@ use vaultledger_core::{
 
 use crate::health::evaluate_business_health;
 use crate::models::{
-    format_compact_cents, format_money_cents, parse_major_to_cents, tr, AppLanguage, BillRecord,
-    BusinessProfile, CategoryRecord, DeletedRecord, DesktopThemeMode, InvoiceFilterMode,
-    InvoiceLineDraft, InvoiceRecord, NavTab, NetworkFeeRecord, PendingRecord, SavingsGoal,
-    SavingsLogRecord, TxnRecord, PAYMENT_CHANNELS,
+    format_compact_cents, format_money_cents, parse_major_to_cents, tr, AccentTheme, AppLanguage,
+    BillRecord, BusinessProfile, CategoryRecord, DeletedRecord, DesktopThemeMode,
+    InvoiceFilterMode, InvoiceLineDraft, InvoiceRecord, NavTab, NetworkFeeRecord, PendingRecord,
+    SavingsGoal, SavingsLogRecord, SettingsSection, TxnRecord, PAYMENT_CHANNELS,
 };
 use crate::motion::{
     animated_fraction, draw_animated_bar, draw_hero_backdrop, draw_pulse_dot, lerp_color,
     stagger_progress, MotionState,
 };
-use crate::pdf_statement::build_financial_statement_pdf;
+use crate::pdf_statement::{build_financial_statement_pdf, build_invoice_pdf};
 use crate::storage::VaultStorage;
 use crate::theme::{card_frame, recessed_frame, Palette};
 use crate::ui_health::draw_business_health_card;
@@ -27,8 +27,8 @@ use crate::ui_kit::{
     build_hero_gradient_shape, card_header, channel_accent, compact_action_btn,
     draw_cashflow_bar_chart, draw_flow_icon, draw_payment_brand_badge, filter_chip, install_fonts,
     kpi_tile_animated, labeled_input, labeled_slot, page_header, primary_button,
-    quick_action_tile, responsive_cols, responsive_grid, secondary_button, seg_pill,
-    seg_tray_frame, FlowIconKind,
+    quick_action_tile, responsive_cols, responsive_grid, sanitize_filename_stem, secondary_button,
+    seg_pill, seg_tray_frame, FlowIconKind,
 };
 use crate::updater::{open_path_or_url_natively, UpdaterState};
 use crate::views::{channel_picker, pill};
@@ -214,11 +214,23 @@ pub struct VaultLedgerApp {
     pub(crate) nf_note: String,
     pub(crate) nf_date: String,
 
-    // GitHub Releases Windows Auto-Updater
+    // GitHub Releases Windows Auto-Updater & Preferences
     pub(crate) updater: UpdaterState,
     pub(crate) auto_update_check: bool,
     pub(crate) update_banner_dismissed: Option<String>,
+    pub(crate) accent_theme: AccentTheme,
+    pub(crate) compact_ui: bool,
+    pub(crate) start_masked: bool,
+    pub(crate) default_vat_pct: String,
+    pub(crate) default_invoice_terms: String,
+    pub(crate) settings_section: SettingsSection,
     pub(crate) motion: MotionState,
+
+    // V45 Command Search, Notification Center & Kanban Pipeline state
+    pub(crate) search_open: bool,
+    pub(crate) search_query: String,
+    pub(crate) notif_open: bool,
+    pub(crate) pipeline_scope: u8,
 }
 
 impl VaultLedgerApp {
@@ -249,6 +261,25 @@ impl VaultLedgerApp {
             .get_pref("auto_update_check")
             .map(|v| v != "0")
             .unwrap_or(true);
+        let accent_theme = store
+            .get_pref("accent_theme")
+            .map(|v| AccentTheme::from_code(&v))
+            .unwrap_or(AccentTheme::Cherry);
+        let compact_ui = store
+            .get_pref("compact_ui")
+            .map(|v| v == "1")
+            .unwrap_or(false);
+        let start_masked = store
+            .get_pref("start_masked")
+            .map(|v| v == "1")
+            .unwrap_or(false);
+        let default_vat_pct = store
+            .get_pref("default_vat_pct")
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "18".to_string());
+        let default_invoice_terms = store
+            .get_pref("default_invoice_terms")
+            .unwrap_or_default();
 
         let mut app = Self {
             store,
@@ -256,7 +287,7 @@ impl VaultLedgerApp {
             theme_mode,
             currency,
             profile,
-            hide_amounts: false,
+            hide_amounts: start_masked,
             active_tab: NavTab::Dashboard,
             period: PeriodFilter::Month,
             past_months,
@@ -360,12 +391,12 @@ impl VaultLedgerApp {
             i_subtotal: String::new(),
             i_labour: String::new(),
             i_discount: String::new(),
-            i_vat: "18".into(),
+            i_vat: default_vat_pct.clone(),
             i_paid: String::new(),
             i_channel: "Benki".into(),
             i_issue: today_iso.clone(),
             i_due: today_iso.clone(),
-            i_notes: String::new(),
+            i_notes: default_invoice_terms.clone(),
             i_pay_target_id: None,
             i_pay_amount: String::new(),
             i_pay_channel: "M-Pesa".into(),
@@ -388,7 +419,18 @@ impl VaultLedgerApp {
             updater: UpdaterState::default(),
             auto_update_check,
             update_banner_dismissed: None,
+            accent_theme,
+            compact_ui,
+            start_masked,
+            default_vat_pct,
+            default_invoice_terms,
+            settings_section: SettingsSection::Business,
             motion: MotionState::new(NavTab::Dashboard, PeriodFilter::Month),
+
+            search_open: false,
+            search_query: String::new(),
+            notif_open: false,
+            pipeline_scope: 0,
         };
         app.reload();
         app
@@ -574,12 +616,23 @@ impl VaultLedgerApp {
 
     pub(crate) fn export_statement_pdf(&mut self, snap: &FullWalletSnapshot) {
         let lang = self.lang;
-        let default_name = format!("VaultLedger_Statement_{}.pdf", self.today_iso);
-        if let Some(path) = rfd::FileDialog::new()
+        let default_name = format!(
+            "VaultLedger_Statement_{}.pdf",
+            sanitize_filename_stem(&self.today_iso)
+        );
+        if let Some(mut path) = rfd::FileDialog::new()
             .add_filter("PDF Document", &["pdf"])
             .set_file_name(&default_name)
             .save_file()
         {
+            if path.extension().and_then(|e| e.to_str()).map(|e| !e.eq_ignore_ascii_case("pdf")).unwrap_or(true) {
+                path.set_extension("pdf");
+            }
+            if let Some(parent) = path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    let _ = fs::create_dir_all(parent);
+                }
+            }
             let pdf_bytes = build_financial_statement_pdf(
                 &self.profile,
                 &self.currency,
@@ -596,13 +649,105 @@ impl VaultLedgerApp {
                 &self.savings_goals,
                 &self.savings_logs,
             );
-            match fs::write(&path, pdf_bytes) {
+            match fs::write(&path, &pdf_bytes) {
+                Ok(_) => {
+                    let path_str = path.to_string_lossy().into_owned();
+                    match open_path_or_url_natively(&path_str) {
+                        Ok(()) => self.set_ok(format!(
+                            "{}: {}",
+                            tr(lang, "Taarifa ya PDF imehifadhiwa na kufunguliwa", "PDF Statement saved & opened"),
+                            path.display()
+                        )),
+                        Err(open_err) => self.set_ok(format!(
+                            "{}: {} ({})",
+                            tr(lang, "Taarifa ya PDF imehifadhiwa", "PDF Statement saved"),
+                            path.display(),
+                            open_err
+                        )),
+                    }
+                }
+                Err(e) => self.set_err(format!(
+                    "{}: {}",
+                    tr(lang, "Imeshindwa kuhifadhi PDF", "Failed to save PDF"),
+                    e
+                )),
+            }
+        }
+    }
+
+    pub(crate) fn export_invoice_pdf(&mut self, inv: &InvoiceRecord) {
+        let lang = self.lang;
+        let safe_num = sanitize_filename_stem(&inv.number);
+        let default_name = format!("Invoice_{safe_num}.pdf");
+        if let Some(mut path) = rfd::FileDialog::new()
+            .add_filter("PDF Document", &["pdf"])
+            .set_file_name(&default_name)
+            .save_file()
+        {
+            if path.extension().and_then(|e| e.to_str()).map(|e| !e.eq_ignore_ascii_case("pdf")).unwrap_or(true) {
+                path.set_extension("pdf");
+            }
+            if let Some(parent) = path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    let _ = fs::create_dir_all(parent);
+                }
+            }
+            let pdf_bytes = build_invoice_pdf(inv, &self.profile, &self.currency, lang);
+            if !pdf_bytes.starts_with(b"%PDF-") {
+                self.set_err(tr(lang, "Hitilafu ya ndani kutengeneza PDF ya ankara.", "Internal error generating invoice PDF."));
+                return;
+            }
+            match fs::write(&path, &pdf_bytes) {
+                Ok(_) => {
+                    let path_str = path.to_string_lossy().into_owned();
+                    match open_path_or_url_natively(&path_str) {
+                        Ok(()) => self.set_ok(format!(
+                            "{}: {}",
+                            tr(lang, "PDF ya Ankara imehifadhiwa na kufunguliwa", "Invoice PDF saved & opened"),
+                            path.display()
+                        )),
+                        Err(open_err) => self.set_ok(format!(
+                            "{}: {} ({})",
+                            tr(lang, "PDF ya Ankara imehifadhiwa", "Invoice PDF saved"),
+                            path.display(),
+                            open_err
+                        )),
+                    }
+                }
+                Err(e) => self.set_err(format!(
+                    "{}: {}",
+                    tr(lang, "Imeshindwa kuhifadhi PDF ya ankara", "Failed to save invoice PDF"),
+                    e
+                )),
+            }
+        }
+    }
+
+    pub(crate) fn export_invoice_html(&mut self, inv: &InvoiceRecord) {
+        let lang = self.lang;
+        let safe_num = sanitize_filename_stem(&inv.number);
+        let default_name = format!("Invoice_{safe_num}.html");
+        if let Some(mut path) = rfd::FileDialog::new()
+            .add_filter("HTML Document", &["html"])
+            .set_file_name(&default_name)
+            .save_file()
+        {
+            if path.extension().and_then(|e| e.to_str()).map(|e| !e.eq_ignore_ascii_case("html") && !e.eq_ignore_ascii_case("htm")).unwrap_or(true) {
+                path.set_extension("html");
+            }
+            if let Some(parent) = path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    let _ = fs::create_dir_all(parent);
+                }
+            }
+            let html = VaultStorage::export_invoice_html(inv, &self.profile, &self.currency);
+            match fs::write(&path, html) {
                 Ok(_) => {
                     let path_str = path.to_string_lossy().into_owned();
                     let _ = open_path_or_url_natively(&path_str);
                     self.set_ok(format!(
                         "{}: {}",
-                        tr(lang, "Taarifa ya PDF imehifadhiwa", "PDF Statement saved"),
+                        tr(lang, "HTML ya Ankara imehifadhiwa", "Invoice HTML saved"),
                         path.display()
                     ));
                 }
@@ -663,6 +808,15 @@ impl VaultLedgerApp {
                 .clicked()
                 {
                     self.export_statement_pdf(snap);
+                }
+                if secondary_button(
+                    ui,
+                    tr(lang, "Pipeline Board →", "Pipeline Board →"),
+                    p,
+                )
+                .clicked()
+                {
+                    self.active_tab = NavTab::Pipeline;
                 }
             });
         });
@@ -1072,6 +1226,163 @@ impl VaultLedgerApp {
                 })
                 .collect();
             draw_cashflow_bar_chart(ui, &buckets, &currency, masked, lang, enter_p, p);
+        }
+
+        ui.add_space(16.0);
+
+        // V45 Color-Coded Pipeline Stage Strip (clickable jump to full Kanban Pipeline Board)
+        {
+            let mut open_pending_cnt = 0usize;
+            let mut open_pending_sum: i64 = 0;
+            for x in &self.pending {
+                if x.is_income && !x.is_fully_paid() {
+                    open_pending_cnt += 1;
+                    open_pending_sum += x.remaining_cents();
+                }
+            }
+            let mut unpaid_bills_cnt = 0usize;
+            let mut unpaid_bills_sum: i64 = 0;
+            for b in &self.bills {
+                if !b.paid {
+                    unpaid_bills_cnt += 1;
+                    unpaid_bills_sum += b.amount_cents;
+                }
+            }
+            let mut open_inv_cnt = 0usize;
+            let mut open_inv_sum: i64 = 0;
+            let mut paid_inv_cnt = 0usize;
+            let mut paid_inv_sum: i64 = 0;
+            for inv in &self.invoices {
+                if inv.is_paid() {
+                    paid_inv_cnt += 1;
+                    paid_inv_sum += inv.total_cents;
+                } else {
+                    open_inv_cnt += 1;
+                    open_inv_sum += (inv.total_cents - inv.paid_cents).max(0);
+                }
+            }
+            let stages = [
+                (
+                    tr(lang, "Madai Wazi", "Pending Claims"),
+                    open_pending_cnt,
+                    open_pending_sum,
+                    Color32::from_rgb(0x3B, 0x82, 0xF6),
+                    NavTab::Pipeline,
+                ),
+                (
+                    tr(lang, "Bili Wazi", "Unpaid Bills"),
+                    unpaid_bills_cnt,
+                    unpaid_bills_sum,
+                    Color32::from_rgb(0xF5, 0x9E, 0x0B),
+                    NavTab::Bills,
+                ),
+                (
+                    tr(lang, "Ankara Wazi", "Open Invoices"),
+                    open_inv_cnt,
+                    open_inv_sum,
+                    Color32::from_rgb(0xA8, 0x55, 0xF7),
+                    NavTab::Invoices,
+                ),
+                (
+                    tr(lang, "Zilizolipwa", "Collected"),
+                    paid_inv_cnt,
+                    paid_inv_sum,
+                    Color32::from_rgb(0x10, 0xB9, 0x81),
+                    NavTab::Pipeline,
+                ),
+            ];
+            let p_total = (open_pending_sum + unpaid_bills_sum + open_inv_sum + paid_inv_sum).max(1);
+            let s_cols = responsive_cols(ui, 230.0, 4);
+            card_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    card_header(
+                        ui,
+                        tr(lang, "Mtiririko wa Biashara (Pipeline)", "Live Financial Pipeline"),
+                        tr(lang, "Bofya hatua yoyote kuona kadi zote kwenye Kanban", "Click any stage to open the full Kanban board"),
+                        p,
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if secondary_button(ui, tr(lang, "Fungua Kanban →", "Open Kanban →"), p).clicked() {
+                            self.active_tab = NavTab::Pipeline;
+                        }
+                    });
+                });
+                ui.add_space(10.0);
+                for (ri, chunk) in stages.chunks(s_cols).enumerate() {
+                    if ri > 0 {
+                        ui.add_space(8.0);
+                    }
+                    ui.columns(s_cols, |cols| {
+                        for (ci, &(title, cnt, sum_c, accent, target)) in chunk.iter().enumerate() {
+                            let ui_c = &mut cols[ci];
+                            let w = ui_c.available_width();
+                            let (rect, resp) = ui_c.allocate_exact_size(Vec2::new(w, 82.0), Sense::click());
+                            let bg = if resp.hovered() { p.card_high } else { p.card_low };
+                            let bd = if resp.hovered() {
+                                accent
+                            } else {
+                                Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 80)
+                            };
+                            ui_c.painter().rect(rect, Rounding::same(14.0), bg, Stroke::new(1.0_f32, bd));
+                            // Top subtle stage color stripe
+                            ui_c.painter().rect_filled(
+                                egui::Rect::from_min_max(
+                                    Pos2::new(rect.left() + 12.0, rect.top() + 10.0),
+                                    Pos2::new(rect.left() + 19.0, rect.top() + 17.0),
+                                ),
+                                Rounding::same(3.5),
+                                accent,
+                            );
+                            let title_clip = egui::Rect::from_min_max(
+                                Pos2::new(rect.left() + 24.0, rect.top() + 2.0),
+                                Pos2::new((rect.right() - 38.0).max(rect.left() + 40.0), rect.top() + 28.0),
+                            );
+                            ui_c.painter().with_clip_rect(title_clip).text(
+                                Pos2::new(rect.left() + 25.0, rect.top() + 13.5),
+                                egui::Align2::LEFT_CENTER,
+                                title,
+                                egui::FontId::proportional(11.5),
+                                p.ink_muted,
+                            );
+                            ui_c.painter().text(
+                                Pos2::new(rect.right() - 12.0, rect.top() + 13.5),
+                                egui::Align2::RIGHT_CENTER,
+                                format!("{cnt}"),
+                                egui::FontId::proportional(11.0),
+                                accent,
+                            );
+                            let amt_clip = egui::Rect::from_min_max(
+                                Pos2::new(rect.left() + 10.0, rect.top() + 26.0),
+                                Pos2::new((rect.right() - 12.0).max(rect.left() + 40.0), rect.top() + 58.0),
+                            );
+                            ui_c.painter().with_clip_rect(amt_clip).text(
+                                Pos2::new(rect.left() + 12.0, rect.top() + 42.0),
+                                egui::Align2::LEFT_CENTER,
+                                format_money_cents(sum_c, &currency, masked),
+                                egui::FontId::proportional(16.0),
+                                p.ink,
+                            );
+                            let bar_r = egui::Rect::from_min_max(
+                                Pos2::new(rect.left() + 12.0, rect.bottom() - 16.0),
+                                Pos2::new(rect.right() - 12.0, rect.bottom() - 10.0),
+                            );
+                            let frac = ((sum_c as f32) / (p_total as f32)).clamp(0.0, 1.0);
+                            ui_c.painter().rect_filled(bar_r, Rounding::same(3.0), p.card_high);
+                            if frac > 0.01 {
+                                let fill_r = egui::Rect::from_min_max(
+                                    bar_r.min,
+                                    Pos2::new(bar_r.left() + bar_r.width() * frac * enter_p.max(0.2), bar_r.bottom()),
+                                );
+                                ui_c.painter().rect_filled(fill_r, Rounding::same(3.0), accent);
+                            }
+                            if resp.clicked() {
+                                self.active_tab = target;
+                            }
+                        }
+                    });
+                }
+            });
         }
 
         ui.add_space(16.0);
