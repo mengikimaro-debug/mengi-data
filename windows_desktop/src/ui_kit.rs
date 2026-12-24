@@ -1729,6 +1729,7 @@ pub fn icon_circle_btn(
 }
 
 /// Vibrant V45 floating glass dock circle with rich color tile, glossy sheen & active halo.
+#[allow(dead_code)]
 pub fn dock_tab_circle(
     ui: &mut egui::Ui,
     active: bool,

@@ -18,7 +18,7 @@ use crate::storage::VaultStorage;
 use crate::theme::{apply_theme_with_density, apply_window_scale, card_frame, recessed_frame, Palette};
 use crate::ui_kit::{
     accent_swatch_color, build_hero_gradient_shape, card_header, compact_action_btn,
-    danger_button, dock_tab_circle, draw_ambient_glass_backdrop, draw_app_brand_icon,
+    danger_button, draw_ambient_glass_backdrop, draw_app_brand_icon,
     draw_app_brand_icon_in_rect, draw_nav_icon, draw_payment_brand_badge, draw_settings_icon,
     draw_sub_hero_card, filter_chip, font_bold, font_mono_bold, font_semi, icon_circle_btn,
     labeled_input, labeled_password, labeled_slot, page_header, primary_button, secondary_button,
@@ -4766,155 +4766,12 @@ impl eframe::App for VaultLedgerApp {
                                 .rounding(Rounding::same(16.0))
                                 .min_size(Vec2::new(0.0, 32.0)),
                             )
-                            .on_hover_text(tr(lang, "Sajili Muamala Mpya", "Record New Ledger Entry"))
+                            .on_hover_text(tr(lang, "Sajili Muamala Mpya (Pop-up)", "Record New Ledger Entry (Pop-up)"))
                             .clicked()
                         {
-                            self.active_tab = NavTab::Transactions;
+                            self.open_popup = Some(PopupModal::NewTxn);
                         }
                     });
-                });
-            });
-
-        // Floating Centered Bottom Launcher Dock Capsule (must come before CentralPanel)
-        egui::TopBottomPanel::bottom("bottom_dock")
-            .frame(
-                egui::Frame::none()
-                    .fill(p.canvas)
-                    .inner_margin(Margin::symmetric(12.0, 8.0)),
-            )
-            .show(ctx, |ui| {
-                let avail_w = ui.available_width();
-                let show_live_pill = avail_w >= 820.0;
-                let dock_w_id = ui.id().with("bottom_dock_capsule_w").with(show_live_pill);
-                let fallback_w = if show_live_pill { 690.0 } else { 440.0 };
-                let last_w = ctx.data(|d| d.get_temp::<f32>(dock_w_id)).unwrap_or(fallback_w);
-                let left_pad = ((avail_w - last_w) * 0.5).max(0.0);
-
-                ui.horizontal(|ui| {
-                    ui.add_space(left_pad);
-                    let cap_resp = egui::Frame::none()
-                        .fill(if p.is_dark {
-                            Color32::from_rgba_unmultiplied(0x1B, 0x1D, 0x26, 238)
-                        } else {
-                            Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 240)
-                        })
-                        .stroke(Stroke::new(
-                            1.0_f32,
-                            if p.is_dark {
-                                Color32::from_rgba_unmultiplied(255, 255, 255, 34)
-                            } else {
-                                p.border
-                            },
-                        ))
-                        .rounding(Rounding::same(28.0))
-                        .inner_margin(Margin::symmetric(14.0, 5.0))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = if avail_w < 920.0 { 4.0 } else { 6.0 };
-                                // Signature Admin Dashboard V45 vibrant multi-color dock tiles
-                                let dock_items = [
-                                    (NavTab::Dashboard, Color32::from_rgb(0x25, 0x63, 0xEB), tr(lang, "Mwanzo", "Dashboard")),
-                                    (NavTab::Pipeline, Color32::from_rgb(0x0E, 0xA5, 0xE9), tr(lang, "Pipeline", "Pipeline Board")),
-                                    (NavTab::Wallet, Color32::from_rgb(0x63, 0x66, 0xF1), tr(lang, "Wallet & Transfer", "Wallet & Transfer")),
-                                    (NavTab::Transactions, p.cherry, tr(lang, "Ledger (Miamala)", "Ledger")),
-                                    (NavTab::Pending, Color32::from_rgb(0xF5, 0x9E, 0x0B), tr(lang, "Zinazosubiri", "Pending")),
-                                    (NavTab::Bills, Color32::from_rgb(0xF9, 0x73, 0x16), tr(lang, "Bili", "Bills")),
-                                    (NavTab::Invoices, Color32::from_rgb(0xEC, 0x48, 0x99), tr(lang, "Ankara", "Invoices")),
-                                    (NavTab::Analytics, Color32::from_rgb(0x10, 0xB9, 0x81), tr(lang, "Takwimu", "Analytics")),
-                                    (NavTab::Savings, Color32::from_rgb(0x8B, 0x5C, 0xF6), tr(lang, "Akiba", "Savings")),
-                                ];
-                                for (tab, accent_col, tip) in dock_items {
-                                    if dock_tab_circle(ui, self.active_tab == tab, tab, accent_col, tip, p).clicked() {
-                                        self.active_tab = tab;
-                                    }
-                                }
-
-                                if show_live_pill {
-                                    let (div_r, _) = ui.allocate_exact_size(Vec2::new(6.0, 22.0), Sense::hover());
-                                    ui.painter().line_segment(
-                                        [
-                                            Pos2::new(div_r.center().x, div_r.top() + 2.0),
-                                            Pos2::new(div_r.center().x, div_r.bottom() - 2.0),
-                                        ],
-                                        Stroke::new(1.0_f32, p.border),
-                                    );
-                                    let live_resp = egui::Frame::none()
-                                        .fill(p.card_low)
-                                        .stroke(Stroke::new(1.0_f32, p.border_soft))
-                                        .rounding(Rounding::same(16.0))
-                                        .inner_margin(Margin::symmetric(12.0, 5.0))
-                                        .show(ui, |ui| {
-                                            ui.horizontal(|ui| {
-                                                let (dot_r, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
-                                                let bal_ok = snap.wallet_balance.cents() >= 0;
-                                                draw_pulse_dot(
-                                                    ui.painter(),
-                                                    dot_r.center(),
-                                                    3.1,
-                                                    now_t,
-                                                    if bal_ok { p.emerald } else { p.crimson },
-                                                );
-                                                ui.vertical(|ui| {
-                                                    ui.set_max_width(126.0);
-                                                    ui.spacing_mut().item_spacing.y = 0.0;
-                                                    ui.label(
-                                                        egui::RichText::new(format_money_cents(
-                                                            self.motion.animated_balance_cents(),
-                                                            &self.currency,
-                                                            self.hide_amounts,
-                                                        ))
-                                                        .size(11.5)
-                                                        .strong()
-                                                        .color(p.ink),
-                                                    );
-                                                    let sub = if !self.profile.business_name.trim().is_empty() {
-                                                        self.profile.business_name.trim()
-                                                    } else {
-                                                        "VaultLedger Live"
-                                                    };
-                                                    ui.add(
-                                                        egui::Label::new(
-                                                            egui::RichText::new(sub)
-                                                                .size(9.5)
-                                                                .color(p.ink_muted),
-                                                        )
-                                                        .truncate(),
-                                                    );
-                                                });
-                                            });
-                                        })
-                                        .response
-                                        .interact(Sense::click())
-                                        .on_hover_text(tr(lang, "Fungua Wallet", "Open Wallet"));
-                                    if live_resp.clicked() {
-                                        self.active_tab = NavTab::Wallet;
-                                    }
-                                }
-
-                                let (div2_r, _) = ui.allocate_exact_size(Vec2::new(6.0, 22.0), Sense::hover());
-                                ui.painter().line_segment(
-                                    [
-                                        Pos2::new(div2_r.center().x, div2_r.top() + 2.0),
-                                        Pos2::new(div2_r.center().x, div2_r.bottom() - 2.0),
-                                    ],
-                                    Stroke::new(1.0_f32, p.border),
-                                );
-
-                                if dock_tab_circle(
-                                    ui,
-                                    self.active_tab == NavTab::Settings,
-                                    NavTab::Settings,
-                                    Color32::from_rgb(0x47, 0x55, 0x69),
-                                    tr(lang, "Mipangilio", "Settings"),
-                                    p,
-                                )
-                                .clicked()
-                                {
-                                    self.active_tab = NavTab::Settings;
-                                }
-                            });
-                        });
-                    ctx.data_mut(|d| d.insert_temp(dock_w_id, cap_resp.response.rect.width()));
                 });
             });
 

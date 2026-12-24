@@ -298,7 +298,7 @@ pub fn apply_theme(ctx: &egui::Context, p: Palette) {
 /// Uses `screen_rect * zoom_factor` so updating `zoom_factor` never creates a feedback loop.
 pub fn compute_window_scale(ctx: &egui::Context, mode: crate::models::UiScaleMode) -> f32 {
     if let Some(fixed) = mode.fixed_factor() {
-        return fixed.clamp(0.80, 1.50);
+        return fixed.clamp(0.75, 1.30);
     }
 
     let current_zoom = ctx.zoom_factor().max(0.5);
@@ -308,42 +308,34 @@ pub fn compute_window_scale(ctx: &egui::Context, mode: crate::models::UiScaleMod
             Vec2::new(sr.width() * current_zoom, sr.height() * current_zoom)
         })
     });
-    let base_w = inner_size.x.max(480.0);
-    let base_h = inner_size.y.max(400.0);
+    let base_w = inner_size.x.max(400.0);
+    let base_h = inner_size.y.max(300.0);
 
-    // Responsive curve calibrated to Windows display logical sizes (already adjusted by Windows DPI 100%-200%):
-    //   540px  -> 0.86x (compact split/snap window)
-    //   960px  -> 0.94x (half-screen / small laptop)
-    //  1280px  -> 1.00x (native Windows desktop reference)
-    //  1600px  -> 1.08x (wide 1080p/1440p monitor)
-    //  1920px+ -> 1.15x (full-HD / 4K maximized)
-    let w_scale = if base_w <= 1280.0 {
-        let t = ((base_w - 540.0) / (1280.0 - 540.0)).clamp(0.0, 1.0);
-        0.86 + t * 0.14
-    } else {
-        let t = ((base_w - 1280.0) / (2100.0 - 1280.0)).clamp(0.0, 1.0);
-        1.00 + t * 0.18
-    };
-    let h_scale = if base_h < 680.0 {
-        let t = ((base_h - 460.0) / (680.0 - 460.0)).clamp(0.0, 1.0);
+    // Responsive scaling adhering directly to the native Windows system scale:
+    // Standard baseline is 1.00 (matching native Windows display scale).
+    // If window is compact (< 1050px or < 620px), scale gently down to 0.88 so cards fit.
+    let w_scale = if base_w < 1050.0 {
+        let t = ((base_w - 480.0) / (1050.0 - 480.0)).clamp(0.0, 1.0);
         0.88 + t * 0.12
     } else {
-        1.18
+        1.00
+    };
+    let h_scale = if base_h < 620.0 {
+        let t = ((base_h - 380.0) / (620.0 - 380.0)).clamp(0.0, 1.0);
+        0.88 + t * 0.12
+    } else {
+        1.00
     };
 
-    // Optional Windows accessibility text-scale hint (HKCU\Software\Microsoft\Accessibility\TextScaleFactor)
-    // stays 1.0 on default Windows systems and tracks user Settings -> Accessibility -> Text size.
     let os_text_scale = windows_text_scale_factor();
-    (w_scale.min(h_scale) * os_text_scale).clamp(0.82, 1.45)
+    (w_scale.min(h_scale) * os_text_scale).clamp(0.80, 1.15)
 }
 
 #[cfg(target_os = "windows")]
 fn windows_text_scale_factor() -> f32 {
-    // Query Windows DPI / accessibility cleanly using a cached registry/env read at startup
     use std::sync::OnceLock;
     static FACTOR: OnceLock<f32> = OnceLock::new();
     *FACTOR.get_or_init(|| {
-        // Fallback 1.0 unless Windows Accessibility text scale is explicitly raised
         #[link(name = "advapi32")]
         extern "system" {
             fn RegGetValueW(
@@ -375,9 +367,8 @@ fn windows_text_scale_factor() -> f32 {
             )
         };
         if status == 0 && (100..=225).contains(&pct) {
-            // Apply gently so desktop layout remains crisp and never overflows at high OS text sizes
             let raw = (pct as f32) / 100.0;
-            (1.0 + (raw - 1.0) * 0.55).clamp(1.0, 1.35)
+            (1.0 + (raw - 1.0) * 0.45).clamp(1.0, 1.25)
         } else {
             1.0
         }
@@ -399,42 +390,42 @@ pub fn apply_window_scale(ctx: &egui::Context, mode: crate::models::UiScaleMode)
 
 pub fn apply_theme_with_density(ctx: &egui::Context, p: Palette, compact: bool) {
     ctx.style_mut(|style| {
-        // Generous desktop spacing & comfortable Windows 11-grade control targets
+        // Clean Windows 11-grade density & control sizing
         if compact {
-            style.spacing.item_spacing = Vec2::new(7.5, 7.5);
-            style.spacing.button_padding = Vec2::new(11.0, 6.5);
-            style.spacing.interact_size = Vec2::new(36.0, 30.0);
+            style.spacing.item_spacing = Vec2::new(6.0, 6.0);
+            style.spacing.button_padding = Vec2::new(10.0, 5.0);
+            style.spacing.interact_size = Vec2::new(32.0, 26.0);
         } else {
-            style.spacing.item_spacing = Vec2::new(10.0, 10.0);
-            style.spacing.button_padding = Vec2::new(14.0, 8.5);
-            style.spacing.interact_size = Vec2::new(40.0, 34.0);
+            style.spacing.item_spacing = Vec2::new(8.0, 8.0);
+            style.spacing.button_padding = Vec2::new(12.0, 6.5);
+            style.spacing.interact_size = Vec2::new(34.0, 28.0);
         }
-        style.spacing.menu_margin = egui::Margin::same(8.0);
-        style.spacing.window_margin = egui::Margin::same(18.0);
-        style.spacing.text_edit_width = 190.0;
-        style.spacing.combo_height = 240.0;
-        style.spacing.scroll.bar_width = 8.0;
+        style.spacing.menu_margin = egui::Margin::same(6.0);
+        style.spacing.window_margin = egui::Margin::same(14.0);
+        style.spacing.text_edit_width = 180.0;
+        style.spacing.combo_height = 220.0;
+        style.spacing.scroll.bar_width = 7.0;
         style.spacing.scroll.floating = true;
 
         style.text_styles.insert(
             TextStyle::Small,
-            egui::FontId::new(12.0, egui::FontFamily::Proportional),
+            egui::FontId::new(11.0, egui::FontFamily::Proportional),
         );
         style.text_styles.insert(
             TextStyle::Body,
-            egui::FontId::new(13.5, egui::FontFamily::Proportional),
+            egui::FontId::new(12.5, egui::FontFamily::Proportional),
         );
         style.text_styles.insert(
             TextStyle::Button,
-            egui::FontId::new(12.5, egui::FontFamily::Name(crate::ui_kit::FONT_SEMIBOLD.into())),
+            egui::FontId::new(12.0, egui::FontFamily::Name(crate::ui_kit::FONT_SEMIBOLD.into())),
         );
         style.text_styles.insert(
             TextStyle::Heading,
-            egui::FontId::new(20.5, egui::FontFamily::Name(crate::ui_kit::FONT_BOLD.into())),
+            egui::FontId::new(18.0, egui::FontFamily::Name(crate::ui_kit::FONT_BOLD.into())),
         );
         style.text_styles.insert(
             TextStyle::Monospace,
-            egui::FontId::new(13.0, egui::FontFamily::Monospace),
+            egui::FontId::new(12.0, egui::FontFamily::Monospace),
         );
 
         let mut visuals = if p.is_dark {
