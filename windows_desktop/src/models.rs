@@ -67,6 +67,7 @@ pub enum NavTab {
     Savings,
     NetworkFees,
     Trash,
+    Updates,
     Settings,
 }
 
@@ -221,6 +222,46 @@ impl BillRecord {
     }
 }
 
+fn default_qty_one() -> f64 {
+    1.0
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InvoiceItemRecord {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default)]
+    pub invoice_id: i64,
+    pub description: String,
+    #[serde(default = "default_qty_one")]
+    pub quantity: f64,
+    pub unit_price_cents: i64,
+    #[serde(default)]
+    pub is_labour: bool,
+}
+
+impl InvoiceItemRecord {
+    pub fn line_total_cents(&self) -> i64 {
+        (self.quantity.max(0.0) * (self.unit_price_cents.max(0) as f64)).round() as i64
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvoiceFilterMode {
+    All,
+    Due,
+    Overdue,
+    Paid,
+}
+
+#[derive(Debug, Clone)]
+pub struct InvoiceLineDraft {
+    pub description: String,
+    pub quantity: String,
+    pub unit_price: String,
+    pub is_labour: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InvoiceRecord {
     pub id: i64,
@@ -237,6 +278,8 @@ pub struct InvoiceRecord {
     pub due_date: String,
     #[serde(default)]
     pub notes: String,
+    #[serde(default)]
+    pub items: Vec<InvoiceItemRecord>,
 }
 
 impl InvoiceRecord {

@@ -1,5 +1,8 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
+use std::sync::Arc;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
@@ -17,7 +20,9 @@ pub struct ReleaseInfo {
     pub tag: String,
     pub version: String,
     pub name: String,
+    pub published_at: String,
     pub notes: String,
+    pub notes_lines: Vec<String>,
     pub html_url: String,
     pub download_url: Option<String>,
     pub asset_name: Option<String>,
@@ -35,7 +40,7 @@ pub struct DownloadedAsset {
 #[derive(Debug, Clone)]
 pub enum UpdateEvent {
     Checked(Result<ReleaseInfo, String>, bool),
-    Progress { downloaded: u64, total: u64 },
+    Progress { downloaded: u64, total: u64, speed_bps: u64 },
     Downloaded(Result<DownloadedAsset, String>),
 }
 
@@ -57,6 +62,10 @@ pub struct UpdaterState {
     pub downloaded: Option<DownloadedAsset>,
     pub dl_bytes: u64,
     pub dl_total_bytes: u64,
+    pub dl_speed_bps: u64,
+    pub last_checked_epoch: Option<u64>,
+    pub cache_bytes: u64,
+    pub cancel_flag: Option<Arc<AtomicBool>>,
     pub rx: Option<Receiver<UpdateEvent>>,
     pub startup_checked: bool,
 }
@@ -70,6 +79,10 @@ impl Default for UpdaterState {
             downloaded: None,
             dl_bytes: 0,
             dl_total_bytes: 0,
+            dl_speed_bps: 0,
+            last_checked_epoch: None,
+            cache_bytes: update_cache_bytes(),
+            cancel_flag: None,
             rx: None,
             startup_checked: false,
         }
@@ -97,6 +110,95 @@ impl UpdaterState {
         } else {
             0.0
         }
+    }
+
+    pub fn eta_seconds(&self) -> u64 {
+        if self.dl_speed_bps == 0 || self.dl_total_bytes <= self.dl_bytes {
+            return 0;
+        }
+        (self.dl_total_bytes - self.dl_bytes) / self.dl_speed_bps.max(1)
+    }
+
+    pub fn format_last_checked(&self, lang: AppLanguage) -> String {
+        let Some(ts) = self.last_checked_epoch else {
+            return tr(lang, "Bado haijakaguliwa", "Never checked").to_string();
+        };
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(ts);
+        let delta = now.saturating_sub(ts);
+        let mins = delta / 60;
+        let hours = delta / 3600;
+        if mins < 1 {
+            tr(lang, "Sasa hivi", "Just now").to_string()
+        } else if mins < 60 {
+            if lang == AppLanguage::Sw {
+                format!("Dakika {mins} zilizopita")
+            } else {
+                format!("{mins}m ago")
+            }
+        } else if hours < 24 {
+            if lang == AppLanguage::Sw {
+                format!("Saa {hours} zilizopita")
+            } else {
+                format!("{hours}h ago")
+            }
+        } else {
+            let days = hours / 24;
+            if lang == AppLanguage::Sw {
+                format!("Siku {days} zilizopita")
+            } else {
+                format!("{days}d ago")
+            }
+        }
+    }
+
+    pub fn cancel(&mut self, lang: AppLanguage) {
+        if let Some(flag) = &self.cancel_flag {
+            flag.store(true, Ordering::Relaxed);
+        }
+        self.cancel_flag = None;
+        self.rx = None;
+        self.dl_speed_bps = 0;
+        if self.release.is_some()
+            && self
+                .release
+                .as_ref()
+                .map(|r| is_newer_version(&r.version, env!("CARGO_PKG_VERSION")))
+                .unwrap_or(false)
+        {
+            self.stage = UpdateStage::Available;
+            self.status_text = tr(lang, "Upakuaji umesitishwa", "Download cancelled").to_string();
+        } else {
+            self.stage = UpdateStage::Idle;
+            self.status_text.clear();
+        }
+    }
+
+    pub fn clear_cache(&mut self, lang: AppLanguage) -> Result<u64, String> {
+        let freed = clear_updates_cache()?;
+        self.downloaded = None;
+        self.cache_bytes = update_cache_bytes();
+        if self.stage == UpdateStage::ReadyToInstall {
+            self.stage = if self.release.is_some()
+                && self
+                    .release
+                    .as_ref()
+                    .map(|r| is_newer_version(&r.version, env!("CARGO_PKG_VERSION")))
+                    .unwrap_or(false)
+            {
+                UpdateStage::Available
+            } else {
+                UpdateStage::UpToDate
+            };
+        }
+        self.status_text = format!(
+            "{}: {}",
+            tr(lang, "Cache imesafishwa", "Cache cleared"),
+            format_bytes_mb(freed)
+        );
+        Ok(freed)
     }
 
     pub fn start_check(&mut self, ctx: &egui::Context, lang: AppLanguage, silent_startup: bool) {
@@ -145,9 +247,12 @@ impl UpdaterState {
             .unwrap_or_else(|| format!("VaultLedger_Setup_{}.exe", rel.tag));
 
         let (tx, rx) = mpsc::channel();
+        let cancel_flag = Arc::new(AtomicBool::new(false));
         self.rx = Some(rx);
+        self.cancel_flag = Some(Arc::clone(&cancel_flag));
         self.stage = UpdateStage::Downloading;
         self.dl_bytes = 0;
+        self.dl_speed_bps = 0;
         self.dl_total_bytes = rel.asset_size_bytes;
         self.status_text = format!(
             "{} {}...",
@@ -165,11 +270,14 @@ impl UpdaterState {
                 &tag,
                 is_installer,
                 expected_size,
+                &cancel_flag,
                 &tx,
                 &ctx_clone,
             );
-            let _ = tx.send(UpdateEvent::Downloaded(res));
-            ctx_clone.request_repaint();
+            if !cancel_flag.load(Ordering::Relaxed) {
+                let _ = tx.send(UpdateEvent::Downloaded(res));
+                ctx_clone.request_repaint();
+            }
         });
     }
 
@@ -185,14 +293,24 @@ impl UpdaterState {
         }
         for ev in events {
             match ev {
-                UpdateEvent::Progress { downloaded, total } => {
+                UpdateEvent::Progress {
+                    downloaded,
+                    total,
+                    speed_bps,
+                } => {
                     self.dl_bytes = downloaded;
                     if total > 0 {
                         self.dl_total_bytes = total;
                     }
+                    self.dl_speed_bps = speed_bps;
                 }
                 UpdateEvent::Checked(Ok(rel), silent_startup) => {
                     self.rx = None;
+                    self.cancel_flag = None;
+                    self.last_checked_epoch = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .ok()
+                        .map(|d| d.as_secs());
                     let current_ver = env!("CARGO_PKG_VERSION");
                     let newer = is_newer_version(&rel.version, current_ver);
                     self.release = Some(rel.clone());
@@ -218,6 +336,11 @@ impl UpdaterState {
                 }
                 UpdateEvent::Checked(Err(err), silent_startup) => {
                     self.rx = None;
+                    self.cancel_flag = None;
+                    self.last_checked_epoch = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .ok()
+                        .map(|d| d.as_secs());
                     if silent_startup {
                         self.stage = UpdateStage::Idle;
                         self.status_text.clear();
@@ -232,6 +355,8 @@ impl UpdaterState {
                 }
                 UpdateEvent::Downloaded(Ok(asset)) => {
                     self.rx = None;
+                    self.cancel_flag = None;
+                    self.dl_speed_bps = 0;
                     self.stage = UpdateStage::ReadyToInstall;
                     if self.dl_total_bytes == 0 {
                         self.dl_total_bytes = self.dl_bytes;
@@ -242,9 +367,12 @@ impl UpdaterState {
                         asset.tag
                     );
                     self.downloaded = Some(asset);
+                    self.cache_bytes = update_cache_bytes();
                 }
                 UpdateEvent::Downloaded(Err(err)) => {
                     self.rx = None;
+                    self.cancel_flag = None;
+                    self.dl_speed_bps = 0;
                     self.stage = UpdateStage::Failed;
                     self.status_text = format!(
                         "{}: {}",
@@ -272,6 +400,8 @@ struct GhRelease {
     name: String,
     #[serde(default)]
     body: String,
+    #[serde(default)]
+    published_at: String,
     #[serde(default)]
     html_url: String,
     #[serde(default)]
@@ -305,9 +435,54 @@ pub fn is_newer_version(remote: &str, current: &str) -> bool {
 
 pub fn format_bytes_mb(bytes: u64) -> String {
     if bytes == 0 {
-        return String::new();
+        return "0 MB".to_string();
     }
-    format!("{:.1} MB", (bytes as f64) / (1024.0 * 1024.0))
+    let mb = (bytes as f64) / (1024.0 * 1024.0);
+    if mb >= 1.0 {
+        format!("{:.1} MB", mb)
+    } else {
+        format!("{:.0} KB", (bytes as f64) / 1024.0)
+    }
+}
+
+pub fn format_speed(bps: u64) -> String {
+    if bps == 0 {
+        return "--".to_string();
+    }
+    let mb = (bps as f64) / (1024.0 * 1024.0);
+    if mb >= 1.0 {
+        format!("{:.1} MB/s", mb)
+    } else {
+        format!("{:.0} KB/s", (bps as f64) / 1024.0)
+    }
+}
+
+pub fn format_eta(seconds: u64) -> String {
+    if seconds == 0 {
+        return "--".to_string();
+    }
+    let mins = seconds / 60;
+    let rem = seconds % 60;
+    if mins > 0 {
+        format!("{mins}m {rem}s")
+    } else {
+        format!("{rem}s")
+    }
+}
+
+pub fn format_release_notes_lines(body: &str) -> Vec<String> {
+    body.lines()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty() && !l.starts_with("---"))
+        .map(|l| {
+            l.trim_start_matches(['#', '*', '-', '•', ' '])
+                .replace("**", "")
+                .trim()
+                .to_string()
+        })
+        .filter(|l| !l.is_empty())
+        .take(12)
+        .collect()
 }
 
 fn gh_to_release_info(gh: GhRelease) -> Result<ReleaseInfo, String> {
@@ -343,12 +518,15 @@ fn gh_to_release_info(gh: GhRelease) -> Result<ReleaseInfo, String> {
     } else {
         gh.html_url
     };
+    let notes_lines = format_release_notes_lines(&gh.body);
 
     Ok(ReleaseInfo {
         tag: gh.tag_name,
         version,
         name: gh.name,
-        notes: gh.body.lines().take(6).collect::<Vec<_>>().join("\n"),
+        published_at: gh.published_at.chars().take(10).collect(),
+        notes: gh.body.lines().take(12).collect::<Vec<_>>().join("\n"),
+        notes_lines,
         html_url,
         download_url: picked.map(|(a, _)| a.browser_download_url.clone()),
         asset_name: picked.map(|(a, _)| a.name.clone()),
@@ -370,6 +548,7 @@ fn parse_release_json(raw: &str) -> Result<ReleaseInfo, String> {
                 tag_name: best.tag_name.clone(),
                 name: best.name.clone(),
                 body: best.body.clone(),
+                published_at: best.published_at.clone(),
                 html_url: best.html_url.clone(),
                 draft: best.draft,
                 prerelease: best.prerelease,
@@ -556,7 +735,7 @@ mod win_native {
         extra_headers: &str,
     ) -> Result<(WinHandle, WinHandle, WinHandle, u64), String> {
         let (is_https, host, port, path) = parse_https_url(url)?;
-        let ua = to_wide("VaultLedger-Windows-Updater/10.8");
+        let ua = to_wide(concat!("VaultLedger-Windows-Updater/", env!("CARGO_PKG_VERSION")));
         let mut session_raw = unsafe {
             WinHttpOpen(
                 ua.as_ptr(),
@@ -711,6 +890,7 @@ mod win_native {
         url: &str,
         out_path: &Path,
         fallback_total: u64,
+        cancel_flag: &AtomicBool,
         tx: &Sender<UpdateEvent>,
         ctx: &egui::Context,
     ) -> Result<u64, String> {
@@ -720,8 +900,12 @@ mod win_native {
         let mut buf = vec![0u8; 64 * 1024];
         let mut downloaded: u64 = 0;
         let mut last_notify: u64 = 0;
+        let started_at = Instant::now();
 
         loop {
+            if cancel_flag.load(Ordering::Relaxed) {
+                return Err("Cancelled by user".into());
+            }
             let mut avail: u32 = 0;
             if unsafe { WinHttpQueryDataAvailable(req.0, &mut avail) } == 0 {
                 return Err(format!("Download read error ({})", unsafe { GetLastError() }));
@@ -742,12 +926,24 @@ mod win_native {
             downloaded += read_now as u64;
             if downloaded - last_notify >= 64 * 1024 || (total > 0 && downloaded >= total) {
                 last_notify = downloaded;
-                let _ = tx.send(UpdateEvent::Progress { downloaded, total });
+                let elapsed = started_at.elapsed().as_secs_f64().max(0.05);
+                let speed_bps = (downloaded as f64 / elapsed) as u64;
+                let _ = tx.send(UpdateEvent::Progress {
+                    downloaded,
+                    total,
+                    speed_bps,
+                });
                 ctx.request_repaint();
             }
         }
         file.flush().map_err(|e| e.to_string())?;
-        let _ = tx.send(UpdateEvent::Progress { downloaded, total });
+        let elapsed = started_at.elapsed().as_secs_f64().max(0.05);
+        let speed_bps = (downloaded as f64 / elapsed) as u64;
+        let _ = tx.send(UpdateEvent::Progress {
+            downloaded,
+            total,
+            speed_bps,
+        });
         ctx.request_repaint();
         Ok(downloaded)
     }
@@ -821,6 +1017,7 @@ fn download_release_asset(
     tag: &str,
     is_installer: bool,
     expected_size: u64,
+    cancel_flag: &AtomicBool,
     tx: &mpsc::Sender<UpdateEvent>,
     ctx: &egui::Context,
 ) -> Result<DownloadedAsset, String> {
@@ -844,7 +1041,9 @@ fn download_release_asset(
             let _ = std::fs::remove_file(&tmp_dest);
         }
 
-        if let Err(err) = win_native::http_download_file(url, &tmp_dest, expected_size, tx, ctx) {
+        if let Err(err) =
+            win_native::http_download_file(url, &tmp_dest, expected_size, cancel_flag, tx, ctx)
+        {
             let _ = std::fs::remove_file(&tmp_dest);
             return Err(err);
         }
@@ -871,9 +1070,40 @@ fn download_release_asset(
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (url, asset_name, tag, is_installer, expected_size, tx, ctx);
+        let _ = (url, asset_name, tag, is_installer, expected_size, cancel_flag, tx, ctx);
         Err("Available on Windows only.".into())
     }
+}
+
+pub fn update_cache_bytes() -> u64 {
+    let dir = updates_folder();
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return 0;
+    };
+    rd.filter_map(|e| e.ok())
+        .filter_map(|e| e.metadata().ok())
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
+        .sum()
+}
+
+pub fn clear_updates_cache() -> Result<u64, String> {
+    let dir = updates_folder();
+    if !dir.exists() {
+        return Ok(0);
+    }
+    let mut freed: u64 = 0;
+    let rd = std::fs::read_dir(&dir).map_err(|e| e.to_string())?;
+    for entry in rd.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            let sz = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            if std::fs::remove_file(&p).is_ok() {
+                freed = freed.saturating_add(sz);
+            }
+        }
+    }
+    Ok(freed)
 }
 
 pub fn open_updates_folder() -> Result<(), String> {

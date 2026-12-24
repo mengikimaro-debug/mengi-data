@@ -14,8 +14,8 @@ use crate::compat_backup::{
 };
 use crate::models::{
     default_categories, AppLanguage, BackupBundle, BillRecord, BusinessProfile, CategoryRecord,
-    DeletedRecord, DesktopThemeMode, InvoiceRecord, NetworkFeeRecord, PendingRecord,
-    RestoreSummary, SavingsGoal, SavingsLogRecord, TxnRecord,
+    DeletedRecord, DesktopThemeMode, InvoiceItemRecord, InvoiceRecord, NetworkFeeRecord,
+    PendingRecord, RestoreSummary, SavingsGoal, SavingsLogRecord, TxnRecord,
 };
 
 pub struct VaultStorage {
@@ -126,6 +126,17 @@ impl VaultStorage {
                 notes TEXT NOT NULL DEFAULT ''
             );
             CREATE INDEX IF NOT EXISTS idx_inv_issue ON invoices(issue_date);
+
+            CREATE TABLE IF NOT EXISTS invoice_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                invoice_id INTEGER NOT NULL,
+                description TEXT NOT NULL,
+                quantity REAL NOT NULL DEFAULT 1.0,
+                unit_price_cents INTEGER NOT NULL DEFAULT 0,
+                is_labour INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY(invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_inv_items_inv ON invoice_items(invoice_id);
 
             CREATE TABLE IF NOT EXISTS savings_goals (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -395,25 +406,7 @@ impl VaultStorage {
             "invoice" => {
                 let inv: InvoiceRecord =
                     serde_json::from_str(&payload).map_err(|e| e.to_string())?;
-                self.conn
-                    .execute(
-                        "INSERT INTO invoices(number, customer, subtotal_cents, labour_cents, discount_cents,
-                                              vat_rate_pct, total_cents, paid_cents, issue_date, due_date, notes)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-                        params![
-                            inv.number,
-                            inv.customer,
-                            inv.subtotal_cents.max(0),
-                            inv.labour_cents.max(0),
-                            inv.discount_cents.max(0),
-                            inv.vat_rate_pct.clamp(0.0, 100.0),
-                            inv.total_cents.max(0),
-                            inv.paid_cents.clamp(0, inv.total_cents.max(0)),
-                            inv.issue_date,
-                            inv.due_date,
-                            inv.notes
-                        ],
-                    )
+                self.add_invoice(&inv, "M-Pesa")
                     .map_err(|e| e.to_string())?;
             }
             "savings_log" => {
@@ -1039,6 +1032,24 @@ impl VaultStorage {
 
     // --- Invoices (partial payment & auto-sync to Ledger) ---
 
+    fn load_invoice_items(&self, invoice_id: i64) -> SqlResult<Vec<InvoiceItemRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, invoice_id, description, quantity, unit_price_cents, is_labour
+             FROM invoice_items WHERE invoice_id = ?1 ORDER BY id ASC",
+        )?;
+        let rows = stmt.query_map(params![invoice_id], |r| {
+            Ok(InvoiceItemRecord {
+                id: r.get(0)?,
+                invoice_id: r.get(1)?,
+                description: r.get(2)?,
+                quantity: r.get(3)?,
+                unit_price_cents: r.get(4)?,
+                is_labour: r.get::<_, i64>(5)? != 0,
+            })
+        })?;
+        rows.collect()
+    }
+
     pub fn list_invoices(&self) -> SqlResult<Vec<InvoiceRecord>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, number, customer, subtotal_cents, labour_cents, discount_cents, vat_rate_pct,
@@ -1059,12 +1070,18 @@ impl VaultStorage {
                 issue_date: r.get(9)?,
                 due_date: r.get(10)?,
                 notes: r.get(11)?,
+                items: Vec::new(),
             })
         })?;
-        rows.collect()
+        let mut out: Vec<InvoiceRecord> = rows.collect::<SqlResult<Vec<_>>>()?;
+        for inv in &mut out {
+            inv.items = self.load_invoice_items(inv.id).unwrap_or_default();
+        }
+        Ok(out)
     }
 
     pub fn add_invoice(&self, inv: &InvoiceRecord, channel: &str) -> SqlResult<i64> {
+        let clamped_paid = inv.paid_cents.clamp(0, inv.total_cents.max(0));
         self.conn.execute(
             "INSERT INTO invoices(number, customer, subtotal_cents, labour_cents, discount_cents,
                                   vat_rate_pct, total_cents, paid_cents, issue_date, due_date, notes)
@@ -1077,18 +1094,34 @@ impl VaultStorage {
                 inv.discount_cents.max(0),
                 inv.vat_rate_pct.clamp(0.0, 100.0),
                 inv.total_cents.max(0),
-                inv.paid_cents.clamp(0, inv.total_cents.max(0)),
+                clamped_paid,
                 inv.issue_date,
                 inv.due_date,
                 inv.notes
             ],
         )?;
         let id = self.conn.last_insert_rowid();
-        if inv.paid_cents > 0 {
+        for it in &inv.items {
+            if it.description.trim().is_empty() && it.unit_price_cents <= 0 {
+                continue;
+            }
+            self.conn.execute(
+                "INSERT INTO invoice_items(invoice_id, description, quantity, unit_price_cents, is_labour)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    id,
+                    it.description.trim(),
+                    it.quantity.max(0.0),
+                    it.unit_price_cents.max(0),
+                    if it.is_labour { 1 } else { 0 }
+                ],
+            )?;
+        }
+        if clamped_paid > 0 {
             let _ = self.add_transaction(&TxnRecord {
                 id: 0,
                 is_income: true,
-                amount_cents: inv.paid_cents.clamp(0, inv.total_cents.max(0)),
+                amount_cents: clamped_paid,
                 category: "Malipo ya ankara".into(),
                 party: inv.customer.clone(),
                 channel: channel.into(),
@@ -1102,6 +1135,123 @@ impl VaultStorage {
             });
         }
         Ok(id)
+    }
+
+    pub fn update_invoice(&self, inv: &InvoiceRecord, channel: &str) -> SqlResult<()> {
+        let prev_paid: i64 = self
+            .conn
+            .query_row(
+                "SELECT paid_cents FROM invoices WHERE id = ?1",
+                params![inv.id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let new_paid = inv.paid_cents.clamp(0, inv.total_cents.max(0));
+        self.conn.execute(
+            "UPDATE invoices
+             SET number = ?1, customer = ?2, subtotal_cents = ?3, labour_cents = ?4,
+                 discount_cents = ?5, vat_rate_pct = ?6, total_cents = ?7, paid_cents = ?8,
+                 issue_date = ?9, due_date = ?10, notes = ?11
+             WHERE id = ?12",
+            params![
+                inv.number,
+                inv.customer,
+                inv.subtotal_cents.max(0),
+                inv.labour_cents.max(0),
+                inv.discount_cents.max(0),
+                inv.vat_rate_pct.clamp(0.0, 100.0),
+                inv.total_cents.max(0),
+                new_paid,
+                inv.issue_date,
+                inv.due_date,
+                inv.notes,
+                inv.id
+            ],
+        )?;
+        self.conn
+            .execute("DELETE FROM invoice_items WHERE invoice_id = ?1", params![inv.id])?;
+        for it in &inv.items {
+            if it.description.trim().is_empty() && it.unit_price_cents <= 0 {
+                continue;
+            }
+            self.conn.execute(
+                "INSERT INTO invoice_items(invoice_id, description, quantity, unit_price_cents, is_labour)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    inv.id,
+                    it.description.trim(),
+                    it.quantity.max(0.0),
+                    it.unit_price_cents.max(0),
+                    if it.is_labour { 1 } else { 0 }
+                ],
+            )?;
+        }
+        let delta = new_paid - prev_paid;
+        if delta > 0 {
+            let _ = self.add_transaction(&TxnRecord {
+                id: 0,
+                is_income: true,
+                amount_cents: delta,
+                category: "Malipo ya ankara".into(),
+                party: inv.customer.clone(),
+                channel: channel.into(),
+                note: format!("Ankara {}", inv.number),
+                date_iso: inv.issue_date.clone(),
+                is_household: false,
+                flow_kind: "normal".into(),
+                reference: inv.number.clone(),
+                linked_id: Some(inv.id),
+                source: "invoice".into(),
+            });
+        } else if new_paid == 0 && prev_paid > 0 {
+            let _ = self.conn.execute(
+                "DELETE FROM transactions WHERE source = 'invoice' AND linked_id = ?1",
+                params![inv.id],
+            );
+        }
+        Ok(())
+    }
+
+    pub fn mark_invoice_unpaid(&self, id: i64) -> SqlResult<()> {
+        self.conn
+            .execute("UPDATE invoices SET paid_cents = 0 WHERE id = ?1", params![id])?;
+        self.conn.execute(
+            "DELETE FROM transactions WHERE source = 'invoice' AND linked_id = ?1",
+            params![id],
+        )?;
+        Ok(())
+    }
+
+    pub fn duplicate_invoice(&self, id: i64, new_number: &str, today_iso: &str) -> SqlResult<i64> {
+        let mut src = self.conn.query_row(
+            "SELECT id, number, customer, subtotal_cents, labour_cents, discount_cents, vat_rate_pct,
+                    total_cents, paid_cents, issue_date, due_date, notes
+             FROM invoices WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok(InvoiceRecord {
+                    id: r.get(0)?,
+                    number: r.get(1)?,
+                    customer: r.get(2)?,
+                    subtotal_cents: r.get(3)?,
+                    labour_cents: r.get(4)?,
+                    discount_cents: r.get(5)?,
+                    vat_rate_pct: r.get(6)?,
+                    total_cents: r.get(7)?,
+                    paid_cents: r.get(8)?,
+                    issue_date: r.get(9)?,
+                    due_date: r.get(10)?,
+                    notes: r.get(11)?,
+                    items: Vec::new(),
+                })
+            },
+        )?;
+        src.items = self.load_invoice_items(id).unwrap_or_default();
+        src.id = 0;
+        src.number = new_number.to_string();
+        src.paid_cents = 0;
+        src.issue_date = today_iso.to_string();
+        self.add_invoice(&src, "M-Pesa")
     }
 
     pub fn record_invoice_payment(
@@ -1152,7 +1302,7 @@ impl VaultStorage {
     }
 
     pub fn delete_invoice(&self, id: i64) -> SqlResult<()> {
-        if let Ok(inv) = self.conn.query_row(
+        if let Ok(mut inv) = self.conn.query_row(
             "SELECT id, number, customer, subtotal_cents, labour_cents, discount_cents, vat_rate_pct,
                     total_cents, paid_cents, issue_date, due_date, notes
              FROM invoices WHERE id = ?1",
@@ -1171,9 +1321,11 @@ impl VaultStorage {
                     issue_date: r.get(9)?,
                     due_date: r.get(10)?,
                     notes: r.get(11)?,
+                    items: Vec::new(),
                 })
             },
         ) {
+            inv.items = self.load_invoice_items(id).unwrap_or_default();
             if let Ok(json) = serde_json::to_string(&inv) {
                 self.archive_deleted(
                     "invoice",
@@ -1185,6 +1337,12 @@ impl VaultStorage {
                 );
             }
         }
+        let _ = self.conn.execute(
+            "DELETE FROM transactions WHERE source = 'invoice' AND linked_id = ?1",
+            params![id],
+        );
+        self.conn
+            .execute("DELETE FROM invoice_items WHERE invoice_id = ?1", params![id])?;
         self.conn
             .execute("DELETE FROM invoices WHERE id = ?1", params![id])?;
         Ok(())
@@ -1493,6 +1651,7 @@ impl VaultStorage {
             "DELETE FROM savings_logs;
              DELETE FROM savings_goals;
              DELETE FROM network_fees;
+             DELETE FROM invoice_items;
              DELETE FROM invoices;
              DELETE FROM bills;
              DELETE FROM pending_transactions;
@@ -1629,7 +1788,7 @@ impl VaultStorage {
             .map_err(|e| e.to_string())?;
         }
 
-        // 5. Invoices
+        // 5. Invoices + itemized line items
         for (idx, inv) in bundle.invoices.iter().enumerate() {
             let new_id = (idx as i64) + 1;
             tx.execute(
@@ -1652,6 +1811,23 @@ impl VaultStorage {
                 ],
             )
             .map_err(|e| e.to_string())?;
+            for it in &inv.items {
+                if it.description.trim().is_empty() && it.unit_price_cents <= 0 {
+                    continue;
+                }
+                tx.execute(
+                    "INSERT INTO invoice_items(invoice_id, description, quantity, unit_price_cents, is_labour)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        new_id,
+                        it.description.trim(),
+                        it.quantity.max(0.0),
+                        it.unit_price_cents.max(0),
+                        if it.is_labour { 1 } else { 0 }
+                    ],
+                )
+                .map_err(|e| e.to_string())?;
+            }
         }
 
         // 6. Savings Goals & Logs (safe against missing goal_id foreign keys)
@@ -1746,6 +1922,7 @@ impl VaultStorage {
              INSERT INTO sqlite_sequence(name, seq) SELECT 'pending_transactions', COALESCE(MAX(id), 0) FROM pending_transactions;
              INSERT INTO sqlite_sequence(name, seq) SELECT 'bills', COALESCE(MAX(id), 0) FROM bills;
              INSERT INTO sqlite_sequence(name, seq) SELECT 'invoices', COALESCE(MAX(id), 0) FROM invoices;
+             INSERT INTO sqlite_sequence(name, seq) SELECT 'invoice_items', COALESCE(MAX(id), 0) FROM invoice_items;
              INSERT INTO sqlite_sequence(name, seq) SELECT 'savings_goals', COALESCE(MAX(id), 0) FROM savings_goals;
              INSERT INTO sqlite_sequence(name, seq) SELECT 'savings_logs', COALESCE(MAX(id), 0) FROM savings_logs;
              INSERT INTO sqlite_sequence(name, seq) SELECT 'network_fees', COALESCE(MAX(id), 0) FROM network_fees;
@@ -1827,22 +2004,56 @@ impl VaultStorage {
             profile.business_name.trim()
         };
         let fmt = |c: i64| format!("{currency} {:.2}", (c as f64) / 100.0);
+        let mut lines_html = String::new();
+        if !inv.items.is_empty() {
+            for it in &inv.items {
+                let tag = if it.is_labour { "Labour / Ufundi" } else { "Item / Bidhaa" };
+                lines_html.push_str(&format!(
+                    "<tr><td>{} <small style='color:#64748b'>({})</small></td><td class='r'>{:.2}</td><td class='r'>{}</td><td class='r'>{}</td></tr>",
+                    html_escape(&it.description),
+                    tag,
+                    it.quantity,
+                    fmt(it.unit_price_cents),
+                    fmt(it.line_total_cents()),
+                ));
+            }
+        } else {
+            if inv.subtotal_cents > 0 {
+                lines_html.push_str(&format!(
+                    "<tr><td>Goods / Services Subtotal</td><td class='r'>1</td><td class='r'>{}</td><td class='r'>{}</td></tr>",
+                    fmt(inv.subtotal_cents),
+                    fmt(inv.subtotal_cents),
+                ));
+            }
+            if inv.labour_cents > 0 {
+                lines_html.push_str(&format!(
+                    "<tr><td>Labour / Installation Charge</td><td class='r'>1</td><td class='r'>{}</td><td class='r'>{}</td></tr>",
+                    fmt(inv.labour_cents),
+                    fmt(inv.labour_cents),
+                ));
+            }
+        }
+        let vat_cents = ((inv.subtotal_cents + inv.labour_cents - inv.discount_cents).max(0) as f64
+            * (inv.vat_rate_pct / 100.0))
+            .round() as i64;
         format!(
             "<!doctype html><html><head><meta charset='utf-8'><title>{}</title>\
-            <style>body{{font-family:Segoe UI,sans-serif;max-width:720px;margin:40px auto;color:#111}}\
-            table{{width:100%;border-collapse:collapse;margin-top:20px}}td,th{{border-bottom:1px solid #ddd;padding:10px;text-align:left}}\
-            .r{{text-align:right}}.tot{{font-size:20px;font-weight:700}}</style></head><body>\
-            <h1>{}</h1><p>{} · {} · {}</p><hr>\
+            <style>body{{font-family:Segoe UI,sans-serif;max-width:760px;margin:40px auto;color:#0f172a}}\
+            table{{width:100%;border-collapse:collapse;margin-top:20px}}td,th{{border-bottom:1px solid #e2e8f0;padding:10px;text-align:left}}\
+            th{{background:#f8fafc;color:#475569;font-size:12px;text-transform:uppercase}}\
+            .r{{text-align:right}}.tot{{font-size:18px;font-weight:700;background:#fff1f2;color:#9e1938}}</style></head><body>\
+            <div style='background:#1f2127;color:#fff;padding:24px;border-radius:14px'>\
+            <h1 style='margin:0'>{}</h1><p style='margin:6px 0 0;color:#cbd5e1'>{} · {} · {}</p></div>\
             <h2>Invoice {}</h2><p>Customer: <b>{}</b> | Issued: {} | Due: {}</p>\
-            <table><tr><th>Item</th><th class='r'>Amount</th></tr>\
-            <tr><td>Subtotal</td><td class='r'>{}</td></tr>\
-            <tr><td>Labour Charge</td><td class='r'>{}</td></tr>\
-            <tr><td>Discount</td><td class='r'>-{}</td></tr>\
-            <tr><td>VAT ({:.1}%)</td><td class='r'>{}</td></tr>\
-            <tr class='tot'><td>Total</td><td class='r'>{}</td></tr>\
-            <tr><td>Paid</td><td class='r'>{}</td></tr>\
-            <tr><td>Balance Due</td><td class='r'><b>{}</b></td></tr></table>\
-            <p style='margin-top:24px'>{}</p></body></html>",
+            <table><tr><th>Description</th><th class='r'>Qty</th><th class='r'>Unit Price</th><th class='r'>Amount</th></tr>\
+            {}\
+            <tr><td colspan='3'>Subtotal (Goods + Labour)</td><td class='r'>{}</td></tr>\
+            <tr><td colspan='3'>Discount</td><td class='r'>-{}</td></tr>\
+            <tr><td colspan='3'>VAT ({:.1}%)</td><td class='r'>{}</td></tr>\
+            <tr class='tot'><td colspan='3'>Total</td><td class='r'>{}</td></tr>\
+            <tr><td colspan='3'>Paid</td><td class='r'>{}</td></tr>\
+            <tr><td colspan='3'>Balance Due</td><td class='r'><b>{}</b></td></tr></table>\
+            <p style='margin-top:24px;color:#475569'>{}</p></body></html>",
             html_escape(&inv.number),
             html_escape(biz),
             html_escape(&profile.phone),
@@ -1852,11 +2063,11 @@ impl VaultStorage {
             html_escape(&inv.customer),
             html_escape(&inv.issue_date),
             html_escape(&inv.due_date),
-            fmt(inv.subtotal_cents),
-            fmt(inv.labour_cents),
+            lines_html,
+            fmt(inv.subtotal_cents + inv.labour_cents),
             fmt(inv.discount_cents),
             inv.vat_rate_pct,
-            fmt(((inv.subtotal_cents + inv.labour_cents - inv.discount_cents).max(0) as f64 * (inv.vat_rate_pct / 100.0)).round() as i64),
+            fmt(vat_cents),
             fmt(inv.total_cents),
             fmt(inv.paid_cents),
             fmt(inv.balance_cents()),

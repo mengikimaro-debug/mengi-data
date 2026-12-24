@@ -5,8 +5,8 @@ use serde_json::{json, Value};
 use vaultledger_core::{compute_invoice_breakdown, Money};
 
 use crate::models::{
-    BackupBundle, BillRecord, BusinessProfile, CategoryRecord, InvoiceRecord, PendingRecord,
-    SavingsGoal, SavingsLogRecord, TxnRecord,
+    BackupBundle, BillRecord, BusinessProfile, CategoryRecord, InvoiceItemRecord, InvoiceRecord,
+    PendingRecord, SavingsGoal, SavingsLogRecord, TxnRecord,
 };
 
 pub fn hash_pin(pin: &str) -> String {
@@ -378,16 +378,34 @@ pub fn parse_android_v4_to_bundle(raw_root: &Value) -> Result<BackupBundle, Stri
         for (idx, o) in arr.iter().enumerate() {
             let mut subtotal_cents: i64 = 0;
             let mut labour_cents: i64 = 0;
+            let mut parsed_items: Vec<InvoiceItemRecord> = Vec::new();
+            let inv_id = (idx as i64) + 1;
             if let Some(items) = o.get("items").and_then(|v| v.as_array()) {
-                for it in items {
+                for (it_idx, it) in items.iter().enumerate() {
                     let qty = f_field(it.get("qty"), 1.0).max(0.0);
-                    let price = to_cents(it.get("price")) as f64 / 100.0;
-                    let line_cents = Money::from_major_f64(qty * price).cents().clamp(0, i64::MAX as i128) as i64;
-                    if s_field(it, "itemType").eq_ignore_ascii_case("labour") {
+                    let unit_cents = to_cents(it.get("price"));
+                    let is_lab = s_field(it, "itemType").eq_ignore_ascii_case("labour");
+                    let desc = s_field_any(it, &["description", "title", "name"]);
+                    let line_cents = Money::from_major_f64(qty * ((unit_cents as f64) / 100.0))
+                        .cents()
+                        .clamp(0, i64::MAX as i128) as i64;
+                    if is_lab {
                         labour_cents = labour_cents.saturating_add(line_cents);
                     } else {
                         subtotal_cents = subtotal_cents.saturating_add(line_cents);
                     }
+                    parsed_items.push(InvoiceItemRecord {
+                        id: (it_idx as i64) + 1,
+                        invoice_id: inv_id,
+                        description: if desc.is_empty() {
+                            if is_lab { "Ufundi / Labour".to_string() } else { "Bidhaa / Huduma".to_string() }
+                        } else {
+                            desc
+                        },
+                        quantity: qty,
+                        unit_price_cents: unit_cents,
+                        is_labour: is_lab,
+                    });
                 }
             }
             if subtotal_cents == 0 && labour_cents == 0 {
@@ -412,7 +430,7 @@ pub fn parse_android_v4_to_bundle(raw_root: &Value) -> Result<BackupBundle, Stri
                 }
             };
             invoices.push(InvoiceRecord {
-                id: (idx as i64) + 1,
+                id: inv_id,
                 number: {
                     let n = s_field(o, "number");
                     if n.is_empty() {
@@ -431,6 +449,7 @@ pub fn parse_android_v4_to_bundle(raw_root: &Value) -> Result<BackupBundle, Stri
                 issue_date,
                 due_date: s_field(o, "dueDate"),
                 notes: s_field(o, "notes"),
+                items: parsed_items,
             });
         }
     }
@@ -677,21 +696,32 @@ pub fn build_android_v4_json(bundle: &BackupBundle) -> Result<String, String> {
         .iter()
         .map(|inv| {
             let mut items: Vec<Value> = Vec::new();
-            if inv.subtotal_cents > 0 || inv.labour_cents == 0 {
-                items.push(json!({
-                    "description": format!("Huduma / Bidhaa ({})", inv.number),
-                    "qty": 1.0,
-                    "price": (inv.subtotal_cents as f64) / 100.0,
-                    "itemType": "item"
-                }));
-            }
-            if inv.labour_cents > 0 {
-                items.push(json!({
-                    "description": "Ufundi / Labour",
-                    "qty": 1.0,
-                    "price": (inv.labour_cents as f64) / 100.0,
-                    "itemType": "labour"
-                }));
+            if !inv.items.is_empty() {
+                for it in &inv.items {
+                    items.push(json!({
+                        "description": it.description,
+                        "qty": it.quantity,
+                        "price": (it.unit_price_cents as f64) / 100.0,
+                        "itemType": if it.is_labour { "labour" } else { "item" }
+                    }));
+                }
+            } else {
+                if inv.subtotal_cents > 0 || inv.labour_cents == 0 {
+                    items.push(json!({
+                        "description": format!("Huduma / Bidhaa ({})", inv.number),
+                        "qty": 1.0,
+                        "price": (inv.subtotal_cents as f64) / 100.0,
+                        "itemType": "item"
+                    }));
+                }
+                if inv.labour_cents > 0 {
+                    items.push(json!({
+                        "description": "Ufundi / Labour",
+                        "qty": 1.0,
+                        "price": (inv.labour_cents as f64) / 100.0,
+                        "itemType": "labour"
+                    }));
+                }
             }
             let state = if inv.is_paid() {
                 "paid"

@@ -133,91 +133,99 @@ impl Palette {
 
     pub fn for_mode_and_alert(mode: DesktopThemeMode, alert: SpendingAlertSeverity) -> Self {
         let mut base = match mode {
-            // Obsidian Graphite Matte Theme (inspired by modern desktop pipeline workspaces)
+            // Android Theme.kt Dark Mode -> 60% Jet Black + 30% Smoke Grey + 10% Jet Grey (Pure Neutral)
             DesktopThemeMode::Dark => Self {
                 is_dark: true,
-                canvas: Color32::from_rgb(0x10, 0x11, 0x15),
-                card: Color32::from_rgb(0x1C, 0x1E, 0x25),
-                card_low: Color32::from_rgb(0x15, 0x16, 0x1C),
-                card_high: Color32::from_rgb(0x25, 0x28, 0x32),
-                input_bg: Color32::from_rgb(0x12, 0x13, 0x18),
-                border: Color32::from_rgb(0x2B, 0x2E, 0x3A),
-                border_soft: Color32::from_rgb(0x21, 0x23, 0x2D),
-                ink: Color32::from_rgb(0xF4, 0xF5, 0xF7),
-                ink_muted: Color32::from_rgb(0x96, 0x9C, 0xAA),
-                hero_start: Color32::from_rgb(0x18, 0x1A, 0x22),
-                hero_end: Color32::from_rgb(0xA6, 0x1B, 0x42),
-                cherry: Color32::from_rgb(0xF4, 0x3F, 0x5E),
-                cherry_soft: Color32::from_rgb(0x36, 0x16, 0x22),
-                emerald: Color32::from_rgb(0x10, 0xB9, 0x81),
-                emerald_soft: Color32::from_rgb(0x0D, 0x2B, 0x22),
-                emerald_border: Color32::from_rgb(0x18, 0x5C, 0x44),
-                amber: Color32::from_rgb(0xF5, 0x9E, 0x0B),
-                amber_soft: Color32::from_rgb(0x33, 0x24, 0x0E),
-                amber_border: Color32::from_rgb(0x66, 0x46, 0x14),
-                crimson: Color32::from_rgb(0xFB, 0x71, 0x85),
-                crimson_soft: Color32::from_rgb(0x36, 0x16, 0x20),
-                crimson_border: Color32::from_rgb(0x6D, 0x25, 0x36),
-                neutral_active: Color32::from_rgb(0xF4, 0xF5, 0xF7),
-                neutral_soft: Color32::from_rgb(0x21, 0x24, 0x2E),
-                neutral_border: Color32::from_rgb(0x33, 0x37, 0x45),
-                dial_track: Color32::from_rgb(0x2A, 0x2E, 0x3A),
-                dial_tick_off: Color32::from_rgb(0x35, 0x3A, 0x49),
+                canvas: Color32::from_rgb(0x05, 0x05, 0x06),
+                card: Color32::from_rgb(0x1A, 0x1A, 0x1C),
+                card_low: Color32::from_rgb(0x0C, 0x0C, 0x0D),
+                card_high: Color32::from_rgb(0x2C, 0x2C, 0x30),
+                input_bg: Color32::from_rgb(0x10, 0x10, 0x13),
+                border: Color32::from_rgb(0x32, 0x32, 0x36),
+                border_soft: Color32::from_rgb(0x25, 0x25, 0x29),
+                ink: Color32::from_rgb(0xF6, 0xF6, 0xF7),
+                ink_muted: Color32::from_rgb(0xB8, 0xB8, 0xBE),
+                hero_start: Color32::from_rgb(0x1F, 0x21, 0x27),
+                hero_end: Color32::from_rgb(0x9E, 0x19, 0x38),
+                cherry: Color32::from_rgb(0xE8, 0x35, 0x58),
+                cherry_soft: Color32::from_rgb(0x34, 0x13, 0x1D),
+                emerald: Color32::from_rgb(0x6A, 0xD8, 0xA7),
+                emerald_soft: Color32::from_rgb(0x11, 0x22, 0x1A),
+                emerald_border: Color32::from_rgb(0x21, 0x53, 0x3D),
+                amber: Color32::from_rgb(0xEC, 0xC3, 0x74),
+                amber_soft: Color32::from_rgb(0x24, 0x1D, 0x10),
+                amber_border: Color32::from_rgb(0x5A, 0x44, 0x1C),
+                crimson: Color32::from_rgb(0xF2, 0x8C, 0x98),
+                crimson_soft: Color32::from_rgb(0x26, 0x14, 0x17),
+                crimson_border: Color32::from_rgb(0x5E, 0x23, 0x2B),
+                neutral_active: Color32::from_rgb(0xF2, 0xF2, 0xF4),
+                neutral_soft: Color32::from_rgb(0x22, 0x22, 0x25),
+                neutral_border: Color32::from_rgb(0x38, 0x38, 0x3C),
+                dial_track: Color32::from_rgb(0x24, 0x24, 0x28),
+                dial_tick_off: Color32::from_rgb(0x34, 0x34, 0x3A),
             },
-            // Soft Porcelain Light Theme: crisp floating cards on cool neutral stone canvas
+            // Android Theme.kt Light Mode -> Porcelain Pearl Canvas + Pure Snow White Cards
             DesktopThemeMode::Light => Self {
                 is_dark: false,
-                canvas: Color32::from_rgb(0xF1, 0xF3, 0xF8),
+                canvas: Color32::from_rgb(0xF3, 0xF5, 0xF9),
                 card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-                card_low: Color32::from_rgb(0xE8, 0xEC, 0xF4),
-                card_high: Color32::from_rgb(0xDD, 0xE3, 0xEE),
+                card_low: Color32::from_rgb(0xED, 0xF1, 0xF7),
+                card_high: Color32::from_rgb(0xD9, 0xE0, 0xEC),
                 input_bg: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-                border: Color32::from_rgb(0xD0, 0xD6, 0xE2),
-                border_soft: Color32::from_rgb(0xE2, 0xE6, 0xF0),
-                ink: Color32::from_rgb(0x11, 0x14, 0x1D),
-                ink_muted: Color32::from_rgb(0x52, 0x5B, 0x6E),
-                hero_start: Color32::from_rgb(0x19, 0x1C, 0x24),
+                border: Color32::from_rgb(0xD8, 0xDF, 0xE9),
+                border_soft: Color32::from_rgb(0xE4, 0xE9, 0xF2),
+                ink: Color32::from_rgb(0x0A, 0x0F, 0x1A),
+                ink_muted: Color32::from_rgb(0x42, 0x4B, 0x5E),
+                hero_start: Color32::from_rgb(0x1F, 0x21, 0x27),
                 hero_end: Color32::from_rgb(0x9E, 0x19, 0x38),
-                cherry: Color32::from_rgb(0xE1, 0x1D, 0x48),
-                cherry_soft: Color32::from_rgb(0xFF, 0xE4, 0xE6),
-                emerald: Color32::from_rgb(0x04, 0x78, 0x57),
-                emerald_soft: Color32::from_rgb(0xDC, 0xFC, 0xE7),
-                emerald_border: Color32::from_rgb(0x6E, 0xE7, 0xB7),
-                amber: Color32::from_rgb(0xB4, 0x53, 0x09),
-                amber_soft: Color32::from_rgb(0xFE, 0xF3, 0xC7),
-                amber_border: Color32::from_rgb(0xF8, 0xAF, 0x3C),
-                crimson: Color32::from_rgb(0xBE, 0x12, 0x3C),
-                crimson_soft: Color32::from_rgb(0xFF, 0xE4, 0xE6),
-                crimson_border: Color32::from_rgb(0xFA, 0xA5, 0xB5),
-                neutral_active: Color32::from_rgb(0x11, 0x14, 0x1D),
-                neutral_soft: Color32::from_rgb(0xEA, 0xEE, 0xF5),
-                neutral_border: Color32::from_rgb(0xC2, 0xC9, 0xD8),
-                dial_track: Color32::from_rgb(0xD2, 0xDC, 0xEA),
-                dial_tick_off: Color32::from_rgb(0xBF, 0xCB, 0xDE),
+                cherry: Color32::from_rgb(0xD8, 0x1B, 0x47),
+                cherry_soft: Color32::from_rgb(0xFD, 0xE8, 0xED),
+                emerald: Color32::from_rgb(0x1B, 0x6B, 0x50),
+                emerald_soft: Color32::from_rgb(0xE7, 0xF2, 0xED),
+                emerald_border: Color32::from_rgb(0x8B, 0xCB, 0xB2),
+                amber: Color32::from_rgb(0x8C, 0x5A, 0x1E),
+                amber_soft: Color32::from_rgb(0xF7, 0xEF, 0xE3),
+                amber_border: Color32::from_rgb(0xDF, 0xBD, 0x8C),
+                crimson: Color32::from_rgb(0xB8, 0x3B, 0x48),
+                crimson_soft: Color32::from_rgb(0xF7, 0xEC, 0xEE),
+                crimson_border: Color32::from_rgb(0xE5, 0xAB, 0xB2),
+                neutral_active: Color32::from_rgb(0x16, 0x1C, 0x2B),
+                neutral_soft: Color32::from_rgb(0xE6, 0xEC, 0xF6),
+                neutral_border: Color32::from_rgb(0xC8, 0xD2, 0xE3),
+                dial_track: Color32::from_rgb(0xD9, 0xE0, 0xEC),
+                dial_tick_off: Color32::from_rgb(0xC5, 0xD0, 0xE0),
             },
         };
 
         match (mode, alert) {
             (_, SpendingAlertSeverity::Normal) => {}
             (DesktopThemeMode::Light, SpendingAlertSeverity::Warning) => {
-                base.border = Color32::from_rgb(0xE2, 0xCE, 0xA8);
-                base.hero_start = Color32::from_rgb(0x27, 0x1E, 0x14);
-                base.hero_end = Color32::from_rgb(0xB4, 0x58, 0x09);
+                base.canvas = Color32::from_rgb(0xF4, 0xE7, 0xD2);
+                base.card = Color32::from_rgb(0xFF, 0xFA, 0xF0);
+                base.border = Color32::from_rgb(0xD4, 0xB4, 0x83);
+                base.hero_start = Color32::from_rgb(0x29, 0x1D, 0x0F);
+                base.hero_end = Color32::from_rgb(0xB3, 0x5B, 0x09);
             }
             (DesktopThemeMode::Dark, SpendingAlertSeverity::Warning) => {
-                base.border = Color32::from_rgb(0x3D, 0x31, 0x21);
-                base.hero_start = Color32::from_rgb(0x23, 0x1C, 0x13);
-                base.hero_end = Color32::from_rgb(0xB4, 0x58, 0x09);
+                base.canvas = Color32::from_rgb(0x12, 0x0C, 0x05);
+                base.card = Color32::from_rgb(0x21, 0x18, 0x0D);
+                base.border = Color32::from_rgb(0x5D, 0x42, 0x20);
+                base.hero_start = Color32::from_rgb(0x29, 0x1D, 0x0F);
+                base.hero_end = Color32::from_rgb(0xB3, 0x5B, 0x09);
             }
             (DesktopThemeMode::Light, SpendingAlertSeverity::Critical) => {
-                base.border = Color32::from_rgb(0xE5, 0xB8, 0xC1);
-                base.hero_start = Color32::from_rgb(0x26, 0x13, 0x19);
-                base.hero_end = Color32::from_rgb(0xBE, 0x12, 0x3C);
+                base.canvas = Color32::from_rgb(0xEE, 0xD9, 0xDC);
+                base.card = Color32::from_rgb(0xFD, 0xF2, 0xF3);
+                base.border = Color32::from_rgb(0xC9, 0x7B, 0x86);
+                base.hero_start = Color32::from_rgb(0x24, 0x0F, 0x14);
+                base.hero_end = Color32::from_rgb(0xC2, 0x12, 0x36);
             }
             (DesktopThemeMode::Dark, SpendingAlertSeverity::Critical) => {
-                base.border = Color32::from_rgb(0x45, 0x23, 0x2C);
-                base.hero_start = Color32::from_rgb(0x22, 0x12, 0x18);
-                base.hero_end = Color32::from_rgb(0xBE, 0x12, 0x3C);
+                base.canvas = Color32::from_rgb(0x14, 0x06, 0x09);
+                base.card = Color32::from_rgb(0x24, 0x0E, 0x13);
+                base.border = Color32::from_rgb(0x69, 0x23, 0x30);
+                base.hero_start = Color32::from_rgb(0x24, 0x0F, 0x14);
+                base.hero_end = Color32::from_rgb(0xC2, 0x12, 0x36);
             }
         }
         base
@@ -268,11 +276,11 @@ pub fn apply_theme(ctx: &egui::Context, p: Palette) {
         visuals.extreme_bg_color = p.input_bg;
         visuals.faint_bg_color = p.card_low;
         visuals.override_text_color = Some(p.ink);
-        visuals.window_rounding = Rounding::same(16.0);
+        visuals.window_rounding = Rounding::same(18.0);
         visuals.window_stroke = Stroke::new(1.0_f32, p.border);
-        visuals.menu_rounding = Rounding::same(12.0);
+        visuals.menu_rounding = Rounding::same(14.0);
         visuals.popup_shadow.color =
-            Color32::from_rgba_unmultiplied(0, 0, 0, if p.is_dark { 120 } else { 38 });
+            Color32::from_rgba_unmultiplied(0, 0, 0, if p.is_dark { 130 } else { 36 });
 
         visuals.text_cursor.stroke = Stroke::new(1.8_f32, p.cherry);
         visuals.selection.bg_fill =
@@ -284,37 +292,37 @@ pub fn apply_theme(ctx: &egui::Context, p: Palette) {
         visuals.widgets.noninteractive.weak_bg_fill = p.card_low;
         visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.border_soft);
         visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.ink);
-        visuals.widgets.noninteractive.rounding = Rounding::same(10.0);
+        visuals.widgets.noninteractive.rounding = Rounding::same(12.0);
 
         // Buttons & inputs default state
         visuals.widgets.inactive.bg_fill = p.card_high;
         visuals.widgets.inactive.weak_bg_fill = p.card_high;
         visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border);
         visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.ink);
-        visuals.widgets.inactive.rounding = Rounding::same(10.0);
+        visuals.widgets.inactive.rounding = Rounding::same(12.0);
 
-        // Hover state
+        // Hover state (Pure Neutral Jet Grey in Dark mode, Porcelain slate in Light)
         visuals.widgets.hovered.bg_fill = if p.is_dark {
-            Color32::from_rgb(0x28, 0x33, 0x4D)
+            Color32::from_rgb(0x36, 0x36, 0x3B)
         } else {
-            Color32::from_rgb(0xDC, 0xE4, 0xF0)
+            Color32::from_rgb(0xCC, 0xD4, 0xE3)
         };
         visuals.widgets.hovered.weak_bg_fill = visuals.widgets.hovered.bg_fill;
         visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.ink_muted);
         visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, p.ink);
-        visuals.widgets.hovered.rounding = Rounding::same(10.0);
+        visuals.widgets.hovered.rounding = Rounding::same(12.0);
 
         // Active / pressed state
         visuals.widgets.active.bg_fill = p.cherry;
         visuals.widgets.active.weak_bg_fill = p.cherry;
         visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, p.cherry);
         visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
-        visuals.widgets.active.rounding = Rounding::same(10.0);
+        visuals.widgets.active.rounding = Rounding::same(12.0);
 
         visuals.widgets.open.bg_fill = p.card_high;
         visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, p.cherry);
         visuals.widgets.open.fg_stroke = Stroke::new(1.0_f32, p.ink);
-        visuals.widgets.open.rounding = Rounding::same(10.0);
+        visuals.widgets.open.rounding = Rounding::same(12.0);
 
         style.visuals = visuals;
     });
@@ -324,7 +332,7 @@ pub fn card_frame(p: Palette) -> egui::Frame {
     egui::Frame::none()
         .fill(p.card)
         .stroke(Stroke::new(1.0_f32, p.border))
-        .rounding(Rounding::same(18.0))
+        .rounding(Rounding::same(20.0))
         .inner_margin(egui::Margin::same(20.0))
 }
 
@@ -332,6 +340,6 @@ pub fn recessed_frame(p: Palette) -> egui::Frame {
     egui::Frame::none()
         .fill(p.card_low)
         .stroke(Stroke::new(1.0_f32, p.border_soft))
-        .rounding(Rounding::same(12.0))
+        .rounding(Rounding::same(14.0))
         .inner_margin(egui::Margin::symmetric(14.0, 11.0))
 }

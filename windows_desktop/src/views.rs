@@ -9,21 +9,23 @@ use vaultledger_core::{
 use crate::app::{PendingFilter, TxnFilterMode, VaultLedgerApp};
 use crate::models::{
     format_compact_cents, format_money_cents, parse_major_to_cents, tr, AppLanguage, BillRecord,
-    DesktopThemeMode, InvoiceRecord, NavTab, PendingRecord, SavingsLogRecord, CURRENCIES,
-    PAYMENT_CHANNELS,
+    DesktopThemeMode, InvoiceFilterMode, InvoiceItemRecord, InvoiceLineDraft, InvoiceRecord,
+    NavTab, PendingRecord, SavingsLogRecord, CURRENCIES, PAYMENT_CHANNELS,
 };
 use crate::motion::{animated_fraction, draw_active_nav_bar, draw_animated_bar, draw_pulse_dot};
+use crate::pdf_statement::build_invoice_pdf;
 use crate::storage::VaultStorage;
 use crate::theme::{apply_theme, card_frame, recessed_frame, Palette};
 use crate::ui_kit::{
     card_header, compact_action_btn, danger_button, dock_tab_circle, draw_app_brand_icon,
-    draw_nav_icon, filter_chip, icon_circle_btn, kpi_tile_animated, labeled_input,
-    labeled_password, labeled_slot, page_header, primary_button, responsive_grid,
-    secondary_button, seg_pill, seg_tray_frame,
+    draw_app_brand_icon_in_rect, draw_nav_icon, draw_payment_brand_badge, draw_sub_hero_card,
+    filter_chip, icon_circle_btn, labeled_input, labeled_password, labeled_slot, page_header,
+    primary_button, secondary_button, seg_pill, seg_tray_frame,
 };
 use crate::updater::{
-    create_windows_shortcuts_native, format_bytes_mb, install_downloaded_update,
-    open_path_or_url_natively, open_updates_folder, UpdateStage, RELEASES_LATEST_URL,
+    create_windows_shortcuts_native, format_bytes_mb, format_eta, format_speed,
+    install_downloaded_update, open_path_or_url_natively, open_updates_folder, UpdateStage,
+    RELEASES_LATEST_URL,
 };
 
 pub(crate) fn pill(ui: &mut egui::Ui, text: &str, ink: Color32, bg: Color32, border: Color32) {
@@ -96,38 +98,39 @@ impl VaultLedgerApp {
             }
         }
 
-        let total_cnt = self.pending.len().max(1) as f32;
-        let open_in_cnt = self.pending.iter().filter(|x| x.is_income && x.remaining_cents() > 0).count();
-        let open_out_cnt = self.pending.iter().filter(|x| !x.is_income && x.remaining_cents() > 0).count();
-        let p_kpis = [
+        let net_pend = inc_open - out_open;
+        let pend_chips = [
             (
-                "pk_in",
-                tr(lang, "PESA ZINAZOSUBIRIWA (KUINGIA)", "PENDING INCOMING"),
+                tr(lang, "TUNADAI", "RECEIVABLE"),
                 format_money_cents(inc_open, &currency, masked),
-                format!("{} {}", open_in_cnt, tr(lang, "wateja", "open")),
-                (open_in_cnt as f32 / total_cnt).clamp(0.0, 1.0),
-                p.emerald,
+                Color32::from_rgb(0x6A, 0xD8, 0xA7),
             ),
             (
-                "pk_out",
-                tr(lang, "MADENI / KULIPA (KUTOKA)", "PENDING OUTGOING"),
+                tr(lang, "TUNADAIWA", "PAYABLE"),
                 format_money_cents(out_open, &currency, masked),
-                format!("{} {}", open_out_cnt, tr(lang, "madeni", "open")),
-                (open_out_cnt as f32 / total_cnt).clamp(0.0, 1.0),
-                p.crimson,
+                Color32::from_rgb(0xFB, 0x71, 0x85),
             ),
             (
-                "pk_over",
-                tr(lang, "ZIMECHELEWA", "OVERDUE ITEMS"),
+                tr(lang, "ZIMECHELEWA", "OVERDUE"),
                 format!("{overdue_cnt}"),
-                tr(lang, "Zilizopita tarehe", "Past due date").to_string(),
-                (overdue_cnt as f32 / total_cnt).clamp(0.0, 1.0),
-                if overdue_cnt > 0 { p.amber } else { p.ink_muted },
+                if overdue_cnt > 0 { Color32::from_rgb(0xFA, 0xCC, 0x15) } else { Color32::WHITE },
             ),
         ];
-        responsive_grid(ui, &p_kpis, 220.0, 3, 12.0, |col, _, k| {
-            kpi_tile_animated(col, k.0, k.1, &k.2, &k.3, k.4, true, k.5, p);
-        });
+        draw_sub_hero_card(
+            ui,
+            tr(lang, "SALIO LA MIAMALA INAYOSUBIRI", "NET PENDING POSITION"),
+            &format_money_cents(net_pend, &currency, masked),
+            &format!(
+                "{} {} · {} {}",
+                open_in_cnt,
+                tr(lang, "zinazoingia", "incoming"),
+                open_out_cnt,
+                tr(lang, "zinazotoka", "outgoing"),
+            ),
+            None,
+            &pend_chips,
+            p,
+        );
 
         ui.add_space(16.0);
 
@@ -294,46 +297,52 @@ impl VaultLedgerApp {
                 let overdue = item.is_overdue(&today_iso);
                 let accent = if item.is_income { p.emerald } else { p.crimson };
 
-                ui.separator();
-                ui.add_space(2.0);
-                ui.horizontal(|ui| {
-                    let (bar, _) = ui.allocate_exact_size(Vec2::new(3.5, 42.0), Sense::hover());
-                    ui.painter().rect_filled(bar, Rounding::same(2.0), accent);
-                    ui.add_space(6.0);
-                    ui.vertical(|ui| {
+                ui.add_space(4.0);
+                egui::Frame::none()
+                    .fill(p.card_low)
+                    .stroke(Stroke::new(0.9_f32, if overdue { p.crimson_border } else { p.border_soft }))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::symmetric(12.0, 10.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(&item.party).size(14.5).strong().color(p.ink));
-                            if item.is_fully_paid() {
-                                pill(ui, tr(lang, "Imelipwa", "Paid"), p.emerald, p.emerald_soft, p.emerald_border);
-                            } else if overdue {
-                                pill(ui, tr(lang, "Imechelewa", "Overdue"), p.crimson, p.crimson_soft, p.crimson_border);
-                            } else if item.is_partially_paid() {
-                                pill(ui, tr(lang, "Sehemu", "Partial"), p.amber, p.amber_soft, p.amber_border);
-                            } else {
-                                pill(ui, tr(lang, "Inasubiri", "Unpaid"), p.ink_muted, p.neutral_soft, p.neutral_border);
-                            }
-                            pill(ui, &item.channel, p.ink_muted, p.card_low, p.border_soft);
-                        });
-                        let mut meta = format!("{} · {}", item.expected_date, item.category);
-                        if !item.phone.is_empty() {
-                            meta.push_str(&format!(" · {}", item.phone));
-                        }
-                        if !item.location.is_empty() {
-                            meta.push_str(&format!(" · {}", item.location));
-                        }
-                        if !item.note.is_empty() {
-                            meta.push_str(&format!(" · {}", item.note));
-                        }
-                        ui.label(egui::RichText::new(meta).size(12.0).color(p.ink_muted));
-                        if item.amount_cents > 0 && item.paid_cents > 0 && !item.is_fully_paid() {
-                            let pct = (item.paid_cents as f32 / item.amount_cents as f32).clamp(0.0, 1.0);
-                            let anim_p = animated_fraction(ui.ctx(), ui.id().with("pend_bar").with(item.id), pct, 1.0);
-                            let now_t = ui.ctx().input(|i| i.time);
-                            let bar_w = ui.available_width().min(240.0).max(90.0);
-                            let (br, _) = ui.allocate_exact_size(Vec2::new(bar_w, 5.0), Sense::hover());
-                            draw_animated_bar(ui.painter(), br, anim_p, p.card_low, accent, now_t, 3.0);
-                        }
-                    });
+                            let (badge_r, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
+                            draw_payment_brand_badge(ui.painter(), badge_r, &item.channel, p.is_dark);
+                            ui.add_space(6.0);
+                            ui.vertical(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new(&item.party).size(14.5).strong().color(p.ink));
+                                    if item.is_fully_paid() {
+                                        pill(ui, tr(lang, "Imelipwa", "Paid"), p.emerald, p.emerald_soft, p.emerald_border);
+                                    } else if overdue {
+                                        pill(ui, tr(lang, "Imechelewa", "Overdue"), p.crimson, p.crimson_soft, p.crimson_border);
+                                    } else if item.is_partially_paid() {
+                                        pill(ui, tr(lang, "Sehemu", "Partial"), p.amber, p.amber_soft, p.amber_border);
+                                    } else {
+                                        pill(ui, tr(lang, "Inasubiri", "Unpaid"), p.ink_muted, p.neutral_soft, p.neutral_border);
+                                    }
+                                    pill(ui, &item.channel, p.ink_muted, p.card, p.border_soft);
+                                });
+                                let mut meta = format!("{} · {}", item.expected_date, item.category);
+                                if !item.phone.is_empty() {
+                                    meta.push_str(&format!(" · {}", item.phone));
+                                }
+                                if !item.location.is_empty() {
+                                    meta.push_str(&format!(" · {}", item.location));
+                                }
+                                if !item.note.is_empty() {
+                                    meta.push_str(&format!(" · {}", item.note));
+                                }
+                                ui.label(egui::RichText::new(meta).size(12.0).color(p.ink_muted));
+                                if item.amount_cents > 0 && item.paid_cents > 0 && !item.is_fully_paid() {
+                                    let pct = (item.paid_cents as f32 / item.amount_cents as f32).clamp(0.0, 1.0);
+                                    let anim_p = animated_fraction(ui.ctx(), ui.id().with("pend_bar").with(item.id), pct, 1.0);
+                                    let now_t = ui.ctx().input(|i| i.time);
+                                    let bar_w = ui.available_width().min(240.0).max(90.0);
+                                    let (br, _) = ui.allocate_exact_size(Vec2::new(bar_w, 5.0), Sense::hover());
+                                    draw_animated_bar(ui.painter(), br, anim_p, p.card, accent, now_t, 3.0);
+                                }
+                            });
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
@@ -387,6 +396,7 @@ impl VaultLedgerApp {
                                 );
                             }
                         });
+                    });
                     });
                 });
 
@@ -793,58 +803,96 @@ impl VaultLedgerApp {
 
             let mut filter_party: Option<String> = None;
             for (name, st) in rows {
-                ui.separator();
-                ui.add_space(2.0);
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        if ui.link(egui::RichText::new(&name).size(14.5).strong()).clicked() {
-                            filter_party = Some(name.clone());
-                        }
-                        let meta = if st.phone.is_empty() {
-                            format!("{} {}", st.count, tr(lang, "rekodi", "entries"))
-                        } else {
-                            format!("{} · {} {}", st.phone, st.count, tr(lang, "rekodi", "entries"))
-                        };
-                        ui.label(egui::RichText::new(meta).size(12.0).color(p.ink_muted));
+                let mono: String = name
+                    .split_whitespace()
+                    .filter_map(|w| w.chars().next())
+                    .take(2)
+                    .collect::<String>()
+                    .to_uppercase();
+                let net_party = st.received - st.paid;
+                let avatar_col = if st.open_in > 0 {
+                    p.emerald
+                } else if st.open_out > 0 {
+                    p.crimson
+                } else {
+                    p.cherry
+                };
+                ui.add_space(4.0);
+                egui::Frame::none()
+                    .fill(p.card_low)
+                    .stroke(Stroke::new(0.8_f32, p.border_soft))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::symmetric(12.0, 9.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            let (sq, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
+                            ui.painter().rect(
+                                sq,
+                                Rounding::same(10.0),
+                                Color32::from_rgba_unmultiplied(avatar_col.r(), avatar_col.g(), avatar_col.b(), if p.is_dark { 42 } else { 28 }),
+                                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(avatar_col.r(), avatar_col.g(), avatar_col.b(), 110)),
+                            );
+                            ui.painter().text(
+                                sq.center(),
+                                egui::Align2::CENTER_CENTER,
+                                if mono.is_empty() { "?" } else { &mono },
+                                egui::FontId::proportional(12.5),
+                                avatar_col,
+                            );
+                            ui.add_space(6.0);
+                            ui.vertical(|ui| {
+                                if ui.link(egui::RichText::new(&name).size(14.5).strong().color(p.ink)).clicked() {
+                                    filter_party = Some(name.clone());
+                                }
+                                let meta = if st.phone.is_empty() {
+                                    format!("{} {}", st.count, tr(lang, "rekodi", "entries"))
+                                } else {
+                                    format!("{} · {} {}", st.phone, st.count, tr(lang, "rekodi", "entries"))
+                                };
+                                ui.label(egui::RichText::new(meta).size(12.0).color(p.ink_muted));
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if st.open_out > 0 {
+                                    pill(
+                                        ui,
+                                        &format!("{} {}", tr(lang, "Deni", "Owe"), format_compact_cents(st.open_out, &currency)),
+                                        p.crimson,
+                                        p.crimson_soft,
+                                        p.crimson_border,
+                                    );
+                                }
+                                if st.open_in > 0 {
+                                    pill(
+                                        ui,
+                                        &format!("{} {}", tr(lang, "Tunadai", "Due"), format_compact_cents(st.open_in, &currency)),
+                                        p.amber,
+                                        p.amber_soft,
+                                        p.amber_border,
+                                    );
+                                }
+                                if st.paid > 0 {
+                                    ui.label(
+                                        egui::RichText::new(format!("-{}", format_money_cents(st.paid, &currency, masked)))
+                                            .size(13.0)
+                                            .strong()
+                                            .color(p.crimson),
+                                    );
+                                }
+                                if st.received > 0 {
+                                    ui.label(
+                                        egui::RichText::new(format!("+{}", format_money_cents(st.received, &currency, masked)))
+                                            .size(13.0)
+                                            .strong()
+                                            .color(p.emerald),
+                                    );
+                                }
+                                if st.received == 0 && st.paid == 0 && net_party == 0 {
+                                    ui.label(egui::RichText::new("0").size(12.5).color(p.ink_muted));
+                                }
+                            });
+                        });
                     });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if st.open_out > 0 {
-                            pill(
-                                ui,
-                                &format!("{} {}", tr(lang, "Deni", "Owe"), format_compact_cents(st.open_out, &currency)),
-                                p.crimson,
-                                p.crimson_soft,
-                                p.crimson_border,
-                            );
-                        }
-                        if st.open_in > 0 {
-                            pill(
-                                ui,
-                                &format!("{} {}", tr(lang, "Tunadai", "Due"), format_compact_cents(st.open_in, &currency)),
-                                p.amber,
-                                p.amber_soft,
-                                p.amber_border,
-                            );
-                        }
-                        if st.paid > 0 {
-                            ui.label(
-                                egui::RichText::new(format!("-{}", format_money_cents(st.paid, &currency, masked)))
-                                    .size(13.0)
-                                    .strong()
-                                    .color(p.crimson),
-                            );
-                        }
-                        if st.received > 0 {
-                            ui.label(
-                                egui::RichText::new(format!("+{}", format_money_cents(st.received, &currency, masked)))
-                                    .size(13.0)
-                                    .strong()
-                                    .color(p.emerald),
-                            );
-                        }
-                    });
-                });
-                ui.add_space(2.0);
             }
             if let Some(name) = filter_party {
                 self.txn_search = name;
@@ -892,36 +940,36 @@ impl VaultLedgerApp {
         let home_sum: i64 = scoped.iter().filter(|b| b.is_household).map(|b| b.amount_cents).sum();
         let biz_sum: i64 = scoped.iter().filter(|b| !b.is_household).map(|b| b.amount_cents).sum();
 
-        let total_b = (unpaid_sum.max(0) + home_sum.max(0) + biz_sum.max(0)).max(1) as f32;
-        let b_kpis = [
+        let paid_b_cnt = scoped.iter().filter(|b| b.paid).count();
+        let total_b_cnt = scoped.len().max(1);
+        let b_frac = (paid_b_cnt as f32 / total_b_cnt as f32).clamp(0.0, 1.0);
+        let bill_chips = [
             (
-                "bk_unpaid",
-                tr(lang, "BILI AMBAZO HAZIJALIPWA", "UNPAID BILLS"),
-                format_money_cents(unpaid_sum, &currency, masked),
-                format!("{} {}", scoped.iter().filter(|b| !b.paid).count(), tr(lang, "hazijalipwa", "due")),
-                (unpaid_sum.max(0) as f32 / total_b).clamp(0.0, 1.0),
-                p.amber,
-            ),
-            (
-                "bk_home",
-                tr(lang, "BILI ZA NYUMBANI", "HOUSEHOLD BILLS"),
-                format_money_cents(home_sum, &currency, masked),
-                tr(lang, "Nyumbani", "Household").to_string(),
-                (home_sum.max(0) as f32 / total_b).clamp(0.0, 1.0),
-                p.neutral_active,
-            ),
-            (
-                "bk_biz",
-                tr(lang, "BILI ZA BIASHARA", "BUSINESS BILLS"),
+                tr(lang, "BIASHARA", "BUSINESS"),
                 format_money_cents(biz_sum, &currency, masked),
-                tr(lang, "Biashara", "Business").to_string(),
-                (biz_sum.max(0) as f32 / total_b).clamp(0.0, 1.0),
-                p.emerald,
+                Color32::from_rgb(0x6A, 0xD8, 0xA7),
+            ),
+            (
+                tr(lang, "NYUMBANI", "HOUSEHOLD"),
+                format_money_cents(home_sum, &currency, masked),
+                Color32::from_rgb(0xFA, 0xCC, 0x15),
             ),
         ];
-        responsive_grid(ui, &b_kpis, 220.0, 3, 12.0, |col, _, k| {
-            kpi_tile_animated(col, k.0, k.1, &k.2, &k.3, k.4, true, k.5, p);
-        });
+        draw_sub_hero_card(
+            ui,
+            tr(lang, "BILI AMBAZO HAZIJALIPWA", "UNPAID BILLS TOTAL"),
+            &format_money_cents(unpaid_sum, &currency, masked),
+            &format!(
+                "{} {} · {} {}",
+                scoped.iter().filter(|b| !b.paid).count(),
+                tr(lang, "hazijalipwa", "due"),
+                paid_b_cnt,
+                tr(lang, "zimelipwa", "paid"),
+            ),
+            Some(b_frac),
+            &bill_chips,
+            p,
+        );
 
         ui.add_space(16.0);
         card_frame(p).show(ui, |ui| {
@@ -998,52 +1046,57 @@ impl VaultLedgerApp {
             let mut del_id: Option<i64> = None;
             for b in &scoped {
                 let overdue = b.is_overdue(&today_iso);
-                ui.separator();
-                ui.add_space(2.0);
-                ui.horizontal(|ui| {
-                    let accent = if b.paid { p.emerald } else if overdue { p.crimson } else { p.amber };
-                    let (bar, _) = ui.allocate_exact_size(Vec2::new(3.5, 38.0), Sense::hover());
-                    ui.painter().rect_filled(bar, Rounding::same(2.0), accent);
-                    ui.add_space(6.0);
-                    ui.vertical(|ui| {
+                ui.add_space(4.0);
+                egui::Frame::none()
+                    .fill(p.card_low)
+                    .stroke(Stroke::new(0.9_f32, if overdue { p.crimson_border } else { p.border_soft }))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::symmetric(12.0, 10.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(&b.payee).size(14.5).strong().color(p.ink));
-                            if b.is_household {
-                                pill(ui, tr(lang, "Nyumbani", "Home"), p.amber, p.amber_soft, p.amber_border);
-                            }
-                            if b.paid {
-                                pill(ui, tr(lang, "Imelipwa", "Paid"), p.emerald, p.emerald_soft, p.emerald_border);
-                            } else if overdue {
-                                pill(ui, tr(lang, "Imechelewa", "Overdue"), p.crimson, p.crimson_soft, p.crimson_border);
-                            }
+                            let (badge_r, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
+                            draw_payment_brand_badge(ui.painter(), badge_r, &b.channel, p.is_dark);
+                            ui.add_space(6.0);
+                            ui.vertical(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new(&b.payee).size(14.5).strong().color(p.ink));
+                                    if b.is_household {
+                                        pill(ui, tr(lang, "Nyumbani", "Home"), p.amber, p.amber_soft, p.amber_border);
+                                    }
+                                    if b.paid {
+                                        pill(ui, tr(lang, "Imelipwa", "Paid"), p.emerald, p.emerald_soft, p.emerald_border);
+                                    } else if overdue {
+                                        pill(ui, tr(lang, "Imechelewa", "Overdue"), p.crimson, p.crimson_soft, p.crimson_border);
+                                    }
+                                });
+                                ui.label(
+                                    egui::RichText::new(format!("{} · {} · {}", b.due_date, b.category, b.channel))
+                                        .size(12.0)
+                                        .color(p.ink_muted),
+                                );
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
+                                    del_id = Some(b.id);
+                                }
+                                let (lbl, fg, bg, bd) = if b.paid {
+                                    (tr(lang, "Tengua", "Unpay"), p.ink_muted, p.card, p.border)
+                                } else {
+                                    (tr(lang, "Lipa & Ledger", "Pay & Sync"), p.emerald, p.emerald_soft, p.emerald_border)
+                                };
+                                if compact_action_btn(ui, lbl, fg, bg, bd).clicked() {
+                                    toggle = Some((b.id, !b.paid));
+                                }
+                                ui.label(
+                                    egui::RichText::new(format_money_cents(b.amount_cents, &currency, masked))
+                                        .size(14.5)
+                                        .strong()
+                                        .color(p.ink),
+                                );
+                            });
                         });
-                        ui.label(
-                            egui::RichText::new(format!("{} · {} · {}", b.due_date, b.category, b.channel))
-                                .size(12.0)
-                                .color(p.ink_muted),
-                        );
                     });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
-                            del_id = Some(b.id);
-                        }
-                        let (lbl, fg, bg, bd) = if b.paid {
-                            (tr(lang, "Tengua", "Unpay"), p.ink_muted, p.card_low, p.border)
-                        } else {
-                            (tr(lang, "Lipa & Ledger", "Pay & Sync"), p.emerald, p.emerald_soft, p.emerald_border)
-                        };
-                        if compact_action_btn(ui, lbl, fg, bg, bd).clicked() {
-                            toggle = Some((b.id, !b.paid));
-                        }
-                        ui.label(
-                            egui::RichText::new(format_money_cents(b.amount_cents, &currency, masked))
-                                .size(14.5)
-                                .strong()
-                                .color(p.ink),
-                        );
-                    });
-                });
-                ui.add_space(2.0);
             }
             if let Some((id, paid)) = toggle {
                 let d = if paid { today_iso.as_str() } else { "" };
@@ -1075,8 +1128,8 @@ impl VaultLedgerApp {
             tr(lang, "Ankara za Wateja (Invoices)", "Customer Invoices"),
             tr(
                 lang,
-                "Tengeneza ankara zenye VAT & Ufundi, pokea malipo na chapisha HTML",
-                "Issue invoices with Labour & VAT, record customer payments, and export printable HTML",
+                "Tengeneza ankara zenye bidhaa & ufundi, VAT, pokea malipo, na chapisha PDF au HTML",
+                "Build itemized invoices with Labour & VAT, record payments synced to Ledger, and export A4 PDF",
             ),
             p,
         );
@@ -1091,250 +1144,803 @@ impl VaultLedgerApp {
         let billed: i64 = scoped.iter().map(|i| i.total_cents).sum();
         let collected: i64 = scoped.iter().map(|i| i.paid_cents).sum();
         let open_due: i64 = scoped.iter().map(|i| i.balance_cents()).sum();
+        let overdue_cnt = scoped.iter().filter(|i| i.is_overdue(&today_iso)).count();
+        let collect_frac = if billed > 0 {
+            (collected.max(0) as f32 / billed as f32).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
 
-        let billed_pos = billed.max(1) as f32;
-        let i_kpis = [
-            (
-                "ik_billed",
-                tr(lang, "JUMLA YA ANKARA", "TOTAL BILLED"),
-                format_money_cents(billed, &currency, masked),
-                format!("{} {}", scoped.len(), tr(lang, "ankara", "invoices")),
-                if billed > 0 { 1.0 } else { 0.0 },
-                p.neutral_active,
+        draw_sub_hero_card(
+            ui,
+            tr(lang, "MUHTASARI WA ANKARA (INVOICES)", "INVOICES BILLING OVERVIEW"),
+            &format_money_cents(billed, &currency, masked),
+            &format!(
+                "{} {} · {:.0}% {}",
+                scoped.len(),
+                tr(lang, "ankara katika kipindi", "invoices in period"),
+                collect_frac * 100.0,
+                tr(lang, "zimekusanywa", "collected"),
             ),
-            (
-                "ik_col",
-                tr(lang, "ZILIZOLIPWA", "COLLECTED"),
-                format_money_cents(collected, &currency, masked),
-                format!("{:.0}%", (collected.max(0) as f32 / billed_pos) * 100.0),
-                (collected.max(0) as f32 / billed_pos).clamp(0.0, 1.0),
-                p.emerald,
-            ),
-            (
-                "ik_due",
-                tr(lang, "BAKI LA KUDAI", "BALANCE DUE"),
-                format_money_cents(open_due, &currency, masked),
-                format!("{:.0}%", (open_due.max(0) as f32 / billed_pos) * 100.0),
-                (open_due.max(0) as f32 / billed_pos).clamp(0.0, 1.0),
-                p.amber,
-            ),
-        ];
-        responsive_grid(ui, &i_kpis, 220.0, 3, 12.0, |col, _, k| {
-            kpi_tile_animated(col, k.0, k.1, &k.2, &k.3, k.4, true, k.5, p);
-        });
+            Some(collect_frac),
+            &[
+                (tr(lang, "ZILIZOLIPWA", "COLLECTED"), format_money_cents(collected, &currency, masked), Color32::from_rgb(0x6A, 0xD8, 0xA7)),
+                (tr(lang, "BAKI INADAIWA", "BALANCE DUE"), format_money_cents(open_due, &currency, masked), Color32::from_rgb(0xEC, 0xC3, 0x74)),
+                (tr(lang, "ZIMECHELEWA", "OVERDUE"), format!("{overdue_cnt}"), if overdue_cnt > 0 { Color32::from_rgb(0xF2, 0x8C, 0x98) } else { Color32::WHITE }),
+            ],
+            p,
+        );
 
         ui.add_space(16.0);
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            card_header(ui, tr(lang, "Tengeneza Ankara Mpya", "Create Invoice"), "", p);
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                labeled_input(ui, tr(lang, "Namba", "Number"), &mut self.i_number, 115.0, "INV-001", p);
-                labeled_input(ui, tr(lang, "Mteja", "Customer"), &mut self.i_customer, 180.0, tr(lang, "Jina la Mteja", "Client name"), p);
-                labeled_input(ui, tr(lang, "Jumla Ndogo", "Subtotal"), &mut self.i_subtotal, 115.0, "100000", p);
-                labeled_input(ui, tr(lang, "Ufundi", "Labour"), &mut self.i_labour, 105.0, "0", p);
-                labeled_input(ui, tr(lang, "Punguzo", "Discount"), &mut self.i_discount, 100.0, "0", p);
-                labeled_input(ui, "VAT %", &mut self.i_vat, 75.0, "18", p);
-            });
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                labeled_input(ui, tr(lang, "Amelipa Sasa", "Paid Now"), &mut self.i_paid, 115.0, "0", p);
-                labeled_slot(ui, tr(lang, "Njia", "Channel"), p, |ui| {
-                    channel_picker(ui, "i_chan", &mut self.i_channel);
-                });
-                labeled_input(ui, tr(lang, "Imetolewa", "Issue Date"), &mut self.i_issue, 115.0, "YYYY-MM-DD", p);
-                labeled_input(ui, tr(lang, "Mwisho", "Due Date"), &mut self.i_due, 115.0, "YYYY-MM-DD", p);
-                labeled_input(ui, tr(lang, "Maelezo", "Notes"), &mut self.i_notes, 200.0, tr(lang, "Maelezo...", "Notes..."), p);
-                ui.vertical(|ui| {
-                    ui.add_space(18.0);
-                    if primary_button(ui, tr(lang, "Hifadhi Ankara", "Save Invoice"), p).clicked() {
-                        let sub = parse_major_to_cents(&self.i_subtotal).unwrap_or(0);
-                        let lab = parse_major_to_cents(&self.i_labour).unwrap_or(0);
-                        let disc = parse_major_to_cents(&self.i_discount).unwrap_or(0);
-                        let vat: f64 = self.i_vat.trim().parse().unwrap_or(0.0);
-                        let paid = parse_major_to_cents(&self.i_paid).unwrap_or(0);
-                        let breakdown = compute_invoice_breakdown(
-                            &[(1.0, Money::from_cents((sub + lab) as i128))],
-                            Money::from_cents(disc as i128),
-                            vat,
-                            Money::from_cents(paid as i128),
-                        );
-                        if breakdown.total.cents() > 0 {
-                            let num = if self.i_number.trim().is_empty() {
-                                let prefix = if self.profile.invoice_prefix.trim().is_empty() {
-                                    "MD"
-                                } else {
-                                    self.profile.invoice_prefix.trim()
-                                };
-                                format!("{prefix}-{:03}", self.invoices.len() + 1)
-                            } else {
-                                self.i_number.trim().to_string()
-                            };
-                            let inv = InvoiceRecord {
-                                id: 0,
-                                number: num,
-                                customer: if self.i_customer.trim().is_empty() { "Customer".into() } else { self.i_customer.trim().into() },
-                                subtotal_cents: sub,
-                                labour_cents: lab,
-                                discount_cents: breakdown.effective_discount.cents() as i64,
-                                vat_rate_pct: vat,
-                                total_cents: breakdown.total.cents() as i64,
-                                paid_cents: breakdown.effective_paid.cents() as i64,
-                                issue_date: if self.i_issue.trim().is_empty() { self.today_iso.clone() } else { self.i_issue.trim().into() },
-                                due_date: self.i_due.trim().to_string(),
-                                notes: self.i_notes.trim().to_string(),
-                            };
-                            match self.store.add_invoice(&inv, &self.i_channel) {
-                                Ok(_) => {
-                                    self.i_number.clear();
-                                    self.i_customer.clear();
-                                    self.i_subtotal.clear();
-                                    self.i_labour.clear();
-                                    self.i_discount.clear();
-                                    self.i_paid.clear();
-                                    self.i_notes.clear();
-                                    self.reload();
-                                    self.set_ok(tr(lang, "Ankara imehifadhiwa.", "Invoice saved."));
-                                }
-                                Err(e) => self.set_err(e.to_string()),
-                            }
+
+        // Build known customer directory for quick auto-complete suggestions
+        let mut known_customers: Vec<String> = Vec::new();
+        let mut seen_cust = std::collections::HashSet::new();
+        for name in self
+            .invoices
+            .iter()
+            .map(|i| i.customer.trim())
+            .chain(self.pending.iter().map(|pe| pe.party.trim()))
+            .chain(self.transactions.iter().map(|t| t.party.trim()))
+        {
+            if !name.is_empty() && seen_cust.insert(name.to_ascii_lowercase()) {
+                known_customers.push(name.to_string());
+            }
+        }
+
+        // Invoice Builder / Editor Card
+        let is_editing = self.i_editing_id.is_some();
+        let builder_border = if is_editing { p.amber } else { p.border };
+        egui::Frame::none()
+            .fill(p.card)
+            .stroke(Stroke::new(if is_editing { 1.5_f32 } else { 1.0_f32 }, builder_border))
+            .rounding(Rounding::same(20.0))
+            .inner_margin(Margin::same(20.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    card_header(
+                        ui,
+                        if is_editing {
+                            tr(lang, "Hariri Ankara", "Edit Invoice")
                         } else {
-                            self.set_err(tr(lang, "Weka kiasi sahihi cha ankara.", "Enter valid invoice amounts."));
+                            tr(lang, "Tengeneza Ankara Mpya", "Create Itemized Invoice")
+                        },
+                        tr(
+                            lang,
+                            "Ongeza bidhaa na gharama za ufundi au weka jumla moja kwa moja",
+                            "Add itemized products & labour lines or enter direct totals",
+                        ),
+                        p,
+                    );
+                    if is_editing {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if secondary_button(ui, tr(lang, "Ghairi Kuhariri", "Cancel Edit"), p).clicked() {
+                                self.i_editing_id = None;
+                                self.i_number.clear();
+                                self.i_customer.clear();
+                                self.i_items.clear();
+                                self.i_subtotal.clear();
+                                self.i_labour.clear();
+                                self.i_discount.clear();
+                                self.i_paid.clear();
+                                self.i_notes.clear();
+                            }
+                        });
+                    }
+                });
+
+                ui.add_space(10.0);
+                ui.horizontal_wrapped(|ui| {
+                    let prefix = if self.profile.invoice_prefix.trim().is_empty() {
+                        "MD"
+                    } else {
+                        self.profile.invoice_prefix.trim()
+                    };
+                    let hint_num = format!("{prefix}-{:03}", self.invoices.len() + 1);
+                    labeled_input(ui, tr(lang, "Namba ya Ankara", "Invoice #"), &mut self.i_number, 130.0, &hint_num, p);
+                    labeled_input(ui, tr(lang, "Jina la Mteja", "Customer Name"), &mut self.i_customer, 210.0, tr(lang, "Mf. Juma Hardware", "e.g. Acme Ltd"), p);
+                    labeled_input(ui, tr(lang, "Tarehe", "Issue Date"), &mut self.i_issue, 115.0, "YYYY-MM-DD", p);
+                    labeled_input(ui, tr(lang, "Mwisho wa Kulipa", "Due Date"), &mut self.i_due, 115.0, "YYYY-MM-DD", p);
+                    labeled_slot(ui, tr(lang, "Njia ya Malipo", "Channel"), p, |ui| {
+                        channel_picker(ui, "i_chan", &mut self.i_channel);
+                    });
+                });
+
+                if !known_customers.is_empty() {
+                    let cq = self.i_customer.trim().to_ascii_lowercase();
+                    let matches: Vec<&String> = known_customers
+                        .iter()
+                        .filter(|c| cq.is_empty() || (c.to_ascii_lowercase().contains(&cq) && c.to_ascii_lowercase() != cq))
+                        .take(6)
+                        .collect();
+                    if !matches.is_empty() {
+                        ui.add_space(6.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                egui::RichText::new(tr(lang, "Wateja:", "Clients:"))
+                                    .size(11.0)
+                                    .color(p.ink_muted),
+                            );
+                            for cust in matches {
+                                if compact_action_btn(ui, cust, p.ink_muted, p.card_low, p.border_soft).clicked() {
+                                    self.i_customer = cust.clone();
+                                }
+                            }
+                        });
+                    }
+                }
+
+                ui.add_space(12.0);
+
+                // Itemized Line Builder Tray
+                recessed_frame(p).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(tr(lang, "Mstari wa Bidhaa au Ufundi", "Line Items (Goods & Labour)"))
+                                .size(12.5)
+                                .strong()
+                                .color(p.ink),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            pill(
+                                ui,
+                                &format!("{} {}", self.i_items.len(), tr(lang, "mistari", "lines")),
+                                p.ink_muted,
+                                p.card,
+                                p.border_soft,
+                            );
+                        });
+                    });
+                    ui.add_space(6.0);
+                    ui.horizontal_wrapped(|ui| {
+                        labeled_input(
+                            ui,
+                            tr(lang, "Maelezo ya Bidhaa/Kazi", "Description"),
+                            &mut self.i_item_desc,
+                            235.0,
+                            tr(lang, "Mf. Mifuko ya Sementi / Ufundi", "e.g. Cement bags / Installation"),
+                            p,
+                        );
+                        labeled_input(ui, tr(lang, "Idadi", "Qty"), &mut self.i_item_qty, 72.0, "1", p);
+                        labeled_input(ui, tr(lang, "Bei ya Kimoja", "Unit Price"), &mut self.i_item_price, 120.0, "25000", p);
+                        labeled_slot(ui, tr(lang, "Aina", "Kind"), p, |ui| {
+                            seg_tray_frame(p).show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    if seg_pill(ui, !self.i_item_is_labour, tr(lang, "Bidhaa", "Item"), p).clicked() {
+                                        self.i_item_is_labour = false;
+                                    }
+                                    if seg_pill(ui, self.i_item_is_labour, tr(lang, "Ufundi", "Labour"), p).clicked() {
+                                        self.i_item_is_labour = true;
+                                    }
+                                });
+                            });
+                        });
+                        ui.vertical(|ui| {
+                            ui.add_space(18.0);
+                            if secondary_button(ui, tr(lang, "+ Ongeza Mstari", "+ Add Line"), p).clicked() {
+                                let unit_c = parse_major_to_cents(&self.i_item_price).unwrap_or(0);
+                                let qty_v: f64 = self.i_item_qty.trim().replace(',', "").parse().unwrap_or(1.0);
+                                if (!self.i_item_desc.trim().is_empty() || unit_c > 0) && qty_v > 0.0 {
+                                    self.i_items.push(InvoiceLineDraft {
+                                        description: if self.i_item_desc.trim().is_empty() {
+                                            if self.i_item_is_labour {
+                                                tr(lang, "Gharama ya Ufundi", "Labour Charge").to_string()
+                                            } else {
+                                                tr(lang, "Bidhaa / Huduma", "Item / Service").to_string()
+                                            }
+                                        } else {
+                                            self.i_item_desc.trim().to_string()
+                                        },
+                                        quantity: if self.i_item_qty.trim().is_empty() {
+                                            "1".to_string()
+                                        } else {
+                                            self.i_item_qty.trim().to_string()
+                                        },
+                                        unit_price: self.i_item_price.trim().to_string(),
+                                        is_labour: self.i_item_is_labour,
+                                    });
+                                    self.i_item_desc.clear();
+                                    self.i_item_qty = "1".into();
+                                    self.i_item_price.clear();
+                                }
+                            }
+                        });
+                    });
+
+                    if !self.i_items.is_empty() {
+                        ui.add_space(8.0);
+                        let mut remove_idx: Option<usize> = None;
+                        for (idx, d) in self.i_items.iter().enumerate() {
+                            let qty = d.quantity.trim().replace(',', "").parse::<f64>().unwrap_or(1.0).max(0.0);
+                            let unit_c = parse_major_to_cents(&d.unit_price).unwrap_or(0);
+                            let line_c = (qty * (unit_c as f64)).round() as i64;
+                            egui::Frame::none()
+                                .fill(p.card)
+                                .stroke(Stroke::new(0.8_f32, p.border_soft))
+                                .rounding(Rounding::same(10.0))
+                                .inner_margin(Margin::symmetric(10.0, 6.0))
+                                .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    ui.horizontal(|ui| {
+                                        if d.is_labour {
+                                            pill(ui, tr(lang, "Ufundi", "Labour"), p.amber, p.amber_soft, p.amber_border);
+                                        } else {
+                                            pill(ui, tr(lang, "Bidhaa", "Item"), p.ink_muted, p.neutral_soft, p.neutral_border);
+                                        }
+                                        ui.label(egui::RichText::new(&d.description).size(12.5).strong().color(p.ink));
+                                        ui.label(
+                                            egui::RichText::new(format!("({} × {})", d.quantity, format_money_cents(unit_c, &currency, masked)))
+                                                .size(11.5)
+                                                .color(p.ink_muted),
+                                        );
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
+                                                remove_idx = Some(idx);
+                                            }
+                                            ui.label(
+                                                egui::RichText::new(format_money_cents(line_c, &currency, masked))
+                                                    .size(12.5)
+                                                    .strong()
+                                                    .color(p.ink),
+                                            );
+                                        });
+                                    });
+                                });
+                            ui.add_space(4.0);
+                        }
+                        if let Some(rm) = remove_idx {
+                            self.i_items.remove(rm);
                         }
                     }
                 });
+
+                ui.add_space(10.0);
+                ui.horizontal_wrapped(|ui| {
+                    if self.i_items.is_empty() {
+                        labeled_input(ui, tr(lang, "Jumla ya Bidhaa", "Goods Subtotal"), &mut self.i_subtotal, 125.0, "100000", p);
+                        labeled_input(ui, tr(lang, "Gharama ya Ufundi", "Labour Charge"), &mut self.i_labour, 120.0, "0", p);
+                    }
+                    labeled_input(ui, tr(lang, "Punguzo", "Discount"), &mut self.i_discount, 100.0, "0", p);
+                    labeled_input(ui, "VAT %", &mut self.i_vat, 75.0, "18", p);
+                    labeled_input(ui, tr(lang, "Amelipa Sasa", "Paid Now"), &mut self.i_paid, 115.0, "0", p);
+                    labeled_input(ui, tr(lang, "Maelezo / Masharti", "Notes / Terms"), &mut self.i_notes, 230.0, tr(lang, "Masharti ya malipo...", "Payment terms..."), p);
+                });
+
+                // Live Invoice Breakdown Calculation
+                let mut built_items: Vec<InvoiceItemRecord> = Vec::new();
+                let (sub_cents, lab_cents) = if !self.i_items.is_empty() {
+                    let mut sc = 0i64;
+                    let mut lc = 0i64;
+                    for d in &self.i_items {
+                        let q = d.quantity.trim().replace(',', "").parse::<f64>().unwrap_or(1.0).max(0.0);
+                        let u = parse_major_to_cents(&d.unit_price).unwrap_or(0).max(0);
+                        let rec = InvoiceItemRecord {
+                            id: 0,
+                            invoice_id: self.i_editing_id.unwrap_or(0),
+                            description: d.description.clone(),
+                            quantity: q,
+                            unit_price_cents: u,
+                            is_labour: d.is_labour,
+                        };
+                        let tot = rec.line_total_cents();
+                        if rec.is_labour {
+                            lc = lc.saturating_add(tot);
+                        } else {
+                            sc = sc.saturating_add(tot);
+                        }
+                        built_items.push(rec);
+                    }
+                    (sc, lc)
+                } else {
+                    (
+                        parse_major_to_cents(&self.i_subtotal).unwrap_or(0),
+                        parse_major_to_cents(&self.i_labour).unwrap_or(0),
+                    )
+                };
+                let disc_cents = parse_major_to_cents(&self.i_discount).unwrap_or(0);
+                let vat_pct: f64 = self.i_vat.trim().parse().unwrap_or(0.0).clamp(0.0, 100.0);
+                let paid_cents = parse_major_to_cents(&self.i_paid).unwrap_or(0);
+                let breakdown = compute_invoice_breakdown(
+                    &[(1.0, Money::from_cents((sub_cents + lab_cents) as i128))],
+                    Money::from_cents(disc_cents as i128),
+                    vat_pct,
+                    Money::from_cents(paid_cents as i128),
+                );
+                let live_total = breakdown.total.cents() as i64;
+                let live_bal = (live_total - (breakdown.effective_paid.cents() as i64)).max(0);
+
+                ui.add_space(10.0);
+                recessed_frame(p).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        pill(
+                            ui,
+                            &format!("{}: {}", tr(lang, "Bidhaa+Ufundi", "Subtotal"), format_money_cents(sub_cents + lab_cents, &currency, masked)),
+                            p.ink_muted,
+                            p.card,
+                            p.border_soft,
+                        );
+                        if disc_cents > 0 {
+                            pill(
+                                ui,
+                                &format!("{}: -{}", tr(lang, "Punguzo", "Disc"), format_compact_cents(disc_cents, &currency)),
+                                p.amber,
+                                p.amber_soft,
+                                p.amber_border,
+                            );
+                        }
+                        pill(
+                            ui,
+                            &format!("VAT ({:.0}%): {}", vat_pct, format_compact_cents(breakdown.vat_amount.cents() as i64, &currency)),
+                            p.ink_muted,
+                            p.card,
+                            p.border_soft,
+                        );
+                        pill(
+                            ui,
+                            &format!("{}: {}", tr(lang, "JUMLA", "TOTAL"), format_money_cents(live_total, &currency, masked)),
+                            p.cherry,
+                            p.crimson_soft,
+                            p.crimson_border,
+                        );
+                        pill(
+                            ui,
+                            &format!("{}: {}", tr(lang, "BAKI", "BALANCE"), format_money_cents(live_bal, &currency, masked)),
+                            if live_bal == 0 && live_total > 0 { p.emerald } else { p.amber },
+                            if live_bal == 0 && live_total > 0 { p.emerald_soft } else { p.amber_soft },
+                            if live_bal == 0 && live_total > 0 { p.emerald_border } else { p.amber_border },
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let btn_lbl = if is_editing {
+                                tr(lang, "Hifadhi Mabadiliko", "Update Invoice")
+                            } else {
+                                tr(lang, "Hifadhi Ankara", "Save Invoice")
+                            };
+                            if primary_button(ui, btn_lbl, p).clicked() {
+                                if live_total > 0 {
+                                    let prefix = if self.profile.invoice_prefix.trim().is_empty() {
+                                        "MD"
+                                    } else {
+                                        self.profile.invoice_prefix.trim()
+                                    };
+                                    let num = if self.i_number.trim().is_empty() {
+                                        format!("{prefix}-{:03}", self.invoices.len() + 1)
+                                    } else {
+                                        self.i_number.trim().to_string()
+                                    };
+                                    let inv = InvoiceRecord {
+                                        id: self.i_editing_id.unwrap_or(0),
+                                        number: num,
+                                        customer: if self.i_customer.trim().is_empty() {
+                                            "Customer".into()
+                                        } else {
+                                            self.i_customer.trim().into()
+                                        },
+                                        subtotal_cents: sub_cents,
+                                        labour_cents: lab_cents,
+                                        discount_cents: breakdown.effective_discount.cents() as i64,
+                                        vat_rate_pct: vat_pct,
+                                        total_cents: live_total,
+                                        paid_cents: breakdown.effective_paid.cents() as i64,
+                                        issue_date: if self.i_issue.trim().is_empty() {
+                                            self.today_iso.clone()
+                                        } else {
+                                            self.i_issue.trim().into()
+                                        },
+                                        due_date: self.i_due.trim().to_string(),
+                                        notes: self.i_notes.trim().to_string(),
+                                        items: built_items.clone(),
+                                    };
+                                    let res = if is_editing {
+                                        self.store.update_invoice(&inv, &self.i_channel).map(|_| inv.id)
+                                    } else {
+                                        self.store.add_invoice(&inv, &self.i_channel)
+                                    };
+                                    match res {
+                                        Ok(_) => {
+                                            self.i_editing_id = None;
+                                            self.i_number.clear();
+                                            self.i_customer.clear();
+                                            self.i_items.clear();
+                                            self.i_subtotal.clear();
+                                            self.i_labour.clear();
+                                            self.i_discount.clear();
+                                            self.i_paid.clear();
+                                            self.i_notes.clear();
+                                            self.reload();
+                                            self.set_ok(if is_editing {
+                                                tr(lang, "Ankara imesasishwa.", "Invoice updated.")
+                                            } else {
+                                                tr(lang, "Ankara imehifadhiwa.", "Invoice saved.")
+                                            });
+                                        }
+                                        Err(e) => self.set_err(e.to_string()),
+                                    }
+                                } else {
+                                    self.set_err(tr(
+                                        lang,
+                                        "Ongeza angalau bidhaa moja au weka kiasi sahihi.",
+                                        "Add at least one item or enter a valid subtotal.",
+                                    ));
+                                }
+                            }
+                        });
+                    });
+                });
             });
-        });
+
+        // Optional Selected Invoice Detail Card
+        if let Some(detail_id) = self.i_detail_id {
+            if let Some(det) = self.invoices.iter().find(|i| i.id == detail_id).cloned() {
+                ui.add_space(14.0);
+                egui::Frame::none()
+                    .fill(p.card)
+                    .stroke(Stroke::new(1.5_f32, p.cherry))
+                    .rounding(Rounding::same(20.0))
+                    .inner_margin(Margin::same(20.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            card_header(
+                                ui,
+                                &format!("{} #{} · {}", tr(lang, "Ankara", "Invoice"), det.number, det.customer),
+                                &format!("{} {} -> {} {}", tr(lang, "Imetolewa", "Issued"), det.issue_date, tr(lang, "Mwisho", "Due"), det.due_date),
+                                p,
+                            );
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if secondary_button(ui, tr(lang, "Funga", "Close"), p).clicked() {
+                                    self.i_detail_id = None;
+                                }
+                                if primary_button(ui, tr(lang, "Chapisha PDF", "Export A4 PDF"), p).clicked() {
+                                    let pdf = build_invoice_pdf(&det, &self.profile, &currency, lang);
+                                    if let Some(path) = rfd::FileDialog::new()
+                                        .add_filter("PDF Document", &["pdf"])
+                                        .set_file_name(format!("Invoice_{}.pdf", det.number))
+                                        .save_file()
+                                    {
+                                        match fs::write(&path, pdf) {
+                                            Ok(_) => {
+                                                let ps = path.to_string_lossy().into_owned();
+                                                let _ = open_path_or_url_natively(&ps);
+                                                self.set_ok(format!("PDF: {}", path.display()));
+                                            }
+                                            Err(e) => self.set_err(e.to_string()),
+                                        }
+                                    }
+                                }
+                            });
+                        });
+                        ui.add_space(10.0);
+                        recessed_frame(p).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            if det.items.is_empty() {
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "{}: {}  ·  {}: {}",
+                                        tr(lang, "Bidhaa", "Subtotal"),
+                                        format_money_cents(det.subtotal_cents, &currency, masked),
+                                        tr(lang, "Ufundi", "Labour"),
+                                        format_money_cents(det.labour_cents, &currency, masked),
+                                    ))
+                                    .size(13.0)
+                                    .color(p.ink),
+                                );
+                            } else {
+                                for it in &det.items {
+                                    ui.horizontal(|ui| {
+                                        if it.is_labour {
+                                            pill(ui, tr(lang, "Ufundi", "Labour"), p.amber, p.amber_soft, p.amber_border);
+                                        } else {
+                                            pill(ui, tr(lang, "Bidhaa", "Item"), p.ink_muted, p.card, p.border_soft);
+                                        }
+                                        ui.label(egui::RichText::new(&it.description).size(13.0).strong().color(p.ink));
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            ui.label(
+                                                egui::RichText::new(format_money_cents(it.line_total_cents(), &currency, masked))
+                                                    .size(13.0)
+                                                    .strong()
+                                                    .color(p.ink),
+                                            );
+                                            ui.label(
+                                                egui::RichText::new(format!("{:.2} × {}", it.quantity, format_money_cents(it.unit_price_cents, &currency, masked)))
+                                                    .size(11.5)
+                                                    .color(p.ink_muted),
+                                            );
+                                        });
+                                    });
+                                    ui.add_space(3.0);
+                                }
+                            }
+                        });
+                        if !det.notes.trim().is_empty() {
+                            ui.add_space(6.0);
+                            ui.label(
+                                egui::RichText::new(format!("{}: {}", tr(lang, "Maelezo", "Notes"), det.notes.trim()))
+                                    .size(12.0)
+                                    .color(p.ink_muted),
+                            );
+                        }
+                    });
+            }
+        }
 
         ui.add_space(16.0);
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            card_header(ui, tr(lang, "Orodha ya Ankara", "Invoices List"), "", p);
+            ui.horizontal_wrapped(|ui| {
+                card_header(ui, tr(lang, "Orodha ya Ankara", "Invoices Registry"), "", p);
+                ui.add_space(8.0);
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.i_search)
+                        .desired_width(210.0)
+                        .margin(Margin::symmetric(12.0, 8.0))
+                        .hint_text(tr(lang, "Tafuta namba au mteja...", "Search invoice # or client...")),
+                );
+                for (mode, lbl) in [
+                    (InvoiceFilterMode::All, tr(lang, "Zote", "All")),
+                    (InvoiceFilterMode::Due, tr(lang, "Zinadaiwa", "Due")),
+                    (InvoiceFilterMode::Overdue, tr(lang, "Zimechelewa", "Overdue")),
+                    (InvoiceFilterMode::Paid, tr(lang, "Zimelipwa", "Paid")),
+                ] {
+                    if filter_chip(ui, self.i_filter == mode, lbl, p).clicked() {
+                        self.i_filter = mode;
+                    }
+                }
+            });
             ui.add_space(10.0);
-            if scoped.is_empty() {
+
+            let q = self.i_search.trim().to_ascii_lowercase();
+            let filtered: Vec<InvoiceRecord> = scoped
+                .iter()
+                .filter(|inv| {
+                    let match_mode = match self.i_filter {
+                        InvoiceFilterMode::All => true,
+                        InvoiceFilterMode::Due => !inv.is_paid(),
+                        InvoiceFilterMode::Overdue => inv.is_overdue(&today_iso),
+                        InvoiceFilterMode::Paid => inv.is_paid(),
+                    };
+                    let match_q = q.is_empty()
+                        || inv.number.to_ascii_lowercase().contains(&q)
+                        || inv.customer.to_ascii_lowercase().contains(&q)
+                        || inv.notes.to_ascii_lowercase().contains(&q);
+                    match_mode && match_q
+                })
+                .cloned()
+                .collect();
+
+            if filtered.is_empty() {
                 recessed_frame(p).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(
-                        egui::RichText::new(tr(lang, "Hakuna ankara.", "No invoices in this period."))
+                        egui::RichText::new(tr(lang, "Hakuna ankara katika kichujio hiki.", "No matching invoices."))
                             .color(p.ink_muted),
                     );
                 });
             }
+
             let mut del_id: Option<i64> = None;
             let mut pay_req: Option<(i64, i64, String)> = None;
-            let mut export_inv: Option<InvoiceRecord> = None;
+            let mut unpay_id: Option<i64> = None;
+            let mut dup_id: Option<i64> = None;
+            let mut edit_inv: Option<InvoiceRecord> = None;
+            let mut export_html_inv: Option<InvoiceRecord> = None;
+            let mut export_pdf_inv: Option<InvoiceRecord> = None;
 
-            for inv in &scoped {
+            for inv in &filtered {
                 let overdue = inv.is_overdue(&today_iso);
                 let bal = inv.balance_cents();
-                ui.separator();
-                ui.add_space(2.0);
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(format!("{} · {}", inv.number, inv.customer)).size(14.5).strong().color(p.ink));
-                            if inv.is_paid() {
-                                pill(ui, tr(lang, "Imelipwa", "Paid"), p.emerald, p.emerald_soft, p.emerald_border);
-                            } else if overdue {
-                                pill(ui, tr(lang, "Imechelewa", "Overdue"), p.crimson, p.crimson_soft, p.crimson_border);
-                            } else if inv.is_partial() {
-                                pill(ui, tr(lang, "Sehemu", "Partial"), p.amber, p.amber_soft, p.amber_border);
-                            }
-                        });
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{} -> {} · VAT {:.1}%{}",
-                                inv.issue_date,
-                                inv.due_date,
-                                inv.vat_rate_pct,
-                                if inv.labour_cents > 0 {
-                                    format!(" · Labour {}", format_compact_cents(inv.labour_cents, &currency))
-                                } else {
-                                    String::new()
-                                }
-                            ))
-                            .size(12.0)
-                            .color(p.ink_muted),
-                        );
-                        if inv.total_cents > 0 && inv.paid_cents > 0 && !inv.is_paid() {
-                            let pct = (inv.paid_cents as f32 / inv.total_cents as f32).clamp(0.0, 1.0);
-                            let anim_p = animated_fraction(ui.ctx(), ui.id().with("inv_bar").with(inv.id), pct, 1.0);
-                            let now_t = ui.ctx().input(|i| i.time);
-                            let bar_w = ui.available_width().min(240.0).max(90.0);
-                            let (br, _) = ui.allocate_exact_size(Vec2::new(bar_w, 5.0), Sense::hover());
-                            draw_animated_bar(ui.painter(), br, anim_p, p.card_low, p.emerald, now_t, 3.0);
-                        }
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
-                            del_id = Some(inv.id);
-                        }
-                        if compact_action_btn(
-                            ui,
-                            tr(lang, "HTML", "HTML"),
-                            p.ink,
-                            p.card_low,
-                            p.border,
-                        )
-                        .clicked()
-                        {
-                            export_inv = Some(inv.clone());
-                        }
-                        if !inv.is_paid()
-                            && compact_action_btn(
-                                ui,
-                                tr(lang, "Pokea malipo", "Pay"),
-                                p.emerald,
-                                p.emerald_soft,
-                                p.emerald_border,
-                            )
-                            .clicked()
-                        {
-                            if self.i_pay_target_id == Some(inv.id) {
-                                self.i_pay_target_id = None;
-                            } else {
-                                self.i_pay_target_id = Some(inv.id);
-                                self.i_pay_amount = format!("{:.0}", (bal as f64) / 100.0);
-                                self.i_pay_channel = self.i_channel.clone();
-                            }
-                        }
-                        ui.vertical(|ui| {
-                            ui.label(egui::RichText::new(format_money_cents(inv.total_cents, &currency, masked)).size(14.5).strong().color(p.ink));
-                            if bal > 0 {
-                                ui.label(
-                                    egui::RichText::new(format!("{} {}", tr(lang, "Baki", "Due"), format_compact_cents(bal, &currency)))
-                                        .size(11.5)
-                                        .color(p.amber),
-                                );
-                            }
-                        });
-                    });
-                });
+                let selected_detail = self.i_detail_id == Some(inv.id);
+                let status_col = if inv.is_paid() {
+                    p.emerald
+                } else if overdue {
+                    p.crimson
+                } else {
+                    p.amber
+                };
 
-                if self.i_pay_target_id == Some(inv.id) && !inv.is_paid() {
-                    ui.add_space(4.0);
-                    recessed_frame(p).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.i_pay_amount)
-                                    .desired_width(120.0)
-                                    .margin(Margin::symmetric(10.0, 6.0)),
+                ui.add_space(4.0);
+                egui::Frame::none()
+                    .fill(if selected_detail { p.card_high } else { p.card_low })
+                    .stroke(Stroke::new(
+                        if selected_detail { 1.4_f32 } else { 0.9_f32 },
+                        if selected_detail {
+                            p.cherry
+                        } else if overdue {
+                            p.crimson_border
+                        } else {
+                            p.border_soft
+                        },
+                    ))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::symmetric(13.0, 10.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            // Document monogram square
+                            let (sq, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                            ui.painter().rect(
+                                sq,
+                                Rounding::same(10.0),
+                                Color32::from_rgba_unmultiplied(status_col.r(), status_col.g(), status_col.b(), if p.is_dark { 40 } else { 26 }),
+                                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(status_col.r(), status_col.g(), status_col.b(), 100)),
                             );
-                            channel_picker(ui, "i_pay_chan", &mut self.i_pay_channel);
-                            if primary_button(ui, tr(lang, "Thibitisha & Ledger", "Apply & Sync"), p).clicked() {
-                                if let Some(add) = parse_major_to_cents(&self.i_pay_amount) {
-                                    if add > 0 {
-                                        pay_req = Some((inv.id, add, self.i_pay_channel.clone()));
+                            draw_nav_icon(ui.painter(), sq.center(), 15.0, NavTab::Invoices, status_col);
+                            ui.add_space(6.0);
+
+                            ui.vertical(|ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(format!("{} · {}", inv.number, inv.customer))
+                                            .size(14.5)
+                                            .strong()
+                                            .color(p.ink),
+                                    );
+                                    if inv.is_paid() {
+                                        pill(ui, tr(lang, "Imelipwa", "Paid"), p.emerald, p.emerald_soft, p.emerald_border);
+                                    } else if overdue {
+                                        pill(ui, tr(lang, "Imechelewa", "Overdue"), p.crimson, p.crimson_soft, p.crimson_border);
+                                    } else if inv.is_partial() {
+                                        pill(ui, tr(lang, "Sehemu", "Partial"), p.amber, p.amber_soft, p.amber_border);
+                                    } else {
+                                        pill(ui, tr(lang, "Inadaiwa", "Due"), p.ink_muted, p.card, p.border_soft);
+                                    }
+                                    if !inv.items.is_empty() {
+                                        pill(
+                                            ui,
+                                            &format!("{} {}", inv.items.len(), tr(lang, "bidhaa", "items")),
+                                            p.ink_muted,
+                                            p.card,
+                                            p.border_soft,
+                                        );
+                                    }
+                                });
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "{} -> {} · VAT {:.1}%{}",
+                                        inv.issue_date,
+                                        if inv.due_date.trim().is_empty() { "-" } else { inv.due_date.as_str() },
+                                        inv.vat_rate_pct,
+                                        if inv.labour_cents > 0 {
+                                            format!(" · Ufundi {}", format_compact_cents(inv.labour_cents, &currency))
+                                        } else {
+                                            String::new()
+                                        }
+                                    ))
+                                    .size(12.0)
+                                    .color(p.ink_muted),
+                                );
+                                if inv.total_cents > 0 && inv.paid_cents > 0 && !inv.is_paid() {
+                                    let pct = (inv.paid_cents as f32 / inv.total_cents as f32).clamp(0.0, 1.0);
+                                    let anim_p = animated_fraction(ui.ctx(), ui.id().with("inv_bar").with(inv.id), pct, 1.0);
+                                    let now_t = ui.ctx().input(|i| i.time);
+                                    let bar_w = ui.available_width().min(250.0).max(90.0);
+                                    let (br, _) = ui.allocate_exact_size(Vec2::new(bar_w, 5.0), Sense::hover());
+                                    draw_animated_bar(ui.painter(), br, anim_p, p.card, p.emerald, now_t, 3.0);
+                                }
+                            });
+
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
+                                    del_id = Some(inv.id);
+                                }
+                                if compact_action_btn(ui, "⧉", p.ink_muted, p.card, p.border_soft)
+                                    .on_hover_text(tr(lang, "Nakili Ankara", "Duplicate Invoice"))
+                                    .clicked()
+                                {
+                                    dup_id = Some(inv.id);
+                                }
+                                if compact_action_btn(ui, "✎", p.ink_muted, p.card, p.border_soft)
+                                    .on_hover_text(tr(lang, "Hariri Ankara", "Edit Invoice"))
+                                    .clicked()
+                                {
+                                    edit_inv = Some(inv.clone());
+                                }
+                                if compact_action_btn(ui, "HTML", p.ink, p.card, p.border).clicked() {
+                                    export_html_inv = Some(inv.clone());
+                                }
+                                if compact_action_btn(ui, "PDF", Color32::WHITE, p.cherry, p.cherry).clicked() {
+                                    export_pdf_inv = Some(inv.clone());
+                                }
+                                if compact_action_btn(
+                                    ui,
+                                    if selected_detail { tr(lang, "Ficha", "Hide") } else { tr(lang, "Maelezo", "View") },
+                                    p.ink,
+                                    p.card,
+                                    p.border,
+                                )
+                                .clicked()
+                                {
+                                    self.i_detail_id = if selected_detail { None } else { Some(inv.id) };
+                                }
+                                if inv.paid_cents > 0 {
+                                    if compact_action_btn(ui, tr(lang, "Tengua", "Unpay"), p.ink_muted, p.card, p.border_soft).clicked() {
+                                        unpay_id = Some(inv.id);
                                     }
                                 }
-                            }
+                                if !inv.is_paid() {
+                                    if compact_action_btn(
+                                        ui,
+                                        tr(lang, "Lipa Yote", "Mark Paid"),
+                                        p.emerald,
+                                        p.emerald_soft,
+                                        p.emerald_border,
+                                    )
+                                    .clicked()
+                                    {
+                                        pay_req = Some((inv.id, bal, self.i_channel.clone()));
+                                    }
+                                    if compact_action_btn(
+                                        ui,
+                                        tr(lang, "Pokea", "Pay"),
+                                        p.emerald,
+                                        p.emerald_soft,
+                                        p.emerald_border,
+                                    )
+                                    .clicked()
+                                    {
+                                        if self.i_pay_target_id == Some(inv.id) {
+                                            self.i_pay_target_id = None;
+                                        } else {
+                                            self.i_pay_target_id = Some(inv.id);
+                                            self.i_pay_amount = format!("{:.0}", (bal as f64) / 100.0);
+                                            self.i_pay_channel = self.i_channel.clone();
+                                        }
+                                    }
+                                }
+                                ui.vertical(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(format_money_cents(inv.total_cents, &currency, masked))
+                                            .size(14.5)
+                                            .strong()
+                                            .color(p.ink),
+                                    );
+                                    if bal > 0 {
+                                        ui.label(
+                                            egui::RichText::new(format!("{} {}", tr(lang, "Baki", "Due"), format_compact_cents(bal, &currency)))
+                                                .size(11.5)
+                                                .color(p.amber),
+                                        );
+                                    }
+                                });
+                            });
                         });
+
+                        if self.i_pay_target_id == Some(inv.id) && !inv.is_paid() {
+                            ui.add_space(6.0);
+                            recessed_frame(p).show(ui, |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut self.i_pay_amount)
+                                            .desired_width(120.0)
+                                            .margin(Margin::symmetric(10.0, 6.0)),
+                                    );
+                                    channel_picker(ui, "i_pay_chan", &mut self.i_pay_channel);
+                                    if primary_button(ui, tr(lang, "Thibitisha & Ledger", "Apply & Sync"), p).clicked() {
+                                        if let Some(add) = parse_major_to_cents(&self.i_pay_amount) {
+                                            if add > 0 {
+                                                pay_req = Some((inv.id, add, self.i_pay_channel.clone()));
+                                            }
+                                        }
+                                    }
+                                    if secondary_button(ui, tr(lang, "Ghairi", "Cancel"), p).clicked() {
+                                        self.i_pay_target_id = None;
+                                    }
+                                });
+                            });
+                        }
                     });
-                }
             }
 
             if let Some(id) = del_id {
                 let _ = self.store.delete_invoice(id);
+                if self.i_detail_id == Some(id) {
+                    self.i_detail_id = None;
+                }
+                if self.i_editing_id == Some(id) {
+                    self.i_editing_id = None;
+                }
                 self.reload();
                 self.set_ok(tr(lang, "Ankara imehamishiwa Kikapuni.", "Invoice moved to Trash."));
             } else if let Some((id, add, ch)) = pay_req {
@@ -1342,14 +1948,81 @@ impl VaultLedgerApp {
                 self.i_pay_target_id = None;
                 self.reload();
                 self.set_ok(tr(lang, "Malipo yameingia Ledger.", "Invoice payment synced to Ledger."));
-            } else if let Some(inv) = export_inv {
+            } else if let Some(id) = unpay_id {
+                let _ = self.store.mark_invoice_unpaid(id);
+                self.reload();
+                self.set_ok(tr(lang, "Malipo ya ankara yametenguliwa.", "Invoice marked unpaid."));
+            } else if let Some(id) = dup_id {
+                let prefix = if self.profile.invoice_prefix.trim().is_empty() {
+                    "MD"
+                } else {
+                    self.profile.invoice_prefix.trim()
+                };
+                let new_num = format!("{prefix}-{:03}", self.invoices.len() + 1);
+                if self.store.duplicate_invoice(id, &new_num, &today_iso).is_ok() {
+                    self.reload();
+                    self.set_ok(tr(lang, "Nakala ya ankara imeundwa.", "Invoice duplicated."));
+                }
+            } else if let Some(inv) = edit_inv {
+                let fmt_num = |c: i64| -> String {
+                    if c <= 0 {
+                        String::new()
+                    } else if c % 100 == 0 {
+                        format!("{}", c / 100)
+                    } else {
+                        format!("{:.2}", (c as f64) / 100.0)
+                    }
+                };
+                self.i_editing_id = Some(inv.id);
+                self.i_number = inv.number.clone();
+                self.i_customer = inv.customer.clone();
+                self.i_items = inv
+                    .items
+                    .iter()
+                    .map(|it| InvoiceLineDraft {
+                        description: it.description.clone(),
+                        quantity: format!("{:.2}", it.quantity).trim_end_matches('0').trim_end_matches('.').to_string(),
+                        unit_price: fmt_num(it.unit_price_cents),
+                        is_labour: it.is_labour,
+                    })
+                    .collect();
+                self.i_subtotal = fmt_num(inv.subtotal_cents);
+                self.i_labour = fmt_num(inv.labour_cents);
+                self.i_discount = fmt_num(inv.discount_cents);
+                self.i_vat = format!("{:.0}", inv.vat_rate_pct);
+                self.i_paid = fmt_num(inv.paid_cents);
+                self.i_issue = inv.issue_date.clone();
+                self.i_due = inv.due_date.clone();
+                self.i_notes = inv.notes.clone();
+            } else if let Some(inv) = export_pdf_inv {
+                let pdf_bytes = build_invoice_pdf(&inv, &self.profile, &currency, lang);
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("PDF Document", &["pdf"])
+                    .set_file_name(format!("Invoice_{}.pdf", inv.number))
+                    .save_file()
+                {
+                    match fs::write(&path, pdf_bytes) {
+                        Ok(_) => {
+                            let ps = path.to_string_lossy().into_owned();
+                            let _ = open_path_or_url_natively(&ps);
+                            self.set_ok(format!("PDF: {}", path.display()));
+                        }
+                        Err(e) => self.set_err(e.to_string()),
+                    }
+                }
+            } else if let Some(inv) = export_html_inv {
                 let html = VaultStorage::export_invoice_html(&inv, &self.profile, &currency);
                 if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("HTML Document", &["html"])
                     .set_file_name(format!("{}.html", inv.number))
                     .save_file()
                 {
                     match fs::write(&path, html) {
-                        Ok(_) => self.set_ok(format!("HTML: {}", path.display())),
+                        Ok(_) => {
+                            let ps = path.to_string_lossy().into_owned();
+                            let _ = open_path_or_url_natively(&ps);
+                            self.set_ok(format!("HTML: {}", path.display()));
+                        }
                         Err(e) => self.set_err(e.to_string()),
                     }
                 }
@@ -1384,6 +2057,23 @@ impl VaultLedgerApp {
             *e += if l.is_deposit { l.amount_cents } else { -l.amount_cents };
         }
         let total_month_net: i64 = month_saved.values().sum();
+        let total_target: i64 = self.savings_goals.iter().map(|g| g.target_cents.max(0)).sum();
+        let sav_frac = if total_target > 0 {
+            (total_month_net.max(0) as f32 / total_target as f32).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        draw_sub_hero_card(
+            ui,
+            tr(lang, "AKIBA YA KIPINDI & MALENGO", "SAVINGS VAULT & TARGETS"),
+            &format_money_cents(total_month_net, &currency, masked),
+            &format!("{} {}", self.savings_goals.len(), tr(lang, "malengo ya akiba yamewekwa", "active savings goals")),
+            Some(sav_frac),
+            &[(tr(lang, "LENGO KUU", "TOTAL TARGET"), format_money_cents(total_target, &currency, masked), Color32::from_rgb(0x6A, 0xD8, 0xA7))],
+            p,
+        );
+        ui.add_space(14.0);
 
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1434,30 +2124,38 @@ impl VaultLedgerApp {
                     } else {
                         0.0
                     };
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(&g.title).size(14.5).strong().color(p.ink));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
-                                del_goal = Some(g.id);
-                            }
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "{} / {}",
-                                    format_compact_cents(saved, &currency),
-                                    format_compact_cents(g.target_cents, &currency)
-                                ))
-                                .size(13.0)
-                                .strong()
-                                .color(p.ink_muted),
-                            );
+                    egui::Frame::none()
+                        .fill(p.card_low)
+                        .stroke(Stroke::new(0.8_f32, p.border_soft))
+                        .rounding(Rounding::same(13.0))
+                        .inner_margin(Margin::symmetric(12.0, 10.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(&g.title).size(14.5).strong().color(p.ink));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
+                                        del_goal = Some(g.id);
+                                    }
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "{} / {}",
+                                            format_compact_cents(saved, &currency),
+                                            format_compact_cents(g.target_cents, &currency)
+                                        ))
+                                        .size(13.0)
+                                        .strong()
+                                        .color(p.ink_muted),
+                                    );
+                                });
+                            });
+                            ui.add_space(5.0);
+                            let anim_pct = animated_fraction(ui.ctx(), ui.id().with("sav_bar").with(g.id), pct, 1.0);
+                            let now_t = ui.ctx().input(|i| i.time);
+                            let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 8.0), Sense::hover());
+                            draw_animated_bar(ui.painter(), rect, anim_pct, p.card, p.emerald, now_t, 4.0);
                         });
-                    });
-                    ui.add_space(4.0);
-                    let anim_pct = animated_fraction(ui.ctx(), ui.id().with("sav_bar").with(g.id), pct, 1.0);
-                    let now_t = ui.ctx().input(|i| i.time);
-                    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 9.0), Sense::hover());
-                    draw_animated_bar(ui.painter(), rect, anim_pct, p.card_low, p.emerald, now_t, 5.0);
-                    ui.add_space(10.0);
+                    ui.add_space(6.0);
                 }
                 if let Some(id) = del_goal {
                     let _ = self.store.delete_savings_goal(id);
@@ -1573,37 +2271,48 @@ impl VaultLedgerApp {
                     .find(|g| g.id == l.goal_id)
                     .map(|g| g.title.as_str())
                     .unwrap_or("Goal");
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
+                ui.add_space(4.0);
+                egui::Frame::none()
+                    .fill(p.card_low)
+                    .stroke(Stroke::new(0.8_f32, p.border_soft))
+                    .rounding(Rounding::same(13.0))
+                    .inner_margin(Margin::symmetric(12.0, 9.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(gname).size(14.0).strong().color(p.ink));
-                            if l.is_external {
-                                pill(ui, tr(lang, "Nje", "External"), p.amber, p.amber_soft, p.amber_border);
-                            } else {
-                                pill(ui, &l.channel, p.ink_muted, p.card_low, p.border_soft);
-                            }
+                            let (badge_r, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
+                            draw_payment_brand_badge(ui.painter(), badge_r, &l.channel, p.is_dark);
+                            ui.add_space(6.0);
+                            ui.vertical(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new(gname).size(14.0).strong().color(p.ink));
+                                    if l.is_external {
+                                        pill(ui, tr(lang, "Nje", "External"), p.amber, p.amber_soft, p.amber_border);
+                                    } else {
+                                        pill(ui, &l.channel, p.ink_muted, p.card, p.border_soft);
+                                    }
+                                });
+                                ui.label(
+                                    egui::RichText::new(format!("{} · {}", l.date_iso, l.note))
+                                        .size(12.0)
+                                        .color(p.ink_muted),
+                                );
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
+                                    del_log = Some(l.id);
+                                }
+                                let sign = if l.is_deposit { "+" } else { "-" };
+                                let col = if l.is_deposit { p.emerald } else { p.amber };
+                                ui.label(
+                                    egui::RichText::new(format!("{sign}{}", format_money_cents(l.amount_cents, &currency, masked)))
+                                        .size(14.0)
+                                        .strong()
+                                        .color(col),
+                                );
+                            });
                         });
-                        ui.label(
-                            egui::RichText::new(format!("{} · {}", l.date_iso, l.note))
-                                .size(12.0)
-                                .color(p.ink_muted),
-                        );
                     });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
-                            del_log = Some(l.id);
-                        }
-                        let sign = if l.is_deposit { "+" } else { "-" };
-                        let col = if l.is_deposit { p.emerald } else { p.amber };
-                        ui.label(
-                            egui::RichText::new(format!("{sign}{}", format_money_cents(l.amount_cents, &currency, masked)))
-                                .size(14.0)
-                                .strong()
-                                .color(col),
-                        );
-                    });
-                });
             }
             if let Some(id) = del_log {
                 let _ = self.store.delete_savings_log(id);
@@ -1641,6 +2350,17 @@ impl VaultLedgerApp {
         for f in &scoped {
             *by_ch.entry(f.channel.clone()).or_insert(0) += f.fee_cents;
         }
+
+        draw_sub_hero_card(
+            ui,
+            tr(lang, "MUHTASARI WA MAKATO YA MITANDAO", "NETWORK & BANK CHARGES"),
+            &format_money_cents(total, &currency, masked),
+            &format!("{} {}", scoped.len(), tr(lang, "makato katika kipindi", "fee entries in period")),
+            None,
+            &[],
+            p,
+        );
+        ui.add_space(14.0);
 
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1710,24 +2430,35 @@ impl VaultLedgerApp {
             }
             let mut del_id: Option<i64> = None;
             for f in &scoped {
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(egui::RichText::new(&f.channel).size(14.0).strong().color(p.ink));
-                        ui.label(egui::RichText::new(format!("{} · {}", f.date_iso, f.note)).size(12.0).color(p.ink_muted));
+                ui.add_space(4.0);
+                egui::Frame::none()
+                    .fill(p.card_low)
+                    .stroke(Stroke::new(0.8_f32, p.border_soft))
+                    .rounding(Rounding::same(13.0))
+                    .inner_margin(Margin::symmetric(12.0, 9.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            let (badge_r, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
+                            draw_payment_brand_badge(ui.painter(), badge_r, &f.channel, p.is_dark);
+                            ui.add_space(6.0);
+                            ui.vertical(|ui| {
+                                ui.label(egui::RichText::new(&f.channel).size(14.0).strong().color(p.ink));
+                                ui.label(egui::RichText::new(format!("{} · {}", f.date_iso, f.note)).size(12.0).color(p.ink_muted));
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
+                                    del_id = Some(f.id);
+                                }
+                                ui.label(
+                                    egui::RichText::new(format!("-{}", format_money_cents(f.fee_cents, &currency, masked)))
+                                        .size(14.0)
+                                        .strong()
+                                        .color(p.crimson),
+                                );
+                            });
+                        });
                     });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if compact_action_btn(ui, "✕", p.crimson, p.crimson_soft, p.crimson_border).clicked() {
-                            del_id = Some(f.id);
-                        }
-                        ui.label(
-                            egui::RichText::new(format!("-{}", format_money_cents(f.fee_cents, &currency, masked)))
-                                .size(14.0)
-                                .strong()
-                                .color(p.crimson),
-                        );
-                    });
-                });
             }
             if let Some(id) = del_id {
                 let _ = self.store.delete_network_fee(id);
@@ -1788,70 +2519,87 @@ impl VaultLedgerApp {
             let mut restore_id: Option<i64> = None;
             let mut purge_id: Option<i64> = None;
             for item in &items {
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
+                ui.add_space(4.0);
+                egui::Frame::none()
+                    .fill(p.card_low)
+                    .stroke(Stroke::new(0.8_f32, p.border_soft))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::symmetric(12.0, 9.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            ui.label(
-                                egui::RichText::new(&item.title)
-                                    .size(14.5)
+                            let (sq, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
+                            ui.painter().rect(
+                                sq,
+                                Rounding::same(9.0),
+                                Color32::from_rgba_unmultiplied(p.amber.r(), p.amber.g(), p.amber.b(), if p.is_dark { 36 } else { 22 }),
+                                Stroke::new(1.0_f32, p.amber_border),
+                            );
+                            draw_nav_icon(ui.painter(), sq.center(), 14.0, NavTab::Trash, p.amber);
+                            ui.add_space(6.0);
+                            ui.vertical(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(&item.title)
+                                            .size(14.5)
+                                            .strong()
+                                            .color(p.ink),
+                                    );
+                                    pill(
+                                        ui,
+                                        &item.entity_type,
+                                        p.amber,
+                                        p.amber_soft,
+                                        p.amber_border,
+                                    );
+                                });
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "{} · {}: {}",
+                                        item.subtitle,
+                                        tr(lang, "Ilifutwa", "Deleted"),
+                                        item.deleted_at
+                                    ))
+                                    .size(12.0)
+                                    .color(p.ink_muted),
+                                );
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if compact_action_btn(
+                                    ui,
+                                    tr(lang, "Futa Kabisa", "Purge"),
+                                    p.crimson,
+                                    p.crimson_soft,
+                                    p.crimson_border,
+                                )
+                                .clicked()
+                                {
+                                    purge_id = Some(item.id);
+                                }
+                                if compact_action_btn(
+                                    ui,
+                                    tr(lang, "Rejesha", "Restore"),
+                                    p.emerald,
+                                    p.emerald_soft,
+                                    p.emerald_border,
+                                )
+                                .clicked()
+                                {
+                                    restore_id = Some(item.id);
+                                }
+                                ui.label(
+                                    egui::RichText::new(format_money_cents(
+                                        item.amount_cents,
+                                        &currency,
+                                        masked,
+                                    ))
+                                    .size(14.0)
                                     .strong()
                                     .color(p.ink),
-                            );
-                            pill(
-                                ui,
-                                &item.entity_type,
-                                p.amber,
-                                p.amber_soft,
-                                p.amber_border,
-                            );
+                                );
+                            });
                         });
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{} · {}: {}",
-                                item.subtitle,
-                                tr(lang, "Ilifutwa", "Deleted"),
-                                item.deleted_at
-                            ))
-                            .size(12.0)
-                            .color(p.ink_muted),
-                        );
                     });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if compact_action_btn(
-                            ui,
-                            tr(lang, "Futa Kabisa", "Purge"),
-                            p.crimson,
-                            p.crimson_soft,
-                            p.crimson_border,
-                        )
-                        .clicked()
-                        {
-                            purge_id = Some(item.id);
-                        }
-                        if compact_action_btn(
-                            ui,
-                            tr(lang, "Rejesha", "Restore"),
-                            p.emerald,
-                            p.emerald_soft,
-                            p.emerald_border,
-                        )
-                        .clicked()
-                        {
-                            restore_id = Some(item.id);
-                        }
-                        ui.label(
-                            egui::RichText::new(format_money_cents(
-                                item.amount_cents,
-                                &currency,
-                                masked,
-                            ))
-                            .size(14.0)
-                            .strong()
-                            .color(p.ink),
-                        );
-                    });
-                });
             }
 
             if let Some(id) = restore_id {
@@ -2203,27 +2951,26 @@ impl VaultLedgerApp {
 
         ui.add_space(16.0);
 
-        // Windows Auto-Updater & About
+        // Windows Auto-Updater Link Card (Full experience in dedicated Software Update tab)
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 card_header(
                     ui,
-                    tr(lang, "Mfumo wa Update (Windows Auto-Update)", "Windows Auto-Update & About"),
+                    tr(lang, "Masasisho ya App (Software Update)", "Software Update"),
                     &format!("VaultLedger Windows x64 · v{}", env!("CARGO_PKG_VERSION")),
                     p,
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (st_ink, st_bg, st_bd) = match self.updater.stage {
                         UpdateStage::UpToDate => (p.emerald, p.emerald_soft, p.emerald_border),
-                        UpdateStage::Available | UpdateStage::ReadyToInstall => {
-                            (p.amber, p.amber_soft, p.amber_border)
-                        }
+                        UpdateStage::Available
+                        | UpdateStage::ReadyToInstall
+                        | UpdateStage::Downloading => (p.amber, p.amber_soft, p.amber_border),
                         UpdateStage::Failed => (p.crimson, p.crimson_soft, p.crimson_border),
-                        UpdateStage::Checking | UpdateStage::Downloading => {
-                            (p.ink, p.card_high, p.border)
+                        UpdateStage::Checking | UpdateStage::Idle => {
+                            (p.ink_muted, p.neutral_soft, p.neutral_border)
                         }
-                        UpdateStage::Idle => (p.ink_muted, p.neutral_soft, p.neutral_border),
                     };
                     let badge_txt = if !self.updater.status_text.is_empty() {
                         self.updater.status_text.clone()
@@ -2237,140 +2984,34 @@ impl VaultLedgerApp {
             ui.label(
                 egui::RichText::new(tr(
                     lang,
-                    "Inakagua GitHub Releases moja kwa moja, inapakua Setup/EXE mpya ya Windows na kusakinisha kwa kubofya mara moja.",
-                    "Checks GitHub Releases automatically, downloads the latest Windows Setup/EXE, and installs with one click.",
+                    "Kagua matoleo mapya ya GitHub, pakua na usakinishe kwa kubofya mara moja ukitumia kituo maalum cha masasisho.",
+                    "Check GitHub Releases, track live download speed, and install Windows updates in the dedicated Update Center.",
                 ))
                 .size(12.5)
                 .color(p.ink_muted),
             );
-
-            if let Some(rel) = self.updater.release.clone() {
-                ui.add_space(8.0);
-                recessed_frame(p).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    let asset_info = match (&rel.asset_name, rel.asset_size_bytes) {
-                        (Some(name), sz) if sz > 0 => format!(" · {} ({})", name, format_bytes_mb(sz)),
-                        (Some(name), _) => format!(" · {}", name),
-                        _ => String::new(),
-                    };
-                    ui.label(
-                        egui::RichText::new(format!("GitHub Release: {}{}", rel.tag, asset_info))
-                            .size(12.5)
-                            .strong()
-                            .color(p.ink),
-                    );
-                    if !rel.notes.trim().is_empty() {
-                        ui.add_space(4.0);
-                        ui.label(
-                            egui::RichText::new(rel.notes.trim())
-                                .size(12.0)
-                                .color(p.ink_muted),
-                        );
-                    }
-                });
-            }
-
-            if self.updater.stage == UpdateStage::Downloading {
-                ui.add_space(10.0);
-                let frac = self.updater.download_fraction();
-                let pct = (frac * 100.0).round() as u32;
-                let now_t = ctx.input(|i| i.time);
-                let progress_lbl = if self.updater.dl_total_bytes > 0 {
-                    format!(
-                        "{} / {} ({}%)",
-                        format_bytes_mb(self.updater.dl_bytes),
-                        format_bytes_mb(self.updater.dl_total_bytes),
-                        pct
-                    )
-                } else {
-                    format_bytes_mb(self.updater.dl_bytes)
-                };
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(tr(lang, "Inapakua update:", "Downloading update:")).size(12.5).strong().color(p.ink));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new(progress_lbl).size(12.5).strong().color(p.emerald));
-                    });
-                });
-                ui.add_space(4.0);
-                let (bar_r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 8.0), Sense::hover());
-                draw_animated_bar(ui.painter(), bar_r, frac, p.card_low, p.emerald, now_t, 4.0);
-            }
-
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
-                if let Some(asset) = self.updater.downloaded.clone() {
-                    if self.updater.stage == UpdateStage::ReadyToInstall
-                        && primary_button(
-                            ui,
-                            tr(lang, "Sakinisha & Anzisha Upya", "Install & Restart Now"),
-                            p,
-                        )
-                        .clicked()
-                    {
-                        if let Err(e) = install_downloaded_update(&asset, ctx) {
-                            self.set_err(e);
-                        }
-                    }
-                } else if self.updater.stage == UpdateStage::Available
-                    && self
-                        .updater
-                        .release
-                        .as_ref()
-                        .and_then(|r| r.download_url.as_ref())
-                        .is_some()
+                if primary_button(
+                    ui,
+                    tr(lang, "Fungua Kituo cha Masasisho →", "Open Software Update →"),
+                    p,
+                )
+                .clicked()
                 {
-                    if primary_button(
-                        ui,
-                        tr(lang, "Pakua & Sasisha Sasa", "Download & Install Update"),
-                        p,
-                    )
-                    .clicked()
-                    {
-                        self.updater.start_download(ctx, lang);
-                    }
+                    self.active_tab = NavTab::Updates;
                 }
-
-                let busy = self.updater.is_busy();
-                if ui
-                    .add_enabled(
-                        !busy,
-                        egui::Button::new(
-                            egui::RichText::new(tr(lang, "Angalia Update Sasa", "Check for Updates"))
-                                .size(13.0)
-                                .strong()
-                                .color(p.ink),
-                        )
-                        .fill(p.card_high)
-                        .stroke(Stroke::new(1.0_f32, p.border))
-                        .rounding(Rounding::same(10.0))
-                        .min_size(Vec2::new(0.0, 34.0)),
-                    )
-                    .clicked()
+                if secondary_button(
+                    ui,
+                    tr(lang, "Angalia Update Sasa", "Check for Updates"),
+                    p,
+                )
+                .clicked()
                 {
                     self.updater.start_check(ctx, lang, false);
-                }
-
-                let url = self
-                    .updater
-                    .release
-                    .as_ref()
-                    .map(|r| r.html_url.clone())
-                    .filter(|u| !u.is_empty())
-                    .unwrap_or_else(|| RELEASES_LATEST_URL.to_string());
-                if secondary_button(ui, tr(lang, "Fungua GitHub Releases", "Open Releases"), p)
-                    .clicked()
-                {
-                    open_url_in_browser(ctx, &url);
-                }
-                if secondary_button(ui, tr(lang, "Fungua Folda ya Update", "Open Updates Folder"), p)
-                    .clicked()
-                {
-                    if let Err(e) = open_updates_folder() {
-                        self.set_err(e);
-                    }
+                    self.active_tab = NavTab::Updates;
                 }
             });
-
             ui.add_space(10.0);
             ui.label(
                 egui::RichText::new(tr(
@@ -2383,6 +3024,808 @@ impl VaultLedgerApp {
             );
         });
     }
+
+    pub(crate) fn draw_updates(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        p: Palette,
+    ) {
+        let lang = self.lang;
+        let now_t = ctx.input(|i| i.time);
+        let current_ver = env!("CARGO_PKG_VERSION");
+
+        page_header(
+            ui,
+            tr(lang, "Masasisho ya App", "Software Update"),
+            tr(
+                lang,
+                "Kituo rasmi cha masasisho ya VaultLedger Windows x64 moja kwa moja kutoka GitHub",
+                "Official VaultLedger Windows x64 release channel synced directly with GitHub",
+            ),
+            p,
+        );
+
+        let avail = ui.available_width();
+        let col_w = avail.min(720.0);
+        let side_pad = ((avail - col_w) * 0.5).max(0.0);
+
+        egui::Frame::none()
+            .inner_margin(Margin::symmetric(side_pad, 0.0))
+            .show(ui, |ui| {
+                ui.set_width(col_w);
+
+                let has_update = self.updater.has_newer_update();
+                let is_error = self.updater.stage == UpdateStage::Failed;
+                let is_checking = self.updater.stage == UpdateStage::Checking;
+                let is_downloading = self.updater.stage == UpdateStage::Downloading;
+                let is_ready = self.updater.stage == UpdateStage::ReadyToInstall;
+
+                let status_col = if has_update || self.updater.stage == UpdateStage::UpToDate {
+                    p.emerald
+                } else if is_error {
+                    p.crimson
+                } else if is_checking {
+                    p.amber
+                } else {
+                    p.ink_muted
+                };
+                let pill_bg = if has_update || self.updater.stage == UpdateStage::UpToDate {
+                    p.emerald_soft
+                } else if is_error {
+                    p.crimson_soft
+                } else if is_checking {
+                    p.amber_soft
+                } else {
+                    p.card_high
+                };
+                let pill_bd = if has_update || self.updater.stage == UpdateStage::UpToDate {
+                    p.emerald_border
+                } else if is_error {
+                    p.crimson_border
+                } else if is_checking {
+                    p.amber_border
+                } else {
+                    p.border
+                };
+
+                // 1. Signature Samsung One UI 8.5 Centered System Update Hero Stage
+                card_frame(p).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.add_space(6.0);
+                    ui.vertical_centered(|ui| {
+                        // Top Status Pill
+                        let status_caps = match self.updater.stage {
+                            UpdateStage::Available => {
+                                tr(lang, "TOLEO JIPYA LINAPATIKANA", "NEW UPDATE AVAILABLE")
+                            }
+                            UpdateStage::Downloading => {
+                                tr(lang, "INAPAKUA SASISHO", "DOWNLOADING UPDATE")
+                            }
+                            UpdateStage::ReadyToInstall => tr(
+                                lang,
+                                "IMEPAKULIWA — TAYARI KUSAKINISHA",
+                                "DOWNLOADED — READY TO INSTALL",
+                            ),
+                            UpdateStage::Checking => {
+                                tr(lang, "INAKAGUA GITHUB...", "CHECKING FOR UPDATES...")
+                            }
+                            UpdateStage::Failed => tr(lang, "ILANI YA SASISHO", "UPDATE NOTICE"),
+                            UpdateStage::UpToDate => {
+                                tr(lang, "UKO KWENYE TOLEO LA KISASA", "UP TO DATE")
+                            }
+                            UpdateStage::Idle => {
+                                tr(lang, "TOLEO RASMI LA GITHUB", "OFFICIAL RELEASE CHANNEL")
+                            }
+                        };
+                        egui::Frame::none()
+                            .fill(pill_bg)
+                            .stroke(Stroke::new(1.0_f32, pill_bd))
+                            .rounding(Rounding::same(16.0))
+                            .inner_margin(Margin::symmetric(14.0, 5.0))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    if has_update || is_checking {
+                                        let (dr, _) =
+                                            ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+                                        draw_pulse_dot(
+                                            ui.painter(),
+                                            dr.center(),
+                                            3.2,
+                                            now_t,
+                                            status_col,
+                                        );
+                                    }
+                                    ui.label(
+                                        egui::RichText::new(status_caps)
+                                            .size(11.0)
+                                            .strong()
+                                            .color(status_col),
+                                    );
+                                });
+                            });
+
+                        ui.add_space(18.0);
+
+                        // Centered VaultLedger Squircle Emblem with Floating Status Badge
+                        let emblem_size = 86.0_f32;
+                        let (emblem_r, _) =
+                            ui.allocate_exact_size(Vec2::splat(emblem_size), Sense::hover());
+                        let squircle_bg = if p.is_dark { p.card_low } else { p.card_high };
+                        ui.painter().rect(
+                            emblem_r,
+                            Rounding::same(24.0),
+                            squircle_bg,
+                            Stroke::new(1.2_f32, p.border),
+                        );
+                        let inner_icon_r = emblem_r.shrink(12.0);
+                        draw_app_brand_icon_in_rect(ctx, ui.painter(), inner_icon_r, p.cherry);
+
+                        // Floating bottom-right status badge
+                        let badge_c = Pos2::new(emblem_r.right() - 10.0, emblem_r.bottom() - 10.0);
+                        let badge_col = if has_update || self.updater.stage == UpdateStage::UpToDate {
+                            p.emerald
+                        } else if is_error {
+                            p.crimson
+                        } else {
+                            p.cherry
+                        };
+                        ui.painter().circle_filled(badge_c, 15.0, badge_col);
+                        ui.painter()
+                            .circle_stroke(badge_c, 15.0, Stroke::new(2.5_f32, p.card));
+                        if is_checking || is_downloading {
+                            let st = Stroke::new(1.8_f32, Color32::WHITE);
+                            ui.painter().line_segment(
+                                [
+                                    Pos2::new(badge_c.x, badge_c.y - 5.0),
+                                    Pos2::new(badge_c.x, badge_c.y + 4.0),
+                                ],
+                                st,
+                            );
+                            ui.painter().line_segment(
+                                [
+                                    Pos2::new(badge_c.x - 4.0, badge_c.y + 0.5),
+                                    Pos2::new(badge_c.x, badge_c.y + 4.5),
+                                ],
+                                st,
+                            );
+                            ui.painter().line_segment(
+                                [
+                                    Pos2::new(badge_c.x + 4.0, badge_c.y + 0.5),
+                                    Pos2::new(badge_c.x, badge_c.y + 4.5),
+                                ],
+                                st,
+                            );
+                        } else if is_error {
+                            ui.painter().text(
+                                badge_c,
+                                egui::Align2::CENTER_CENTER,
+                                "!",
+                                egui::FontId::proportional(14.5),
+                                Color32::WHITE,
+                            );
+                        } else {
+                            // Crisp Checkmark
+                            let st = Stroke::new(2.0_f32, Color32::WHITE);
+                            ui.painter().line_segment(
+                                [
+                                    Pos2::new(badge_c.x - 4.5, badge_c.y + 0.5),
+                                    Pos2::new(badge_c.x - 1.2, badge_c.y + 4.0),
+                                ],
+                                st,
+                            );
+                            ui.painter().line_segment(
+                                [
+                                    Pos2::new(badge_c.x - 1.2, badge_c.y + 4.0),
+                                    Pos2::new(badge_c.x + 5.0, badge_c.y - 3.5),
+                                ],
+                                st,
+                            );
+                        }
+
+                        ui.add_space(16.0);
+
+                        // Bold Expressive Headline
+                        let target_ver = self
+                            .updater
+                            .release
+                            .as_ref()
+                            .map(|r| r.version.as_str())
+                            .unwrap_or(current_ver);
+                        let pct = (self.updater.download_fraction() * 100.0).round() as u32;
+                        let headline = match self.updater.stage {
+                            UpdateStage::Available => format!(
+                                "VaultLedger v{} {}",
+                                target_ver,
+                                tr(lang, "Inapatikana", "Available")
+                            ),
+                            UpdateStage::Downloading => format!(
+                                "{} v{} ({pct}%)",
+                                tr(lang, "Inapakua", "Downloading"),
+                                target_ver
+                            ),
+                            UpdateStage::ReadyToInstall => format!(
+                                "v{} {}",
+                                target_ver,
+                                tr(lang, "Ipo Tayari Kusakinishwa", "Ready to Install")
+                            ),
+                            UpdateStage::Checking => {
+                                tr(lang, "Inatafuta Toleo Jipya...", "Checking for Updates...")
+                                    .to_string()
+                            }
+                            UpdateStage::Failed => {
+                                tr(lang, "Ukaguzi Umesitishwa", "Update Interrupted").to_string()
+                            }
+                            _ => tr(
+                                lang,
+                                "Programu Iko Kwenye Toleo Jipya",
+                                "Your App Is Up to Date",
+                            )
+                            .to_string(),
+                        };
+                        ui.label(egui::RichText::new(headline).size(22.0).strong().color(p.ink));
+
+                        ui.add_space(10.0);
+
+                        // Version Transition Pill Row: [v10.9.0] -> [vX.Y.Z]
+                        ui.horizontal(|ui| {
+                            let pill_w_est = if has_update && target_ver != current_ver {
+                                182.0
+                            } else {
+                                72.0
+                            };
+                            ui.add_space(((ui.available_width() - pill_w_est) * 0.5).max(0.0));
+                            pill(
+                                ui,
+                                &format!("v{current_ver}"),
+                                p.ink_muted,
+                                p.card_high,
+                                p.border,
+                            );
+                            if has_update && target_ver != current_ver {
+                                ui.label(
+                                    egui::RichText::new("→")
+                                        .size(14.0)
+                                        .strong()
+                                        .color(p.emerald),
+                                );
+                                pill(
+                                    ui,
+                                    &format!("v{target_ver}"),
+                                    p.emerald,
+                                    p.emerald_soft,
+                                    p.emerald_border,
+                                );
+                            }
+                        });
+
+                        // 4-Step Animated Update Pipeline Stepper
+                        let active_step: i32 = match self.updater.stage {
+                            UpdateStage::Checking => 0,
+                            UpdateStage::Available => 1,
+                            UpdateStage::Downloading => 1,
+                            UpdateStage::ReadyToInstall => 3,
+                            _ => -1,
+                        };
+                        if active_step >= 0 {
+                            ui.add_space(16.0);
+                            draw_update_pipeline_stepper(ui, active_step, lang, p);
+                        }
+
+                        // Subtitle / Error / Size Metadata
+                        let sub_info = match self.updater.stage {
+                            UpdateStage::Available => self.updater.release.as_ref().map(|r| {
+                                let sz = if r.asset_size_bytes > 0 {
+                                    format_bytes_mb(r.asset_size_bytes)
+                                } else {
+                                    "Windows x64 .exe".to_string()
+                                };
+                                if r.published_at.is_empty() {
+                                    sz
+                                } else {
+                                    format!("{sz} · {}", r.published_at)
+                                }
+                            }),
+                            UpdateStage::ReadyToInstall => Some(
+                                tr(
+                                    lang,
+                                    "Faili la Windows (.exe) limethibitishwa na liko tayari.",
+                                    "Windows executable verified and ready to install.",
+                                )
+                                .to_string(),
+                            ),
+                            UpdateStage::Failed => Some(self.updater.status_text.clone()),
+                            UpdateStage::UpToDate => Some(format!(
+                                "Windows x64 · v{current_ver} · {}",
+                                tr(lang, "Hakuna sasisho jipya", "Latest release active")
+                            )),
+                            _ => None,
+                        };
+                        if let Some(txt) = sub_info {
+                            if !txt.trim().is_empty() {
+                                ui.add_space(8.0);
+                                ui.label(
+                                    egui::RichText::new(txt)
+                                        .size(12.5)
+                                        .color(if is_error { p.crimson } else { p.ink_muted }),
+                                );
+                            }
+                        }
+
+                        ui.add_space(18.0);
+
+                        // Dynamic Action Area & Live Download Telemetry
+                        if is_downloading {
+                            let frac = self.updater.download_fraction();
+                            let (bar_r, _) = ui.allocate_exact_size(
+                                Vec2::new(ui.available_width(), 9.0),
+                                Sense::hover(),
+                            );
+                            draw_animated_bar(
+                                ui.painter(),
+                                bar_r,
+                                frac.max(0.02),
+                                p.card_high,
+                                p.emerald,
+                                now_t,
+                                4.5,
+                            );
+                            ui.add_space(12.0);
+
+                            // 3-Column Live Telemetry Metric Pills (Kasi | Ukubwa | Muda)
+                            let done_str = format_bytes_mb(self.updater.dl_bytes);
+                            let total_str = if self.updater.dl_total_bytes > 0 {
+                                format_bytes_mb(self.updater.dl_total_bytes)
+                            } else {
+                                "...".to_string()
+                            };
+                            let speed_str = format_speed(self.updater.dl_speed_bps);
+                            let eta_str = format_eta(self.updater.eta_seconds());
+
+                            ui.columns(3, |cols| {
+                                draw_update_metric_pill(
+                                    &mut cols[0],
+                                    tr(lang, "Kasi", "Speed"),
+                                    &speed_str,
+                                    p.emerald,
+                                    p,
+                                );
+                                draw_update_metric_pill(
+                                    &mut cols[1],
+                                    tr(lang, "Imepakuliwa", "Downloaded"),
+                                    &format!("{done_str} / {total_str}"),
+                                    p.ink,
+                                    p,
+                                );
+                                draw_update_metric_pill(
+                                    &mut cols[2],
+                                    tr(lang, "Muda", "ETA"),
+                                    &eta_str,
+                                    p.amber,
+                                    p,
+                                );
+                            });
+
+                            ui.add_space(12.0);
+                            if danger_button(
+                                ui,
+                                tr(lang, "Sitisha Upakuaji", "Cancel Download"),
+                                p,
+                            )
+                            .clicked()
+                            {
+                                self.updater.cancel(lang);
+                            }
+                        } else if is_checking {
+                            let pulse = ((now_t * 1.4).sin() * 0.5 + 0.5) as f32;
+                            let (bar_r, _) = ui.allocate_exact_size(
+                                Vec2::new(ui.available_width(), 6.0),
+                                Sense::hover(),
+                            );
+                            draw_animated_bar(
+                                ui.painter(),
+                                bar_r,
+                                0.25 + pulse * 0.55,
+                                p.card_high,
+                                p.cherry,
+                                now_t,
+                                3.0,
+                            );
+                            ui.add_space(12.0);
+                            if secondary_button(ui, tr(lang, "Ghairi", "Cancel"), p).clicked() {
+                                self.updater.cancel(lang);
+                            }
+                        } else if let Some(asset) = self.updater.downloaded.clone().filter(|_| is_ready) {
+                            let install_btn = ui.add(
+                                egui::Button::new(
+                                    egui::RichText::new(tr(
+                                        lang,
+                                        "Sakinisha & Anzisha Upya",
+                                        "Install & Restart Now",
+                                    ))
+                                    .size(14.0)
+                                    .strong()
+                                    .color(Color32::WHITE),
+                                )
+                                .fill(p.emerald)
+                                .stroke(Stroke::new(1.0_f32, p.emerald))
+                                .rounding(Rounding::same(22.0))
+                                .min_size(Vec2::new(ui.available_width(), 44.0)),
+                            );
+                            if install_btn.clicked() {
+                                if let Err(e) = install_downloaded_update(&asset, ctx) {
+                                    self.set_err(e);
+                                }
+                            }
+                        } else if self.updater.stage == UpdateStage::Available
+                            && self
+                                .updater
+                                .release
+                                .as_ref()
+                                .and_then(|r| r.download_url.as_ref())
+                                .is_some()
+                        {
+                            let dl_btn = ui.add(
+                                egui::Button::new(
+                                    egui::RichText::new(tr(
+                                        lang,
+                                        "Pakua & Sakinisha Sasa",
+                                        "Download & Install Update",
+                                    ))
+                                    .size(14.0)
+                                    .strong()
+                                    .color(Color32::WHITE),
+                                )
+                                .fill(p.emerald)
+                                .stroke(Stroke::new(1.0_f32, p.emerald))
+                                .rounding(Rounding::same(22.0))
+                                .min_size(Vec2::new(ui.available_width(), 44.0)),
+                            );
+                            if dl_btn.clicked() {
+                                self.updater.start_download(ctx, lang);
+                            }
+                        } else {
+                            let check_btn = ui.add(
+                                egui::Button::new(
+                                    egui::RichText::new(tr(
+                                        lang,
+                                        "Angalia Masasisho Sasa",
+                                        "Check for Updates",
+                                    ))
+                                    .size(14.0)
+                                    .strong()
+                                    .color(Color32::WHITE),
+                                )
+                                .fill(p.cherry)
+                                .stroke(Stroke::new(1.0_f32, p.cherry))
+                                .rounding(Rounding::same(22.0))
+                                .min_size(Vec2::new(ui.available_width(), 44.0)),
+                            );
+                            if check_btn.clicked() {
+                                self.updater.start_check(ctx, lang, false);
+                            }
+                        }
+                    });
+                    ui.add_space(4.0);
+                });
+
+                // 2. Formatted Release Notes Card
+                if let Some(rel) = self.updater.release.clone() {
+                    if !rel.notes_lines.is_empty() || !rel.notes.trim().is_empty() {
+                        ui.add_space(14.0);
+                        card_frame(p).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                card_header(
+                                    ui,
+                                    &format!(
+                                        "{} v{}",
+                                        tr(lang, "Maboresho", "What's New in"),
+                                        rel.version
+                                    ),
+                                    rel.name.trim(),
+                                    p,
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if rel.asset_size_bytes > 0 {
+                                            pill(
+                                                ui,
+                                                &format_bytes_mb(rel.asset_size_bytes),
+                                                p.emerald,
+                                                p.emerald_soft,
+                                                p.emerald_border,
+                                            );
+                                        }
+                                        if !rel.published_at.is_empty() {
+                                            pill(
+                                                ui,
+                                                &rel.published_at,
+                                                p.ink_muted,
+                                                p.card_high,
+                                                p.border,
+                                            );
+                                        }
+                                    },
+                                );
+                            });
+                            ui.add_space(10.0);
+                            recessed_frame(p).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                if !rel.notes_lines.is_empty() {
+                                    for (idx, line) in rel.notes_lines.iter().enumerate() {
+                                        if idx > 0 {
+                                            ui.add_space(6.0);
+                                        }
+                                        ui.horizontal(|ui| {
+                                            let (dot_r, _) = ui.allocate_exact_size(
+                                                Vec2::splat(10.0),
+                                                Sense::hover(),
+                                            );
+                                            ui.painter().circle_filled(
+                                                dot_r.center(),
+                                                3.0,
+                                                p.emerald,
+                                            );
+                                            ui.label(
+                                                egui::RichText::new(line)
+                                                    .size(12.5)
+                                                    .color(p.ink),
+                                            );
+                                        });
+                                    }
+                                } else {
+                                    ui.label(
+                                        egui::RichText::new(rel.notes.trim())
+                                            .size(12.5)
+                                            .color(p.ink),
+                                    );
+                                }
+                            });
+                        });
+                    }
+                }
+
+                // 3. Grouped Update Settings, Zero-Loss Safety & Cache Card
+                ui.add_space(14.0);
+                card_frame(p).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+
+                    // Auto-Check Toggle Row
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label(
+                                egui::RichText::new(tr(
+                                    lang,
+                                    "Kagua Masasisho Kiotomatiki",
+                                    "Auto-Check on Startup",
+                                ))
+                                .size(13.5)
+                                .strong()
+                                .color(p.ink),
+                            );
+                            ui.label(
+                                egui::RichText::new(tr(
+                                    lang,
+                                    "Hukagua toleo jipya kimyakimya kila programu inapofunguka.",
+                                    "Silently checks GitHub Releases each time VaultLedger opens.",
+                                ))
+                                .size(12.0)
+                                .color(p.ink_muted),
+                            );
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let label = if self.auto_update_check {
+                                tr(lang, "IMEWASHWA", "ON")
+                            } else {
+                                tr(lang, "IMEZIMWA", "OFF")
+                            };
+                            if seg_pill(ui, self.auto_update_check, label, p).clicked() {
+                                self.auto_update_check = !self.auto_update_check;
+                                let _ = self.store.set_pref(
+                                    "auto_update_check",
+                                    if self.auto_update_check { "1" } else { "0" },
+                                );
+                            }
+                        });
+                    });
+
+                    ui.add_space(10.0);
+
+                    // Last Checked & Zero-Loss Safety Box
+                    recessed_frame(p).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(tr(lang, "Ukaguzi wa Mwisho", "Last Checked"))
+                                    .size(12.5)
+                                    .strong()
+                                    .color(p.ink),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(
+                                        egui::RichText::new(self.updater.format_last_checked(lang))
+                                            .size(12.0)
+                                            .color(p.ink_muted),
+                                    );
+                                },
+                            );
+                        });
+                    });
+
+                    ui.add_space(8.0);
+
+                    egui::Frame::none()
+                        .fill(p.emerald_soft)
+                        .stroke(Stroke::new(1.0_f32, p.emerald_border))
+                        .rounding(Rounding::same(12.0))
+                        .inner_margin(Margin::symmetric(12.0, 9.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                let (dot_r, _) =
+                                    ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+                                ui.painter()
+                                    .circle_filled(dot_r.center(), 3.2, p.emerald);
+                                ui.label(
+                                    egui::RichText::new(tr(
+                                        lang,
+                                        "Hifadhi Salama: Data zako za SQLite zinahifadhiwa salama kabla na baada ya kusakinisha toleo jipya.",
+                                        "Zero-Loss Safety: Your SQLite ledger data remains safely preserved across every update.",
+                                    ))
+                                    .size(12.0)
+                                    .color(p.ink),
+                                );
+                            });
+                        });
+
+                    ui.add_space(12.0);
+                    ui.horizontal_wrapped(|ui| {
+                        let cache_lbl = if self.updater.cache_bytes > 0 {
+                            format!(
+                                "{} ({})",
+                                tr(lang, "Safisha Cache ya Update", "Clear Update Cache"),
+                                format_bytes_mb(self.updater.cache_bytes)
+                            )
+                        } else {
+                            tr(lang, "Safisha Cache ya Update", "Clear Update Cache").to_string()
+                        };
+                        if secondary_button(ui, &cache_lbl, p).clicked() {
+                            match self.updater.clear_cache(lang) {
+                                Ok(freed) => self.set_ok(format!(
+                                    "{}: {}",
+                                    tr(lang, "Cache imesafishwa", "Cleared update cache"),
+                                    format_bytes_mb(freed)
+                                )),
+                                Err(e) => self.set_err(e),
+                            }
+                        }
+
+                        if secondary_button(
+                            ui,
+                            tr(lang, "Fungua Folda ya Update", "Open Updates Folder"),
+                            p,
+                        )
+                        .clicked()
+                        {
+                            if let Err(e) = open_updates_folder() {
+                                self.set_err(e);
+                            }
+                        }
+
+                        let url = self
+                            .updater
+                            .release
+                            .as_ref()
+                            .map(|r| r.html_url.clone())
+                            .filter(|u| !u.is_empty())
+                            .unwrap_or_else(|| RELEASES_LATEST_URL.to_string());
+                        if secondary_button(
+                            ui,
+                            tr(lang, "GitHub Releases →", "GitHub Releases →"),
+                            p,
+                        )
+                        .clicked()
+                        {
+                            open_url_in_browser(ctx, &url);
+                        }
+                    });
+                });
+            });
+    }
+}
+
+fn draw_update_pipeline_stepper(
+    ui: &mut egui::Ui,
+    active_step: i32,
+    lang: AppLanguage,
+    p: Palette,
+) {
+    let steps = [
+        tr(lang, "Kagua", "Check"),
+        tr(lang, "Pakua", "Download"),
+        tr(lang, "Thibitisha", "Verify"),
+        tr(lang, "Sakinisha", "Install"),
+    ];
+    let total_w = ui.available_width().min(540.0);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(total_w, 46.0), Sense::hover());
+    let painter = ui.painter();
+    let count = steps.len();
+    let pad_x = 34.0_f32;
+    let span = (rect.width() - pad_x * 2.0).max(60.0);
+    let y_nodes = rect.top() + 14.0;
+
+    for i in 0..(count - 1) {
+        let x1 = rect.left() + pad_x + span * (i as f32 / (count - 1) as f32);
+        let x2 = rect.left() + pad_x + span * ((i + 1) as f32 / (count - 1) as f32);
+        let col = if active_step > i as i32 {
+            p.emerald
+        } else {
+            p.border
+        };
+        painter.line_segment(
+            [Pos2::new(x1 + 14.0, y_nodes), Pos2::new(x2 - 14.0, y_nodes)],
+            Stroke::new(2.0_f32, col),
+        );
+    }
+
+    for (idx, lbl) in steps.iter().enumerate() {
+        let cx = rect.left() + pad_x + span * (idx as f32 / (count - 1) as f32);
+        let center = Pos2::new(cx, y_nodes);
+        let completed = active_step > idx as i32;
+        let current = active_step == idx as i32;
+        let node_col = if completed {
+            p.emerald
+        } else if current {
+            p.cherry
+        } else {
+            p.card_high
+        };
+        let txt_col = if completed {
+            p.emerald
+        } else if current {
+            p.ink
+        } else {
+            p.ink_muted
+        };
+        painter.circle_filled(center, 11.0, node_col);
+        if !completed && !current {
+            painter.circle_stroke(center, 11.0, Stroke::new(1.0_f32, p.border));
+        }
+        painter.text(
+            center,
+            egui::Align2::CENTER_CENTER,
+            if completed { "✓".to_string() } else { format!("{}", idx + 1) },
+            egui::FontId::proportional(10.5),
+            if completed || current { Color32::WHITE } else { p.ink_muted },
+        );
+        painter.text(
+            Pos2::new(cx, y_nodes + 22.0),
+            egui::Align2::CENTER_CENTER,
+            *lbl,
+            egui::FontId::proportional(10.5),
+            txt_col,
+        );
+    }
+}
+
+fn draw_update_metric_pill(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &str,
+    accent: Color32,
+    p: Palette,
+) {
+    recessed_frame(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.vertical_centered(|ui| {
+            ui.label(egui::RichText::new(label).size(10.5).color(p.ink_muted));
+            ui.label(egui::RichText::new(value).size(12.5).strong().color(accent));
+        });
+    });
 }
 
 fn draw_nav_section_label(ui: &mut egui::Ui, label: &str, p: Palette) {
@@ -2501,7 +3944,9 @@ impl eframe::App for VaultLedgerApp {
         let lang = self.lang;
         if !self.updater.startup_checked {
             self.updater.startup_checked = true;
-            self.updater.start_check(ctx, lang, true);
+            if self.auto_update_check {
+                self.updater.start_check(ctx, lang, true);
+            }
         }
         self.updater.poll(lang);
 
@@ -2863,15 +4308,30 @@ impl eframe::App for VaultLedgerApp {
                             ui.add_space(2.0);
                             if draw_sidebar_item(
                                 ui,
-                                self.active_tab == NavTab::Settings,
+                                self.active_tab == NavTab::Updates,
                                 is_compact,
-                                NavTab::Settings,
-                                tr(lang, "Mipangilio", "Settings"),
+                                NavTab::Updates,
+                                tr(lang, "Masasisho ya App", "Software Update"),
                                 if self.updater.has_newer_update() {
                                     Some(1)
                                 } else {
                                     None
                                 },
+                                now_t,
+                                p,
+                            )
+                            .clicked()
+                            {
+                                self.active_tab = NavTab::Updates;
+                            }
+                            ui.add_space(2.0);
+                            if draw_sidebar_item(
+                                ui,
+                                self.active_tab == NavTab::Settings,
+                                is_compact,
+                                NavTab::Settings,
+                                tr(lang, "Mipangilio", "Settings"),
+                                None,
                                 now_t,
                                 p,
                             )
@@ -3157,17 +4617,17 @@ impl eframe::App for VaultLedgerApp {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
                                 let dock_items = [
-                                    (NavTab::Dashboard, Color32::from_rgb(0x3B, 0x82, 0xF6), tr(lang, "Mwanzo", "Dashboard")),
-                                    (NavTab::Wallet, Color32::from_rgb(0x10, 0xB9, 0x81), tr(lang, "Wallet & Transfer", "Wallet & Transfer")),
-                                    (NavTab::Transactions, Color32::from_rgb(0x63, 0x66, 0xF1), tr(lang, "Ledger (Miamala)", "Ledger")),
-                                    (NavTab::Pending, Color32::from_rgb(0xF5, 0x9E, 0x0B), tr(lang, "Zinazosubiri", "Pending")),
-                                    (NavTab::Bills, Color32::from_rgb(0xF4, 0x3F, 0x5E), tr(lang, "Bili", "Bills")),
-                                    (NavTab::Invoices, Color32::from_rgb(0x8B, 0x5C, 0xF6), tr(lang, "Ankara", "Invoices")),
-                                    (NavTab::Analytics, Color32::from_rgb(0x14, 0xB8, 0xA6), tr(lang, "Takwimu", "Analytics")),
-                                    (NavTab::Savings, Color32::from_rgb(0x06, 0xB6, 0xD4), tr(lang, "Akiba", "Savings")),
+                                    (NavTab::Dashboard, p.cherry, tr(lang, "Mwanzo", "Dashboard")),
+                                    (NavTab::Wallet, p.emerald, tr(lang, "Wallet & Transfer", "Wallet & Transfer")),
+                                    (NavTab::Transactions, p.cherry, tr(lang, "Ledger (Miamala)", "Ledger")),
+                                    (NavTab::Pending, p.amber, tr(lang, "Zinazosubiri", "Pending")),
+                                    (NavTab::Bills, p.crimson, tr(lang, "Bili", "Bills")),
+                                    (NavTab::Invoices, p.cherry, tr(lang, "Ankara", "Invoices")),
+                                    (NavTab::Analytics, p.emerald, tr(lang, "Takwimu", "Analytics")),
+                                    (NavTab::Savings, p.amber, tr(lang, "Akiba", "Savings")),
                                 ];
-                                for (tab, bg_col, tip) in dock_items {
-                                    if dock_tab_circle(ui, self.active_tab == tab, tab, bg_col, tip, p).clicked() {
+                                for (tab, accent_col, tip) in dock_items {
+                                    if dock_tab_circle(ui, self.active_tab == tab, tab, accent_col, tip, p).clicked() {
                                         self.active_tab = tab;
                                     }
                                 }
@@ -3275,128 +4735,244 @@ impl eframe::App for VaultLedgerApp {
                     .show(ui, |ui| {
                         ui.set_width(max_w);
 
-                        if self.updater.has_newer_update() {
+                        let banner_ver = self
+                            .updater
+                            .release
+                            .as_ref()
+                            .map(|r| r.tag.clone())
+                            .unwrap_or_default();
+                        let show_banner = self.updater.has_newer_update()
+                            && self.active_tab != NavTab::Updates
+                            && (self.updater.stage != UpdateStage::Available
+                                || self.update_banner_dismissed.as_deref() != Some(banner_ver.as_str()));
+
+                        if show_banner {
                             egui::Frame::none()
-                                .fill(p.emerald_soft)
+                                .fill(p.card)
                                 .stroke(Stroke::new(1.0_f32, p.emerald_border))
-                                .rounding(Rounding::same(12.0))
-                                .inner_margin(Margin::symmetric(16.0, 10.0))
+                                .rounding(Rounding::same(16.0))
+                                .inner_margin(Margin::symmetric(14.0, 11.0))
                                 .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
                                     ui.horizontal(|ui| {
-                                        let (dot_r, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
-                                        draw_pulse_dot(ui.painter(), dot_r.center(), 3.2, now_t, p.emerald);
+                                        let (sq, _) = ui.allocate_exact_size(
+                                            Vec2::splat(36.0),
+                                            Sense::hover(),
+                                        );
+                                        ui.painter().rect(
+                                            sq,
+                                            Rounding::same(11.0),
+                                            p.emerald_soft,
+                                            Stroke::new(1.0_f32, p.emerald_border),
+                                        );
+                                        draw_nav_icon(
+                                            ui.painter(),
+                                            sq.center(),
+                                            16.0,
+                                            NavTab::Updates,
+                                            p.emerald,
+                                        );
+                                        ui.add_space(4.0);
                                         let tag_lbl = self
                                             .updater
                                             .release
                                             .as_ref()
                                             .map(|r| r.tag.as_str())
                                             .unwrap_or("New");
-                                        let banner_txt = match self.updater.stage {
-                                            UpdateStage::Downloading => format!(
-                                                "{} ({})",
-                                                tr(lang, "Inapakua update ya Windows", "Downloading Windows update"),
-                                                tag_lbl
-                                            ),
-                                            UpdateStage::ReadyToInstall => format!(
-                                                "{} ({})",
-                                                tr(lang, "Update mpya iko tayari kusakinishwa", "New update ready to install"),
-                                                tag_lbl
-                                            ),
-                                            _ => format!(
-                                                "{}: {} (v{} → {})",
-                                                tr(lang, "Toleo jipya la VaultLedger lipo", "New VaultLedger update available"),
-                                                tag_lbl,
-                                                env!("CARGO_PKG_VERSION"),
-                                                tag_lbl
-                                            ),
-                                        };
-                                        ui.label(egui::RichText::new(banner_txt).size(13.0).strong().color(p.emerald));
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            if let Some(asset) = self.updater.downloaded.clone() {
-                                                if self.updater.stage == UpdateStage::ReadyToInstall
-                                                    && compact_action_btn(
-                                                        ui,
-                                                        tr(lang, "Sakinisha Sasa →", "Install & Restart →"),
-                                                        Color32::WHITE,
-                                                        p.emerald,
-                                                        p.emerald,
-                                                    )
-                                                    .clicked()
-                                                {
-                                                    if let Err(e) = install_downloaded_update(&asset, ctx) {
-                                                        self.set_err(e);
-                                                    }
-                                                }
-                                            } else if self.updater.stage == UpdateStage::Available {
-                                                let has_dl = self
+                                        ui.vertical(|ui| {
+                                            ui.horizontal(|ui| {
+                                                let title_txt = match self.updater.stage {
+                                                    UpdateStage::Downloading => format!(
+                                                        "{} ({})",
+                                                        tr(
+                                                            lang,
+                                                            "Inapakua sasisho la Windows",
+                                                            "Downloading Windows update"
+                                                        ),
+                                                        tag_lbl
+                                                    ),
+                                                    UpdateStage::ReadyToInstall => format!(
+                                                        "{} ({})",
+                                                        tr(
+                                                            lang,
+                                                            "Toleo jipya liko tayari kusakinishwa",
+                                                            "New update ready to install"
+                                                        ),
+                                                        tag_lbl
+                                                    ),
+                                                    _ => format!(
+                                                        "VaultLedger {} {} (v{} → {})",
+                                                        tag_lbl,
+                                                        tr(lang, "Tayari", "Available"),
+                                                        env!("CARGO_PKG_VERSION"),
+                                                        tag_lbl
+                                                    ),
+                                                };
+                                                ui.label(
+                                                    egui::RichText::new(title_txt)
+                                                        .size(13.0)
+                                                        .strong()
+                                                        .color(p.ink),
+                                                );
+                                                pill(
+                                                    ui,
+                                                    tr(lang, "MABORESHO", "UPDATE"),
+                                                    p.amber,
+                                                    p.amber_soft,
+                                                    p.amber_border,
+                                                );
+                                            });
+                                            let sub_txt = if self.updater.stage == UpdateStage::Downloading {
+                                                format!(
+                                                    "{} / {} · {} · ETA {}",
+                                                    format_bytes_mb(self.updater.dl_bytes),
+                                                    format_bytes_mb(self.updater.dl_total_bytes),
+                                                    format_speed(self.updater.dl_speed_bps),
+                                                    format_eta(self.updater.eta_seconds())
+                                                )
+                                            } else {
+                                                let sz = self
                                                     .updater
                                                     .release
                                                     .as_ref()
-                                                    .and_then(|r| r.download_url.as_ref())
-                                                    .is_some();
-                                                if has_dl {
-                                                    if compact_action_btn(
+                                                    .map(|r| r.asset_size_bytes)
+                                                    .unwrap_or(0);
+                                                if sz > 0 {
+                                                    format!(
+                                                        "{} · {}",
+                                                        format_bytes_mb(sz),
+                                                        tr(
+                                                            lang,
+                                                            "Pakua haraka na usakinishe kwa usalama",
+                                                            "Direct download & safe installation"
+                                                        )
+                                                    )
+                                                } else {
+                                                    tr(
+                                                        lang,
+                                                        "Bofya kusakinisha au kusoma maboresho",
+                                                        "Click to install or inspect release notes",
+                                                    )
+                                                    .to_string()
+                                                }
+                                            };
+                                            ui.label(
+                                                egui::RichText::new(sub_txt)
+                                                    .size(11.5)
+                                                    .color(p.ink_muted),
+                                            );
+                                        });
+
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                if self.updater.stage == UpdateStage::Available
+                                                    && compact_action_btn(
                                                         ui,
-                                                        tr(lang, "Pakua & Sasisha", "Download & Install"),
-                                                        Color32::WHITE,
-                                                        p.emerald,
-                                                        p.emerald,
+                                                        "×",
+                                                        p.ink_muted,
+                                                        p.card_low,
+                                                        p.border_soft,
                                                     )
                                                     .clicked()
-                                                    {
-                                                        self.updater.start_download(ctx, lang);
-                                                    }
-                                                } else if compact_action_btn(
+                                                {
+                                                    self.update_banner_dismissed =
+                                                        Some(banner_ver.clone());
+                                                }
+                                                if compact_action_btn(
                                                     ui,
-                                                    tr(lang, "Angalia Release →", "View Release →"),
-                                                    p.emerald,
-                                                    p.card,
-                                                    p.emerald_border,
+                                                    tr(lang, "Maelezo", "Details"),
+                                                    p.ink,
+                                                    p.card_high,
+                                                    p.border,
                                                 )
                                                 .clicked()
                                                 {
-                                                    let url = self
+                                                    self.active_tab = NavTab::Updates;
+                                                }
+                                                if let Some(asset) = self.updater.downloaded.clone() {
+                                                    if self.updater.stage == UpdateStage::ReadyToInstall
+                                                        && compact_action_btn(
+                                                            ui,
+                                                            tr(lang, "Sakinisha Sasa →", "Install & Restart →"),
+                                                            Color32::WHITE,
+                                                            p.emerald,
+                                                            p.emerald,
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        if let Err(e) = install_downloaded_update(&asset, ctx) {
+                                                            self.set_err(e);
+                                                        }
+                                                    }
+                                                } else if self.updater.stage == UpdateStage::Downloading {
+                                                    if compact_action_btn(
+                                                        ui,
+                                                        tr(lang, "Sitisha", "Cancel"),
+                                                        p.crimson,
+                                                        p.crimson_soft,
+                                                        p.crimson_border,
+                                                    )
+                                                    .clicked()
+                                                    {
+                                                        self.updater.cancel(lang);
+                                                    }
+                                                } else if self.updater.stage == UpdateStage::Available {
+                                                    let has_dl = self
                                                         .updater
                                                         .release
                                                         .as_ref()
-                                                        .map(|r| r.html_url.as_str())
-                                                        .unwrap_or(RELEASES_LATEST_URL);
-                                                    open_url_in_browser(ctx, url);
+                                                        .and_then(|r| r.download_url.as_ref())
+                                                        .is_some();
+                                                    if has_dl {
+                                                        if compact_action_btn(
+                                                            ui,
+                                                            tr(lang, "Pakua Haraka", "Fast Download"),
+                                                            Color32::WHITE,
+                                                            p.emerald,
+                                                            p.emerald,
+                                                        )
+                                                        .clicked()
+                                                        {
+                                                            self.updater.start_download(ctx, lang);
+                                                        }
+                                                    } else if compact_action_btn(
+                                                        ui,
+                                                        tr(lang, "Angalia Release →", "View Release →"),
+                                                        p.emerald,
+                                                        p.card_high,
+                                                        p.emerald_border,
+                                                    )
+                                                    .clicked()
+                                                    {
+                                                        let url = self
+                                                            .updater
+                                                            .release
+                                                            .as_ref()
+                                                            .map(|r| r.html_url.as_str())
+                                                            .unwrap_or(RELEASES_LATEST_URL);
+                                                        open_url_in_browser(ctx, url);
+                                                    }
                                                 }
-                                            }
-                                            if compact_action_btn(
-                                                ui,
-                                                tr(lang, "Maelezo", "Details"),
-                                                p.emerald,
-                                                p.card,
-                                                p.emerald_border,
-                                            )
-                                            .clicked()
-                                            {
-                                                self.active_tab = NavTab::Settings;
-                                            }
-                                        });
+                                            },
+                                        );
                                     });
                                     if self.updater.stage == UpdateStage::Downloading {
                                         let frac = self.updater.download_fraction();
-                                        let pct = (frac * 100.0).round() as u32;
-                                        ui.add_space(6.0);
-                                        ui.horizontal(|ui| {
-                                            ui.label(
-                                                egui::RichText::new(format!(
-                                                    "{} / {} ({}%)",
-                                                    format_bytes_mb(self.updater.dl_bytes),
-                                                    format_bytes_mb(self.updater.dl_total_bytes),
-                                                    pct
-                                                ))
-                                                .size(11.5)
-                                                .strong()
-                                                .color(p.emerald),
-                                            );
-                                        });
-                                        ui.add_space(3.0);
-                                        let (bar_r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), Sense::hover());
-                                        draw_animated_bar(ui.painter(), bar_r, frac, p.card, p.emerald, now_t, 3.0);
+                                        ui.add_space(8.0);
+                                        let (bar_r, _) = ui.allocate_exact_size(
+                                            Vec2::new(ui.available_width(), 6.0),
+                                            Sense::hover(),
+                                        );
+                                        draw_animated_bar(
+                                            ui.painter(),
+                                            bar_r,
+                                            frac.max(0.02),
+                                            p.card_high,
+                                            p.emerald,
+                                            now_t,
+                                            3.0,
+                                        );
                                     }
                                 });
                             ui.add_space(10.0);
@@ -3478,6 +5054,7 @@ impl eframe::App for VaultLedgerApp {
                                 NavTab::Savings => self.draw_savings(ui, p),
                                 NavTab::NetworkFees => self.draw_network_fees(ui, p),
                                 NavTab::Trash => self.draw_trash(ui, p),
+                                NavTab::Updates => self.draw_updates(ui, ctx, p),
                                 NavTab::Settings => self.draw_settings(ui, ctx, &snap, p),
                             }
                             ui.add_space(28.0);

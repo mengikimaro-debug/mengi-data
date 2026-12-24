@@ -11,8 +11,9 @@ use vaultledger_core::{
 use crate::health::evaluate_business_health;
 use crate::models::{
     format_compact_cents, format_money_cents, parse_major_to_cents, tr, AppLanguage, BillRecord,
-    BusinessProfile, CategoryRecord, DeletedRecord, DesktopThemeMode, InvoiceRecord, NavTab,
-    NetworkFeeRecord, PendingRecord, SavingsGoal, SavingsLogRecord, TxnRecord, PAYMENT_CHANNELS,
+    BusinessProfile, CategoryRecord, DeletedRecord, DesktopThemeMode, InvoiceFilterMode,
+    InvoiceLineDraft, InvoiceRecord, NavTab, NetworkFeeRecord, PendingRecord, SavingsGoal,
+    SavingsLogRecord, TxnRecord, PAYMENT_CHANNELS,
 };
 use crate::motion::{
     animated_fraction, draw_animated_bar, draw_hero_backdrop, draw_pulse_dot, lerp_color,
@@ -24,10 +25,10 @@ use crate::theme::{card_frame, recessed_frame, Palette};
 use crate::ui_health::draw_business_health_card;
 use crate::ui_kit::{
     build_hero_gradient_shape, card_header, channel_accent, compact_action_btn,
-    draw_cashflow_bar_chart, draw_flow_icon, draw_pipeline_board, filter_chip, install_fonts,
+    draw_cashflow_bar_chart, draw_flow_icon, draw_payment_brand_badge, filter_chip, install_fonts,
     kpi_tile_animated, labeled_input, labeled_slot, page_header, primary_button,
     quick_action_tile, responsive_cols, responsive_grid, secondary_button, seg_pill,
-    seg_tray_frame, FlowIconKind, PipelineCardItem, PipelineColumn,
+    seg_tray_frame, FlowIconKind,
 };
 use crate::updater::{open_path_or_url_natively, UpdaterState};
 use crate::views::{channel_picker, pill};
@@ -172,6 +173,15 @@ pub struct VaultLedgerApp {
     pub(crate) b_is_household: bool,
 
     // Invoices state
+    pub(crate) i_search: String,
+    pub(crate) i_filter: InvoiceFilterMode,
+    pub(crate) i_editing_id: Option<i64>,
+    pub(crate) i_detail_id: Option<i64>,
+    pub(crate) i_items: Vec<InvoiceLineDraft>,
+    pub(crate) i_item_desc: String,
+    pub(crate) i_item_qty: String,
+    pub(crate) i_item_price: String,
+    pub(crate) i_item_is_labour: bool,
     pub(crate) i_number: String,
     pub(crate) i_customer: String,
     pub(crate) i_subtotal: String,
@@ -206,6 +216,8 @@ pub struct VaultLedgerApp {
 
     // GitHub Releases Windows Auto-Updater
     pub(crate) updater: UpdaterState,
+    pub(crate) auto_update_check: bool,
+    pub(crate) update_banner_dismissed: Option<String>,
     pub(crate) motion: MotionState,
 }
 
@@ -233,6 +245,10 @@ impl VaultLedgerApp {
             .unwrap_or_else(|| format!("{:04}-{:02}", today.year, today.month));
 
         let pin_enabled = store.has_pin();
+        let auto_update_check = store
+            .get_pref("auto_update_check")
+            .map(|v| v != "0")
+            .unwrap_or(true);
 
         let mut app = Self {
             store,
@@ -330,6 +346,15 @@ impl VaultLedgerApp {
             b_channel: "M-Pesa".into(),
             b_is_household: false,
 
+            i_search: String::new(),
+            i_filter: InvoiceFilterMode::All,
+            i_editing_id: None,
+            i_detail_id: None,
+            i_items: Vec::new(),
+            i_item_desc: String::new(),
+            i_item_qty: "1".into(),
+            i_item_price: String::new(),
+            i_item_is_labour: false,
             i_number: String::new(),
             i_customer: String::new(),
             i_subtotal: String::new(),
@@ -361,6 +386,8 @@ impl VaultLedgerApp {
             nf_date: today_iso,
 
             updater: UpdaterState::default(),
+            auto_update_check,
+            update_banner_dismissed: None,
             motion: MotionState::new(NavTab::Dashboard, PeriodFilter::Month),
         };
         app.reload();
@@ -867,279 +894,6 @@ impl VaultLedgerApp {
             ui.add_space(14.0);
         }
 
-        // Row 2B: Interactive 4-Column Business Pipeline Board (Income | Expenses | Pending | Bills & Invoices)
-        {
-            let safe_mono = |s: &str, fallback: &str| -> String {
-                let letters: String = s
-                    .trim()
-                    .chars()
-                    .filter(|c| c.is_alphanumeric())
-                    .take(2)
-                    .collect();
-                if letters.is_empty() {
-                    fallback.to_string()
-                } else {
-                    letters.to_uppercase()
-                }
-            };
-            let short_date = |iso: &str| -> String {
-                let chars: Vec<char> = iso.trim().chars().collect();
-                if chars.len() >= 10 {
-                    chars[5..10].iter().collect()
-                } else {
-                    iso.trim().to_string()
-                }
-            };
-
-            let mut inc_txns: Vec<&TxnRecord> = self
-                .transactions
-                .iter()
-                .filter(|t| {
-                    t.is_income
-                        && t.parsed_flow_kind() == FlowKind::Normal
-                        && is_date_in_period(
-                            &t.date_iso,
-                            self.period,
-                            Some(self.selected_past_month.as_str()),
-                            self.today,
-                        )
-                })
-                .collect();
-            inc_txns.sort_by(|a, b| b.date_iso.cmp(&a.date_iso).then_with(|| b.id.cmp(&a.id)));
-
-            let mut exp_txns: Vec<&TxnRecord> = self
-                .transactions
-                .iter()
-                .filter(|t| {
-                    !t.is_income
-                        && t.parsed_flow_kind() == FlowKind::Normal
-                        && is_date_in_period(
-                            &t.date_iso,
-                            self.period,
-                            Some(self.selected_past_month.as_str()),
-                            self.today,
-                        )
-                })
-                .collect();
-            exp_txns.sort_by(|a, b| b.date_iso.cmp(&a.date_iso).then_with(|| b.id.cmp(&a.id)));
-
-            let mut open_pendings: Vec<&PendingRecord> = self
-                .pending
-                .iter()
-                .filter(|x| !x.is_fully_paid())
-                .collect();
-            open_pendings.sort_by(|a, b| b.expected_date.cmp(&a.expected_date).then_with(|| b.id.cmp(&a.id)));
-            let open_pending_total: i64 = open_pendings.iter().map(|x| x.remaining_cents()).sum();
-
-            let mut open_invs: Vec<&InvoiceRecord> =
-                self.invoices.iter().filter(|inv| !inv.is_paid()).collect();
-            open_invs.sort_by(|a, b| b.due_date.cmp(&a.due_date).then_with(|| b.id.cmp(&a.id)));
-            let open_inv_total: i64 = open_invs.iter().map(|inv| inv.balance_cents()).sum();
-
-            let mut due_bills: Vec<&BillRecord> =
-                self.bills.iter().filter(|b| !b.paid).collect();
-            due_bills.sort_by(|a, b| b.due_date.cmp(&a.due_date).then_with(|| b.id.cmp(&a.id)));
-
-            let inc_cards: Vec<PipelineCardItem> = inc_txns
-                .iter()
-                .take(4)
-                .map(|t| {
-                    let title = if !t.category.trim().is_empty() {
-                        t.category.clone()
-                    } else if !t.party.trim().is_empty() {
-                        t.party.clone()
-                    } else {
-                        tr(lang, "Mapato", "Income").to_string()
-                    };
-                    let sub = if !t.party.trim().is_empty() {
-                        format!("{} · {}", t.party.trim(), t.channel.trim())
-                    } else {
-                        t.channel.clone()
-                    };
-                    PipelineCardItem {
-                        title,
-                        subtitle: sub,
-                        amount_text: format_money_cents(t.amount_cents, &currency, masked),
-                        date_tag: short_date(&t.date_iso),
-                        badge_accent: p.emerald,
-                        monogram: safe_mono(
-                            if !t.party.trim().is_empty() { &t.party } else { &t.channel },
-                            "IN",
-                        ),
-                        target_tab: NavTab::Transactions,
-                    }
-                })
-                .collect();
-
-            let exp_cards: Vec<PipelineCardItem> = exp_txns
-                .iter()
-                .take(4)
-                .map(|t| {
-                    let title = if !t.category.trim().is_empty() {
-                        t.category.clone()
-                    } else if !t.party.trim().is_empty() {
-                        t.party.clone()
-                    } else {
-                        tr(lang, "Matumizi", "Expense").to_string()
-                    };
-                    let sub = if !t.party.trim().is_empty() {
-                        format!("{} · {}", t.party.trim(), t.channel.trim())
-                    } else {
-                        t.channel.clone()
-                    };
-                    PipelineCardItem {
-                        title,
-                        subtitle: sub,
-                        amount_text: format_money_cents(t.amount_cents, &currency, masked),
-                        date_tag: short_date(&t.date_iso),
-                        badge_accent: Color32::from_rgb(0x3B, 0x82, 0xF6),
-                        monogram: safe_mono(
-                            if !t.party.trim().is_empty() { &t.party } else { &t.channel },
-                            "EX",
-                        ),
-                        target_tab: NavTab::Transactions,
-                    }
-                })
-                .collect();
-
-            let pend_cards: Vec<PipelineCardItem> = open_pendings
-                .iter()
-                .take(4)
-                .map(|item| {
-                    let title = if !item.party.trim().is_empty() {
-                        item.party.clone()
-                    } else {
-                        item.category.clone()
-                    };
-                    let sub = format!(
-                        "{} · {}",
-                        if item.is_income {
-                            tr(lang, "Kuingia", "Receivable")
-                        } else {
-                            tr(lang, "Kulipa", "Payable")
-                        },
-                        item.channel
-                    );
-                    PipelineCardItem {
-                        title,
-                        subtitle: sub,
-                        amount_text: format_money_cents(item.remaining_cents(), &currency, masked),
-                        date_tag: short_date(&item.expected_date),
-                        badge_accent: p.amber,
-                        monogram: safe_mono(&item.party, "PD"),
-                        target_tab: NavTab::Pending,
-                    }
-                })
-                .collect();
-
-            let mut bill_inv_cards: Vec<PipelineCardItem> = Vec::new();
-            for inv in open_invs.iter().take(2) {
-                bill_inv_cards.push(PipelineCardItem {
-                    title: format!("#{} · {}", inv.number, inv.customer),
-                    subtitle: tr(lang, "Ankara Inayosubiri", "Open Invoice").to_string(),
-                    amount_text: format_money_cents(inv.balance_cents(), &currency, masked),
-                    date_tag: short_date(&inv.due_date),
-                    badge_accent: Color32::from_rgb(0x8B, 0x5C, 0xF6),
-                    monogram: safe_mono(&inv.customer, "IV"),
-                    target_tab: NavTab::Invoices,
-                });
-            }
-            for bill in due_bills.iter().take(4usize.saturating_sub(bill_inv_cards.len())) {
-                bill_inv_cards.push(PipelineCardItem {
-                    title: bill.payee.clone(),
-                    subtitle: format!("{} · {}", bill.category, bill.channel),
-                    amount_text: format_money_cents(bill.amount_cents, &currency, masked),
-                    date_tag: short_date(&bill.due_date),
-                    badge_accent: p.cherry,
-                    monogram: safe_mono(&bill.payee, "BL"),
-                    target_tab: NavTab::Bills,
-                });
-            }
-
-            let columns = vec![
-                PipelineColumn {
-                    dot_color: p.emerald,
-                    title: tr(lang, "Mapato", "Income").to_string(),
-                    count: inc_txns.len(),
-                    total_text: if masked {
-                        "***".into()
-                    } else {
-                        format_compact_cents(snap.operating_income.cents() as i64, &currency)
-                    },
-                    empty_text: tr(lang, "Hakuna mapato kwenye kipindi", "No income entries yet").to_string(),
-                    target_tab: NavTab::Transactions,
-                    cards: inc_cards,
-                },
-                PipelineColumn {
-                    dot_color: Color32::from_rgb(0x3B, 0x82, 0xF6),
-                    title: tr(lang, "Matumizi", "Expenses").to_string(),
-                    count: exp_txns.len(),
-                    total_text: if masked {
-                        "***".into()
-                    } else {
-                        format_compact_cents(snap.real_expense_out.cents() as i64, &currency)
-                    },
-                    empty_text: tr(lang, "Hakuna matumizi kwenye kipindi", "No expense entries yet").to_string(),
-                    target_tab: NavTab::Transactions,
-                    cards: exp_cards,
-                },
-                PipelineColumn {
-                    dot_color: p.amber,
-                    title: tr(lang, "Zinazosubiri", "Pending").to_string(),
-                    count: open_pendings.len(),
-                    total_text: if masked {
-                        "***".into()
-                    } else {
-                        format_compact_cents(open_pending_total, &currency)
-                    },
-                    empty_text: tr(lang, "Hakuna madeni yanayosubiri", "No open pending items").to_string(),
-                    target_tab: NavTab::Pending,
-                    cards: pend_cards,
-                },
-                PipelineColumn {
-                    dot_color: Color32::from_rgb(0x8B, 0x5C, 0xF6),
-                    title: tr(lang, "Bili & Ankara", "Bills & Invoices").to_string(),
-                    count: open_invs.len() + due_bills.len(),
-                    total_text: if masked {
-                        "***".into()
-                    } else {
-                        format_compact_cents(unpaid_bills + open_inv_total, &currency)
-                    },
-                    empty_text: tr(lang, "Bili na ankara zote zimelipwa", "All bills & invoices settled").to_string(),
-                    target_tab: if !open_invs.is_empty() { NavTab::Invoices } else { NavTab::Bills },
-                    cards: bill_inv_cards,
-                },
-            ];
-
-            let total_pipe_items = inc_txns.len() + exp_txns.len() + open_pendings.len() + open_invs.len() + due_bills.len();
-            ui.horizontal(|ui| {
-                card_header(
-                    ui,
-                    tr(lang, "Bodi ya Mwenendo wa Biashara", "Pipeline Board"),
-                    &format!(
-                        "{} {} · {}",
-                        total_pipe_items,
-                        tr(lang, "rekodi hai", "active items"),
-                        self.period_label()
-                    ),
-                    p,
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if secondary_button(ui, tr(lang, "+ Muamala Mpya", "+ New Entry"), p).clicked() {
-                        self.active_tab = NavTab::Transactions;
-                    }
-                    if compact_action_btn(ui, tr(lang, "Ledger →", "Ledger →"), p.ink_muted, p.card, p.border_soft).clicked() {
-                        self.active_tab = NavTab::Transactions;
-                    }
-                });
-            });
-            ui.add_space(10.0);
-            if let Some(target_tab) = draw_pipeline_board(ui, &columns, p) {
-                self.active_tab = target_tab;
-            }
-            ui.add_space(16.0);
-        }
-
         // Row 3: Animated Cash Flow Allocation (Left) + Channel Liquidity Mix (Right)
         let inc = (snap.all_cash_in.cents().max(0)) as f32;
         let exp = (snap.real_expense_out.cents().saturating_sub(snap.household_out.cents()).max(0)) as f32;
@@ -1230,24 +984,25 @@ impl VaultLedgerApp {
                     let row_resp = egui::Frame::none()
                         .fill(p.card_low)
                         .stroke(Stroke::new(0.8_f32, p.border_soft))
-                        .rounding(Rounding::same(10.0))
-                        .inner_margin(Margin::symmetric(10.0, 6.0))
+                        .rounding(Rounding::same(12.0))
+                        .inner_margin(Margin::symmetric(11.0, 8.0))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal(|ui| {
-                                let (dot, _) = ui.allocate_exact_size(Vec2::new(4.0, 12.0), Sense::hover());
-                                ui.painter().rect_filled(dot, Rounding::same(2.0), accent);
-                                ui.label(egui::RichText::new(ch).size(12.5).strong().color(p.ink));
+                                let (badge_r, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
+                                draw_payment_brand_badge(ui.painter(), badge_r, ch, p.is_dark);
+                                ui.add_space(4.0);
+                                ui.label(egui::RichText::new(ch).size(13.0).strong().color(p.ink));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.label(
                                         egui::RichText::new(format_money_cents(bal, &currency, masked))
-                                            .size(12.5)
+                                            .size(13.0)
                                             .strong()
                                             .color(if bal >= 0 { p.ink } else { p.crimson }),
                                     );
                                 });
                             });
-                            ui.add_space(4.0);
+                            ui.add_space(5.0);
                             let (bar_r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 5.0), Sense::hover());
                             draw_animated_bar(ui.painter(), bar_r, frac, p.card, accent, now_t, 3.0);
                         })
@@ -1529,8 +1284,9 @@ impl VaultLedgerApp {
                 .show(col_ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        let (bar, _) = ui.allocate_exact_size(Vec2::new(4.0, 16.0), Sense::hover());
-                        ui.painter().rect_filled(bar, Rounding::same(2.0), accent);
+                        let (badge_r, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
+                        draw_payment_brand_badge(ui.painter(), badge_r, ch, p.is_dark);
+                        ui.add_space(4.0);
                         ui.label(egui::RichText::new(ch).size(14.5).strong().color(p.ink));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             pill(ui, &format!("{cnt} tx"), p.ink_muted, p.card_low, p.border_soft);
@@ -2338,23 +2094,29 @@ impl VaultLedgerApp {
         };
 
         ui.add_space(3.0);
-        let row_bg = if show_actions { p.card_low } else { Color32::TRANSPARENT };
         egui::Frame::none()
-            .fill(row_bg)
-            .stroke(Stroke::new(if show_actions { 0.8_f32 } else { 0.0_f32 }, p.border_soft))
-            .rounding(Rounding::same(12.0))
-            .inner_margin(Margin::symmetric(if show_actions { 12.0 } else { 4.0 }, 8.0))
+            .fill(p.card_low)
+            .stroke(Stroke::new(0.8_f32, p.border_soft))
+            .rounding(Rounding::same(14.0))
+            .inner_margin(Margin::symmetric(12.0, 9.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     let (badge_rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
-                    ui.painter().rect(
-                        badge_rect,
-                        Rounding::same(10.0),
-                        soft_bg,
-                        Stroke::new(1.0_f32, border_col),
-                    );
-                    draw_flow_icon(ui.painter(), badge_rect.center(), 15.0, icon_kind, accent);
+                    match fk {
+                        FlowKind::Transfer | FlowKind::BalanceSync | FlowKind::SavingsDeposit | FlowKind::SavingsWithdraw => {
+                            ui.painter().rect(
+                                badge_rect,
+                                Rounding::same(10.0),
+                                soft_bg,
+                                Stroke::new(1.0_f32, border_col),
+                            );
+                            draw_flow_icon(ui.painter(), badge_rect.center(), 15.0, icon_kind, accent);
+                        }
+                        _ => {
+                            draw_payment_brand_badge(ui.painter(), badge_rect, &t.channel, p.is_dark);
+                        }
+                    }
                     ui.add_space(6.0);
 
                     ui.vertical(|ui| {

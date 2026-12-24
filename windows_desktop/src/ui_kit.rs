@@ -1,7 +1,9 @@
 use egui::{Color32, FontData, FontDefinitions, FontFamily, Margin, Pos2, RichText, Rounding, Sense, Stroke, Vec2};
 
 use crate::models::{format_compact_cents, format_money_cents, tr, AppLanguage, NavTab};
-use crate::motion::{animated_fraction, draw_animated_bar, lerp_color};
+use crate::motion::{
+    animated_fraction, draw_animated_bar, draw_hero_backdrop, draw_pulse_dot, lerp_color,
+};
 use crate::theme::Palette;
 
 const PLUS_JAKARTA_TTF: &[u8] =
@@ -18,35 +20,43 @@ pub fn app_viewport_icon() -> egui::IconData {
     }
 }
 
-pub fn draw_app_brand_icon(ui: &mut egui::Ui, size: f32, fallback_accent: Color32) {
+pub fn draw_app_brand_icon_in_rect(
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    fallback_accent: Color32,
+) {
     let tex_id_key = egui::Id::new("vaultledger_brand_icon_handle");
     let existing: Option<egui::TextureHandle> =
-        ui.ctx().data(|d| d.get_temp::<egui::TextureHandle>(tex_id_key));
+        ctx.data(|d| d.get_temp::<egui::TextureHandle>(tex_id_key));
     let tex = match existing {
         Some(handle) => handle,
         None => {
             let img = egui::ColorImage::from_rgba_unmultiplied([128, 128], APP_ICON_128_RGBA);
-            let handle = ui.ctx().load_texture(
+            let handle = ctx.load_texture(
                 "vaultledger_brand_icon",
                 img,
                 egui::TextureOptions::LINEAR,
             );
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(tex_id_key, handle.clone()));
+            ctx.data_mut(|d| d.insert_temp(tex_id_key, handle.clone()));
             handle
         }
     };
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     if tex.size()[0] > 0 {
-        ui.painter().image(
+        painter.image(
             tex.id(),
             rect,
             egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
             Color32::WHITE,
         );
     } else {
-        ui.painter().rect_filled(rect, Rounding::same(10.0), fallback_accent);
+        painter.rect_filled(rect, Rounding::same(10.0), fallback_accent);
     }
+}
+
+pub fn draw_app_brand_icon(ui: &mut egui::Ui, size: f32, fallback_accent: Color32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    draw_app_brand_icon_in_rect(ui.ctx(), ui.painter(), rect, fallback_accent);
 }
 
 /// Installs crisp bundled Plus Jakarta Sans (UI) & JetBrains Mono (figures)
@@ -477,18 +487,343 @@ pub fn kpi_tile_animated(
 pub fn channel_accent(channel: &str, p: Palette) -> Color32 {
     let low = channel.to_ascii_lowercase();
     if low.contains("mpesa") || low.contains("m-pesa") {
-        p.emerald
+        if p.is_dark {
+            Color32::from_rgb(0xFB, 0x71, 0x85)
+        } else {
+            Color32::from_rgb(0xE1, 0x00, 0x0A)
+        }
     } else if low.contains("mixx") || low.contains("tigo") || low.contains("yas") {
-        Color32::from_rgb(0x38, 0xBD, 0xF8)
+        if p.is_dark {
+            Color32::from_rgb(0x5B, 0x9B, 0xF8)
+        } else {
+            Color32::from_rgb(0x00, 0x43, 0x9C)
+        }
     } else if low.contains("airtel") {
         p.crimson
     } else if low.contains("halo") {
+        if p.is_dark {
+            Color32::from_rgb(0xFF, 0x92, 0x3E)
+        } else {
+            Color32::from_rgb(0xEA, 0x58, 0x0C)
+        }
+    } else if low.contains("benki")
+        || low.contains("bank")
+        || low.contains("crdb")
+        || low.contains("nmb")
+        || low.contains("nbc")
+    {
+        if p.is_dark {
+            Color32::from_rgb(0x6D, 0x9B, 0xFF)
+        } else {
+            Color32::from_rgb(0x1E, 0x56, 0xE0)
+        }
+    } else if low.contains("taslimu") || low.contains("cash") {
+        p.emerald
+    } else if low.contains("depends") {
         p.amber
-    } else if low.contains("benki") || low.contains("bank") || low.contains("crdb") || low.contains("nmb") {
-        Color32::from_rgb(0x81, 0x8C, 0xF8)
     } else {
         p.neutral_active
     }
+}
+
+/// Official Tanzania Payment Brand vector squircle badge matching Android `PaymentBrandIcons.kt`.
+pub fn draw_payment_brand_badge(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    channel: &str,
+    _is_dark: bool,
+) {
+    let w = rect.width().min(rect.height());
+    let cr = w * 0.27;
+    let c = rect.center();
+    let low = channel.trim().to_ascii_lowercase();
+
+    if low.contains("mpesa") || low.contains("m-pesa") {
+        // Vodacom M-Pesa: Signature Red squircle + emerald swoosh bar + crisp "m-pesa"
+        let bg = Color32::from_rgb(0xE1, 0x00, 0x0A);
+        painter.rect_filled(rect, Rounding::same(cr), bg);
+        let band = egui::Rect::from_min_max(
+            Pos2::new(rect.left() + w * 0.14, rect.top() + w * 0.18),
+            Pos2::new(rect.right() - w * 0.14, rect.top() + w * 0.42),
+        );
+        painter.rect_filled(band, Rounding::same(w * 0.09), Color32::from_rgb(0x27, 0xB1, 0x40));
+        painter.circle_filled(
+            Pos2::new(rect.right() - w * 0.24, rect.top() + w * 0.30),
+            w * 0.08,
+            Color32::WHITE,
+        );
+        painter.text(
+            Pos2::new(c.x, rect.top() + w * 0.68),
+            egui::Align2::CENTER_CENTER,
+            "m-pesa",
+            egui::FontId::proportional((w * 0.22).max(7.5)),
+            Color32::WHITE,
+        );
+    } else if low.contains("mixx") || low.contains("tigo") || low.contains("yas") {
+        // Mixx by Yas / Tigo Pesa: Royal Navy #00439C + Golden #FFD100 top arc + italic-style "Mixx"
+        let bg = Color32::from_rgb(0x00, 0x43, 0x9C);
+        painter.rect_filled(rect, Rounding::same(cr), bg);
+        painter.circle_filled(
+            Pos2::new(rect.right() - w * 0.22, rect.top() + w * 0.22),
+            w * 0.17,
+            Color32::from_rgb(0xFF, 0xD1, 0x00),
+        );
+        painter.circle_filled(
+            Pos2::new(rect.right() - w * 0.26, rect.top() + w * 0.24),
+            w * 0.10,
+            bg,
+        );
+        painter.text(
+            Pos2::new(c.x, rect.top() + w * 0.60),
+            egui::Align2::CENTER_CENTER,
+            "Mixx",
+            egui::FontId::proportional((w * 0.27).max(8.5)),
+            Color32::WHITE,
+        );
+    } else if low.contains("airtel") {
+        // Airtel Money: Crimson #ED1C24 + dynamic white wave + "airtel"
+        let bg = Color32::from_rgb(0xED, 0x1C, 0x24);
+        painter.rect_filled(rect, Rounding::same(cr), bg);
+        let st = Stroke::new((w * 0.085).max(1.6_f32), Color32::WHITE);
+        painter.line_segment(
+            [
+                Pos2::new(rect.left() + w * 0.22, rect.top() + w * 0.44),
+                Pos2::new(c.x + w * 0.04, rect.top() + w * 0.22),
+            ],
+            st,
+        );
+        painter.line_segment(
+            [
+                Pos2::new(c.x + w * 0.04, rect.top() + w * 0.22),
+                Pos2::new(rect.right() - w * 0.22, rect.top() + w * 0.40),
+            ],
+            st,
+        );
+        painter.text(
+            Pos2::new(c.x, rect.top() + w * 0.68),
+            egui::Align2::CENTER_CENTER,
+            "airtel",
+            egui::FontId::proportional((w * 0.23).max(8.0)),
+            Color32::WHITE,
+        );
+    } else if low.contains("halo") {
+        // HaloPesa: Vivid Orange #FF7B1A + twin signal arcs + "halo"
+        let bg = Color32::from_rgb(0xFF, 0x7B, 0x1A);
+        painter.rect_filled(rect, Rounding::same(cr), bg);
+        let st = Stroke::new((w * 0.07).max(1.4_f32), Color32::WHITE);
+        painter.circle_stroke(Pos2::new(c.x, rect.top() + w * 0.34), w * 0.14, st);
+        painter.line_segment(
+            [
+                Pos2::new(rect.left() + w * 0.22, rect.top() + w * 0.30),
+                Pos2::new(rect.left() + w * 0.28, rect.top() + w * 0.20),
+            ],
+            st,
+        );
+        painter.line_segment(
+            [
+                Pos2::new(rect.right() - w * 0.22, rect.top() + w * 0.30),
+                Pos2::new(rect.right() - w * 0.28, rect.top() + w * 0.20),
+            ],
+            st,
+        );
+        painter.text(
+            Pos2::new(c.x, rect.top() + w * 0.70),
+            egui::Align2::CENTER_CENTER,
+            "halo",
+            egui::FontId::proportional((w * 0.25).max(8.0)),
+            Color32::WHITE,
+        );
+    } else if low.contains("crdb")
+        || low.contains("nmb")
+        || low.contains("nbc")
+        || low.contains("benki")
+        || low.contains("bank")
+    {
+        // Tanzania Bank / CRDB / NMB: Deep Sapphire + pediment roof + 3 pillars + gold base
+        let bg = Color32::from_rgb(0x1E, 0x56, 0xE0);
+        painter.rect_filled(rect, Rounding::same(cr), bg);
+        let st = Stroke::new((w * 0.065).max(1.3_f32), Color32::WHITE);
+        let apex = Pos2::new(c.x, rect.top() + w * 0.20);
+        let rl = Pos2::new(rect.left() + w * 0.20, rect.top() + w * 0.38);
+        let rr = Pos2::new(rect.right() - w * 0.20, rect.top() + w * 0.38);
+        painter.line_segment([rl, apex], st);
+        painter.line_segment([apex, rr], st);
+        painter.line_segment([rl, rr], st);
+        for dx in [-0.18_f32, 0.0, 0.18] {
+            let px = c.x + w * dx;
+            painter.line_segment(
+                [Pos2::new(px, rect.top() + w * 0.42), Pos2::new(px, rect.bottom() - w * 0.28)],
+                st,
+            );
+        }
+        painter.rect_filled(
+            egui::Rect::from_min_max(
+                Pos2::new(rect.left() + w * 0.18, rect.bottom() - w * 0.24),
+                Pos2::new(rect.right() - w * 0.18, rect.bottom() - w * 0.15),
+            ),
+            Rounding::same(1.5),
+            Color32::from_rgb(0xF5, 0x9E, 0x0B),
+        );
+    } else if low.contains("lipa") {
+        // Lipa Namba: Midnight slate + crisp QR corner blocks
+        painter.rect_filled(rect, Rounding::same(cr), Color32::from_rgb(0x1E, 0x29, 0x3B));
+        let st = Stroke::new((w * 0.065).max(1.3_f32), Color32::from_rgb(0x38, 0xBD, 0xF8));
+        let sq = w * 0.22;
+        for (ox, oy) in [(-0.20_f32, -0.20_f32), (0.04, -0.20), (-0.20, 0.04)] {
+            painter.rect_stroke(
+                egui::Rect::from_min_size(Pos2::new(c.x + w * ox, c.y + w * oy), Vec2::splat(sq)),
+                Rounding::same(1.5),
+                st,
+            );
+        }
+        painter.rect_filled(
+            egui::Rect::from_min_size(Pos2::new(c.x + w * 0.06, c.y + w * 0.06), Vec2::splat(w * 0.16)),
+            Rounding::same(2.0),
+            Color32::WHITE,
+        );
+    } else if low.contains("depends") {
+        // Depends Reserve: Amber Gold + personal silhouette
+        painter.rect_filled(rect, Rounding::same(cr), Color32::from_rgb(0xD9, 0x77, 0x06));
+        painter.circle_filled(Pos2::new(c.x, rect.top() + w * 0.34), w * 0.12, Color32::WHITE);
+        painter.rect_filled(
+            egui::Rect::from_min_max(
+                Pos2::new(c.x - w * 0.22, rect.top() + w * 0.52),
+                Pos2::new(c.x + w * 0.22, rect.bottom() - w * 0.20),
+            ),
+            Rounding::same(w * 0.10),
+            Color32::WHITE,
+        );
+    } else if low.contains("taslimu") || low.contains("cash") {
+        // Taslimu (Cash): Emerald Banknote
+        painter.rect_filled(rect, Rounding::same(cr), Color32::from_rgb(0x16, 0xA3, 0x4A));
+        painter.rect_stroke(
+            egui::Rect::from_center_size(c, Vec2::new(w * 0.64, w * 0.44)),
+            Rounding::same(w * 0.08),
+            Stroke::new((w * 0.06).max(1.2_f32), Color32::WHITE),
+        );
+        painter.circle_filled(c, w * 0.10, Color32::WHITE);
+    } else if low.contains("kadi") || low.contains("card") {
+        painter.rect_filled(rect, Rounding::same(cr), Color32::from_rgb(0x4F, 0x46, 0xE5));
+        painter.rect_stroke(
+            egui::Rect::from_center_size(c, Vec2::new(w * 0.64, w * 0.44)),
+            Rounding::same(w * 0.08),
+            Stroke::new((w * 0.06).max(1.2_f32), Color32::WHITE),
+        );
+        painter.line_segment(
+            [Pos2::new(rect.left() + w * 0.22, c.y - w * 0.05), Pos2::new(rect.right() - w * 0.22, c.y - w * 0.05)],
+            Stroke::new((w * 0.075).max(1.5_f32), Color32::WHITE),
+        );
+    } else if low.contains("hundi") || low.contains("cheque") {
+        painter.rect_filled(rect, Rounding::same(cr), Color32::from_rgb(0x0D, 0x94, 0x88));
+        let st = Stroke::new((w * 0.06).max(1.2_f32), Color32::WHITE);
+        painter.line_segment([Pos2::new(rect.left() + w * 0.22, c.y - w * 0.10), Pos2::new(rect.right() - w * 0.22, c.y - w * 0.10)], st);
+        painter.line_segment([Pos2::new(rect.left() + w * 0.22, c.y + w * 0.12), Pos2::new(rect.right() - w * 0.34, c.y + w * 0.12)], st);
+    } else {
+        painter.rect_filled(rect, Rounding::same(cr), Color32::from_rgb(0x33, 0x41, 0x55));
+        let mono: String = channel
+            .trim()
+            .chars()
+            .filter(|ch| ch.is_alphanumeric())
+            .take(2)
+            .collect::<String>()
+            .to_uppercase();
+        painter.text(
+            c,
+            egui::Align2::CENTER_CENTER,
+            if mono.is_empty() { "CH" } else { &mono },
+            egui::FontId::proportional((w * 0.34).max(10.0)),
+            Color32::WHITE,
+        );
+    }
+}
+
+/// Reusable Android `HeroDashboardCard` banner (70% Smoke #1F2127 -> 30% Cherry #9E1938) for sub-dashboards.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_sub_hero_card(
+    ui: &mut egui::Ui,
+    eyebrow: &str,
+    headline: &str,
+    caption: &str,
+    progress_frac: Option<f32>,
+    chips: &[(&str, String, Color32)],
+    p: Palette,
+) {
+    let now_t = ui.ctx().input(|i| i.time);
+    let bg_idx = ui.painter().add(egui::Shape::Noop);
+    let subtle_border = Color32::from_rgba_unmultiplied(255, 255, 255, 36);
+    let resp = egui::Frame::none()
+        .fill(Color32::TRANSPARENT)
+        .stroke(Stroke::new(1.0_f32, subtle_border))
+        .rounding(Rounding::same(20.0))
+        .inner_margin(Margin::symmetric(22.0, 18.0))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let (dot_r, _) = ui.allocate_exact_size(Vec2::splat(9.0), Sense::hover());
+                draw_pulse_dot(ui.painter(), dot_r.center(), 3.2, now_t, p.cherry);
+                ui.label(
+                    RichText::new(eyebrow)
+                        .size(11.5)
+                        .strong()
+                        .color(Color32::from_rgb(0xC6, 0xCF, 0xDF)),
+                );
+            });
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(headline).size(29.0).strong().color(Color32::WHITE));
+                    if !caption.is_empty() {
+                        ui.add_space(2.0);
+                        ui.label(
+                            RichText::new(caption)
+                                .size(12.0)
+                                .color(Color32::from_rgba_unmultiplied(255, 255, 255, 195)),
+                        );
+                    }
+                });
+                if !chips.is_empty() {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        for (lbl, val, accent) in chips.iter().rev() {
+                            egui::Frame::none()
+                                .fill(Color32::from_rgba_unmultiplied(15, 17, 22, 165))
+                                .stroke(Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 38)))
+                                .rounding(Rounding::same(12.0))
+                                .inner_margin(Margin::symmetric(12.0, 7.0))
+                                .show(ui, |ui| {
+                                    ui.vertical(|ui| {
+                                        ui.label(
+                                            RichText::new(*lbl)
+                                                .size(10.0)
+                                                .strong()
+                                                .color(Color32::from_rgba_unmultiplied(220, 225, 235, 190)),
+                                        );
+                                        ui.label(RichText::new(val).size(13.5).strong().color(*accent));
+                                    });
+                                });
+                        }
+                    });
+                }
+            });
+            if let Some(frac) = progress_frac {
+                ui.add_space(10.0);
+                let (bar_r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), Sense::hover());
+                draw_animated_bar(
+                    ui.painter(),
+                    bar_r,
+                    frac.clamp(0.0, 1.0),
+                    Color32::from_rgba_unmultiplied(0, 0, 0, 95),
+                    Color32::from_rgb(0x6A, 0xD8, 0xA7),
+                    now_t,
+                    3.0,
+                );
+            }
+        });
+    let rect = resp.response.rect;
+    ui.painter().set(
+        bg_idx,
+        build_hero_gradient_shape(rect, p.hero_start, p.hero_end, 20.0),
+    );
+    draw_hero_backdrop(ui.painter(), rect, now_t, p.hero_end);
 }
 
 /// Hardware-accelerated bilinear gradient rounded rectangle shape for Hero Cards.
@@ -702,7 +1037,7 @@ pub fn draw_quick_action_icon(
     }
 }
 
-/// Crisp procedural vector icons for every sidebar destination (zero font fallback / tofu artifacts).
+/// Crisp Android `Icons.Rounded.*` matching procedural vector silhouettes (zero tofu fallback).
 pub fn draw_nav_icon(
     painter: &egui::Painter,
     center: Pos2,
@@ -710,127 +1045,191 @@ pub fn draw_nav_icon(
     tab: NavTab,
     color: Color32,
 ) {
-    let st = Stroke::new((s * 0.115).max(1.45), color);
+    let st = Stroke::new((s * 0.12).max(1.45_f32), color);
     let r = s * 0.45;
     match tab {
         NavTab::Dashboard => {
-            // 2x2 Bento squares
-            let box_sz = Vec2::splat(r * 0.76);
-            let off = r * 0.48;
-            for (dx, dy) in [(-off, -off), (off, -off), (-off, off), (off, off)] {
-                painter.rect_stroke(
-                    egui::Rect::from_center_size(Pos2::new(center.x + dx, center.y + dy), box_sz),
-                    Rounding::same(2.0),
-                    st,
-                );
-            }
+            // Android Icons.Rounded.Home: pitched roof + walls + doorway arch
+            let peak = Pos2::new(center.x, center.y - r * 0.86);
+            let eave_l = Pos2::new(center.x - r * 0.86, center.y - r * 0.06);
+            let eave_r = Pos2::new(center.x + r * 0.86, center.y - r * 0.06);
+            painter.line_segment([eave_l, peak], st);
+            painter.line_segment([peak, eave_r], st);
+            let wall_l = Pos2::new(center.x - r * 0.62, center.y + r * 0.80);
+            let wall_r = Pos2::new(center.x + r * 0.62, center.y + r * 0.80);
+            painter.line_segment([Pos2::new(wall_l.x, center.y - r * 0.18), wall_l], st);
+            painter.line_segment([Pos2::new(wall_r.x, center.y - r * 0.18), wall_r], st);
+            painter.line_segment([wall_l, wall_r], st);
+            painter.rect_stroke(
+                egui::Rect::from_min_max(
+                    Pos2::new(center.x - r * 0.22, center.y + r * 0.24),
+                    Pos2::new(center.x + r * 0.22, center.y + r * 0.80),
+                ),
+                Rounding { nw: 2.0, ne: 2.0, sw: 0.0, se: 0.0 },
+                st,
+            );
         }
         NavTab::Wallet => {
-            // Wallet body + clasp
+            // Android Icons.Rounded.AccountBalanceWallet: wallet + side coin pocket + clasp dot
             painter.rect_stroke(
-                egui::Rect::from_center_size(center, Vec2::new(s * 0.92, s * 0.72)),
-                Rounding::same(2.5),
+                egui::Rect::from_center_size(center, Vec2::new(s * 0.90, s * 0.72)),
+                Rounding::same(3.0),
                 st,
             );
-            painter.line_segment(
-                [Pos2::new(center.x + r * 0.25, center.y), Pos2::new(center.x + r * 0.95, center.y)],
-                st,
+            let clasp = egui::Rect::from_min_max(
+                Pos2::new(center.x + r * 0.12, center.y - r * 0.26),
+                Pos2::new(center.x + r * 0.98, center.y + r * 0.26),
             );
-            painter.circle_filled(Pos2::new(center.x + r * 0.45, center.y), s * 0.08, color);
+            painter.rect_stroke(clasp, Rounding::same(2.0), st);
+            painter.circle_filled(Pos2::new(center.x + r * 0.42, center.y), s * 0.08, color);
         }
         NavTab::Transactions => {
-            // Crisp ledger lines with dots
-            for dy in [-r * 0.56, 0.0, r * 0.56] {
-                painter.circle_filled(Pos2::new(center.x - r * 0.68, center.y + dy), s * 0.075, color);
+            // Android Icons.Rounded.SwapHoriz: two opposing horizontal arrows
+            let y1 = center.y - r * 0.36;
+            let y2 = center.y + r * 0.36;
+            painter.line_segment([Pos2::new(center.x - r * 0.76, y1), Pos2::new(center.x + r * 0.76, y1)], st);
+            painter.line_segment([Pos2::new(center.x + r * 0.38, y1 - r * 0.28), Pos2::new(center.x + r * 0.78, y1)], st);
+            painter.line_segment([Pos2::new(center.x + r * 0.38, y1 + r * 0.28), Pos2::new(center.x + r * 0.78, y1)], st);
+            painter.line_segment([Pos2::new(center.x + r * 0.76, y2), Pos2::new(center.x - r * 0.76, y2)], st);
+            painter.line_segment([Pos2::new(center.x - r * 0.38, y2 - r * 0.28), Pos2::new(center.x - r * 0.78, y2)], st);
+            painter.line_segment([Pos2::new(center.x - r * 0.38, y2 + r * 0.28), Pos2::new(center.x - r * 0.78, y2)], st);
+        }
+        NavTab::Pending => {
+            // Android Icons.Rounded.Schedule: clock ring + minute/hour hands
+            painter.circle_stroke(center, r * 0.86, st);
+            painter.line_segment([center, Pos2::new(center.x, center.y - r * 0.48)], st);
+            painter.line_segment([center, Pos2::new(center.x + r * 0.40, center.y + r * 0.20)], st);
+        }
+        NavTab::Bills => {
+            // Android Icons.Rounded.ReceiptLong: tall serrated receipt + line items
+            let top = center.y - r * 0.88;
+            let bot = center.y + r * 0.86;
+            let l = center.x - r * 0.62;
+            let rgt = center.x + r * 0.62;
+            painter.line_segment([Pos2::new(l, top + r * 0.14), Pos2::new(l, bot)], st);
+            painter.line_segment([Pos2::new(rgt, top + r * 0.14), Pos2::new(rgt, bot)], st);
+            // Serrated top edge
+            painter.line_segment([Pos2::new(l, top + r * 0.14), Pos2::new(center.x - r * 0.28, top)], st);
+            painter.line_segment([Pos2::new(center.x - r * 0.28, top), Pos2::new(center.x, top + r * 0.16)], st);
+            painter.line_segment([Pos2::new(center.x, top + r * 0.16), Pos2::new(center.x + r * 0.28, top)], st);
+            painter.line_segment([Pos2::new(center.x + r * 0.28, top), Pos2::new(rgt, top + r * 0.14)], st);
+            painter.line_segment([Pos2::new(l, bot), Pos2::new(rgt, bot)], st);
+            for dy in [-r * 0.28, r * 0.06, r * 0.40] {
                 painter.line_segment(
-                    [Pos2::new(center.x - r * 0.34, center.y + dy), Pos2::new(center.x + r * 0.84, center.y + dy)],
+                    [Pos2::new(center.x - r * 0.34, center.y + dy), Pos2::new(center.x + r * 0.34, center.y + dy)],
                     st,
                 );
             }
         }
-        NavTab::Pending => {
-            // Clock circle + hands
-            painter.circle_stroke(center, r * 0.88, st);
-            painter.line_segment([center, Pos2::new(center.x, center.y - r * 0.48)], st);
-            painter.line_segment([center, Pos2::new(center.x + r * 0.42, center.y + r * 0.16)], st);
-        }
-        NavTab::Bills => {
-            // Receipt card + check/lines
-            painter.rect_stroke(
-                egui::Rect::from_center_size(center, Vec2::new(s * 0.76, s * 0.90)),
-                Rounding::same(2.0),
-                st,
-            );
-            painter.line_segment([Pos2::new(center.x - r * 0.42, center.y - r * 0.28), Pos2::new(center.x + r * 0.42, center.y - r * 0.28)], st);
-            painter.line_segment([Pos2::new(center.x - r * 0.42, center.y + r * 0.22), Pos2::new(center.x + r * 0.20, center.y + r * 0.22)], st);
-        }
         NavTab::Invoices => {
-            // Stacked invoice sheet
-            painter.rect_stroke(
-                egui::Rect::from_center_size(center, Vec2::new(s * 0.78, s * 0.90)),
-                Rounding::same(2.0),
-                st,
-            );
-            painter.line_segment([Pos2::new(center.x - r * 0.44, center.y - r * 0.36), Pos2::new(center.x + r * 0.44, center.y - r * 0.36)], st);
-            painter.line_segment([Pos2::new(center.x - r * 0.44, center.y), Pos2::new(center.x + r * 0.44, center.y)], st);
-            painter.line_segment([Pos2::new(center.x - r * 0.44, center.y + r * 0.36), Pos2::new(center.x + r * 0.12, center.y + r * 0.36)], st);
+            // Android Icons.Rounded.Description: document sheet with folded corner + 3 lines
+            let l = center.x - r * 0.66;
+            let rgt = center.x + r * 0.66;
+            let top = center.y - r * 0.86;
+            let bot = center.y + r * 0.86;
+            let fold = r * 0.40;
+            painter.line_segment([Pos2::new(l, top), Pos2::new(rgt - fold, top)], st);
+            painter.line_segment([Pos2::new(rgt - fold, top), Pos2::new(rgt, top + fold)], st);
+            painter.line_segment([Pos2::new(rgt - fold, top), Pos2::new(rgt - fold, top + fold)], st);
+            painter.line_segment([Pos2::new(rgt - fold, top + fold), Pos2::new(rgt, top + fold)], st);
+            painter.line_segment([Pos2::new(rgt, top + fold), Pos2::new(rgt, bot)], st);
+            painter.line_segment([Pos2::new(rgt, bot), Pos2::new(l, bot)], st);
+            painter.line_segment([Pos2::new(l, bot), Pos2::new(l, top)], st);
+            painter.line_segment([Pos2::new(l + r * 0.24, center.y - r * 0.14), Pos2::new(rgt - r * 0.24, center.y - r * 0.14)], st);
+            painter.line_segment([Pos2::new(l + r * 0.24, center.y + r * 0.18), Pos2::new(rgt - r * 0.24, center.y + r * 0.18)], st);
+            painter.line_segment([Pos2::new(l + r * 0.24, center.y + r * 0.50), Pos2::new(center.x + r * 0.12, center.y + r * 0.50)], st);
         }
         NavTab::Parties => {
-            // Person avatar head + shoulders
-            painter.circle_stroke(Pos2::new(center.x, center.y - r * 0.35), r * 0.36, st);
-            painter.line_segment(
-                [Pos2::new(center.x - r * 0.74, center.y + r * 0.78), Pos2::new(center.x - r * 0.50, center.y + r * 0.24)],
-                st,
-            );
-            painter.line_segment(
-                [Pos2::new(center.x - r * 0.50, center.y + r * 0.24), Pos2::new(center.x + r * 0.50, center.y + r * 0.24)],
-                st,
-            );
-            painter.line_segment(
-                [Pos2::new(center.x + r * 0.50, center.y + r * 0.24), Pos2::new(center.x + r * 0.74, center.y + r * 0.78)],
-                st,
-            );
+            // Android Icons.Rounded.Groups: primary + secondary people silhouettes
+            let p1 = Pos2::new(center.x - r * 0.22, center.y - r * 0.34);
+            painter.circle_stroke(p1, r * 0.30, st);
+            painter.line_segment([Pos2::new(p1.x - r * 0.58, center.y + r * 0.72), Pos2::new(p1.x - r * 0.36, center.y + r * 0.20)], st);
+            painter.line_segment([Pos2::new(p1.x - r * 0.36, center.y + r * 0.20), Pos2::new(p1.x + r * 0.36, center.y + r * 0.20)], st);
+            painter.line_segment([Pos2::new(p1.x + r * 0.36, center.y + r * 0.20), Pos2::new(p1.x + r * 0.58, center.y + r * 0.72)], st);
+            let p2 = Pos2::new(center.x + r * 0.46, center.y - r * 0.24);
+            painter.circle_stroke(p2, r * 0.22, st);
+            painter.line_segment([Pos2::new(p2.x + r * 0.12, center.y + r * 0.22), Pos2::new(p2.x + r * 0.46, center.y + r * 0.66)], st);
         }
         NavTab::Analytics => {
-            // 3 ascending chart bars
-            let bw = r * 0.34;
+            // Android Icons.Rounded.BarChart: 3 crisp vertical rounded bars
+            let bw = r * 0.36;
             let base_y = center.y + r * 0.80;
-            for (dx, h) in [(-r * 0.62, r * 0.78), (0.0, r * 1.48), (r * 0.62, r * 1.12)] {
+            for (dx, h) in [(-r * 0.62, r * 0.82), (0.0, r * 1.54), (r * 0.62, r * 1.14)] {
                 painter.rect_filled(
                     egui::Rect::from_min_max(
                         Pos2::new(center.x + dx - bw * 0.5, base_y - h),
                         Pos2::new(center.x + dx + bw * 0.5, base_y),
                     ),
-                    Rounding::same(1.5),
+                    Rounding::same(2.0),
                     color,
                 );
             }
         }
         NavTab::Savings => {
-            draw_flow_icon(painter, center, s, FlowIconKind::Savings, color);
+            // Android Icons.Rounded.Savings: piggy bank body + coin slot + ear + short feet
+            let body = egui::Rect::from_center_size(
+                Pos2::new(center.x - r * 0.04, center.y + r * 0.08),
+                Vec2::new(r * 1.46, r * 1.06),
+            );
+            painter.rect_stroke(body, Rounding::same(r * 0.48), st);
+            // Coin slot on top
+            painter.line_segment(
+                [Pos2::new(center.x - r * 0.28, center.y - r * 0.64), Pos2::new(center.x + r * 0.20, center.y - r * 0.64)],
+                st,
+            );
+            // Snout notch + ear + feet
+            painter.circle_filled(Pos2::new(center.x + r * 0.34, center.y - r * 0.04), s * 0.06, color);
+            painter.line_segment([Pos2::new(center.x - r * 0.40, body.bottom()), Pos2::new(center.x - r * 0.40, body.bottom() + r * 0.26)], st);
+            painter.line_segment([Pos2::new(center.x + r * 0.30, body.bottom()), Pos2::new(center.x + r * 0.30, body.bottom() + r * 0.26)], st);
         }
         NavTab::NetworkFees => {
+            // Android Icons.Rounded.Percent
             draw_flow_icon(painter, center, s, FlowIconKind::NetworkFee, color);
         }
         NavTab::Trash => {
-            // Bin body + lid
-            painter.line_segment([Pos2::new(center.x - r * 0.76, center.y - r * 0.55), Pos2::new(center.x + r * 0.76, center.y - r * 0.55)], st);
-            painter.line_segment([Pos2::new(center.x - r * 0.28, center.y - r * 0.80), Pos2::new(center.x + r * 0.28, center.y - r * 0.80)], st);
+            // Android Icons.Rounded.Delete: lid + handle + tapered bin body
+            painter.line_segment([Pos2::new(center.x - r * 0.78, center.y - r * 0.50), Pos2::new(center.x + r * 0.78, center.y - r * 0.50)], st);
+            painter.line_segment([Pos2::new(center.x - r * 0.26, center.y - r * 0.78), Pos2::new(center.x + r * 0.26, center.y - r * 0.78)], st);
             painter.rect_stroke(
                 egui::Rect::from_min_max(
-                    Pos2::new(center.x - r * 0.56, center.y - r * 0.55),
+                    Pos2::new(center.x - r * 0.56, center.y - r * 0.50),
                     Pos2::new(center.x + r * 0.56, center.y + r * 0.82),
                 ),
-                Rounding::same(2.0),
+                Rounding::same(2.2),
+                st,
+            );
+            painter.line_segment([Pos2::new(center.x - r * 0.20, center.y - r * 0.22), Pos2::new(center.x - r * 0.20, center.y + r * 0.54)], st);
+            painter.line_segment([Pos2::new(center.x + r * 0.20, center.y - r * 0.22), Pos2::new(center.x + r * 0.20, center.y + r * 0.54)], st);
+        }
+        NavTab::Updates => {
+            // Android Icons.Rounded.SystemUpdate: sleek rounded screen + inward download arrow
+            painter.rect_stroke(
+                egui::Rect::from_center_size(center, Vec2::new(s * 0.72, s * 0.92)),
+                Rounding::same(2.6),
+                st,
+            );
+            painter.line_segment(
+                [Pos2::new(center.x, center.y - r * 0.42), Pos2::new(center.x, center.y + r * 0.30)],
+                st,
+            );
+            painter.line_segment(
+                [Pos2::new(center.x - r * 0.28, center.y + r * 0.04), Pos2::new(center.x, center.y + r * 0.34)],
+                st,
+            );
+            painter.line_segment(
+                [Pos2::new(center.x + r * 0.28, center.y + r * 0.04), Pos2::new(center.x, center.y + r * 0.34)],
                 st,
             );
         }
         NavTab::Settings => {
-            // Ring gear + 4 axial notches + center hole
-            painter.circle_stroke(center, r * 0.62, st);
-            painter.circle_filled(center, r * 0.20, color);
-            for (dx, dy) in [(0.0, -r * 0.90), (0.0, r * 0.90), (-r * 0.90, 0.0), (r * 0.90, 0.0)] {
-                painter.circle_filled(Pos2::new(center.x + dx, center.y + dy), s * 0.085, color);
+            // Android Icons.Rounded.Settings: 6-tooth radial gear + bore hole
+            painter.circle_stroke(center, r * 0.56, st);
+            painter.circle_stroke(center, r * 0.22, st);
+            for i in 0..6 {
+                let ang = (i as f32) * std::f32::consts::FRAC_PI_3;
+                let p_in = Pos2::new(center.x + (r * 0.62) * ang.cos(), center.y + (r * 0.62) * ang.sin());
+                let p_out = Pos2::new(center.x + (r * 0.90) * ang.cos(), center.y + (r * 0.90) * ang.sin());
+                painter.line_segment([p_in, p_out], Stroke::new((s * 0.16).max(2.0_f32), color));
             }
         }
     }
@@ -1009,210 +1408,6 @@ pub fn draw_cashflow_bar_chart(
     });
 }
 
-pub struct PipelineCardItem {
-    pub title: String,
-    pub subtitle: String,
-    pub amount_text: String,
-    pub date_tag: String,
-    pub badge_accent: Color32,
-    pub monogram: String,
-    pub target_tab: NavTab,
-}
-
-pub struct PipelineColumn {
-    pub dot_color: Color32,
-    pub title: String,
-    pub count: usize,
-    pub total_text: String,
-    pub empty_text: String,
-    pub target_tab: NavTab,
-    pub cards: Vec<PipelineCardItem>,
-}
-
-/// Kanban-style 4-column interactive business pipeline board matching modern desktop workspace UI.
-pub fn draw_pipeline_board(
-    ui: &mut egui::Ui,
-    columns: &[PipelineColumn],
-    p: Palette,
-) -> Option<NavTab> {
-    let mut clicked_tab: Option<NavTab> = None;
-    let ctx = ui.ctx().clone();
-
-    responsive_grid(ui, columns, 235.0, 4, 12.0, |col_ui, col_idx, col| {
-        egui::Frame::none()
-            .fill(p.card_low)
-            .stroke(Stroke::new(1.0_f32, p.border_soft))
-            .rounding(Rounding::same(16.0))
-            .inner_margin(Margin::same(11.0))
-            .show(col_ui, |ui| {
-                ui.set_width(ui.available_width());
-
-                // Column Header: Status dot + Title + Count + Right-aligned Total
-                let hdr_resp = ui
-                    .horizontal(|ui| {
-                        let (dot_r, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-                        ui.painter().circle_filled(dot_r.center(), 4.0, col.dot_color);
-                        ui.label(RichText::new(&col.title).size(13.0).strong().color(p.ink));
-                        ui.label(
-                            RichText::new(format!("{}", col.count))
-                                .size(12.0)
-                                .strong()
-                                .color(p.ink_muted),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(
-                                RichText::new(&col.total_text)
-                                    .size(12.0)
-                                    .strong()
-                                    .color(p.ink_muted),
-                            );
-                        });
-                    })
-                    .response
-                    .interact(Sense::click());
-                if hdr_resp.clicked() {
-                    clicked_tab = Some(col.target_tab);
-                }
-
-                ui.add_space(8.0);
-
-                if col.cards.is_empty() {
-                    egui::Frame::none()
-                        .fill(p.card)
-                        .stroke(Stroke::new(0.8_f32, p.border_soft))
-                        .rounding(Rounding::same(12.0))
-                        .inner_margin(Margin::symmetric(12.0, 14.0))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(RichText::new(&col.empty_text).size(11.5).color(p.ink_muted));
-                        });
-                    return;
-                }
-
-                for (card_idx, item) in col.cards.iter().enumerate() {
-                    let cid = ui.id().with("pipe_card").with(col_idx).with(card_idx);
-                    let was_hv = ctx.data(|d| d.get_temp::<bool>(cid)).unwrap_or(false);
-                    let hv_t = ctx.animate_bool_with_time(cid.with("hv"), was_hv, 0.16);
-                    let bg = lerp_color(p.card, p.card_high, hv_t * 0.75);
-                    let bd = lerp_color(p.border_soft, item.badge_accent, hv_t * 0.55);
-
-                    let c_resp = egui::Frame::none()
-                        .fill(bg)
-                        .stroke(Stroke::new(1.0_f32, bd))
-                        .rounding(Rounding::same(13.0))
-                        .inner_margin(Margin::symmetric(11.0, 10.0))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.horizontal(|ui| {
-                                // Vivid circular pastel icon badge
-                                let (icon_r, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
-                                let badge_bg = Color32::from_rgba_unmultiplied(
-                                    item.badge_accent.r(),
-                                    item.badge_accent.g(),
-                                    item.badge_accent.b(),
-                                    if p.is_dark { 46 } else { 30 },
-                                );
-                                ui.painter().circle_filled(icon_r.center(), 14.0, badge_bg);
-                                ui.painter().circle_stroke(
-                                    icon_r.center(),
-                                    14.0,
-                                    Stroke::new(
-                                        1.0_f32,
-                                        Color32::from_rgba_unmultiplied(
-                                            item.badge_accent.r(),
-                                            item.badge_accent.g(),
-                                            item.badge_accent.b(),
-                                            95,
-                                        ),
-                                    ),
-                                );
-                                draw_nav_icon(
-                                    ui.painter(),
-                                    icon_r.center(),
-                                    12.5,
-                                    item.target_tab,
-                                    item.badge_accent,
-                                );
-                                ui.add_space(4.0);
-                                ui.vertical(|ui| {
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(&item.title)
-                                                .size(12.5)
-                                                .strong()
-                                                .color(p.ink),
-                                        )
-                                        .truncate(),
-                                    );
-                                    if !item.subtitle.is_empty() {
-                                        ui.add(
-                                            egui::Label::new(
-                                                RichText::new(&item.subtitle)
-                                                    .size(11.0)
-                                                    .color(p.ink_muted),
-                                            )
-                                            .truncate(),
-                                        );
-                                    }
-                                });
-                            });
-
-                            ui.add_space(7.0);
-
-                            // Bottom metadata row: Amount + Date tag + Monogram chip
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(&item.amount_text)
-                                        .size(12.0)
-                                        .strong()
-                                        .color(p.ink),
-                                );
-                                if !item.date_tag.is_empty() {
-                                    ui.label(
-                                        RichText::new(&item.date_tag)
-                                            .size(10.5)
-                                            .color(p.ink_muted),
-                                    );
-                                }
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    let (mono_r, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
-                                    ui.painter().circle_filled(
-                                        mono_r.center(),
-                                        10.0,
-                                        Color32::from_rgba_unmultiplied(
-                                            item.badge_accent.r(),
-                                            item.badge_accent.g(),
-                                            item.badge_accent.b(),
-                                            if p.is_dark { 58 } else { 36 },
-                                        ),
-                                    );
-                                    ui.painter().text(
-                                        mono_r.center(),
-                                        egui::Align2::CENTER_CENTER,
-                                        &item.monogram,
-                                        egui::FontId::proportional(9.5),
-                                        item.badge_accent,
-                                    );
-                                });
-                            });
-                        })
-                        .response
-                        .interact(Sense::click());
-
-                    ctx.data_mut(|d| d.insert_temp(cid, c_resp.hovered()));
-                    if c_resp.clicked() {
-                        clicked_tab = Some(item.target_tab);
-                    }
-                    if card_idx + 1 < col.cards.len() {
-                        ui.add_space(7.0);
-                    }
-                }
-            });
-    });
-
-    clicked_tab
-}
-
 /// Crisp circular utility button for top-right toolbar pills.
 pub fn icon_circle_btn(
     ui: &mut egui::Ui,
@@ -1237,12 +1432,12 @@ pub fn icon_circle_btn(
     resp.on_hover_text(tooltip)
 }
 
-/// Vivid floating dock circular launcher button with active dot & smooth hover glow.
+/// Obsidian Smoke floating dock button with active Hero Cherry halo & smooth hover elevation.
 pub fn dock_tab_circle(
     ui: &mut egui::Ui,
     active: bool,
     tab: NavTab,
-    bg_col: Color32,
+    accent: Color32,
     tooltip: &str,
     p: Palette,
 ) -> egui::Response {
@@ -1251,26 +1446,44 @@ pub fn dock_tab_circle(
     let was_hv = ctx.data(|d| d.get_temp::<bool>(tid)).unwrap_or(false);
     let hv_t = ctx.animate_bool_with_time(tid.with("hv"), was_hv, 0.15);
 
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(36.0, 42.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(38.0, 42.0), Sense::click());
     let cy = rect.center().y - 2.0 - hv_t * 2.5;
     let center = Pos2::new(rect.center().x, cy);
-    let radius = 16.0 + hv_t * 1.2;
+    let radius = 16.5 + hv_t * 1.1;
+
+    let idle_fill = if p.is_dark { p.card_high } else { p.card_low };
+    let fill = if active {
+        p.cherry
+    } else {
+        lerp_color(idle_fill, accent, hv_t * 0.22)
+    };
+    let border_col = if active {
+        Color32::from_rgba_unmultiplied(p.cherry.r(), p.cherry.g(), p.cherry.b(), 200)
+    } else {
+        lerp_color(p.border_soft, accent, hv_t * 0.55)
+    };
+    let icon_col = if active {
+        Color32::WHITE
+    } else {
+        lerp_color(p.ink_muted, p.ink, hv_t)
+    };
 
     if active {
         ui.painter().circle_stroke(
             center,
             radius + 3.0,
-            Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(bg_col.r(), bg_col.g(), bg_col.b(), 170)),
+            Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(p.cherry.r(), p.cherry.g(), p.cherry.b(), 155)),
         );
     }
-    ui.painter().circle_filled(center, radius, bg_col);
-    draw_nav_icon(ui.painter(), center, 15.0, tab, Color32::WHITE);
+    ui.painter().circle_filled(center, radius, fill);
+    ui.painter().circle_stroke(center, radius, Stroke::new(1.0_f32, border_col));
+    draw_nav_icon(ui.painter(), center, 15.0, tab, icon_col);
 
     if active {
         ui.painter().circle_filled(
             Pos2::new(rect.center().x, rect.bottom() - 2.0),
             2.4,
-            if p.is_dark { Color32::WHITE } else { bg_col },
+            p.cherry,
         );
     }
 

@@ -566,6 +566,314 @@ pub fn build_financial_statement_pdf(
     assemble_pdf_document(&pages)
 }
 
+/// Builds a crisp A4 Commercial Invoice PDF (`%PDF-1.4`) matching Android VaultLedger Invoice PDF.
+pub fn build_invoice_pdf(
+    inv: &InvoiceRecord,
+    profile: &BusinessProfile,
+    currency: &str,
+    lang: AppLanguage,
+) -> Vec<u8> {
+    let biz_name = if profile.business_name.trim().is_empty() {
+        "VaultLedger Business".to_string()
+    } else {
+        profile.business_name.trim().to_string()
+    };
+    let contact = [
+        profile.phone.trim(),
+        profile.email.trim(),
+        profile.address.trim(),
+    ]
+    .iter()
+    .filter(|s| !s.is_empty())
+    .copied()
+    .collect::<Vec<_>>()
+    .join(" | ");
+
+    let today_str = Local::now().format("%Y-%m-%d").to_string();
+    let status_lbl = if inv.is_paid() {
+        "PAID / IMELIPWA"
+    } else if inv.is_overdue(&today_str) {
+        "OVERDUE / IMECHELEWA"
+    } else if inv.is_partial() {
+        "PARTIAL / NUSU"
+    } else {
+        "UNPAID / INADAIWA"
+    };
+    let (sr, sg, sb) = if inv.is_paid() {
+        (16u8, 185u8, 129u8)
+    } else if inv.is_overdue(&today_str) {
+        (225u8, 29u8, 72u8)
+    } else {
+        (245u8, 158u8, 11u8)
+    };
+
+    let mut c = PdfCanvas::new();
+    // Dark Slate + Hero Cherry Masthead Banner
+    c.fill_rect(0.0, 0.0, PAGE_W, 108.0, 18, 20, 26);
+    c.fill_rect(0.0, 104.0, PAGE_W, 4.0, 158, 25, 56);
+    c.text_left("F2", 18.0, MARGIN_L, 38.0, &truncate_str(&biz_name, 42), 255, 255, 255);
+    c.text_left(
+        "F1",
+        9.0,
+        MARGIN_L,
+        56.0,
+        if contact.is_empty() {
+            "Official Commercial Invoice"
+        } else {
+            &truncate_str(&contact, 68)
+        },
+        196,
+        204,
+        218,
+    );
+    let sub_meta = if !profile.tagline.trim().is_empty() {
+        profile.tagline.trim().to_string()
+    } else if !profile.owner_name.trim().is_empty() {
+        profile.owner_name.trim().to_string()
+    } else {
+        String::new()
+    };
+    if !sub_meta.is_empty() {
+        c.text_left(
+            "F1",
+            8.5,
+            MARGIN_L,
+            72.0,
+            &truncate_str(&sub_meta, 56),
+            148,
+            163,
+            184,
+        );
+    }
+
+    // Right side INVOICE badge & status
+    c.text_right("F2", 20.0, PAGE_W - MARGIN_R, 38.0, "INVOICE", 255, 255, 255);
+    c.text_right(
+        "F3",
+        11.0,
+        PAGE_W - MARGIN_R,
+        56.0,
+        &format!("#{}", truncate_str(&inv.number, 24)),
+        251,
+        113,
+        133,
+    );
+    c.fill_rect(PAGE_W - MARGIN_R - 132.0, 66.0, 132.0, 20.0, sr, sg, sb);
+    c.text_right("F2", 8.5, PAGE_W - MARGIN_R - 8.0, 79.0, status_lbl, 255, 255, 255);
+
+    // Bill To + Dates Info Row
+    let mut y = 128.0;
+    c.fill_rect(MARGIN_L, y, CONTENT_W, 56.0, 248, 250, 252);
+    c.stroke_rect(MARGIN_L, y, CONTENT_W, 56.0, 0.7, 226, 232, 240);
+    c.text_left("F2", 8.0, MARGIN_L + 12.0, y + 16.0, tr(lang, "MLETEWA ANKARA (BILL TO)", "BILL TO"), 100, 116, 139);
+    c.text_left(
+        "F2",
+        13.0,
+        MARGIN_L + 12.0,
+        y + 34.0,
+        &truncate_str(&inv.customer, 42),
+        15,
+        23,
+        42,
+    );
+    c.text_right(
+        "F1",
+        9.0,
+        PAGE_W - MARGIN_R - 12.0,
+        y + 20.0,
+        &format!("{}: {}", tr(lang, "Imetolewa", "Issued"), inv.issue_date),
+        71,
+        85,
+        105,
+    );
+    let due_txt = if inv.due_date.trim().is_empty() {
+        "-".to_string()
+    } else {
+        inv.due_date.clone()
+    };
+    c.text_right(
+        "F2",
+        9.0,
+        PAGE_W - MARGIN_R - 12.0,
+        y + 38.0,
+        &format!("{}: {}", tr(lang, "Mwisho", "Due"), due_txt),
+        158,
+        25,
+        56,
+    );
+    y += 74.0;
+
+    // Table Header
+    c.fill_rect(MARGIN_L, y, CONTENT_W, 22.0, 31, 33, 39);
+    c.text_left("F2", 8.5, MARGIN_L + 10.0, y + 14.5, tr(lang, "MAELEZO / ITEM", "DESCRIPTION"), 255, 255, 255);
+    c.text_right("F2", 8.5, MARGIN_L + 310.0, y + 14.5, tr(lang, "IDADI", "QTY"), 255, 255, 255);
+    c.text_right("F2", 8.5, MARGIN_L + 415.0, y + 14.5, tr(lang, "BEI", "UNIT PRICE"), 255, 255, 255);
+    c.text_right("F2", 8.5, PAGE_W - MARGIN_R - 10.0, y + 14.5, tr(lang, "JUMLA", "AMOUNT"), 255, 255, 255);
+    y += 24.0;
+
+    let mut pages: Vec<String> = Vec::new();
+    let row_h = 20.0;
+
+    // Build rows from itemized lines or legacy subtotal/labour summary
+    let mut rows: Vec<(String, String, i64, i64, bool)> = Vec::new();
+    if !inv.items.is_empty() {
+        for it in &inv.items {
+            let qty_s = if (it.quantity - it.quantity.round()).abs() < 0.001 {
+                format!("{:.0}", it.quantity)
+            } else {
+                format!("{:.2}", it.quantity)
+            };
+            rows.push((
+                it.description.clone(),
+                qty_s,
+                it.unit_price_cents,
+                it.line_total_cents(),
+                it.is_labour,
+            ));
+        }
+    } else {
+        if inv.subtotal_cents > 0 {
+            rows.push((
+                tr(lang, "Bidhaa / Huduma", "Goods / Services").to_string(),
+                "1".to_string(),
+                inv.subtotal_cents,
+                inv.subtotal_cents,
+                false,
+            ));
+        }
+        if inv.labour_cents > 0 {
+            rows.push((
+                tr(lang, "Gharama ya Ufundi", "Labour / Installation").to_string(),
+                "1".to_string(),
+                inv.labour_cents,
+                inv.labour_cents,
+                true,
+            ));
+        }
+    }
+
+    for (idx, (desc, qty_s, unit_c, line_c, is_lab)) in rows.iter().enumerate() {
+        if y + row_h > PAGE_H - 180.0 {
+            pages.push(std::mem::replace(&mut c.buf, PdfCanvas::new().buf));
+            y = 48.0;
+            c.fill_rect(MARGIN_L, y, CONTENT_W, 22.0, 31, 33, 39);
+            c.text_left("F2", 8.5, MARGIN_L + 10.0, y + 14.5, tr(lang, "MAELEZO / ITEM", "DESCRIPTION"), 255, 255, 255);
+            c.text_right("F2", 8.5, MARGIN_L + 310.0, y + 14.5, tr(lang, "IDADI", "QTY"), 255, 255, 255);
+            c.text_right("F2", 8.5, MARGIN_L + 415.0, y + 14.5, tr(lang, "BEI", "UNIT PRICE"), 255, 255, 255);
+            c.text_right("F2", 8.5, PAGE_W - MARGIN_R - 10.0, y + 14.5, tr(lang, "JUMLA", "AMOUNT"), 255, 255, 255);
+            y += 24.0;
+        }
+        if idx % 2 == 0 {
+            c.fill_rect(MARGIN_L, y, CONTENT_W, row_h, 249, 250, 251);
+        }
+        let label = if *is_lab {
+            format!("{} [Labour]", desc)
+        } else {
+            desc.clone()
+        };
+        c.text_left("F1", 9.0, MARGIN_L + 10.0, y + 13.5, &truncate_str(&label, 42), 15, 23, 42);
+        c.text_right("F3", 9.0, MARGIN_L + 310.0, y + 13.5, qty_s, 71, 85, 105);
+        c.text_right("F3", 8.5, MARGIN_L + 415.0, y + 13.5, &format_money_cents(*unit_c, currency, false), 71, 85, 105);
+        c.text_right("F2", 9.0, PAGE_W - MARGIN_R - 10.0, y + 13.5, &format_money_cents(*line_c, currency, false), 15, 23, 42);
+        c.h_line(MARGIN_L, PAGE_W - MARGIN_R, y + row_h, 0.4, 226, 232, 240);
+        y += row_h;
+    }
+
+    y += 14.0;
+    let sum_w = 246.0;
+    let sum_x = PAGE_W - MARGIN_R - sum_w;
+    let vat_cents = ((inv.subtotal_cents + inv.labour_cents - inv.discount_cents).max(0) as f64
+        * (inv.vat_rate_pct / 100.0))
+        .round() as i64;
+
+    let mut draw_sum_line = |lbl: &str, val: &str, bold: bool| {
+        let f = if bold { "F2" } else { "F1" };
+        c.text_left(f, 9.0, sum_x + 10.0, y + 13.0, lbl, 71, 85, 105);
+        c.text_right(f, 9.0, PAGE_W - MARGIN_R - 10.0, y + 13.0, val, 15, 23, 42);
+        y += 18.0;
+    };
+
+    draw_sum_line(
+        tr(lang, "Bidhaa / Subtotal", "Items Subtotal"),
+        &format_money_cents(inv.subtotal_cents, currency, false),
+        false,
+    );
+    if inv.labour_cents > 0 {
+        draw_sum_line(
+            tr(lang, "Ufundi / Labour", "Labour Charge"),
+            &format_money_cents(inv.labour_cents, currency, false),
+            false,
+        );
+    }
+    if inv.discount_cents > 0 {
+        draw_sum_line(
+            tr(lang, "Punguzo / Discount", "Discount"),
+            &format!("-{}", format_money_cents(inv.discount_cents, currency, false)),
+            false,
+        );
+    }
+    if inv.vat_rate_pct > 0.0 || vat_cents > 0 {
+        draw_sum_line(
+            &format!("VAT ({:.1}%)", inv.vat_rate_pct),
+            &format_money_cents(vat_cents, currency, false),
+            false,
+        );
+    }
+
+    y += 4.0;
+    c.fill_rect(sum_x, y, sum_w, 26.0, 31, 33, 39);
+    c.text_left("F2", 10.5, sum_x + 10.0, y + 17.0, tr(lang, "JUMLA KUU", "TOTAL DUE"), 255, 255, 255);
+    c.text_right("F2", 11.0, PAGE_W - MARGIN_R - 10.0, y + 17.0, &format_money_cents(inv.total_cents, currency, false), 255, 255, 255);
+    y += 30.0;
+
+    c.text_left("F1", 9.0, sum_x + 10.0, y + 12.0, tr(lang, "Imelipwa", "Amount Paid"), 16, 185, 129);
+    c.text_right("F2", 9.0, PAGE_W - MARGIN_R - 10.0, y + 12.0, &format_money_cents(inv.paid_cents, currency, false), 16, 185, 129);
+    y += 20.0;
+
+    c.fill_rect(sum_x, y, sum_w, 24.0, 254, 242, 242);
+    c.stroke_rect(sum_x, y, sum_w, 24.0, 0.8, 158, 25, 56);
+    c.text_left("F2", 9.5, sum_x + 10.0, y + 16.0, tr(lang, "BAKI INAYODAIWA", "BALANCE DUE"), 158, 25, 56);
+    c.text_right("F2", 10.0, PAGE_W - MARGIN_R - 10.0, y + 16.0, &format_money_cents(inv.balance_cents(), currency, false), 158, 25, 56);
+    y += 34.0;
+
+    if !inv.notes.trim().is_empty() {
+        c.fill_rect(MARGIN_L, y, CONTENT_W, 42.0, 248, 250, 252);
+        c.stroke_rect(MARGIN_L, y, CONTENT_W, 42.0, 0.6, 226, 232, 240);
+        c.text_left("F2", 8.0, MARGIN_L + 10.0, y + 14.0, tr(lang, "MAELEZO / MASHARTI", "NOTES & PAYMENT TERMS"), 100, 116, 139);
+        c.text_left("F1", 8.5, MARGIN_L + 10.0, y + 29.0, &truncate_str(&inv.notes, 86), 51, 65, 85);
+    }
+
+    pages.push(c.buf);
+    let total_pages = pages.len();
+    for (idx, body) in pages.iter_mut().enumerate() {
+        let mut fc = PdfCanvas::new();
+        fc.h_line(MARGIN_L, PAGE_W - MARGIN_R, PAGE_H - 36.0, 0.5, 203, 213, 225);
+        fc.text_left(
+            "F1",
+            7.5,
+            MARGIN_L,
+            PAGE_H - 22.0,
+            &format!("{} · Invoice #{} · {}", truncate_str(&biz_name, 26), truncate_str(&inv.number, 18), today_str),
+            100,
+            116,
+            139,
+        );
+        fc.text_right(
+            "F2",
+            7.5,
+            PAGE_W - MARGIN_R,
+            PAGE_H - 22.0,
+            &format!("{} {} / {}", tr(lang, "Ukurasa", "Page"), idx + 1, total_pages),
+            71,
+            85,
+            105,
+        );
+        body.push_str(&fc.buf);
+    }
+
+    assemble_pdf_document(&pages)
+}
+
 fn assemble_pdf_document(page_streams: &[String]) -> Vec<u8> {
     // Object layout:
     // 1: Catalog (/Pages 2 0 R)
