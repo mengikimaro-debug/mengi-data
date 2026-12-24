@@ -1197,7 +1197,7 @@ impl VaultLedgerApp {
         };
 
         let mut ch_clicked: Option<String> = None;
-        let draw_channel_mix_card = |ui: &mut egui::Ui| {
+        let mut draw_channel_mix_card = |ui: &mut egui::Ui| {
             card_frame(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {

@@ -911,7 +911,7 @@ pub fn draw_cashflow_bar_chart(
             let y = plot_bot - plot_h * frac;
             painter.line_segment(
                 [Pos2::new(plot_left, y), Pos2::new(plot_right, y)],
-                Stroke::new(if step == 0 { 1.1 } else { 0.6 }, p.border_soft),
+                Stroke::new(if step == 0 { 1.1_f32 } else { 0.6_f32 }, p.border_soft),
             );
             if step == 3 && !masked {
                 painter.text(
@@ -990,7 +990,7 @@ pub fn draw_cashflow_bar_chart(
             let tip_w = (summary_txt.len() as f32 * 6.8 + 26.0).clamp(160.0, 290.0);
             let tip_x = anchor.x.clamp(plot_left + tip_w * 0.5, plot_right - tip_w * 0.5);
             let tip_rect = egui::Rect::from_center_size(Pos2::new(tip_x, plot_top + 22.0), Vec2::new(tip_w, 44.0));
-            painter.rect(tip_rect, Rounding::same(8.0), p.card_high, Stroke::new(1.0, p.border));
+            painter.rect(tip_rect, Rounding::same(8.0), p.card_high, Stroke::new(1.0_f32, p.border));
             painter.text(
                 Pos2::new(tip_rect.left() + 10.0, tip_rect.top() + 7.0),
                 egui::Align2::LEFT_TOP,
