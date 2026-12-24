@@ -304,29 +304,34 @@ pub fn install_fonts(ctx: &egui::Context) {
 
         // Native Windows Segoe UI gives razor-sharp ClearType weight separation (400 / 600 / 700)
         // and full Latin/Swahili/punctuation coverage.
-        if try_load("win_segoe_reg", r"C:\Windows\Fonts\segoeui.ttf") {
+        let r_ok = try_load("win_segoe_reg", r"C:\Windows\Fonts\segoeui.ttf");
+        if r_ok {
             prop_chain.insert(0, "win_segoe_reg".to_owned());
         }
-        if try_load("win_segoe_semi", r"C:\Windows\Fonts\seguisb.ttf") {
+        let s_ok = try_load("win_segoe_semi", r"C:\Windows\Fonts\seguisb.ttf");
+        if s_ok {
             semi_chain.insert(0, "win_segoe_semi".to_owned());
-        } else if fonts.font_data.contains_key("win_segoe_reg") {
+        } else if r_ok {
             semi_chain.insert(0, "win_segoe_reg".to_owned());
         }
-        if try_load("win_segoe_bold", r"C:\Windows\Fonts\segoeuib.ttf") {
+        let b_ok = try_load("win_segoe_bold", r"C:\Windows\Fonts\segoeuib.ttf");
+        if b_ok {
             bold_chain.insert(0, "win_segoe_bold".to_owned());
-        } else if fonts.font_data.contains_key("win_segoe_semi") {
+        } else if s_ok {
             bold_chain.insert(0, "win_segoe_semi".to_owned());
-        } else if fonts.font_data.contains_key("win_segoe_reg") {
+        } else if r_ok {
             bold_chain.insert(0, "win_segoe_reg".to_owned());
         }
 
         // Native Windows Consolas gives perfectly aligned tabular numbers for ledgers & KPIs.
-        if try_load("win_consola_reg", r"C:\Windows\Fonts\consola.ttf") {
+        let c_reg = try_load("win_consola_reg", r"C:\Windows\Fonts\consola.ttf");
+        if c_reg {
             mono_chain.insert(0, "win_consola_reg".to_owned());
         }
-        if try_load("win_consola_bold", r"C:\Windows\Fonts\consolab.ttf") {
+        let c_bold = try_load("win_consola_bold", r"C:\Windows\Fonts\consolab.ttf");
+        if c_bold {
             mono_bold_chain.insert(0, "win_consola_bold".to_owned());
-        } else if fonts.font_data.contains_key("win_consola_reg") {
+        } else if c_reg {
             mono_bold_chain.insert(0, "win_consola_reg".to_owned());
         }
 
