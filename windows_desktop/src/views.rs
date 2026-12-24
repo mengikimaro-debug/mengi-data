@@ -83,14 +83,18 @@ impl VaultLedgerApp {
 
         let mut inc_open = 0i64;
         let mut out_open = 0i64;
+        let mut open_in_cnt = 0usize;
+        let mut open_out_cnt = 0usize;
         let mut overdue_cnt = 0usize;
         for item in &self.pending {
             let rem = item.remaining_cents();
             if rem > 0 {
                 if item.is_income {
                     inc_open += rem;
+                    open_in_cnt += 1;
                 } else {
                     out_open += rem;
+                    open_out_cnt += 1;
                 }
             }
             if item.is_overdue(&today_iso) {
@@ -1440,7 +1444,12 @@ impl VaultLedgerApp {
                     )
                 };
                 let disc_cents = parse_major_to_cents(&self.i_discount).unwrap_or(0);
-                let vat_pct: f64 = self.i_vat.trim().parse().unwrap_or(0.0).clamp(0.0, 100.0);
+                let vat_pct: f64 = self
+                    .i_vat
+                    .trim()
+                    .parse::<f64>()
+                    .unwrap_or(0.0)
+                    .clamp(0.0, 100.0);
                 let paid_cents = parse_major_to_cents(&self.i_paid).unwrap_or(0);
                 let breakdown = compute_invoice_breakdown(
                     &[(1.0, Money::from_cents((sub_cents + lab_cents) as i128))],

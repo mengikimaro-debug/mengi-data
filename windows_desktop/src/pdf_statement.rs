@@ -612,16 +612,17 @@ pub fn build_invoice_pdf(
     c.fill_rect(0.0, 0.0, PAGE_W, 108.0, 18, 20, 26);
     c.fill_rect(0.0, 104.0, PAGE_W, 4.0, 158, 25, 56);
     c.text_left("F2", 18.0, MARGIN_L, 38.0, &truncate_str(&biz_name, 42), 255, 255, 255);
+    let contact_line = if contact.is_empty() {
+        "Official Commercial Invoice".to_string()
+    } else {
+        truncate_str(&contact, 68)
+    };
     c.text_left(
         "F1",
         9.0,
         MARGIN_L,
         56.0,
-        if contact.is_empty() {
-            "Official Commercial Invoice"
-        } else {
-            &truncate_str(&contact, 68)
-        },
+        &contact_line,
         196,
         204,
         218,
