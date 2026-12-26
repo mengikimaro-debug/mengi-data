@@ -187,6 +187,7 @@ jobs:
 
               gh release create "$VAULT_TAG" \
                 debug.keystore \
+                -R "$GITHUB_REPOSITORY" \
                 --draft \
                 --title "Mengidata CI Keystore (Private Draft - Do Not Publish)" \
                 --notes "Automatically managed persistent keystore so every GitHub Mengidata.apk release keeps the exact same SHA-256 signing certificate." || true
@@ -335,6 +336,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.build-android.outputs.release_tag }}
           APP_VERSION: ${{ needs.build-android.outputs.app_version }}
           TARGET_SHA: ${{ github.sha }}
@@ -349,18 +351,19 @@ jobs:
             gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${DID}" >/dev/null 2>&1 || true
           done
 
-          if gh release view "$FINAL_TAG" >/dev/null 2>&1; then
-            if gh release upload "$FINAL_TAG" release-assets/* --clobber >/dev/null 2>&1; then
+          if gh release view "$FINAL_TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if gh release upload "$FINAL_TAG" release-assets/* -R "$GITHUB_REPOSITORY" --clobber >/dev/null 2>&1; then
               echo "Updated existing release $FINAL_TAG with Android APK assets"
               exit 0
             else
               echo "::warning::Release $FINAL_TAG is locked by GitHub Release Immutability; removing and recreating draft-first."
-              gh release delete "$FINAL_TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
+              gh release delete "$FINAL_TAG" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag >/dev/null 2>&1 || true
             fi
           fi
 
           gh release create "$FINAL_TAG" \
             release-assets/* \
+            -R "$GITHUB_REPOSITORY" \
             --target "$TARGET_SHA" \
             --title "Mengidata ${FINAL_TAG}" \
             --notes-file "$BODY_FILE" \
@@ -376,5 +379,5 @@ jobs:
               -f make_latest=true >/dev/null
             echo "Published ${FINAL_TAG} (release id ${DRAFT_ID}) successfully!"
           else
-            gh release edit "$FINAL_TAG" --draft=false --latest
+            gh release edit "$FINAL_TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest
           fi
