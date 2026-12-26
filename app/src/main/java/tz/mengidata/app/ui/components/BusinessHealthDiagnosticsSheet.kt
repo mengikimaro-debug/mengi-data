@@ -1,12 +1,18 @@
 package tz.mengidata.app.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,11 +40,16 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -56,7 +68,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +88,7 @@ import tz.mengidata.app.data.accounting.SpendDiagnosticsSummary
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import java.util.Locale
 import kotlin.math.abs
@@ -123,11 +139,11 @@ fun BusinessHealthDiagnosticsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 780.dp)
-                    .fillMaxHeight(0.91f)
+                    .fillMaxHeight(0.92f)
                     .padding(horizontal = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header Row
+                // Signature Elevated Header Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -136,23 +152,33 @@ fun BusinessHealthDiagnosticsSheet(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            MaterialTheme.colorScheme.primary,
+                                            MaterialTheme.colorScheme.secondary
+                                        )
+                                    )
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Analytics,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(22.dp)
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(23.dp)
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = tr(language, "Injini ya Data Zote & Ushauri", "Full-Data Business Advisor"),
                                 style = MaterialTheme.typography.titleLarge,
@@ -160,63 +186,86 @@ fun BusinessHealthDiagnosticsSheet(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = tr(
-                                    language,
-                                    "Rekodi ${diagnostics.totalRecordsAnalyzed} zimechambuliwa · Moduli ${diagnostics.moduleAudits.size}",
-                                    "${diagnostics.totalRecordsAnalyzed} records analyzed · ${diagnostics.moduleAudits.size} modules"
-                                ),
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PulsingStatusDot(color = burnColor, size = 6.dp)
+                                Text(
+                                    text = tr(
+                                        language,
+                                        "Rekodi ${diagnostics.totalRecordsAnalyzed} · Moduli ${diagnostics.moduleAudits.size}",
+                                        "${diagnostics.totalRecordsAnalyzed} records · ${diagnostics.moduleAudits.size} modules"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 12.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier.testTag("bh_diagnostics_close_btn")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = tr(language, "Funga", "Close")
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = tr(language, "Funga", "Close"),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
-                // 3-KPI Holistic Telemetry Strip
+                // 3-KPI Holistic Telemetry Strip with Top Accent Rules
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     DiagnosticMetricPill(
-                        label = tr(language, "WALLET / MKONONI", "WALLET BALANCE"),
+                        label = tr(language, "WALLET", "WALLET"),
+                        icon = Icons.Rounded.AccountBalanceWallet,
                         value = diagFormatMoney(diagnostics.walletBalanceTotal, diagnostics.currency, masked),
-                        badge = tr(language, "Matumizi $burnPctInt%", "$burnPctInt% burn rate"),
+                        badge = tr(language, "Matumizi $burnPctInt%", "$burnPctInt% burn"),
                         accent = burnColor,
                         badgeBg = burnBg,
                         modifier = Modifier.weight(1f)
                     )
                     DiagnosticMetricPill(
-                        label = tr(language, "UVUJAJI & MADAI", "LEAKS & DUE"),
+                        label = tr(language, "UVUJAJI", "LEAKS"),
+                        icon = Icons.Rounded.WarningAmber,
                         value = diagFormatMoney(
                             diagnostics.estimatedLeakTotal + diagnostics.openReceivablesTotal,
                             diagnostics.currency,
                             masked
                         ),
                         badge = tr(language, "Hoja ${diagnostics.leaks.size}", "${diagnostics.leaks.size} leaks"),
-                        accent = if (diagnostics.estimatedLeakTotal > 0.005) colors.warning else colors.income,
-                        badgeBg = if (diagnostics.estimatedLeakTotal > 0.005) colors.warningSoft else colors.incomeSoft,
+                        accent = if (diagnostics.estimatedLeakTotal > 0.005 || diagnostics.leaks.isNotEmpty()) colors.expense else colors.income,
+                        badgeBg = if (diagnostics.estimatedLeakTotal > 0.005 || diagnostics.leaks.isNotEmpty()) colors.expenseSoft else colors.incomeSoft,
                         modifier = Modifier.weight(1f)
                     )
                     DiagnosticMetricPill(
-                        label = tr(language, "OKOA / KUSANYA", "RECOVER / SAVE"),
+                        label = tr(language, "OKOA", "RECOVER"),
+                        icon = Icons.Rounded.Bolt,
                         value = diagFormatMoney(
                             diagnostics.potentialRecoverableAmount + diagnostics.draftInvoicesTotal,
                             diagnostics.currency,
                             masked
                         ),
-                        badge = tr(language, "Ushauri ${diagnostics.actionPlan.size}", "${diagnostics.actionPlan.size} actions"),
+                        badge = tr(language, "Hatua ${diagnostics.actionPlan.size}", "${diagnostics.actionPlan.size} steps"),
                         accent = colors.income,
                         badgeBg = colors.incomeSoft,
                         modifier = Modifier.weight(1f)
@@ -250,6 +299,14 @@ fun BusinessHealthDiagnosticsSheet(
                 ) {
                     when (selectedTab) {
                         0 -> {
+                            item(key = "diag_hero_gauge") {
+                                ExecutiveHeroOverviewCard(
+                                    diagnostics = diagnostics,
+                                    language = language,
+                                    masked = masked,
+                                    burnColor = burnColor
+                                )
+                            }
                             item(key = "diag_exec_brief") {
                                 ExecutiveDiagnosticBriefCard(
                                     diagnostics = diagnostics,
@@ -295,6 +352,18 @@ fun BusinessHealthDiagnosticsSheet(
                                     )
                                 }
                             } else {
+                                if (diagnostics.topCategories.isNotEmpty()) {
+                                    item(key = "diag_spend_mix_chart") {
+                                        SpendOutflowMixCard(
+                                            categories = diagnostics.topCategories,
+                                            totalOutflow = diagnostics.totalOutflow,
+                                            currency = diagnostics.currency,
+                                            language = language,
+                                            masked = masked
+                                        )
+                                    }
+                                }
+
                                 if (diagnostics.topIncomeSources.isNotEmpty()) {
                                     item(key = "diag_inc_hdr") {
                                         DiagnosticSectionHeading(
@@ -302,13 +371,14 @@ fun BusinessHealthDiagnosticsSheet(
                                             count = diagnostics.topIncomeSources.size
                                         )
                                     }
-                                    items(diagnostics.topIncomeSources, key = { it.id }) { item ->
+                                    itemsIndexed(diagnostics.topIncomeSources, key = { _, it -> it.id }) { idx, item ->
                                         SpendConsumerRowCard(
                                             item = item,
                                             currency = diagnostics.currency,
                                             language = language,
                                             masked = masked,
-                                            accentColor = colors.income
+                                            accentColor = colors.income,
+                                            rank = idx + 1
                                         )
                                     }
                                 }
@@ -321,13 +391,14 @@ fun BusinessHealthDiagnosticsSheet(
                                             count = diagnostics.topCategories.size
                                         )
                                     }
-                                    items(diagnostics.topCategories, key = { it.id }) { item ->
+                                    itemsIndexed(diagnostics.topCategories, key = { _, it -> it.id }) { idx, item ->
                                         SpendConsumerRowCard(
                                             item = item,
                                             currency = diagnostics.currency,
                                             language = language,
                                             masked = masked,
-                                            accentColor = if (item.isOverBudget) colors.expense else colors.warning
+                                            accentColor = if (item.isOverBudget) colors.expense else colors.warning,
+                                            rank = idx + 1
                                         )
                                     }
                                 }
@@ -340,13 +411,14 @@ fun BusinessHealthDiagnosticsSheet(
                                             count = diagnostics.topPayees.size
                                         )
                                     }
-                                    items(diagnostics.topPayees, key = { it.id }) { item ->
+                                    itemsIndexed(diagnostics.topPayees, key = { _, it -> it.id }) { idx, item ->
                                         SpendConsumerRowCard(
                                             item = item,
                                             currency = diagnostics.currency,
                                             language = language,
                                             masked = masked,
-                                            accentColor = MaterialTheme.colorScheme.primary
+                                            accentColor = MaterialTheme.colorScheme.primary,
+                                            rank = idx + 1
                                         )
                                     }
                                 }
@@ -375,29 +447,36 @@ fun BusinessHealthDiagnosticsSheet(
                         2 -> {
                             if (diagnostics.leaks.isEmpty()) {
                                 item(key = "diag_no_leaks") {
-                                    MengiCard(contentPadding = 16.dp) {
+                                    MengiCard(
+                                        contentPadding = 16.dp,
+                                        borderColor = colors.income.copy(alpha = 0.35f)
+                                    ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(40.dp)
+                                                    .size(44.dp)
                                                     .clip(CircleShape)
                                                     .background(colors.incomeSoft),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Rounded.CheckCircle,
+                                                    imageVector = Icons.Rounded.Verified,
                                                     contentDescription = null,
-                                                    tint = colors.income
+                                                    tint = colors.income,
+                                                    modifier = Modifier.size(22.dp)
                                                 )
                                             }
-                                            Column(modifier = Modifier.weight(1f)) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
                                                 Text(
                                                     text = tr(language, "Hakuna uvujaji mbaya uliogunduliwa", "No major cash leaks detected"),
                                                     style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.ExtraBold
                                                 )
                                                 Text(
                                                     text = tr(
@@ -406,13 +485,21 @@ fun BusinessHealthDiagnosticsSheet(
                                                         "Your entries are well labeled and fees/micro-spend look disciplined."
                                                     ),
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    lineHeight = 18.sp
                                                 )
                                             }
                                         }
                                     }
                                 }
                             } else {
+                                item(key = "diag_leak_spotlight") {
+                                    LeakSummarySpotlightCard(
+                                        diagnostics = diagnostics,
+                                        language = language,
+                                        masked = masked
+                                    )
+                                }
                                 item(key = "diag_leaks_hdr") {
                                     DiagnosticSectionHeading(
                                         title = tr(language, "Wapi Pesa Inapotea Bila Sababu", "Where Money Is Leaking"),
@@ -439,6 +526,15 @@ fun BusinessHealthDiagnosticsSheet(
                                     )
                                 }
                             } else {
+                                if (diagnostics.potentialRecoverableAmount + diagnostics.draftInvoicesTotal > 0.005) {
+                                    item(key = "diag_recovery_spotlight") {
+                                        RecoveryOpportunityBanner(
+                                            diagnostics = diagnostics,
+                                            language = language,
+                                            masked = masked
+                                        )
+                                    }
+                                }
                                 item(key = "diag_actions_hdr") {
                                     DiagnosticSectionHeading(
                                         title = tr(language, "Ushauri & Mpango wa Hatua", "Personalized Advisory & Action Plan"),
@@ -461,6 +557,545 @@ fun BusinessHealthDiagnosticsSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExecutiveHeroOverviewCard(
+    diagnostics: SpendDiagnosticsSummary,
+    language: AppLanguage,
+    masked: Boolean,
+    burnColor: Color
+) {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.enableChartAnimations && perf.animationScale > 0.01f
+
+    val incomeVal = diagnostics.totalOperatingIncome.coerceAtLeast(0.0)
+    val outflowVal = diagnostics.totalOutflow.coerceAtLeast(0.0)
+    val leakVal = diagnostics.estimatedLeakTotal.coerceIn(0.0, outflowVal)
+    val coreSpendVal = (outflowVal - leakVal).coerceAtLeast(0.0)
+    val base = maxOf(incomeVal, outflowVal, 1.0)
+
+    val leakTarget = (leakVal / base).toFloat().coerceIn(0f, 1f)
+    val coreTarget = (coreSpendVal / base).toFloat().coerceIn(0f, (1f - leakTarget).coerceAtLeast(0f))
+    val keptTarget = (1f - leakTarget - coreTarget).coerceAtLeast(0f)
+
+    val animSpec = if (animationsActive) {
+        tween<Float>(durationMillis = perf.scaledDuration(600), easing = FastOutSlowInEasing)
+    } else {
+        snap()
+    }
+    val keptFrac by animateFloatAsState(keptTarget, animSpec, label = "diag_hero_kept")
+    val coreFrac by animateFloatAsState(coreTarget, animSpec, label = "diag_hero_core")
+    val leakFrac by animateFloatAsState(leakTarget, animSpec, label = "diag_hero_leak")
+
+    val burnInt = diagnostics.burnRatioPct.roundToInt()
+    val netRetained = incomeVal - outflowVal
+    val heroTint = when {
+        diagnostics.burnRatioPct >= 95.0 -> Color(0xFFB3193B)
+        diagnostics.burnRatioPct >= 75.0 -> Color(0xFFC27215)
+        else -> Color(0xFF137A56)
+    }
+    val burnVerdict = when {
+        diagnostics.burnRatioPct >= 95.0 -> tr(language, "Hatari · $burnInt%", "Critical · $burnInt%")
+        diagnostics.burnRatioPct >= 75.0 -> tr(language, "Tahadhari · $burnInt%", "Caution · $burnInt%")
+        else -> tr(language, "Salama · $burnInt%", "Healthy · $burnInt%")
+    }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = Color(0xFF16181E),
+        border = BorderStroke(1.dp, heroTint.copy(alpha = 0.48f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Canvas(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(22.dp))
+            ) {
+                if (size.width <= 1f || size.height <= 1f) return@Canvas
+                val washCenter = Offset(size.width * 0.90f, size.height * 0.20f)
+                val washRadius = (size.width * 0.65f).coerceAtLeast(16f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(heroTint.copy(alpha = 0.34f), Color.Transparent),
+                        center = washCenter,
+                        radius = washRadius
+                    ),
+                    center = washCenter,
+                    radius = washRadius
+                )
+                val lineW = (size.width * 0.42f).coerceAtLeast(24f)
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(heroTint.copy(alpha = 0.9f), Color.Transparent),
+                        startX = 20.dp.toPx(),
+                        endX = 20.dp.toPx() + lineW
+                    ),
+                    start = Offset(20.dp.toPx(), 1.dp.toPx()),
+                    end = Offset(20.dp.toPx() + lineW, 1.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                val step = 16.dp.toPx()
+                val dotColor = Color.White.copy(alpha = 0.045f)
+                var y = 16.dp.toPx()
+                while (y < size.height - 12.dp.toPx()) {
+                    var x = size.width * 0.56f
+                    while (x < size.width - 14.dp.toPx()) {
+                        drawCircle(color = dotColor, radius = 1.dp.toPx(), center = Offset(x, y))
+                        x += step
+                    }
+                    y += step
+                }
+            }
+
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = tr(language, "HALI YA MZUNGUKO WA PESA", "CASHFLOW & BURN GAUGE"),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 1.1.sp
+                        ),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFD5D7E0)
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.35f),
+                        border = BorderStroke(0.9.dp, heroTint.copy(alpha = 0.65f))
+                    ) {
+                        Text(
+                            text = burnVerdict,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFFFFFFFF),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                // 3-Column Financial Snapshot inside Hero Banner
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HeroDiagStat(
+                        label = tr(language, "Mapato", "Inflow"),
+                        value = diagFormatMoney(incomeVal, diagnostics.currency, masked),
+                        valueColor = Color(0xFF7AE2B5),
+                        modifier = Modifier.weight(1f)
+                    )
+                    HeroDiagStat(
+                        label = tr(language, "Matumizi", "Outflow"),
+                        value = diagFormatMoney(outflowVal, diagnostics.currency, masked),
+                        valueColor = Color(0xFFFFA5B5),
+                        modifier = Modifier.weight(1f)
+                    )
+                    HeroDiagStat(
+                        label = tr(language, "Salio Halisi", "Net Flow"),
+                        value = diagFormatMoney(netRetained, diagnostics.currency, masked),
+                        valueColor = if (netRetained >= 0.0) Color(0xFFFFFFFF) else Color(0xFFFF889C),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Multi-segment Animated Burn & Leak Proportion Bar
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.42f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(1.5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            if (keptFrac > 0.015f) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(keptFrac)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF5EE2A8))
+                                )
+                            }
+                            if (coreFrac > 0.015f) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(coreFrac)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFE8B862))
+                                )
+                            }
+                            if (leakFrac > 0.015f) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(leakFrac)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFF25C7A))
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        HeroDotLegend(color = Color(0xFF5EE2A8), label = tr(language, "Imebaki", "Kept"))
+                        HeroDotLegend(color = Color(0xFFE8B862), label = tr(language, "Uendeshaji", "Core Spend"))
+                        HeroDotLegend(color = Color(0xFFF25C7A), label = tr(language, "Uvujaji", "Leaks"))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroDiagStat(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(13.dp),
+        color = Color(0xBF0E1014),
+        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.12f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = Color(0xFFBEC3CF),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 13.5.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.ExtraBold,
+                color = valueColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroDotLegend(color: Color, label: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+            color = Color(0xFFD5D7E0),
+            maxLines = 1
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SpendOutflowMixCard(
+    categories: List<SpendConsumerItem>,
+    totalOutflow: Double,
+    currency: String,
+    language: AppLanguage,
+    masked: Boolean
+) {
+    val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.enableChartAnimations && perf.animationScale > 0.01f
+    val topSlice = categories.take(4)
+    val palette = listOf(
+        colors.expense,
+        colors.warning,
+        MaterialTheme.colorScheme.primary,
+        colors.savings,
+        MaterialTheme.colorScheme.outline
+    )
+    val otherPct = (100f - topSlice.sumOf { it.sharePct.toDouble() }.toFloat()).coerceAtLeast(0f)
+
+    MengiCard(contentPadding = 14.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(colors.warningSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PieChart,
+                            contentDescription = null,
+                            tint = colors.warning,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Text(
+                        text = tr(language, "Mgawanyo wa Matumizi", "Outflow Distribution"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Text(
+                    text = diagFormatMoney(totalOutflow, currency, masked),
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            // Segmented Horizontal Distribution Track
+            Surface(
+                shape = CircleShape,
+                color = colors.subtleSurface,
+                border = BorderStroke(0.8.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    topSlice.forEachIndexed { idx, cat ->
+                        val frac = (cat.sharePct / 100f).coerceIn(0.02f, 1f)
+                        val animFrac by animateFloatAsState(
+                            targetValue = frac,
+                            animationSpec = if (animationsActive) {
+                                tween(perf.scaledDuration(520), easing = FastOutSlowInEasing)
+                            } else snap(),
+                            label = "mix_seg_$idx"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(animFrac)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(palette[idx % palette.size])
+                        )
+                    }
+                    if (otherPct >= 2f) {
+                        Box(
+                            modifier = Modifier
+                                .weight((otherPct / 100f).coerceIn(0.02f, 1f))
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(palette.last())
+                        )
+                    }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                topSlice.forEachIndexed { idx, cat ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(palette[idx % palette.size])
+                        )
+                        Text(
+                            text = "${cat.label(language)} ${cat.sharePct.roundToInt()}%",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeakSummarySpotlightCard(
+    diagnostics: SpendDiagnosticsSummary,
+    language: AppLanguage,
+    masked: Boolean
+) {
+    val colors = LocalMengiColors.current
+    val leakTotal = diagnostics.estimatedLeakTotal.takeIf { it > 0.005 }
+        ?: diagnostics.leaks.sumOf { it.impactAmount }
+    MengiCard(
+        contentPadding = 14.dp,
+        containerColor = colors.expenseSoft,
+        borderColor = colors.expense.copy(alpha = 0.4f)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = colors.expense,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = tr(language, "JUMLA YA UVUJAJI & HATARI", "TOTAL ESTIMATED LEAKS"),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        letterSpacing = 0.7.sp
+                    ),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.expense
+                )
+                Text(
+                    text = diagFormatMoney(leakTotal, diagnostics.currency, masked),
+                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = tr(
+                        language,
+                        "Mianya ${diagnostics.leaks.size} imetambuliwa kutoka miamala na bili zako",
+                        "${diagnostics.leaks.size} leak vectors detected across your records"
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecoveryOpportunityBanner(
+    diagnostics: SpendDiagnosticsSummary,
+    language: AppLanguage,
+    masked: Boolean
+) {
+    val colors = LocalMengiColors.current
+    val totalOpportunity = diagnostics.potentialRecoverableAmount + diagnostics.draftInvoicesTotal
+    MengiCard(
+        contentPadding = 14.dp,
+        containerColor = colors.incomeSoft,
+        borderColor = colors.income.copy(alpha = 0.38f)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Bolt,
+                    contentDescription = null,
+                    tint = colors.income,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = tr(language, "NAFASI YA KUOKOA & KUKUSANYA", "RECOVERY & SAVINGS UPSIDE"),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        letterSpacing = 0.7.sp
+                    ),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.income
+                )
+                Text(
+                    text = diagFormatMoney(totalOpportunity, diagnostics.currency, masked),
+                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = tr(
+                        language,
+                        "Fuata hatua ${diagnostics.actionPlan.size} hapa chini kuboresha mtaji wako",
+                        "Complete these ${diagnostics.actionPlan.size} steps below to strengthen cash reserves"
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -531,6 +1166,7 @@ private fun ExecutiveDiagnosticBriefCard(
 
             ExecutiveBriefRow(
                 badge = tr(language, "KINACHOKULA PESA", "EATING CASH"),
+                icon = Icons.Rounded.LocalFireDepartment,
                 text = drainLine,
                 accent = colors.warning,
                 softBg = colors.warningSoft,
@@ -539,6 +1175,7 @@ private fun ExecutiveDiagnosticBriefCard(
             )
             ExecutiveBriefRow(
                 badge = tr(language, "WAPI INAPOTEA", "WHERE IT LEAKS"),
+                icon = if (topLeak != null) Icons.Rounded.WarningAmber else Icons.Rounded.Shield,
                 text = leakLine,
                 accent = if (topLeak != null) colors.expense else colors.income,
                 softBg = if (topLeak != null) colors.expenseSoft else colors.incomeSoft,
@@ -547,6 +1184,7 @@ private fun ExecutiveDiagnosticBriefCard(
             )
             ExecutiveBriefRow(
                 badge = tr(language, "NINI KIFANYIKE", "WHAT TO DO"),
+                icon = Icons.Rounded.Bolt,
                 text = actionLine,
                 accent = colors.income,
                 softBg = colors.incomeSoft,
@@ -560,6 +1198,7 @@ private fun ExecutiveDiagnosticBriefCard(
 @Composable
 private fun ExecutiveBriefRow(
     badge: String,
+    icon: ImageVector,
     text: String,
     accent: Color,
     softBg: Color,
@@ -569,48 +1208,73 @@ private fun ExecutiveBriefRow(
     val colors = LocalMengiColors.current
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = colors.subtleSurface,
-        border = BorderStroke(0.8.dp, colors.cardBorder),
+        border = BorderStroke(0.9.dp, colors.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(accent)
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(shape = CircleShape, color = softBg) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(softBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Text(
                         text = badge,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 9.5.sp,
-                            letterSpacing = 0.5.sp
+                            letterSpacing = 0.65.sp
                         ),
                         fontWeight = FontWeight.ExtraBold,
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        color = accent
+                    )
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        lineHeight = 17.sp
                     )
                 }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    lineHeight = 17.sp
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
                 )
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(16.dp)
-            )
         }
     }
 }
@@ -640,7 +1304,7 @@ private fun ModuleAuditCard(
     val actionLabel = routeActionLabel(audit.targetRoute, language)
 
     MengiCard(contentPadding = 14.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -648,8 +1312,8 @@ private fun ModuleAuditCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(softBg),
                     contentAlignment = Alignment.Center
                 ) {
@@ -657,7 +1321,7 @@ private fun ModuleAuditCard(
                         imageVector = domainIcon,
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -670,15 +1334,19 @@ private fun ModuleAuditCard(
                     )
                     Text(
                         text = if (masked) "••••" else audit.headlineValue,
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 14.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.ExtraBold,
                         color = accent,
                         maxLines = 1
                     )
                 }
                 Surface(
                     shape = CircleShape,
-                    color = softBg
+                    color = softBg,
+                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.28f))
                 ) {
                     Text(
                         text = audit.statusLabel(language),
@@ -704,24 +1372,38 @@ private fun ModuleAuditCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.Top
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Bolt,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(16.dp).padding(top = 1.dp)
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(accent)
                     )
-                    Text(
-                        text = audit.advice(language),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(16.dp).padding(top = 1.dp)
+                        )
+                        Text(
+                            text = audit.advice(language),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 
@@ -766,6 +1448,7 @@ private fun routeActionLabel(route: String, language: AppLanguage): String = whe
 @Composable
 private fun DiagnosticMetricPill(
     label: String,
+    icon: ImageVector,
     value: String,
     badge: String,
     accent: Color,
@@ -781,23 +1464,41 @@ private fun DiagnosticMetricPill(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    letterSpacing = 0.6.sp
-                ),
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Box(
+                modifier = Modifier
+                    .width(24.dp)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(accent)
             )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        letterSpacing = 0.6.sp
+                    ),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontFeatureSettings = "tnum"
                 ),
                 fontWeight = FontWeight.ExtraBold,
@@ -869,14 +1570,27 @@ private fun SpendConsumerRowCard(
     currency: String,
     language: AppLanguage,
     masked: Boolean,
-    accentColor: Color
+    accentColor: Color,
+    rank: Int? = null
 ) {
     val colors = LocalMengiColors.current
-    val shareFrac = (item.sharePct / 100f).coerceIn(0f, 1f)
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.enableChartAnimations && perf.animationScale > 0.01f
+    val shareTarget = (item.sharePct / 100f).coerceIn(0f, 1f)
+    val shareFrac by animateFloatAsState(
+        targetValue = shareTarget,
+        animationSpec = if (animationsActive) {
+            tween(perf.scaledDuration(460), easing = FastOutSlowInEasing)
+        } else snap(),
+        label = "consumer_share_bar_${item.id}"
+    )
     val shareInt = item.sharePct.roundToInt()
 
-    MengiCard(contentPadding = 13.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    MengiCard(
+        contentPadding = 13.dp,
+        borderColor = if (item.isOverBudget) colors.expense.copy(alpha = 0.4f) else null
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -887,12 +1601,30 @@ private fun SpendConsumerRowCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (rank != null) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = accentColor.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "#$rank",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = accentColor,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                         Text(
                             text = item.label(language),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         StatusPill(
                             text = item.flowTag(language),
@@ -900,6 +1632,7 @@ private fun SpendConsumerRowCard(
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = item.subtitle(language),
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
@@ -911,7 +1644,10 @@ private fun SpendConsumerRowCard(
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = diagFormatMoney(item.amount, currency, masked),
-                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 14.5.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -922,7 +1658,7 @@ private fun SpendConsumerRowCard(
                         Text(
                             text = "$shareInt%",
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             color = accentColor
                         )
                         item.momDeltaPct?.let { delta ->
@@ -946,16 +1682,20 @@ private fun SpendConsumerRowCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
+                    .height(7.dp)
                     .clip(CircleShape)
                     .background(colors.subtleSurface)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(shareFrac.coerceAtLeast(0.03f))
-                        .height(6.dp)
+                        .height(7.dp)
                         .clip(CircleShape)
-                        .background(accentColor)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(accentColor.copy(alpha = 0.78f), accentColor)
+                            )
+                        )
                 )
             }
         }
@@ -977,63 +1717,84 @@ private fun LeakAlertCard(
         InsightSeverity.INFO -> Triple(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, Icons.Rounded.Info)
     }
 
-    MengiCard(contentPadding = 14.dp) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+        shadowElevation = if (colors.isDark) 2.dp else 2.5.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-            verticalAlignment = Alignment.Top
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(softBg),
-                contentAlignment = Alignment.Center
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(accent)
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                verticalAlignment = Alignment.Top
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(softBg),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = leak.title(language),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp)
                     )
-                    Surface(
-                        shape = CircleShape,
-                        color = softBg
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = diagFormatMoney(leak.impactAmount, currency, masked),
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            text = leak.title(language),
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = accent,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Surface(
+                            shape = CircleShape,
+                            color = softBg,
+                            border = BorderStroke(0.8.dp, accent.copy(alpha = 0.3f))
+                        ) {
+                            Text(
+                                text = diagFormatMoney(leak.impactAmount, currency, masked),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
                     }
+                    Text(
+                        text = leak.why(language),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 18.sp
+                    )
                 }
-                Text(
-                    text = leak.why(language),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 18.sp
-                )
             }
         }
     }
@@ -1055,6 +1816,7 @@ private fun ActionDirectiveCard(
         InsightSeverity.POSITIVE -> colors.income to colors.incomeSoft
         InsightSeverity.INFO -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.primaryContainer
     }
+    val isTopPriority = directive.priority == 1
 
     val routeLabel = routeActionLabel(directive.targetRoute, language)
     val impactBadgeText = when (directive.impactKind) {
@@ -1071,30 +1833,36 @@ private fun ActionDirectiveCard(
         )
     }
 
-    MengiCard(contentPadding = 14.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    MengiCard(
+        contentPadding = 14.dp,
+        borderColor = if (isTopPriority) accent.copy(alpha = 0.42f) else null
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = softBg
+                    shape = RoundedCornerShape(11.dp),
+                    color = if (isTopPriority) accent else softBg
                 ) {
                     Text(
                         text = String.format(Locale.US, "%02d", directive.priority),
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.ExtraBold,
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        color = if (isTopPriority) {
+                            if (colors.isDark) Color(0xFF0A0A0B) else Color.White
+                        } else accent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = directive.domain.label(language),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.4.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = accent
                     )
                     Text(
                         text = directive.title(language),
@@ -1145,24 +1913,50 @@ private fun ActionDirectiveCard(
                     }
                 }
                 if (routeLabel.isNotBlank()) {
-                    FilledTonalButton(
-                        onClick = { onJump(directive.targetRoute) },
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("bh_action_jump_${directive.id}")
-                    ) {
-                        Text(
-                            text = routeLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
+                    if (isTopPriority) {
+                        Button(
+                            onClick = { onJump(directive.targetRoute) },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("bh_action_jump_${directive.id}")
+                        ) {
+                            Text(
+                                text = routeLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    } else {
+                        FilledTonalButton(
+                            onClick = { onJump(directive.targetRoute) },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("bh_action_jump_${directive.id}")
+                        ) {
+                            Text(
+                                text = routeLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }

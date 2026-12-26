@@ -39,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Savings
@@ -64,6 +66,8 @@ import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -693,22 +697,70 @@ fun BusinessHealthScoreCard(
 
                 // 5. Spend & Money Leak Diagnostic Engine (Kinachokula pesa, wapi inapotea, nini kifanyike)
                 val diag = report.diagnostics
-                val leakTone = if (diag.estimatedLeakTotal > 0.005) {
+                val hasLeaks = diag.leaks.isNotEmpty()
+                val leakTone = if (diag.estimatedLeakTotal > 0.005 || hasLeaks) {
                     healthCrimsonTone(isDark)
                 } else {
                     healthEmeraldTone(isDark)
                 }
-                val topEatTone = if (diag.topCategorySharePct >= 45f) {
-                    healthAmberTone(isDark)
-                } else {
-                    healthNeutralActiveTone(isDark)
+                val topEatTone = when {
+                    diag.topCategorySharePct >= 50f -> healthCrimsonTone(isDark)
+                    diag.topCategorySharePct >= 35f -> healthAmberTone(isDark)
+                    else -> healthNeutralActiveTone(isDark)
                 }
                 if (diag.hasData) {
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(
+                        thickness = 0.8.dp,
+                        color = recessedTileBorder
+                    )
                     Spacer(Modifier.height(12.dp))
+
+                    // Telemetry Section Header Strip
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = tr(language, "INJINI YA UCHUNGUZI", "DIAGNOSTIC ENGINE"),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                letterSpacing = 1.15.sp
+                            ),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = recessedTileBg,
+                            border = BorderStroke(0.8.dp, recessedTileBorder)
+                        ) {
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Rekodi ${diag.totalRecordsAnalyzed}",
+                                    "${diag.totalRecordsAnalyzed} records"
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(9.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // Left Bento Telemetry Card: What Eats Most Cash
+                        val topShareFrac = (diag.topCategorySharePct / 100f).coerceIn(0f, 1f)
                         Surface(
                             onClick = {
                                 diagnosticsInitialTab = 1
@@ -718,51 +770,110 @@ fun BusinessHealthScoreCard(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .testTag("bh_card_top_drain_tile"),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = recessedTileBg,
                             border = BorderStroke(1.dp, recessedTileBorder)
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Text(
-                                    text = tr(language, "KINACHOKULA ZAIDI", "EATING MOST CASH"),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 9.5.sp,
-                                        letterSpacing = 0.6.sp
-                                    ),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(topEatTone.softBg),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                                contentDescription = null,
+                                                tint = topEatTone.accentInk,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = tr(language, "KINACHOKULA", "TOP DRAIN"),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 9.5.sp,
+                                                letterSpacing = 0.5.sp
+                                            ),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+
                                 Text(
                                     text = diag.topCategoryLabel(language).ifBlank {
                                         diag.topPayeeName.ifBlank { "—" }
                                     },
-                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = topEatTone.accentInk,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+
+                                // Sleek Spend Concentration Bar
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(CircleShape)
+                                        .background(inactiveDotColor)
+                                ) {
+                                    if (topShareFrac > 0.01f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(topShareFrac.coerceAtLeast(0.06f))
+                                                .height(5.dp)
+                                                .clip(CircleShape)
+                                                .background(topEatTone.accentInk)
+                                        )
+                                    }
+                                }
+
                                 Text(
                                     text = when {
                                         diag.topCategoryAmount > 0.005 -> {
                                             val amtStr = if (masked) "••••" else FormatUtils.formatCompactMoney(diag.topCategoryAmount, diag.currency)
-                                            val payeeSuffix = if (diag.topPayeeName.isNotBlank()) " · ${diag.topPayeeName}" else ""
-                                            "$amtStr (${diag.topCategorySharePct.roundToInt()}%)$payeeSuffix"
+                                            "$amtStr · ${diag.topCategorySharePct.roundToInt()}%"
                                         }
                                         else -> tr(language, "Bado hakuna matumizi", "No spend yet")
                                     },
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = topEatTone.accentInk,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
+
+                        // Right Bento Telemetry Card: Where Money Is Leaking
+                        val topLeak = diag.leaks.firstOrNull()
                         Surface(
                             onClick = {
                                 diagnosticsInitialTab = 2
@@ -772,26 +883,61 @@ fun BusinessHealthScoreCard(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .testTag("bh_card_leak_tile"),
-                            shape = RoundedCornerShape(14.dp),
-                            color = recessedTileBg,
-                            border = BorderStroke(1.dp, recessedTileBorder)
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (hasLeaks) leakTone.softBg else recessedTileBg,
+                            border = BorderStroke(
+                                1.dp,
+                                if (hasLeaks) leakTone.borderColor else recessedTileBorder
+                            )
                         ) {
-                            val topLeak = diag.leaks.firstOrNull()
                             Column(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Text(
-                                    text = tr(language, "WAPI INAPOTEA", "MONEY LEAKS"),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 9.5.sp,
-                                        letterSpacing = 0.6.sp
-                                    ),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(if (hasLeaks) cardBg else leakTone.softBg),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = if (hasLeaks) Icons.Rounded.WarningAmber else Icons.Rounded.Shield,
+                                                contentDescription = null,
+                                                tint = leakTone.accentInk,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = tr(language, "WAPI INAPOTEA", "MONEY LEAKS"),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 9.5.sp,
+                                                letterSpacing = 0.5.sp
+                                            ),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (hasLeaks) leakTone.accentInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = null,
+                                        tint = leakTone.accentInk.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+
                                 Text(
                                     text = if (diag.estimatedLeakTotal > 0.005) {
                                         if (masked) "••••" else FormatUtils.formatCompactMoney(diag.estimatedLeakTotal, diag.currency)
@@ -801,23 +947,28 @@ fun BusinessHealthScoreCard(
                                         tr(language, "Shwari (0%)", "Clean (0%)")
                                     },
                                     style = MaterialTheme.typography.titleSmall.copy(
-                                        fontSize = 13.sp,
+                                        fontSize = 14.5.sp,
                                         fontFeatureSettings = "tnum"
                                     ),
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = if (topLeak != null) leakTone.accentInk else healthEmeraldTone(isDark).accentInk,
+                                    color = leakTone.accentInk,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+
                                 Text(
                                     text = topLeak?.title(language) ?: tr(
                                         language,
                                         "Hakuna upotevu wazi",
                                         "No blind spend leaks"
                                     ),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -826,13 +977,14 @@ fun BusinessHealthScoreCard(
 
                     val topDirective = diag.actionPlan.firstOrNull()
                     if (topDirective != null) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(9.dp))
+                        // 2-Tier Full-Width Executive Action Directive Spotlight
                         Surface(
                             onClick = {
                                 diagnosticsInitialTab = 3
                                 showDiagnosticsSheet = true
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = gradeTone.softBg,
                             border = BorderStroke(1.dp, gradeTone.borderColor),
                             modifier = Modifier
@@ -840,74 +992,126 @@ fun BusinessHealthScoreCard(
                                 .heightIn(min = 48.dp)
                                 .testTag("bh_card_action_directive_banner")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Bolt,
-                                    contentDescription = null,
-                                    tint = gradeTone.accentInk,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = tr(language, "NINI KIFANYIKE SASA", "WHAT TO DO NEXT"),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 9.5.sp,
-                                            letterSpacing = 0.6.sp
-                                        ),
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = gradeTone.accentInk
-                                    )
-                                    Text(
-                                        text = topDirective.title(language),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (diag.potentialRecoverableAmount > 0.005) {
-                                    val recStr = if (masked) "••••" else FormatUtils.formatCompactMoney(diag.potentialRecoverableAmount, diag.currency)
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = cardBg,
-                                        border = BorderStroke(0.8.dp, gradeTone.borderColor)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        modifier = Modifier.weight(1f)
                                     ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(gradeTone.accentInk),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Bolt,
+                                                contentDescription = null,
+                                                tint = if (isDark) Color(0xFF0A0A0B) else Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
                                         Text(
-                                            text = tr(language, "Okoa ~$recStr", "Save ~$recStr"),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            text = tr(language, "NINI KIFANYIKE SASA", "WHAT TO DO NEXT"),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.sp,
+                                                letterSpacing = 0.7.sp
+                                            ),
                                             fontWeight = FontWeight.ExtraBold,
                                             color = gradeTone.accentInk,
                                             maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        if (diag.potentialRecoverableAmount > 0.005) {
+                                            val recStr = if (masked) "••••" else FormatUtils.formatCompactMoney(diag.potentialRecoverableAmount, diag.currency)
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = cardBg,
+                                                border = BorderStroke(0.8.dp, gradeTone.borderColor)
+                                            ) {
+                                                Text(
+                                                    text = tr(language, "Okoa ~$recStr", "Save ~$recStr"),
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = 10.5.sp,
+                                                        fontFeatureSettings = "tnum"
+                                                    ),
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = gradeTone.accentInk,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = null,
+                                            tint = gradeTone.accentInk,
+                                            modifier = Modifier.size(15.dp)
                                         )
                                     }
                                 }
+
+                                Text(
+                                    text = topDirective.title(language),
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 18.sp
+                                    ),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = topDirective.actionStep(language),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.5.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(10.dp))
-                } else {
                     Spacer(Modifier.height(12.dp))
+                } else {
+                    Spacer(Modifier.height(14.dp))
                 }
 
-                FilledTonalButton(
+                Button(
                     onClick = {
                         diagnosticsInitialTab = 0
                         showDiagnosticsSheet = true
                     },
                     shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 50.dp)
                         .testTag("business_health_diagnostics_btn")
                 ) {
                     Icon(
@@ -915,7 +1119,7 @@ fun BusinessHealthScoreCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(7.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = tr(
                             language,
@@ -923,9 +1127,17 @@ fun BusinessHealthScoreCard(
                             "Analyze All Data & Get Advice"
                         ),
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }

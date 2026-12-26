@@ -1039,6 +1039,25 @@ object BusinessHealthEngine {
             )
         }
 
+        // Leak G: Overdue Bills / Late Penalty Exposure
+        if (overdueBillsCount > 0 && overdueBillsTotal > 0.005) {
+            val overdueShare = if (totalOutflow > 0.005) {
+                FinancialMathEngine.percentageOf(overdueBillsTotal, totalOutflow, clamp0To100 = true).toFloat()
+            } else 0f
+            leaks += MoneyLeakAlert(
+                id = "leak_overdue_bills",
+                leakType = MoneyLeakType.OVERDUE_OBLIGATIONS,
+                titleSw = "Bili zilizopitiliza muda ($overdueBillsCount)",
+                titleEn = "Overdue bills exposure ($overdueBillsCount)",
+                whySw = "Bili zenye thamani ya ${FormatUtils.formatCompactMoney(overdueBillsTotal, currency)} zimechelewa kulipwa — zinahatarisha faini na kukatika kwa huduma.",
+                whyEn = "${FormatUtils.formatCompactMoney(overdueBillsTotal, currency)} in overdue bills risks late penalties or service disruption.",
+                impactAmount = overdueBillsTotal,
+                shareOfOutflowPct = overdueShare,
+                occurrenceCount = overdueBillsCount,
+                severity = InsightSeverity.ACTION
+            )
+        }
+
         val estimatedLeakTotal = leaks
             .filter {
                 it.leakType == MoneyLeakType.NETWORK_FEES ||

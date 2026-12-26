@@ -197,5 +197,18 @@ class SystemUpgradeEngineTest {
         assertTrue(diag.actionPlan.any { it.id == "act_issue_draft_invoices" })
         assertTrue(diag.actionPlan.any { it.id == "act_confirm_sms_alerts" })
         assertTrue(diag.actionPlan.any { it.id == "act_harden_security_backup" })
+
+        val overdueReport = BusinessHealthEngine.evaluate(
+            transactions = txns,
+            invoices = emptyList(),
+            bills = listOf(
+                BillEntity(id = "b_ov", name = "Umeme", payee = "TANESCO", amount = 120_000.0, dueDate = "2026-12-01", paid = false)
+            ),
+            savingsGoals = emptyList(),
+            categoryAnalytics = catReport,
+            currency = "TZS",
+            todayIso = today
+        )
+        assertTrue(overdueReport.diagnostics.leaks.any { it.leakType == MoneyLeakType.OVERDUE_OBLIGATIONS })
     }
 }
