@@ -21,6 +21,7 @@ import tz.mengidata.app.data.db.InvoiceWithItems
 import tz.mengidata.app.data.db.SavingsGoalEntity
 import tz.mengidata.app.data.db.TransactionEntity
 import tz.mengidata.app.data.prefs.PinSecurityHelper
+import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.PeriodFilter
 
 class SystemUpgradeEngineTest {
@@ -155,6 +156,19 @@ class SystemUpgradeEngineTest {
         assertTrue(diag.actionPlan.isNotEmpty())
         assertTrue(diag.actionPlan.any { it.id == "act_trim_top_cat" })
         assertTrue(diag.actionPlan.any { it.id == "act_cut_fees" })
+        val trimDirective = diag.actionPlan.first { it.id == "act_trim_top_cat" }
+        assertTrue(trimDirective.issueTag(AppLanguage.SW).startsWith("Shida:"))
+        assertTrue(trimDirective.cutTargetTag(AppLanguage.SW).startsWith("Punguza:"))
+        assertTrue(trimDirective.bulletPoints(AppLanguage.SW).size >= 2)
+        assertTrue(trimDirective.issueTag(AppLanguage.EN).startsWith("Issue:"))
+        assertTrue(trimDirective.cutTargetTag(AppLanguage.EN).startsWith("Cut:"))
+        assertTrue(trimDirective.bulletPoints(AppLanguage.EN).size >= 2)
+
+        val spendAudit = diag.moduleAudits.first { it.domain == BusinessDataDomain.SPENDING_LEAKS }
+        assertTrue(spendAudit.issueTag(AppLanguage.SW).isNotBlank())
+        assertTrue(spendAudit.cutTargetTag(AppLanguage.SW).isNotBlank())
+        assertTrue(spendAudit.advicePoints(AppLanguage.SW).size >= 2)
+        assertTrue(spendAudit.advicePoints(AppLanguage.EN).size >= 2)
         assertEquals(6, diag.moduleAudits.size)
         assertTrue(diag.topIncomeSources.isNotEmpty())
     }
@@ -197,6 +211,15 @@ class SystemUpgradeEngineTest {
         assertTrue(diag.actionPlan.any { it.id == "act_issue_draft_invoices" })
         assertTrue(diag.actionPlan.any { it.id == "act_confirm_sms_alerts" })
         assertTrue(diag.actionPlan.any { it.id == "act_harden_security_backup" })
+        assertTrue(diag.actionPlan.all {
+            it.issueTag(AppLanguage.SW).isNotBlank() &&
+                it.cutTargetTag(AppLanguage.SW).isNotBlank() &&
+                it.bulletPoints(AppLanguage.SW).isNotEmpty()
+        })
+        assertTrue(diag.moduleAudits.all {
+            it.advicePoints(AppLanguage.SW).isNotEmpty() &&
+                it.advicePoints(AppLanguage.EN).isNotEmpty()
+        })
 
         val overdueReport = BusinessHealthEngine.evaluate(
             transactions = txns,

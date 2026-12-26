@@ -132,12 +132,22 @@ data class DataModuleAudit(
     val adviceSw: String,
     val adviceEn: String,
     val severity: InsightSeverity,
-    val targetRoute: String = ""
+    val targetRoute: String = "",
+    val issueTagSw: String = "",
+    val issueTagEn: String = "",
+    val cutTargetTagSw: String = "",
+    val cutTargetTagEn: String = "",
+    val advicePointsSw: List<String> = emptyList(),
+    val advicePointsEn: List<String> = emptyList()
 ) {
     fun title(language: AppLanguage): String = tr(language, titleSw, titleEn)
     fun statusLabel(language: AppLanguage): String = tr(language, statusLabelSw, statusLabelEn)
     fun finding(language: AppLanguage): String = tr(language, findingSw, findingEn)
     fun advice(language: AppLanguage): String = tr(language, adviceSw, adviceEn)
+    fun issueTag(language: AppLanguage): String = tr(language, issueTagSw, issueTagEn)
+    fun cutTargetTag(language: AppLanguage): String = tr(language, cutTargetTagSw, cutTargetTagEn)
+    fun advicePoints(language: AppLanguage): List<String> =
+        if (language == AppLanguage.SW) advicePointsSw else advicePointsEn
 }
 
 data class HealthActionDirective(
@@ -151,10 +161,20 @@ data class HealthActionDirective(
     val targetRoute: String = "",
     val severity: InsightSeverity = InsightSeverity.ACTION,
     val domain: BusinessDataDomain = BusinessDataDomain.SPENDING_LEAKS,
-    val impactKind: String = "save" // "save" | "collect" | "protect"
+    val impactKind: String = "save", // "save" | "collect" | "protect"
+    val issueTagSw: String = "",
+    val issueTagEn: String = "",
+    val cutTargetTagSw: String = "",
+    val cutTargetTagEn: String = "",
+    val bulletPointsSw: List<String> = emptyList(),
+    val bulletPointsEn: List<String> = emptyList()
 ) {
     fun title(language: AppLanguage): String = tr(language, titleSw, titleEn)
     fun actionStep(language: AppLanguage): String = tr(language, actionStepSw, actionStepEn)
+    fun issueTag(language: AppLanguage): String = tr(language, issueTagSw, issueTagEn)
+    fun cutTargetTag(language: AppLanguage): String = tr(language, cutTargetTagSw, cutTargetTagEn)
+    fun bulletPoints(language: AppLanguage): List<String> =
+        if (language == AppLanguage.SW) bulletPointsSw else bulletPointsEn
 }
 
 data class SpendDiagnosticsSummary(
@@ -1068,31 +1088,88 @@ object BusinessHealthEngine {
             .sumOf { it.impactAmount }
             .coerceAtMost(totalOutflow)
 
-        // 5. Concrete "Nini Kifanyike" Action Plan with estimated savings
+        // 5. Concrete "Nini Kifanyike" Action Plan with issue/cut tags & bullet points
         val actions = mutableListOf<HealthActionDirective>()
         var priorityCounter = 1
         var potentialSaved = 0.0
 
         val topCat = topCategories.firstOrNull()
+        val topFeeProvider = networkFeeSummary.providers.maxByOrNull { it.totalAmount }
+        val topPayeeOverall = topPayees.firstOrNull()
         if (topCat != null && topCat.sharePct >= 25f) {
             val save20 = topCat.amount * 0.20
+            val cap80 = topCat.amount * 0.80
+            val shareInt = topCat.sharePct.roundToInt()
             potentialSaved = FinancialMathEngine.addMoney(potentialSaved, save20)
             actions += HealthActionDirective(
                 id = "act_trim_top_cat",
                 priority = priorityCounter++,
                 titleSw = "Punguza '${topCat.labelSw}' kwa 20%",
                 titleEn = "Trim '${topCat.labelEn}' by 20%",
-                actionStepSw = "Kipengele hiki kinakula ${topCat.sharePct.roundToInt()}% ya matumizi yote (${FormatUtils.formatCompactMoney(topCat.amount, currency)}). Kata gharama zisizo za lazima hapa kuokoa ~${FormatUtils.formatCompactMoney(save20, currency)}.",
-                actionStepEn = "Consumes ${topCat.sharePct.roundToInt()}% of all outflows (${FormatUtils.formatCompactMoney(topCat.amount, currency)}). Cutting non-essential spend here saves ~${FormatUtils.formatCompactMoney(save20, currency)}.",
+                actionStepSw = "Kipengele hiki kinakula $shareInt% ya matumizi yote (${FormatUtils.formatCompactMoney(topCat.amount, currency)}). Kata gharama zisizo za lazima hapa kuokoa ~${FormatUtils.formatCompactMoney(save20, currency)}.",
+                actionStepEn = "Consumes $shareInt% of all outflows (${FormatUtils.formatCompactMoney(topCat.amount, currency)}). Cutting non-essential spend here saves ~${FormatUtils.formatCompactMoney(save20, currency)}.",
                 estimatedSavingsMonthly = save20,
                 targetRoute = "transactions",
-                severity = InsightSeverity.ACTION
+                severity = InsightSeverity.ACTION,
+                issueTagSw = "Shida: '${topCat.labelSw}' ($shareInt%)",
+                issueTagEn = "Issue: '${topCat.labelEn}' ($shareInt%)",
+                cutTargetTagSw = "Punguza: ${topCat.labelSw} (-20%)",
+                cutTargetTagEn = "Cut: ${topCat.labelEn} (-20%)",
+                bulletPointsSw = buildList {
+                    add("Shida kuu: '${topCat.labelSw}' imekula ${FormatUtils.formatCompactMoney(topCat.amount, currency)} ($shareInt% ya matumizi yote, miamala ${topCat.txnCount}).")
+                    if (topPayeeOverall != null && topPayeeOverall.amount > 0.005) {
+                        add("Angalia malipo makubwa kama '${topPayeeOverall.labelSw}' (${FormatUtils.formatCompactMoney(topPayeeOverall.amount, currency)}) na ukate yasiyo ya lazima.")
+                    }
+                    add("Punguza matumizi hapa hadi chini ya ${FormatUtils.formatCompactMoney(cap80, currency)} ili kuokoa ~${FormatUtils.formatCompactMoney(save20, currency)}.")
+                },
+                bulletPointsEn = buildList {
+                    add("Main drain: '${topCat.labelEn}' consumed ${FormatUtils.formatCompactMoney(topCat.amount, currency)} ($shareInt% of outflows across ${topCat.txnCount} entries).")
+                    if (topPayeeOverall != null && topPayeeOverall.amount > 0.005) {
+                        add("Inspect top destination '${topPayeeOverall.labelEn}' (${FormatUtils.formatCompactMoney(topPayeeOverall.amount, currency)}) and remove non-essential items.")
+                    }
+                    add("Cap spend under ${FormatUtils.formatCompactMoney(cap80, currency)} to recover ~${FormatUtils.formatCompactMoney(save20, currency)}.")
+                }
+            )
+        }
+
+        if (overBudgetList.isNotEmpty() && budgetOverrunTotal > 0.005) {
+            val topOver = overBudgetList.first()
+            val topOverSw = FormatUtils.localizedCategory(topOver.categoryName, AppLanguage.SW)
+            val topOverEn = FormatUtils.localizedCategory(topOver.categoryName, AppLanguage.EN)
+            val overListSw = overBudgetList.take(2).joinToString(", ") { FormatUtils.localizedCategory(it.categoryName, AppLanguage.SW) }
+            val overListEn = overBudgetList.take(2).joinToString(", ") { FormatUtils.localizedCategory(it.categoryName, AppLanguage.EN) }
+            actions += HealthActionDirective(
+                id = "act_cut_budget_overrun",
+                priority = priorityCounter++,
+                titleSw = "Rudisha '$topOverSw' chini ya bajeti",
+                titleEn = "Bring '$topOverEn' back under budget",
+                actionStepSw = "Kategoria ${overBudgetList.size} ($overListSw) zimevuka ukomo wa bajeti kwa ${FormatUtils.formatCompactMoney(budgetOverrunTotal, currency)}.",
+                actionStepEn = "${overBudgetList.size} category budget(s) ($overListEn) exceeded limits by ${FormatUtils.formatCompactMoney(budgetOverrunTotal, currency)}.",
+                estimatedSavingsMonthly = budgetOverrunTotal,
+                targetRoute = "transactions",
+                severity = InsightSeverity.ACTION,
+                issueTagSw = "Shida: Bajeti imevukwa (${overBudgetList.size})",
+                issueTagEn = "Issue: Over budget (${overBudgetList.size})",
+                cutTargetTagSw = "Punguza: $overListSw",
+                cutTargetTagEn = "Cut: $overListEn",
+                bulletPointsSw = listOf(
+                    "Shida: $overListSw zimezidi bajeti uliyojiwekea kwa ${FormatUtils.formatCompactMoney(budgetOverrunTotal, currency)}.",
+                    "Punguza: simamisha manunuzi yasiyo ya dharura kwenye '$topOverSw' (bajeti ${FormatUtils.formatCompactMoney(topOver.monthlyBudget, currency)} vs matumizi ${FormatUtils.formatCompactMoney(topOver.totalAmount, currency)}).",
+                    "Kuzingatia ukomo wa bajeti kunaokoa ~${FormatUtils.formatCompactMoney(budgetOverrunTotal, currency)}."
+                ),
+                bulletPointsEn = listOf(
+                    "Issue: $overListEn exceeded your budget cap by ${FormatUtils.formatCompactMoney(budgetOverrunTotal, currency)}.",
+                    "Cut: freeze discretionary spend in '$topOverEn' (budget ${FormatUtils.formatCompactMoney(topOver.monthlyBudget, currency)} vs spent ${FormatUtils.formatCompactMoney(topOver.totalAmount, currency)}).",
+                    "Restoring the budget cap recovers ~${FormatUtils.formatCompactMoney(budgetOverrunTotal, currency)}."
+                )
             )
         }
 
         if (feeTotal > 0.005) {
             val feeSave = feeTotal * 0.45
             potentialSaved = FinancialMathEngine.addMoney(potentialSaved, feeSave)
+            val providerSuffixSw = topFeeProvider?.let { " (mengi kupitia ${it.channelKey})" }.orEmpty()
+            val providerSuffixEn = topFeeProvider?.let { " (mostly via ${it.channelKey})" }.orEmpty()
             actions += HealthActionDirective(
                 id = "act_cut_fees",
                 priority = priorityCounter++,
@@ -1102,7 +1179,21 @@ object BusinessHealthEngine {
                 actionStepEn = "Combine frequent transfers (${feeTxns.size}x) or prefer zero-fee merchant channels to recover ~${FormatUtils.formatCompactMoney(feeSave, currency)}.",
                 estimatedSavingsMonthly = feeSave,
                 targetRoute = "network_fees",
-                severity = InsightSeverity.WARNING
+                severity = InsightSeverity.WARNING,
+                issueTagSw = "Shida: Makato mengi (${feeTxns.size}x)",
+                issueTagEn = "Issue: High fees (${feeTxns.size}x)",
+                cutTargetTagSw = "Punguza: Miamala midogo ya kutuma",
+                cutTargetTagEn = "Cut: Split transfers & fees",
+                bulletPointsSw = listOf(
+                    "Shida: makato ya mitandao/benki yamekula ${FormatUtils.formatCompactMoney(feeTotal, currency)} kwenye miamala ${feeTxns.size}$providerSuffixSw.",
+                    "Punguza: kusanya malipo madogo ya kila siku kuwa mkupuo mmoja au tumia Lipa Namba yenye ada ndogo.",
+                    "Matokeo: utaokoa ~${FormatUtils.formatCompactMoney(feeSave, currency)} ya ada zisizo na faida."
+                ),
+                bulletPointsEn = listOf(
+                    "Issue: transfer and cash-out fees cost ${FormatUtils.formatCompactMoney(feeTotal, currency)} across ${feeTxns.size} transactions$providerSuffixEn.",
+                    "Cut: batch split transfers into fewer runs and favor Lipa Namba or low-fee bank rails.",
+                    "Result: save ~${FormatUtils.formatCompactMoney(feeSave, currency)} directly in fees."
+                )
             )
         }
 
@@ -1118,7 +1209,21 @@ object BusinessHealthEngine {
                 actionStepEn = "Assign a concrete category & payee to every generic entry — strict labeling stops ~${FormatUtils.formatCompactMoney(blindSave, currency)} in blind spend.",
                 estimatedSavingsMonthly = blindSave,
                 targetRoute = "transactions",
-                severity = InsightSeverity.WARNING
+                severity = InsightSeverity.WARNING,
+                issueTagSw = "Shida: Rekodi ${blindTxns.size} bila jina wazi",
+                issueTagEn = "Issue: ${blindTxns.size} unlabeled entries",
+                cutTargetTagSw = "Punguza: Gharama za 'Mengineyo'",
+                cutTargetTagEn = "Cut: Untracked 'General' spend",
+                bulletPointsSw = listOf(
+                    "Shida: ${FormatUtils.formatCompactMoney(blindTotal, currency)} (${blindTxns.size}x) zimetoka chini ya 'Mengineyo' au bila jina la mpokeaji.",
+                    "Punguza: kagua miamala hiyo, weka kategoria halisi, na ukate matumizi yasiyoweza kuthibitishwa.",
+                    "Matokeo: uwazi wa maelezo huzuia upotevu wa ~${FormatUtils.formatCompactMoney(blindSave, currency)}."
+                ),
+                bulletPointsEn = listOf(
+                    "Issue: ${FormatUtils.formatCompactMoney(blindTotal, currency)} (${blindTxns.size} entries) went out under 'General' or missing notes.",
+                    "Cut: tag every entry with its real category & recipient and stop untracked cash-outs.",
+                    "Result: stops ~${FormatUtils.formatCompactMoney(blindSave, currency)} in blind cash leaks."
+                )
             )
         }
 
@@ -1134,7 +1239,21 @@ object BusinessHealthEngine {
                 actionStepEn = "Cap daily small cash-outs under a fixed weekly petty-cash budget to save ~${FormatUtils.formatCompactMoney(microSave, currency)}.",
                 estimatedSavingsMonthly = microSave,
                 targetRoute = "transactions",
-                severity = InsightSeverity.INFO
+                severity = InsightSeverity.INFO,
+                issueTagSw = "Shida: Matumizi madogo ${microTxns.size}x",
+                issueTagEn = "Issue: ${microTxns.size}x micro-spends",
+                cutTargetTagSw = "Punguza: Vijimambo vya kila siku",
+                cutTargetTagEn = "Cut: Daily petty cash drips",
+                bulletPointsSw = listOf(
+                    "Shida: manunuzi madogo madogo ${microTxns.size} yamekusanyika kimya kimya hadi ${FormatUtils.formatCompactMoney(microTotal, currency)}.",
+                    "Punguza: punguza malipo ya dharura kwa asilimia 30% na tenga bajeti moja ya wiki kwa matumizi madogo.",
+                    "Matokeo: itaongeza ~${FormatUtils.formatCompactMoney(microSave, currency)} kwenye salio lako."
+                ),
+                bulletPointsEn = listOf(
+                    "Issue: ${microTxns.size} small purchases stacked quietly to ${FormatUtils.formatCompactMoney(microTotal, currency)}.",
+                    "Cut: reduce impulse petty spending by 30% using a strict weekly cash allowance.",
+                    "Result: preserves ~${FormatUtils.formatCompactMoney(microSave, currency)} in cashflow."
+                )
             )
         }
 
@@ -1154,51 +1273,113 @@ object BusinessHealthEngine {
                 actionStepEn = "Pay yourself a fixed owner allowance rather than drawing ad-hoc from working capital (${FormatUtils.formatCompactMoney(personalDrainTotal, currency)}).",
                 estimatedSavingsMonthly = drainSave,
                 targetRoute = "bills",
-                severity = InsightSeverity.ACTION
+                severity = InsightSeverity.ACTION,
+                issueTagSw = "Shida: Mtaji unavuja nyumbani",
+                issueTagEn = "Issue: Personal capital drain",
+                cutTargetTagSw = "Punguza: Kuchota mtaji binafsi",
+                cutTargetTagEn = "Cut: Unplanned owner draws",
+                bulletPointsSw = listOf(
+                    "Shida: matumizi ya nyumbani & binafsi yamechukua ${FormatUtils.formatCompactMoney(personalDrainTotal, currency)} kutoka mfuko wa biashara.",
+                    "Punguza: sitisha kuchota mtaji moja kwa moja na jipangie posho maalum ya wiki/mwezi.",
+                    "Matokeo: kuweka mpaka huu kunaokoa ~${FormatUtils.formatCompactMoney(drainSave, currency)} ya mtaji."
+                ),
+                bulletPointsEn = listOf(
+                    "Issue: household and personal draws took ${FormatUtils.formatCompactMoney(personalDrainTotal, currency)} out of working capital.",
+                    "Cut: stop ad-hoc cash draws and switch to a fixed owner salary/allowance.",
+                    "Result: keeps ~${FormatUtils.formatCompactMoney(drainSave, currency)} working inside the business."
+                )
             )
         }
 
         if (openReceivables > 0.005 || overdueBillsCount > 0) {
+            val hasReceivables = openReceivables > 0.005
             actions += HealthActionDirective(
                 id = "act_collect_and_clear",
                 priority = priorityCounter++,
-                titleSw = if (openReceivables > 0.005) {
+                titleSw = if (hasReceivables) {
                     "Kusanya madai (${FormatUtils.formatCompactMoney(openReceivables, currency)})"
                 } else {
                     "Kamilisha bili zilizochelewa ($overdueBillsCount)"
                 },
-                titleEn = if (openReceivables > 0.005) {
+                titleEn = if (hasReceivables) {
                     "Collect receivables (${FormatUtils.formatCompactMoney(openReceivables, currency)})"
                 } else {
                     "Clear overdue bills ($overdueBillsCount)"
                 },
-                actionStepSw = if (openReceivables > 0.005) {
+                actionStepSw = if (hasReceivables) {
                     "Tuma vikumbusho vya ankara na malipo yanayosubiri kurudisha ukwasi wa biashara haraka."
                 } else {
                     "Lipa bili zilizopitiliza muda kuepuka faini au kukwamisha huduma muhimu."
                 },
-                actionStepEn = if (openReceivables > 0.005) {
+                actionStepEn = if (hasReceivables) {
                     "Follow up on unpaid invoices and pending incoming funds to restore liquid cash immediately."
                 } else {
                     "Settle overdue bills immediately to avoid late fees or service disruption."
                 },
                 estimatedSavingsMonthly = 0.0,
-                targetRoute = if (openReceivables > 0.005) "invoices" else "bills",
-                severity = if (overdueInvoicesCount > 0 || overdueBillsCount > 0) InsightSeverity.ACTION else InsightSeverity.INFO
+                targetRoute = if (hasReceivables) "invoices" else "bills",
+                severity = if (overdueInvoicesCount > 0 || overdueBillsCount > 0) InsightSeverity.ACTION else InsightSeverity.INFO,
+                impactKind = if (hasReceivables) "collect" else "protect",
+                issueTagSw = if (hasReceivables) {
+                    "Shida: Madai nje (${FormatUtils.formatCompactMoney(openReceivables, currency)})"
+                } else {
+                    "Shida: Bili $overdueBillsCount zimechelewa"
+                },
+                issueTagEn = if (hasReceivables) {
+                    "Issue: Unpaid receivables (${FormatUtils.formatCompactMoney(openReceivables, currency)})"
+                } else {
+                    "Issue: $overdueBillsCount overdue bill(s)"
+                },
+                cutTargetTagSw = if (hasReceivables) "Kusanya: Madai & ankara wazi" else "Punguza: Faini za kuchelewa",
+                cutTargetTagEn = if (hasReceivables) "Collect: Overdue client balances" else "Cut: Late penalty risk",
+                bulletPointsSw = buildList {
+                    if (hasReceivables) {
+                        add("Shida: wateja wanashikilia ${FormatUtils.formatCompactMoney(openReceivables, currency)} (${overdueInvoicesCount} zimepitiliza muda).")
+                        add("Hatua: fuatilia na tuma vikumbusho leo kurudisha pesa mkononi haraka.")
+                    }
+                    if (overdueBillsCount > 0) {
+                        add("Bili $overdueBillsCount (${FormatUtils.formatCompactMoney(overdueBillsTotal, currency)}) zimechelewa — zilipa mapema kupunguza faini.")
+                    }
+                },
+                bulletPointsEn = buildList {
+                    if (hasReceivables) {
+                        add("Issue: ${FormatUtils.formatCompactMoney(openReceivables, currency)} is tied up in unpaid invoices/pending inflows ($overdueInvoicesCount overdue).")
+                        add("Action: send payment reminders today to recover working liquidity fast.")
+                    }
+                    if (overdueBillsCount > 0) {
+                        add("$overdueBillsCount overdue bill(s) (${FormatUtils.formatCompactMoney(overdueBillsTotal, currency)}) risk penalties — clear them first.")
+                    }
+                }
             )
         }
 
         if (actions.isEmpty() && totalOutflow > 0.005) {
+            val targetCatSw = topCat?.labelSw ?: "Matumizi"
+            val targetCatEn = topCat?.labelEn ?: "Expenses"
             actions += HealthActionDirective(
                 id = "act_maintain_budget",
                 priority = 1,
                 titleSw = "Weka bajeti ya kategoria kuu & ongeza Akiba",
                 titleEn = "Set category budgets & grow reserves",
-                actionStepSw = "Matumizi yako yana uwiano mzuri. Tenga bajeti ya mwezi kwa '${topCat?.labelSw ?: "Matumizi"}' na hifadhi 15% ya faida.",
-                actionStepEn = "Your spend mix is well controlled. Lock a monthly cap on '${topCat?.labelEn ?: "Expenses"}' and save 15% of profit.",
+                actionStepSw = "Matumizi yako yana uwiano mzuri. Tenga bajeti ya mwezi kwa '$targetCatSw' na hifadhi 15% ya faida.",
+                actionStepEn = "Your spend mix is well controlled. Lock a monthly cap on '$targetCatEn' and save 15% of profit.",
                 estimatedSavingsMonthly = totalOutflow * 0.10,
                 targetRoute = "transactions",
-                severity = InsightSeverity.POSITIVE
+                severity = InsightSeverity.POSITIVE,
+                issueTagSw = "Hali: Mzunguko uko sawa",
+                issueTagEn = "Status: Disciplined cashflow",
+                cutTargetTagSw = "Punguza: Ziada ya $targetCatSw (-10%)",
+                cutTargetTagEn = "Trim: $targetCatEn cap (-10%)",
+                bulletPointsSw = listOf(
+                    "Hakuna uvujaji mkubwa uliogunduliwa — endelea kusimamia nidhamu ya '$targetCatSw'.",
+                    "Weka ukomo wa bajeti ya mwezi ili kupunguza gharama zisizo za lazima kwa 10%.",
+                    "Hifadhi 15% ya faida kwenye Akiba kuongeza kinga ya biashara."
+                ),
+                bulletPointsEn = listOf(
+                    "No major cash leaks found — keep monitoring '$targetCatEn' consistently.",
+                    "Lock a monthly category budget to trim 10% of non-essential spend.",
+                    "Route 15% of net profit into Savings reserves."
+                )
             )
         }
 
@@ -1305,11 +1486,40 @@ object BusinessHealthEngine {
             adviceSw = incAdviceSw,
             adviceEn = incAdviceEn,
             severity = if (draftInvoices.isNotEmpty() || (incomeMoM != null && incomeMoM <= -15.0)) InsightSeverity.WARNING else InsightSeverity.POSITIVE,
-            targetRoute = if (draftInvoices.isNotEmpty()) "invoices" else "transactions"
+            targetRoute = if (draftInvoices.isNotEmpty()) "invoices" else "transactions",
+            issueTagSw = when {
+                draftInvoices.isNotEmpty() -> "Shida: Rasimu ${draftInvoices.size} hazijatumwa"
+                incomeMoM != null && incomeMoM <= -15.0 -> "Shida: Mapato yameshuka ${abs(incomeMoM).roundToInt()}%"
+                topInc != null && topInc.sharePct >= 65f -> "Tahadhari: Chanzo kimoja (${topInc.sharePct.roundToInt()}%)"
+                else -> ""
+            },
+            issueTagEn = when {
+                draftInvoices.isNotEmpty() -> "Issue: ${draftInvoices.size} unsent draft(s)"
+                incomeMoM != null && incomeMoM <= -15.0 -> "Issue: Revenue down ${abs(incomeMoM).roundToInt()}%"
+                topInc != null && topInc.sharePct >= 65f -> "Watch: Single driver (${topInc.sharePct.roundToInt()}%)"
+                else -> ""
+            },
+            cutTargetTagSw = when {
+                draftInvoices.isNotEmpty() -> "Hatua: Tuma ankara leo"
+                topInc != null && topInc.sharePct >= 65f -> "Punguza: Utegemezi wa ${topInc.labelSw}"
+                else -> ""
+            },
+            cutTargetTagEn = when {
+                draftInvoices.isNotEmpty() -> "Action: Send invoices now"
+                topInc != null && topInc.sharePct >= 65f -> "Reduce: '${topInc.labelEn}' reliance"
+                else -> ""
+            },
+            advicePointsSw = listOfNotNull(
+                incAdviceSw,
+                if (draftInvoices.isNotEmpty()) "Kukamilisha rasimu kutaingiza ~${FormatUtils.formatCompactMoney(draftInvoicesTotal, currency)}." else null
+            ),
+            advicePointsEn = listOfNotNull(
+                incAdviceEn,
+                if (draftInvoices.isNotEmpty()) "Sending drafts unlocks ~${FormatUtils.formatCompactMoney(draftInvoicesTotal, currency)}." else null
+            )
         )
 
         // Domain 2: Spending, Top Consumers & Leaks
-        val topFeeProvider = networkFeeSummary.providers.maxByOrNull { it.totalAmount }
         val spendFindingSw = buildString {
             append(
                 if (topCat != null) {
@@ -1344,6 +1554,20 @@ object BusinessHealthEngine {
                 }
             }
         }
+        val spendAdviceSwText = when {
+            topCat != null && estimatedLeakTotal > 0.005 ->
+                "Punguza '${topCat.labelSw}' na udhibiti makato/matumizi yasiyo na maelezo kuokoa ~${FormatUtils.formatCompactMoney(potentialSaved, currency)}."
+            topCat != null ->
+                "Kagua gharama kuu kwenye '${topCat.labelSw}' ili kuongeza faida halisi."
+            else -> "Rekodi matumizi yote kwa uwazi."
+        }
+        val spendAdviceEnText = when {
+            topCat != null && estimatedLeakTotal > 0.005 ->
+                "Trim '${topCat.labelEn}' and curb fees/unlabeled leaks to recover ~${FormatUtils.formatCompactMoney(potentialSaved, currency)}."
+            topCat != null ->
+                "Audit top spend in '${topCat.labelEn}' to widen net profit margin."
+            else -> "Keep logging expenses cleanly."
+        }
         moduleAudits += DataModuleAudit(
             domain = BusinessDataDomain.SPENDING_LEAKS,
             titleSw = "Matumizi, Makato & Uvujaji",
@@ -1353,22 +1577,42 @@ object BusinessHealthEngine {
             statusLabelEn = if (burnRatioPct >= 95.0 || estimatedLeakTotal > totalOutflow * 0.25) "Action" else if (estimatedLeakTotal > 0.005) "Review" else "Clean",
             findingSw = spendFindingSw,
             findingEn = spendFindingEn,
-            adviceSw = when {
-                topCat != null && estimatedLeakTotal > 0.005 ->
-                    "Punguza '${topCat.labelSw}' na udhibiti makato/matumizi yasiyo na maelezo kuokoa ~${FormatUtils.formatCompactMoney(potentialSaved, currency)}."
-                topCat != null ->
-                    "Kagua gharama kuu kwenye '${topCat.labelSw}' ili kuongeza faida halisi."
-                else -> "Rekodi matumizi yote kwa uwazi."
-            },
-            adviceEn = when {
-                topCat != null && estimatedLeakTotal > 0.005 ->
-                    "Trim '${topCat.labelEn}' and curb fees/unlabeled leaks to recover ~${FormatUtils.formatCompactMoney(potentialSaved, currency)}."
-                topCat != null ->
-                    "Audit top spend in '${topCat.labelEn}' to widen net profit margin."
-                else -> "Keep logging expenses cleanly."
-            },
+            adviceSw = spendAdviceSwText,
+            adviceEn = spendAdviceEnText,
             severity = if (burnRatioPct >= 95.0) InsightSeverity.ACTION else if (estimatedLeakTotal > 0.005) InsightSeverity.WARNING else InsightSeverity.POSITIVE,
-            targetRoute = if (feeTotal > 0.005 && feeTotal >= blindTotal) "network_fees" else "transactions"
+            targetRoute = if (feeTotal > 0.005 && feeTotal >= blindTotal) "network_fees" else "transactions",
+            issueTagSw = when {
+                estimatedLeakTotal > 0.005 -> "Shida: Uvujaji ${FormatUtils.formatCompactMoney(estimatedLeakTotal, currency)}"
+                topCat != null && topCat.sharePct >= 35f -> "Shida: '${topCat.labelSw}' (${topCat.sharePct.roundToInt()}%)"
+                else -> ""
+            },
+            issueTagEn = when {
+                estimatedLeakTotal > 0.005 -> "Issue: ${FormatUtils.formatCompactMoney(estimatedLeakTotal, currency)} leaks"
+                topCat != null && topCat.sharePct >= 35f -> "Issue: '${topCat.labelEn}' (${topCat.sharePct.roundToInt()}%)"
+                else -> ""
+            },
+            cutTargetTagSw = when {
+                topCat != null -> "Punguza: ${topCat.labelSw}"
+                feeTotal > 0.005 -> "Punguza: Makato"
+                else -> ""
+            },
+            cutTargetTagEn = when {
+                topCat != null -> "Cut: ${topCat.labelEn}"
+                feeTotal > 0.005 -> "Cut: Transfer fees"
+                else -> ""
+            },
+            advicePointsSw = buildList {
+                if (topCat != null) add("Punguza matumizi ya '${topCat.labelSw}' (${FormatUtils.formatCompactMoney(topCat.amount, currency)}).")
+                if (feeTotal > 0.005) add("Kusanya malipo kupunguza makato (${FormatUtils.formatCompactMoney(feeTotal, currency)}).")
+                if (blindTotal > 0.005) add("Badili rekodi ${blindTxns.size} za 'Mengineyo' ziwe na jina halisi.")
+                if (isEmpty()) add(spendAdviceSwText)
+            },
+            advicePointsEn = buildList {
+                if (topCat != null) add("Trim spend in '${topCat.labelEn}' (${FormatUtils.formatCompactMoney(topCat.amount, currency)}).")
+                if (feeTotal > 0.005) add("Batch transfers to cut fee drain (${FormatUtils.formatCompactMoney(feeTotal, currency)}).")
+                if (blindTotal > 0.005) add("Label ${blindTxns.size} generic 'General' entries properly.")
+                if (isEmpty()) add(spendAdviceEnText)
+            }
         )
 
         // Domain 3: Wallet, Channels & Detected Bank/Mobile Accounts
@@ -1403,6 +1647,24 @@ object BusinessHealthEngine {
                 append(" $pendingAlertsCount alert(s) awaiting confirmation!")
             }
         }
+        val walletAdviceSwText = when {
+            pendingAlertsCount > 0 ->
+                "Thibitisha arifa $pendingAlertsCount kwenye Wallet ili salio la benki/simu lilingane na daftari."
+            walletBal < 0.0 ->
+                "Wallet ina nakisi — sawazisha miamala au kusanya madai kuimarisha ukwasi."
+            walletSnapshot.dependsBalance > 0.005 ->
+                "Simamia mfuko wa matumizi (Depends: ${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}) usizidi ukomo."
+            else -> "Kagua uwiano wa Cash vs M-Pesa/Benki kila mwisho wa siku."
+        }
+        val walletAdviceEnText = when {
+            pendingAlertsCount > 0 ->
+                "Review $pendingAlertsCount pending SMS/bank alert(s) in Wallet so ledger matches actual balances."
+            walletBal < 0.0 ->
+                "Wallet shows deficit — reconcile balances or collect receivables to restore cash flow."
+            walletSnapshot.dependsBalance > 0.005 ->
+                "Monitor Depends petty-cash float (${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}) closely."
+            else -> "Reconcile Cash vs Mobile Money & Bank channels daily."
+        }
         moduleAudits += DataModuleAudit(
             domain = BusinessDataDomain.WALLET_LIQUIDITY,
             titleSw = "Wallet, Mifereji & SMS",
@@ -1412,26 +1674,42 @@ object BusinessHealthEngine {
             statusLabelEn = if (walletBal < 0.0) "Deficit" else if (pendingAlertsCount > 0) "$pendingAlertsCount Alerts" else "Balanced",
             findingSw = walletFindingSw,
             findingEn = walletFindingEn,
-            adviceSw = when {
-                pendingAlertsCount > 0 ->
-                    "Thibitisha arifa $pendingAlertsCount kwenye Wallet ili salio la benki/simu lilingane na daftari."
-                walletBal < 0.0 ->
-                    "Wallet ina nakisi — sawazisha miamala au kusanya madai kuimarisha ukwasi."
-                walletSnapshot.dependsBalance > 0.005 ->
-                    "Simamia mfuko wa matumizi (Depends: ${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}) usizidi ukomo."
-                else -> "Kagua uwiano wa Cash vs M-Pesa/Benki kila mwisho wa siku."
-            },
-            adviceEn = when {
-                pendingAlertsCount > 0 ->
-                    "Review $pendingAlertsCount pending SMS/bank alert(s) in Wallet so ledger matches actual balances."
-                walletBal < 0.0 ->
-                    "Wallet shows deficit — reconcile balances or collect receivables to restore cash flow."
-                walletSnapshot.dependsBalance > 0.005 ->
-                    "Monitor Depends petty-cash float (${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}) closely."
-                else -> "Reconcile Cash vs Mobile Money & Bank channels daily."
-            },
+            adviceSw = walletAdviceSwText,
+            adviceEn = walletAdviceEnText,
             severity = if (walletBal < 0.0 || pendingAlertsCount > 0) InsightSeverity.WARNING else InsightSeverity.INFO,
-            targetRoute = "wallet"
+            targetRoute = "wallet",
+            issueTagSw = when {
+                walletBal < 0.0 -> "Shida: Salio lina nakisi"
+                pendingAlertsCount > 0 -> "Shida: Arifa $pendingAlertsCount hazijathibitishwa"
+                else -> ""
+            },
+            issueTagEn = when {
+                walletBal < 0.0 -> "Issue: Negative wallet balance"
+                pendingAlertsCount > 0 -> "Issue: $pendingAlertsCount unconfirmed alert(s)"
+                else -> ""
+            },
+            cutTargetTagSw = when {
+                walletSnapshot.dependsBalance > 0.005 -> "Simamia: Depends (${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)})"
+                pendingAlertsCount > 0 -> "Thibitisha: Arifa za SMS"
+                else -> ""
+            },
+            cutTargetTagEn = when {
+                walletSnapshot.dependsBalance > 0.005 -> "Monitor: Depends float"
+                pendingAlertsCount > 0 -> "Verify: SMS alerts"
+                else -> ""
+            },
+            advicePointsSw = buildList {
+                add(walletAdviceSwText)
+                if (walletSnapshot.dependsBalance > 0.005 && pendingAlertsCount > 0) {
+                    add("Punguza matumizi yasiyopangwa kwenye mfuko wa Depends (${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}).")
+                }
+            },
+            advicePointsEn = buildList {
+                add(walletAdviceEnText)
+                if (walletSnapshot.dependsBalance > 0.005 && pendingAlertsCount > 0) {
+                    add("Control unplanned spend from Depends float (${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}).")
+                }
+            }
         )
 
         // Domain 4: Receivables & Pending Debts
@@ -1450,6 +1728,20 @@ object BusinessHealthEngine {
             if (topDebtor.isNotBlank()) append(" (Top: $topDebtor)")
             append(" · You owe: ${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}.")
         }
+        val debtAdviceSwText = when {
+            openReceivables > 0.005 ->
+                "Fuatilia madai (${FormatUtils.formatCompactMoney(openReceivables, currency)}) kabla hayajachelewa zaidi — tuma ukumbusho sasa."
+            pendingOutgoingRemaining > 0.005 ->
+                "Panga ratiba ya kulipa madeni ya wasambazaji (${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}) mapema."
+            else -> "Hakuna madeni yanayosubiri — endelea kukusanya malipo kwa wakati."
+        }
+        val debtAdviceEnText = when {
+            openReceivables > 0.005 ->
+                "Follow up on ${FormatUtils.formatCompactMoney(openReceivables, currency)} open receivables before aging worsens."
+            pendingOutgoingRemaining > 0.005 ->
+                "Schedule vendor payables (${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}) smoothly."
+            else -> "Receivables & payables are clear."
+        }
         moduleAudits += DataModuleAudit(
             domain = BusinessDataDomain.RECEIVABLES_DEBTS,
             titleSw = "Madai & Malipo Yanayosubiri",
@@ -1459,22 +1751,38 @@ object BusinessHealthEngine {
             statusLabelEn = if (overdueInvoicesCount > 0) "Overdue" else if (openReceivables > 0.005) "Open" else "Clear",
             findingSw = debtFindingSw,
             findingEn = debtFindingEn,
-            adviceSw = when {
-                openReceivables > 0.005 ->
-                    "Fuatilia madai (${FormatUtils.formatCompactMoney(openReceivables, currency)}) kabla hayajachelewa zaidi — tuma ukumbusho sasa."
-                pendingOutgoingRemaining > 0.005 ->
-                    "Panga ratiba ya kulipa madeni ya wasambazaji (${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}) mapema."
-                else -> "Hakuna madeni yanayosubiri — endelea kukusanya malipo kwa wakati."
-            },
-            adviceEn = when {
-                openReceivables > 0.005 ->
-                    "Follow up on ${FormatUtils.formatCompactMoney(openReceivables, currency)} open receivables before aging worsens."
-                pendingOutgoingRemaining > 0.005 ->
-                    "Schedule vendor payables (${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}) smoothly."
-                else -> "Receivables & payables are clear."
-            },
+            adviceSw = debtAdviceSwText,
+            adviceEn = debtAdviceEnText,
             severity = if (overdueInvoicesCount > 0) InsightSeverity.ACTION else if (openReceivables > 0.005) InsightSeverity.WARNING else InsightSeverity.POSITIVE,
-            targetRoute = if (openInvoiceReceivables >= pendingIncomingRemaining) "invoices" else "transactions"
+            targetRoute = if (openInvoiceReceivables >= pendingIncomingRemaining) "invoices" else "transactions",
+            issueTagSw = when {
+                overdueInvoicesCount > 0 -> "Shida: Ankara $overdueInvoicesCount zimepitiliza"
+                openReceivables > 0.005 -> "Shida: Madai nje (${FormatUtils.formatCompactMoney(openReceivables, currency)})"
+                else -> ""
+            },
+            issueTagEn = when {
+                overdueInvoicesCount > 0 -> "Issue: $overdueInvoicesCount overdue invoice(s)"
+                openReceivables > 0.005 -> "Issue: ${FormatUtils.formatCompactMoney(openReceivables, currency)} uncollected"
+                else -> ""
+            },
+            cutTargetTagSw = when {
+                openReceivables > 0.005 -> "Kusanya: Kutoka wateja"
+                pendingOutgoingRemaining > 0.005 -> "Punguza: Madeni ya nje"
+                else -> ""
+            },
+            cutTargetTagEn = when {
+                openReceivables > 0.005 -> "Collect: Client balances"
+                pendingOutgoingRemaining > 0.005 -> "Reduce: Pending payables"
+                else -> ""
+            },
+            advicePointsSw = buildList {
+                add(debtAdviceSwText)
+                if (topDebtor.isNotBlank()) add("Anza kumfuatilia $topDebtor kwanza kurudisha ukwasi.")
+            },
+            advicePointsEn = buildList {
+                add(debtAdviceEnText)
+                if (topDebtor.isNotBlank()) add("Prioritize follow-up with $topDebtor first.")
+            }
         )
 
         // Domain 5: Bills & Household Separation
@@ -1484,6 +1792,24 @@ object BusinessHealthEngine {
         val hhBillCount = scopedBills.count { AutoAccountingEngine.isHouseholdBill(it) }
         val billsFindingSw = "Bili ${unpaidBillsList.size} hazijalipwa (${FormatUtils.formatCompactMoney(unpaidBillsTotal, currency)}) · Zilizochelewa: $overdueBillsCount · Nyumbani: $hhBillCount · Zinajirudia: $recurringBillsCount."
         val billsFindingEn = "${unpaidBillsList.size} unpaid bill(s) (${FormatUtils.formatCompactMoney(unpaidBillsTotal, currency)}) · Overdue: $overdueBillsCount · Household: $hhBillCount · Recurring: $recurringBillsCount."
+        val billsAdviceSwText = when {
+            overdueBillsCount > 0 ->
+                "Kamilisha bili $overdueBillsCount zilizochelewa kuepuka usumbufu na faini."
+            personalDrainTotal > 0.005 && safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.25 ->
+                "Bili za nyumbani/binafsi zimefikia ${FormatUtils.formatCompactMoney(personalDrainTotal, currency)} — weka mpaka kati ya nyumbani na mtaji."
+            unpaidBillsTotal > 0.005 ->
+                "Tenga ${FormatUtils.formatCompactMoney(unpaidBillsTotal, currency)} kwenye bajeti yako kufidia bili zilizobaki."
+            else -> "Bili zote ziko sawa na nyumbani imetengwa na biashara."
+        }
+        val billsAdviceEnText = when {
+            overdueBillsCount > 0 ->
+                "Pay $overdueBillsCount overdue bill(s) promptly to avoid penalties."
+            personalDrainTotal > 0.005 && safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.25 ->
+                "Personal/household outflows hit ${FormatUtils.formatCompactMoney(personalDrainTotal, currency)} — cap owner draws."
+            unpaidBillsTotal > 0.005 ->
+                "Reserve ${FormatUtils.formatCompactMoney(unpaidBillsTotal, currency)} to cover upcoming bills."
+            else -> "All bills are up to date with clean household separation."
+        }
         moduleAudits += DataModuleAudit(
             domain = BusinessDataDomain.BILLS_HOUSEHOLD,
             titleSw = "Bili (Biashara vs Nyumbani)",
@@ -1493,26 +1819,42 @@ object BusinessHealthEngine {
             statusLabelEn = if (overdueBillsCount > 0) "$overdueBillsCount Overdue" else if (unpaidBillsList.isNotEmpty()) "${unpaidBillsList.size} Unpaid" else "All Paid",
             findingSw = billsFindingSw,
             findingEn = billsFindingEn,
-            adviceSw = when {
-                overdueBillsCount > 0 ->
-                    "Kamilisha bili $overdueBillsCount zilizochelewa kuepuka usumbufu na faini."
-                personalDrainTotal > 0.005 && safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.25 ->
-                    "Bili za nyumbani/binafsi zimefikia ${FormatUtils.formatCompactMoney(personalDrainTotal, currency)} — weka mpaka kati ya nyumbani na mtaji."
-                unpaidBillsTotal > 0.005 ->
-                    "Tenga ${FormatUtils.formatCompactMoney(unpaidBillsTotal, currency)} kwenye bajeti yako kufidia bili zilizobaki."
-                else -> "Bili zote ziko sawa na nyumbani imetengwa na biashara."
-            },
-            adviceEn = when {
-                overdueBillsCount > 0 ->
-                    "Pay $overdueBillsCount overdue bill(s) promptly to avoid penalties."
-                personalDrainTotal > 0.005 && safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.25 ->
-                    "Personal/household outflows hit ${FormatUtils.formatCompactMoney(personalDrainTotal, currency)} — cap owner draws."
-                unpaidBillsTotal > 0.005 ->
-                    "Reserve ${FormatUtils.formatCompactMoney(unpaidBillsTotal, currency)} to cover upcoming bills."
-                else -> "All bills are up to date with clean household separation."
-            },
+            adviceSw = billsAdviceSwText,
+            adviceEn = billsAdviceEnText,
             severity = if (overdueBillsCount > 0) InsightSeverity.ACTION else if (unpaidBillsList.isNotEmpty()) InsightSeverity.INFO else InsightSeverity.POSITIVE,
-            targetRoute = "bills"
+            targetRoute = "bills",
+            issueTagSw = when {
+                overdueBillsCount > 0 -> "Shida: Bili $overdueBillsCount zimechelewa"
+                personalDrainTotal > 0.005 && safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.25 -> "Shida: Nyumbani inakula mtaji"
+                else -> ""
+            },
+            issueTagEn = when {
+                overdueBillsCount > 0 -> "Issue: $overdueBillsCount overdue bill(s)"
+                personalDrainTotal > 0.005 && safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.25 -> "Issue: Household spend high"
+                else -> ""
+            },
+            cutTargetTagSw = when {
+                personalDrainTotal > 0.005 && safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.25 -> "Punguza: Bili binafsi kutoka mtaji"
+                overdueBillsCount > 0 -> "Lipa: Bili za haraka"
+                else -> ""
+            },
+            cutTargetTagEn = when {
+                personalDrainTotal > 0.005 && safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.25 -> "Cut: Personal draws"
+                overdueBillsCount > 0 -> "Pay: Overdue bills"
+                else -> ""
+            },
+            advicePointsSw = buildList {
+                add(billsAdviceSwText)
+                if (overdueBillsCount > 0 && overdueBillsTotal > 0.005) {
+                    add("Kiasi cha haraka kinachohitajika kwa bili zilizopitiliza: ${FormatUtils.formatCompactMoney(overdueBillsTotal, currency)}.")
+                }
+            },
+            advicePointsEn = buildList {
+                add(billsAdviceEnText)
+                if (overdueBillsCount > 0 && overdueBillsTotal > 0.005) {
+                    add("Immediate amount needed to clear overdue bills: ${FormatUtils.formatCompactMoney(overdueBillsTotal, currency)}.")
+                }
+            }
         )
 
         // Domain 6: Savings Reserves, Runway & Data Security Posture
@@ -1550,6 +1892,24 @@ object BusinessHealthEngine {
                 append(" Recovery vault holds $deletedRecordsCount deleted item(s).")
             }
         }
+        val savAdviceSwText = when {
+            !pinOrBiometricEnabled || !autoPhoneBackupEnabled ->
+                "Washa ${securityGaps.joinToString(" na ")} kwenye Mipangilio kulinda data zako, na uhifadhi akiba kufikia miezi 3 ya matumizi."
+            withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005 ->
+                "Punguza kutoa akiba mara kwa mara; weka akiba ya dharura kufidia miezi 3+."
+            runwayMonths < 3.0 ->
+                "Ongeza akiba kidogo kidogo kila mapato yanapoingia ili ufikie akiba ya miezi 3+."
+            else -> "Akiba na usalama wa data vipo katika kiwango bora sana!"
+        }
+        val savAdviceEnText = when {
+            !pinOrBiometricEnabled || !autoPhoneBackupEnabled ->
+                "Enable ${securityGapsEn.joinToString(" and ")} in Settings to protect data, and build toward 3+ months cash runway."
+            withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005 ->
+                "Slow down savings withdrawals so emergency reserves stay intact."
+            runwayMonths < 3.0 ->
+                "Keep channeling 10–15% of net profit into savings until runway reaches 3+ months."
+            else -> "Reserves, runway, and data security are all in great shape!"
+        }
         moduleAudits += DataModuleAudit(
             domain = BusinessDataDomain.SAVINGS_PROTECTION,
             titleSw = "Akiba, Uhimilivu & Usalama",
@@ -1559,26 +1919,42 @@ object BusinessHealthEngine {
             statusLabelEn = if (runwayMonths < 1.0 || securityGapsEn.isNotEmpty()) "Strengthen" else "Strong",
             findingSw = savFindingSw,
             findingEn = savFindingEn,
-            adviceSw = when {
-                !pinOrBiometricEnabled || !autoPhoneBackupEnabled ->
-                    "Washa ${securityGaps.joinToString(" na ")} kwenye Mipangilio kulinda data zako, na uhifadhi akiba kufikia miezi 3 ya matumizi."
-                withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005 ->
-                    "Punguza kutoa akiba mara kwa mara; weka akiba ya dharura kufidia miezi 3+."
-                runwayMonths < 3.0 ->
-                    "Ongeza akiba kidogo kidogo kila mapato yanapoingia ili ufikie akiba ya miezi 3+."
-                else -> "Akiba na usalama wa data vipo katika kiwango bora sana!"
-            },
-            adviceEn = when {
-                !pinOrBiometricEnabled || !autoPhoneBackupEnabled ->
-                    "Enable ${securityGapsEn.joinToString(" and ")} in Settings to protect data, and build toward 3+ months cash runway."
-                withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005 ->
-                    "Slow down savings withdrawals so emergency reserves stay intact."
-                runwayMonths < 3.0 ->
-                    "Keep channeling 10–15% of net profit into savings until runway reaches 3+ months."
-                else -> "Reserves, runway, and data security are all in great shape!"
-            },
+            adviceSw = savAdviceSwText,
+            adviceEn = savAdviceEnText,
             severity = if (runwayMonths < 1.0 || (!pinOrBiometricEnabled && totalRecordsAnalyzed >= 5)) InsightSeverity.WARNING else InsightSeverity.POSITIVE,
-            targetRoute = if (!pinOrBiometricEnabled || !autoPhoneBackupEnabled) "settings" else "savings"
+            targetRoute = if (!pinOrBiometricEnabled || !autoPhoneBackupEnabled) "settings" else "savings",
+            issueTagSw = when {
+                securityGaps.isNotEmpty() -> "Shida: ${securityGaps.first()}"
+                runwayMonths < 1.0 -> "Shida: Uhimilivu chini ya mwezi 1"
+                else -> ""
+            },
+            issueTagEn = when {
+                securityGapsEn.isNotEmpty() -> "Issue: ${securityGapsEn.first()}"
+                runwayMonths < 1.0 -> "Issue: Under 1 mo runway"
+                else -> ""
+            },
+            cutTargetTagSw = when {
+                withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005 -> "Punguza: Kutoa akiba"
+                securityGaps.isNotEmpty() -> "Washa: Ulinzi & Backup"
+                else -> ""
+            },
+            cutTargetTagEn = when {
+                withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005 -> "Cut: Savings withdrawals"
+                securityGapsEn.isNotEmpty() -> "Enable: Lock & Backup"
+                else -> ""
+            },
+            advicePointsSw = listOfNotNull(
+                savAdviceSwText,
+                if (securityGaps.isNotEmpty() && withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005) {
+                    "Punguza kutoa akiba (${FormatUtils.formatCompactMoney(withdrawalsSum, currency)}) ili uhimilivu usishuke."
+                } else null
+            ),
+            advicePointsEn = listOfNotNull(
+                savAdviceEnText,
+                if (securityGapsEn.isNotEmpty() && withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005) {
+                    "Reduce savings withdrawals (${FormatUtils.formatCompactMoney(withdrawalsSum, currency)}) to protect reserves."
+                } else null
+            )
         )
 
         // Append extra cross-module action directives (Draft Invoices, Pending SMS Alerts, Security/Backup, Savings)
@@ -1594,7 +1970,19 @@ object BusinessHealthEngine {
                 targetRoute = "invoices",
                 severity = InsightSeverity.WARNING,
                 domain = BusinessDataDomain.INCOME_GROWTH,
-                impactKind = "collect"
+                impactKind = "collect",
+                issueTagSw = "Shida: Rasimu ${draftInvoices.size} hazijatumwa",
+                issueTagEn = "Issue: ${draftInvoices.size} unsent draft(s)",
+                cutTargetTagSw = "Kusanya: ~${FormatUtils.formatCompactMoney(draftInvoicesTotal, currency)}",
+                cutTargetTagEn = "Collect: ~${FormatUtils.formatCompactMoney(draftInvoicesTotal, currency)}",
+                bulletPointsSw = listOf(
+                    "Shida: kuna ankara ${draftInvoices.size} zimebaki rasimu bila kutumwa kwa wateja.",
+                    "Hatua: kagua na zitume leo ili kugeuza rasimu kuwa fedha halisi (~${FormatUtils.formatCompactMoney(draftInvoicesTotal, currency)})."
+                ),
+                bulletPointsEn = listOf(
+                    "Issue: ${draftInvoices.size} draft invoice(s) are sitting unsent to buyers.",
+                    "Action: finalize and send them today to unlock ~${FormatUtils.formatCompactMoney(draftInvoicesTotal, currency)}."
+                )
             )
         }
 
@@ -1610,7 +1998,19 @@ object BusinessHealthEngine {
                 targetRoute = "wallet",
                 severity = InsightSeverity.WARNING,
                 domain = BusinessDataDomain.WALLET_LIQUIDITY,
-                impactKind = "protect"
+                impactKind = "protect",
+                issueTagSw = "Shida: Arifa $pendingAlertsCount za SMS wazi",
+                issueTagEn = "Issue: $pendingAlertsCount unconfirmed alert(s)",
+                cutTargetTagSw = "Sawazisha: Wallet & Benki",
+                cutTargetTagEn = "Sync: Wallet & Bank balances",
+                bulletPointsSw = listOf(
+                    "Shida: arifa $pendingAlertsCount za mabadiliko ya salio hazijathibitishwa kwenye daftari.",
+                    "Hatua: fungua Wallet upitie na uthibitishe ili kuepuka tofauti ya mahesabu."
+                ),
+                bulletPointsEn = listOf(
+                    "Issue: $pendingAlertsCount SMS/bank balance alerts remain unconfirmed.",
+                    "Action: review and confirm them in Wallet so ledger totals stay accurate."
+                )
             )
         }
 
@@ -1626,7 +2026,21 @@ object BusinessHealthEngine {
                 targetRoute = "settings",
                 severity = InsightSeverity.INFO,
                 domain = BusinessDataDomain.SAVINGS_PROTECTION,
-                impactKind = "protect"
+                impactKind = "protect",
+                issueTagSw = "Shida: ${securityGaps.joinToString(" · ")}",
+                issueTagEn = "Issue: ${securityGapsEn.joinToString(" · ")}",
+                cutTargetTagSw = "Punguza: Hatari ya kupoteza data",
+                cutTargetTagEn = "Reduce: Data loss exposure",
+                bulletPointsSw = buildList {
+                    if (!pinOrBiometricEnabled) add("Shida: ulinzi wa PIN/Fingerprint umezimwa — mtu yeyote anaweza kufungua daftari.")
+                    if (!autoPhoneBackupEnabled) add("Shida: hifadhi ya kiotomatiki (Auto-Backup) imezimwa.")
+                    add("Hatua: washa ulinzi na backup kwenye Mipangilio kulinda historia yako yote.")
+                },
+                bulletPointsEn = buildList {
+                    if (!pinOrBiometricEnabled) add("Issue: PIN/Fingerprint lock is off — ledger data is unprotected.")
+                    if (!autoPhoneBackupEnabled) add("Issue: Automatic backup is disabled.")
+                    add("Action: enable lock & auto-backup in Settings to safeguard all records.")
+                }
             )
         }
 
@@ -1643,7 +2057,19 @@ object BusinessHealthEngine {
                 targetRoute = "savings",
                 severity = InsightSeverity.INFO,
                 domain = BusinessDataDomain.SAVINGS_PROTECTION,
-                impactKind = "protect"
+                impactKind = "protect",
+                issueTagSw = "Shida: Uhimilivu mfupi (${String.format(Locale.US, "%.1f", runwayMonths)} miezi)",
+                issueTagEn = "Issue: Short runway (${String.format(Locale.US, "%.1f", runwayMonths)} mo)",
+                cutTargetTagSw = "Tenga: Akiba 15% ya mapato",
+                cutTargetTagEn = "Reserve: 15% into Savings",
+                bulletPointsSw = listOf(
+                    "Shida: akiba ya sasa inatosha miezi ${String.format(Locale.US, "%.1f", runwayMonths)} pekee (chini ya miezi 3 salama).",
+                    "Hatua: punguza matumizi yasiyo ya lazima na uhamishe ~${FormatUtils.formatCompactMoney(targetMonthlyReserve, currency)} kwenda Akiba."
+                ),
+                bulletPointsEn = listOf(
+                    "Issue: current reserves cover only ${String.format(Locale.US, "%.1f", runwayMonths)} months (below the 3-month safety target).",
+                    "Action: trim discretionary spend and route ~${FormatUtils.formatCompactMoney(targetMonthlyReserve, currency)} into Savings."
+                )
             )
         }
 

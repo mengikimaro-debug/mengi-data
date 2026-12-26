@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
@@ -583,6 +584,77 @@ private fun ExecutiveBriefRow(
 }
 
 @Composable
+private fun DiagnosticTagChip(
+    text: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color
+) {
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        border = BorderStroke(1.dp, contentColor.copy(alpha = 0.25f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 11.5.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.SemiBold,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticBulletRow(
+    text: String,
+    dotColor: Color,
+    textColor: Color
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 7.dp)
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 13.sp,
+                fontFeatureSettings = "tnum"
+            ),
+            fontWeight = FontWeight.Normal,
+            color = textColor,
+            lineHeight = 19.sp,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 internal fun ModuleAuditCard(
     audit: DataModuleAudit,
     language: AppLanguage,
@@ -657,6 +729,38 @@ internal fun ModuleAuditCard(
                 )
             }
 
+            val issueTag = audit.issueTag(language)
+            val cutTag = audit.cutTargetTag(language)
+            if (issueTag.isNotBlank() || cutTag.isNotBlank()) {
+                val (issueBg, issueFg) = when (audit.severity) {
+                    InsightSeverity.ACTION -> colors.expenseSoft to colors.expense
+                    InsightSeverity.WARNING -> colors.warningSoft to colors.warning
+                    else -> softBg to accent
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (issueTag.isNotBlank()) {
+                        DiagnosticTagChip(
+                            text = issueTag,
+                            icon = Icons.Rounded.WarningAmber,
+                            containerColor = issueBg,
+                            contentColor = issueFg
+                        )
+                    }
+                    if (cutTag.isNotBlank()) {
+                        DiagnosticTagChip(
+                            text = cutTag,
+                            icon = Icons.Rounded.ContentCut,
+                            containerColor = colors.incomeSoft,
+                            contentColor = colors.income
+                        )
+                    }
+                }
+            }
+
             Text(
                 text = audit.finding(language),
                 style = MaterialTheme.typography.bodyMedium.copy(
@@ -668,37 +772,42 @@ internal fun ModuleAuditCard(
                 lineHeight = 20.sp
             )
 
+            val advicePoints = audit.advicePoints(language).ifEmpty { listOf(audit.advice(language)) }
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = colors.subtleSurface,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Top
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Bolt,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier
-                            .size(17.dp)
-                            .padding(top = 2.dp)
-                    )
-                    Text(
-                        text = audit.advice(language),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 13.sp,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 19.sp,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = tr(language, "Pointi za Ushauri", "Action Points"),
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = accent
+                        )
+                    }
+                    advicePoints.forEach { point ->
+                        DiagnosticBulletRow(
+                            text = point,
+                            dotColor = accent,
+                            textColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
@@ -1401,6 +1510,38 @@ internal fun ActionDirectiveCard(
                 }
             }
 
+            val issueTag = directive.issueTag(language)
+            val cutTag = directive.cutTargetTag(language)
+            if (issueTag.isNotBlank() || cutTag.isNotBlank()) {
+                val (issueBg, issueFg) = when (directive.severity) {
+                    InsightSeverity.ACTION -> colors.expenseSoft to colors.expense
+                    InsightSeverity.WARNING -> colors.warningSoft to colors.warning
+                    else -> softBg to accent
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (issueTag.isNotBlank()) {
+                        DiagnosticTagChip(
+                            text = issueTag,
+                            icon = Icons.Rounded.WarningAmber,
+                            containerColor = issueBg,
+                            contentColor = issueFg
+                        )
+                    }
+                    if (cutTag.isNotBlank()) {
+                        DiagnosticTagChip(
+                            text = cutTag,
+                            icon = Icons.Rounded.ContentCut,
+                            containerColor = colors.incomeSoft,
+                            contentColor = colors.income
+                        )
+                    }
+                }
+            }
+
             Text(
                 text = directive.actionStep(language),
                 style = MaterialTheme.typography.bodyMedium.copy(
@@ -1411,6 +1552,47 @@ internal fun ActionDirectiveCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 20.sp
             )
+
+            val bulletPoints = directive.bulletPoints(language)
+            if (bulletPoints.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.subtleSurface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bolt,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = tr(language, "Hatua za Kufuata", "Steps to Take"),
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                fontWeight = FontWeight.Bold,
+                                color = accent
+                            )
+                        }
+                        bulletPoints.forEach { point ->
+                            DiagnosticBulletRow(
+                                text = point,
+                                dotColor = accent,
+                                textColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider(color = colors.cardBorder)
 
