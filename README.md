@@ -1,4 +1,4 @@
-# Mengidata (v10.14.0)
+# Mengidata (v10.15.0)
 
 Native offline-first Android business finance & accounting app built with **Kotlin**, **Jetpack Compose**, **Material 3**, and **Room**.
 

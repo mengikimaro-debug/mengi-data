@@ -234,6 +234,7 @@ fun AboutAppSheet(
                     }
 
                     val highlights = listOf(
+                        tr(language, "v10.15.0 · Mwonekano mpya na fonti kali za Afya ya Biashara & Injini ya Data Zote (mpangilio safi usiojibana, usomaji mwepesi, na kadi za ushauri zilizonyooka)", "v10.15.0 · Refreshed Business Health & Full-Data Advisor UI and crisp typography (uncluttered hierarchy, clear Normal/Bold contrast, and clean diagnostic cards)"),
                         tr(language, "v10.14.0 · Toleo safi la Android lenye injini kamili ya Afya ya Biashara (Kinachokula pesa nyingi, Wapi inapotea, Hatari ya bili zilizochelewa & Nini kifanyike sasa)", "v10.14.0 · Pure Android release with full Business Health Diagnostic Engine (Top Cash Drain, Money Leaks, Overdue Risk & What To Do Next advice)"),
                         tr(language, "v10.13.0 · Mwongozo wa haraka wa Afya ya Biashara kwenye Dashibodi & Menyu (Kinachokula pesa zaidi, Wapi inapotea, na Nini kifanyike sasa)", "v10.13.0 · Android Phone Business Health quick diagnosis on Dashboard & Menu (Top Cash Drain, Money Leaks, and What To Do Next actions)"),
                         tr(language, "v10.12.0 · Injini kamili ya Afya ya Biashara inayochambua data zote za mfumo (Mapato, Matumizi, Wallet/SMS, Ankara, Bili, Akiba & Usalama) na kutoa ushauri wa moja kwa moja", "v10.12.0 · Full All-Data Business Health Analyzer & Advisory Engine auditing every app module (Revenue, Leaks, Wallet/SMS, Invoices, Bills, Savings & Security) with actionable guidance"),
