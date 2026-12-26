@@ -234,6 +234,7 @@ fun AboutAppSheet(
                     }
 
                     val highlights = listOf(
+                        tr(language, "v10.13.0 · Mwongozo wa haraka wa Afya ya Biashara kwenye Dashibodi & Menyu (Kinachokula pesa zaidi, Wapi inapotea, na Nini kifanyike sasa)", "v10.13.0 · Android Phone Business Health quick diagnosis on Dashboard & Menu (Top Cash Drain, Money Leaks, and What To Do Next actions)"),
                         tr(language, "v10.12.0 · Injini kamili ya Afya ya Biashara inayochambua data zote za mfumo (Mapato, Matumizi, Wallet/SMS, Ankara, Bili, Akiba & Usalama) na kutoa ushauri wa moja kwa moja", "v10.12.0 · Full All-Data Business Health Analyzer & Advisory Engine auditing every app module (Revenue, Leaks, Wallet/SMS, Invoices, Bills, Savings & Security) with actionable guidance"),
                         tr(language, "v10.11.0 · Mpangilio mpya wa Bento kwa skrini zote (simu & tablet) · Namba zinazolingana (tnum) & vitufe vyenye mguso wa 48dp", "v10.11.0 · Full Bento & adaptive layout upgrade (mobile & tablet) · Tabular digit alignment & 48dp touch targets"),
                         tr(language, "v10.10.0 · Mpangilio wa madirisha (pop-view) · Mfumo wa Window ulioboreshwa", "v10.10.0 · Unified pop-view dialogs · Streamlined window-first layout"),
