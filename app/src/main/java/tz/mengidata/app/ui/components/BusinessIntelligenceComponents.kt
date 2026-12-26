@@ -279,6 +279,7 @@ fun BusinessHealthScoreCard(
 
     var insightsExpanded by remember { mutableStateOf(false) }
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
+    var diagnosticsInitialTab by remember { mutableStateOf(0) }
 
     val cardBg = MaterialTheme.colorScheme.surface
     val cardBorderColor = if (isDark) Color(0xFF323236) else Color(0xFFD5DCE8)
@@ -691,25 +692,32 @@ fun BusinessHealthScoreCard(
                 }
 
                 // 5. Spend & Money Leak Diagnostic Engine (Kinachokula pesa, wapi inapotea, nini kifanyike)
-                if (report.diagnostics.hasData) {
-                    val diag = report.diagnostics
-                    val leakTone = if (diag.estimatedLeakTotal > 0.005) {
-                        healthCrimsonTone(isDark)
-                    } else {
-                        healthEmeraldTone(isDark)
-                    }
-                    val topEatTone = if (diag.topCategorySharePct >= 45f) {
-                        healthAmberTone(isDark)
-                    } else {
-                        healthNeutralActiveTone(isDark)
-                    }
+                val diag = report.diagnostics
+                val leakTone = if (diag.estimatedLeakTotal > 0.005) {
+                    healthCrimsonTone(isDark)
+                } else {
+                    healthEmeraldTone(isDark)
+                }
+                val topEatTone = if (diag.topCategorySharePct >= 45f) {
+                    healthAmberTone(isDark)
+                } else {
+                    healthNeutralActiveTone(isDark)
+                }
+                if (diag.hasData) {
                     Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                diagnosticsInitialTab = 1
+                                showDiagnosticsSheet = true
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("bh_card_top_drain_tile"),
                             shape = RoundedCornerShape(14.dp),
                             color = recessedTileBg,
                             border = BorderStroke(1.dp, recessedTileBorder)
@@ -719,7 +727,7 @@ fun BusinessHealthScoreCard(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = tr(language, "INAYOKULA ZAIDI", "TOP CASH DRAIN"),
+                                    text = tr(language, "KINACHOKULA ZAIDI", "EATING MOST CASH"),
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontSize = 9.5.sp,
                                         letterSpacing = 0.6.sp
@@ -730,7 +738,9 @@ fun BusinessHealthScoreCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = diag.topCategoryLabel(language).ifBlank { "—" },
+                                    text = diag.topCategoryLabel(language).ifBlank {
+                                        diag.topPayeeName.ifBlank { "—" }
+                                    },
                                     style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
                                     fontWeight = FontWeight.ExtraBold,
                                     color = topEatTone.accentInk,
@@ -738,10 +748,14 @@ fun BusinessHealthScoreCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (diag.topCategoryAmount > 0.005) {
-                                        val amtStr = if (masked) "••••" else FormatUtils.formatCompactMoney(diag.topCategoryAmount, diag.currency)
-                                        "$amtStr · ${diag.topCategorySharePct.roundToInt()}%"
-                                    } else "—",
+                                    text = when {
+                                        diag.topCategoryAmount > 0.005 -> {
+                                            val amtStr = if (masked) "••••" else FormatUtils.formatCompactMoney(diag.topCategoryAmount, diag.currency)
+                                            val payeeSuffix = if (diag.topPayeeName.isNotBlank()) " · ${diag.topPayeeName}" else ""
+                                            "$amtStr (${diag.topCategorySharePct.roundToInt()}%)$payeeSuffix"
+                                        }
+                                        else -> tr(language, "Bado hakuna matumizi", "No spend yet")
+                                    },
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -750,17 +764,25 @@ fun BusinessHealthScoreCard(
                             }
                         }
                         Surface(
-                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                diagnosticsInitialTab = 2
+                                showDiagnosticsSheet = true
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("bh_card_leak_tile"),
                             shape = RoundedCornerShape(14.dp),
                             color = recessedTileBg,
                             border = BorderStroke(1.dp, recessedTileBorder)
                         ) {
+                            val topLeak = diag.leaks.firstOrNull()
                             Column(
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = tr(language, "UVUJAJI & HATUA", "LEAKS & ACTIONS"),
+                                    text = tr(language, "WAPI INAPOTEA", "MONEY LEAKS"),
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontSize = 9.5.sp,
                                         letterSpacing = 0.6.sp
@@ -773,6 +795,8 @@ fun BusinessHealthScoreCard(
                                 Text(
                                     text = if (diag.estimatedLeakTotal > 0.005) {
                                         if (masked) "••••" else FormatUtils.formatCompactMoney(diag.estimatedLeakTotal, diag.currency)
+                                    } else if (topLeak != null) {
+                                        if (masked) "••••" else FormatUtils.formatCompactMoney(topLeak.impactAmount, diag.currency)
                                     } else {
                                         tr(language, "Shwari (0%)", "Clean (0%)")
                                     },
@@ -781,17 +805,16 @@ fun BusinessHealthScoreCard(
                                         fontFeatureSettings = "tnum"
                                     ),
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = leakTone.accentInk,
+                                    color = if (topLeak != null) leakTone.accentInk else healthEmeraldTone(isDark).accentInk,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (diag.potentialRecoverableAmount > 0.005) {
-                                        val rec = if (masked) "••••" else FormatUtils.formatCompactMoney(diag.potentialRecoverableAmount, diag.currency)
-                                        tr(language, "Okoa ~$rec · Hatua ${diag.actionPlan.size}", "Save ~$rec · ${diag.actionPlan.size} steps")
-                                    } else {
-                                        tr(language, "Hatua ${diag.actionPlan.size} tayari", "${diag.actionPlan.size} action steps")
-                                    },
+                                    text = topLeak?.title(language) ?: tr(
+                                        language,
+                                        "Hakuna upotevu wazi",
+                                        "No blind spend leaks"
+                                    ),
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -801,34 +824,109 @@ fun BusinessHealthScoreCard(
                         }
                     }
 
-                    Spacer(Modifier.height(10.dp))
-
-                    FilledTonalButton(
-                        onClick = { showDiagnosticsSheet = true },
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("business_health_diagnostics_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Analytics,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            text = tr(
-                                language,
-                                "Chambua Data Zote & Pata Ushauri",
-                                "Analyze All Data & Get Advice"
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    val topDirective = diag.actionPlan.firstOrNull()
+                    if (topDirective != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            onClick = {
+                                diagnosticsInitialTab = 3
+                                showDiagnosticsSheet = true
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = gradeTone.softBg,
+                            border = BorderStroke(1.dp, gradeTone.borderColor),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("bh_card_action_directive_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bolt,
+                                    contentDescription = null,
+                                    tint = gradeTone.accentInk,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Text(
+                                        text = tr(language, "NINI KIFANYIKE SASA", "WHAT TO DO NEXT"),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.5.sp,
+                                            letterSpacing = 0.6.sp
+                                        ),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = gradeTone.accentInk
+                                    )
+                                    Text(
+                                        text = topDirective.title(language),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (diag.potentialRecoverableAmount > 0.005) {
+                                    val recStr = if (masked) "••••" else FormatUtils.formatCompactMoney(diag.potentialRecoverableAmount, diag.currency)
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = cardBg,
+                                        border = BorderStroke(0.8.dp, gradeTone.borderColor)
+                                    ) {
+                                        Text(
+                                            text = tr(language, "Okoa ~$recStr", "Save ~$recStr"),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = gradeTone.accentInk,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
+
+                    Spacer(Modifier.height(10.dp))
+                } else {
+                    Spacer(Modifier.height(12.dp))
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        diagnosticsInitialTab = 0
+                        showDiagnosticsSheet = true
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("business_health_diagnostics_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Analytics,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = tr(
+                            language,
+                            "Chambua Data Zote & Pata Ushauri",
+                            "Analyze All Data & Get Advice"
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -839,6 +937,7 @@ fun BusinessHealthScoreCard(
             diagnostics = report.diagnostics,
             language = language,
             masked = masked,
+            initialTab = diagnosticsInitialTab,
             onNavigateModule = onNavigateModule,
             onDismiss = { showDiagnosticsSheet = false }
         )

@@ -739,17 +739,6 @@ object BusinessHealthEngine {
         val totalOutflow = FinancialMathEngine.sumMoneyOf(outflowTxns) { it.amount }
         val safeIncome = FinancialMathEngine.safeMoney(operatingIncome)
 
-        if (totalOutflow <= 0.005 && safeIncome <= 0.005 && openReceivables <= 0.005 &&
-            overdueBillsTotal <= 0.005 && scopedInvoices.isEmpty() && scopedBills.isEmpty() &&
-            savingsGoals.isEmpty() && detectedAccounts.accounts.isEmpty()
-        ) {
-            return SpendDiagnosticsSummary(
-                totalOutflow = 0.0,
-                totalOperatingIncome = 0.0,
-                currency = currency
-            )
-        }
-
         val burnRatioPct = when {
             safeIncome > 0.005 -> FinancialMathEngine.percentageOf(totalOutflow, safeIncome)
             totalOutflow > 0.005 -> 100.0
@@ -918,7 +907,7 @@ object BusinessHealthEngine {
             if (txn.id in countedLeakTxnIds) return@filter false
             val catLow = txn.category.trim().lowercase(Locale.ROOT)
             val missingNoteAndParty = txn.party.isBlank() && txn.description.trim().length <= 3
-            (catLow in genericCats && txn.source == "manual") || missingNoteAndParty
+            (catLow in genericCats && txn.source in setOf("manual", "smart", "sms", "auto")) || missingNoteAndParty
         }
         val blindTotal = FinancialMathEngine.sumMoneyOf(blindTxns) { it.amount }
         if (blindTotal > 0.005) {

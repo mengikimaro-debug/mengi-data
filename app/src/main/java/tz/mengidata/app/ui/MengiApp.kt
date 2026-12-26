@@ -131,6 +131,7 @@ import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.security.UninstallAuthActivity
 import tz.mengidata.app.ui.components.AboutAppSheet
 import tz.mengidata.app.ui.components.AutoAccountingSheet
+import tz.mengidata.app.ui.components.BusinessHealthDiagnosticsSheet
 import tz.mengidata.app.ui.components.ExcelReportPreviewDialog
 import tz.mengidata.app.ui.components.GlobalSearchSheet
 import tz.mengidata.app.ui.components.MengiMotion
@@ -224,6 +225,7 @@ fun MengiApp(viewModel: MengiViewModel) {
     var requestedPendingFilter by remember { mutableStateOf("all") }
     var requestedTxnTabTrigger by remember { mutableIntStateOf(0) }
     var showGlobalSearch by remember { mutableStateOf(false) }
+    var showBusinessHealthAdvisor by remember { mutableStateOf(false) }
     var showAutoAccountingSheet by remember { mutableStateOf(false) }
     var showPartyDirectory by remember { mutableStateOf(false) }
     var showGlobalRecoveryVault by remember { mutableStateOf(false) }
@@ -859,6 +861,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                 val drawerPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
                 val drawerPastMonthKey by viewModel.selectedPastMonthKey.collectAsStateWithLifecycle()
                 val drawerNetworkFees by viewModel.networkFeeSummary.collectAsStateWithLifecycle()
+                val drawerHealth by viewModel.businessHealth.collectAsStateWithLifecycle()
                 val isConvertingCurrency by viewModel.isConvertingCurrency.collectAsStateWithLifecycle()
                 val drawerScopedInvoicesCount = remember(drawerInvoices, drawerPeriod, drawerPastMonthKey) {
                     if (drawerPeriod == tz.mengidata.app.i18n.PeriodFilter.ALL) {
@@ -886,6 +889,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                     partyCount = drawerParties.size,
                     invoicesCount = drawerScopedInvoicesCount,
                     networkFeesTotal = drawerNetworkFees.totalInPeriod,
+                    businessHealthScore = drawerHealth.score,
+                    businessHealthActionsCount = drawerHealth.diagnostics.actionPlan.size,
                     selectedRouteMatch = { route -> currentDestination?.hasRoute(route::class) == true },
                     isNetworkFeesSelected = isNetworkFeesScreen,
                     isUpdateSelected = isUpdateScreen,
@@ -900,6 +905,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                     },
                     onSelectCurrency = { code ->
                         viewModel.setCurrency(code)
+                    },
+                    onOpenBusinessHealthAdvisor = {
+                        scope.launch { drawerState.close() }
+                        showBusinessHealthAdvisor = true
                     },
                     onOpenAutoAccounting = {
                         scope.launch { drawerState.close() }
@@ -2164,6 +2173,27 @@ fun MengiApp(viewModel: MengiViewModel) {
                 language = language,
                 onNavigate = { route -> navigateTopLevel(route) },
                 onDismiss = { showGlobalSearch = false }
+            )
+        }
+
+        if (showBusinessHealthAdvisor) {
+            val advisorHealth by viewModel.businessHealth.collectAsStateWithLifecycle()
+            BusinessHealthDiagnosticsSheet(
+                diagnostics = advisorHealth.diagnostics,
+                language = language,
+                masked = privacyMaskEnabled,
+                onNavigateModule = { route ->
+                    when (route) {
+                        "transactions" -> navigateTopLevel(TransactionsRoute)
+                        "wallet" -> navigateTopLevel(WalletRoute)
+                        "bills" -> navigateTopLevel(BillsRoute)
+                        "invoices" -> navigateTopLevel(InvoicesRoute)
+                        "savings" -> navigateTopLevel(HubRoute)
+                        "network_fees" -> openNetworkFees()
+                        "settings" -> openSettings()
+                    }
+                },
+                onDismiss = { showBusinessHealthAdvisor = false }
             )
         }
 

@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.Check
@@ -129,6 +130,8 @@ fun MengiSidebarSheet(
     partyCount: Int = 0,
     invoicesCount: Int = 0,
     networkFeesTotal: Double = 0.0,
+    businessHealthScore: Int = 0,
+    businessHealthActionsCount: Int = 0,
     selectedRouteMatch: (Any) -> Boolean,
     isNetworkFeesSelected: Boolean = false,
     isUpdateSelected: Boolean = false,
@@ -136,6 +139,7 @@ fun MengiSidebarSheet(
     onSelectDestination: (Any) -> Unit,
     onOpenNetworkFees: () -> Unit = {},
     onSelectCurrency: (String) -> Unit = {},
+    onOpenBusinessHealthAdvisor: () -> Unit = {},
     onOpenAutoAccounting: () -> Unit = {},
     onOpenPartyDirectory: () -> Unit = {},
     onOpenBusinessProfile: () -> Unit = {},
@@ -675,6 +679,63 @@ fun MengiSidebarSheet(
                         }
                     }
                 }
+
+                NavigationDrawerItem(
+                    label = {
+                        Text(
+                            text = tr(language, "Afya & Ushauri", "Health Advisor"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    selected = false,
+                    onClick = onOpenBusinessHealthAdvisor,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Analytics,
+                            contentDescription = tr(language, "Afya ya Biashara & Ushauri", "Business Health Advisor")
+                        )
+                    },
+                    badge = if (businessHealthScore > 0 || businessHealthActionsCount > 0) {
+                        {
+                            Surface(
+                                color = if (businessHealthScore >= 75) {
+                                    colors.incomeSoft
+                                } else if (businessHealthActionsCount > 0) {
+                                    colors.warningSoft
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                },
+                                shape = badgeShape
+                            ) {
+                                Text(
+                                    text = if (businessHealthScore > 0) {
+                                        "$businessHealthScore/100"
+                                    } else {
+                                        "$businessHealthActionsCount"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (businessHealthScore >= 75) {
+                                        colors.income
+                                    } else if (businessHealthActionsCount > 0) {
+                                        colors.warning
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    } else null,
+                    shape = navItemShape,
+                    colors = itemColors,
+                    modifier = Modifier
+                        .padding(vertical = 2.dp)
+                        .testTag("drawer_business_health_item")
+                )
 
                 NavigationDrawerItem(
                     label = {

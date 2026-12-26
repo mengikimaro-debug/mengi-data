@@ -87,12 +87,13 @@ fun BusinessHealthDiagnosticsSheet(
     diagnostics: SpendDiagnosticsSummary,
     language: AppLanguage,
     masked: Boolean = false,
+    initialTab: Int = 0,
     onNavigateModule: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = LocalMengiColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
 
     val burnPctInt = diagnostics.burnRatioPct.roundToInt()
     val burnColor = when {
@@ -249,6 +250,14 @@ fun BusinessHealthDiagnosticsSheet(
                 ) {
                     when (selectedTab) {
                         0 -> {
+                            item(key = "diag_exec_brief") {
+                                ExecutiveDiagnosticBriefCard(
+                                    diagnostics = diagnostics,
+                                    language = language,
+                                    masked = masked,
+                                    onSelectTab = { selectedTab = it }
+                                )
+                            }
                             if (diagnostics.moduleAudits.isEmpty()) {
                                 item {
                                     EmptyStateCard(
@@ -453,6 +462,155 @@ fun BusinessHealthDiagnosticsSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ExecutiveDiagnosticBriefCard(
+    diagnostics: SpendDiagnosticsSummary,
+    language: AppLanguage,
+    masked: Boolean,
+    onSelectTab: (Int) -> Unit
+) {
+    val colors = LocalMengiColors.current
+    val topCatLabel = diagnostics.topCategoryLabel(language)
+    val topLeak = diagnostics.leaks.firstOrNull()
+    val topAction = diagnostics.actionPlan.firstOrNull()
+
+    val drainLine = when {
+        topCatLabel.isNotBlank() && diagnostics.topCategoryAmount > 0.005 -> {
+            val amt = diagFormatMoney(diagnostics.topCategoryAmount, diagnostics.currency, masked)
+            val pct = diagnostics.topCategorySharePct.roundToInt()
+            val payeeSuffix = if (diagnostics.topPayeeName.isNotBlank()) {
+                val pAmt = diagFormatMoney(diagnostics.topPayeeAmount, diagnostics.currency, masked)
+                tr(language, " (Juu: ${diagnostics.topPayeeName} · $pAmt)", " (Top: ${diagnostics.topPayeeName} · $pAmt)")
+            } else ""
+            tr(
+                language,
+                "'$topCatLabel' inakula $pct% ($amt)$payeeSuffix.",
+                "'$topCatLabel' eats $pct% ($amt)$payeeSuffix."
+            )
+        }
+        else -> tr(
+            language,
+            "Bado hakuna matumizi makubwa yaliyorekodiwa kwenye kipindi hiki.",
+            "No major expenses recorded in this period yet."
+        )
+    }
+
+    val leakLine = when {
+        topLeak != null -> {
+            val amt = diagFormatMoney(topLeak.impactAmount, diagnostics.currency, masked)
+            "${topLeak.title(language)} ($amt) — ${topLeak.why(language)}"
+        }
+        else -> tr(
+            language,
+            "Hakuna pesa inayopotea bila sababu (hakuna makato makubwa wala 'Mengineyo' bila maelezo).",
+            "No unexplained cash leaks found across fees, blind entries, or micro-spend."
+        )
+    }
+
+    val actionLine = when {
+        topAction != null -> "${topAction.title(language)} — ${topAction.actionStep(language)}"
+        else -> tr(
+            language,
+            "Rekodi mapato na matumizi kila siku kupata mwongozo wa kuokoa mtaji.",
+            "Keep logging daily entries to receive targeted saving actions."
+        )
+    }
+
+    MengiCard(contentPadding = 14.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text(
+                text = tr(language, "Mwongozo wa Haraka wa Injini", "Engine Quick Diagnosis"),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            ExecutiveBriefRow(
+                badge = tr(language, "KINACHOKULA PESA", "EATING CASH"),
+                text = drainLine,
+                accent = colors.warning,
+                softBg = colors.warningSoft,
+                onClick = { onSelectTab(1) },
+                testTag = "bh_brief_drain_row"
+            )
+            ExecutiveBriefRow(
+                badge = tr(language, "WAPI INAPOTEA", "WHERE IT LEAKS"),
+                text = leakLine,
+                accent = if (topLeak != null) colors.expense else colors.income,
+                softBg = if (topLeak != null) colors.expenseSoft else colors.incomeSoft,
+                onClick = { onSelectTab(2) },
+                testTag = "bh_brief_leak_row"
+            )
+            ExecutiveBriefRow(
+                badge = tr(language, "NINI KIFANYIKE", "WHAT TO DO"),
+                text = actionLine,
+                accent = colors.income,
+                softBg = colors.incomeSoft,
+                onClick = { onSelectTab(3) },
+                testTag = "bh_brief_action_row"
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExecutiveBriefRow(
+    badge: String,
+    text: String,
+    accent: Color,
+    softBg: Color,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = LocalMengiColors.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = colors.subtleSurface,
+        border = BorderStroke(0.8.dp, colors.cardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Surface(shape = CircleShape, color = softBg) {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.5.sp
+                        ),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    lineHeight = 17.sp
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

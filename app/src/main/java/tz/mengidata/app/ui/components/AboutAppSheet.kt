@@ -224,8 +224,8 @@ fun AboutAppSheet(
                             Text(
                                 text = tr(
                                     language,
-                                    "Muonekano mpya, kasi, na toleo la Windows x64",
-                                    "Refreshed design, speed, and Windows x64 build"
+                                    "Injini ya uchambuzi wa data zote, kasi & ulinzi wa daftari",
+                                    "Full-data business analyzer, speed & ledger security"
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
