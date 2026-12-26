@@ -68,6 +68,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -579,7 +580,9 @@ fun GlobalSearchSheet(
                                         width = if (selected) 1.2.dp else 0.8.dp,
                                         color = if (selected) dotAccent.copy(alpha = 0.65f) else colors.cardBorder
                                     ),
-                                    modifier = Modifier.testTag("global_search_scope_$key")
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("global_search_scope_$key")
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -633,7 +636,8 @@ fun GlobalSearchSheet(
                                         },
                                         shape = RoundedCornerShape(14.dp),
                                         color = shortcut.accent.copy(alpha = if (colors.isDark) 0.14f else 0.09f),
-                                        border = BorderStroke(1.dp, shortcut.accent.copy(alpha = 0.28f))
+                                        border = BorderStroke(1.dp, shortcut.accent.copy(alpha = 0.28f)),
+                                        modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
@@ -851,6 +855,7 @@ fun PinLockScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 460.dp)
                 .safeDrawingPadding()
                 .padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -991,7 +996,9 @@ fun PinLockScreen(
                                             Box(contentAlignment = Alignment.Center) {
                                                 Text(
                                                     text = key,
-                                                    style = MaterialTheme.typography.headlineMedium,
+                                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                                        fontFeatureSettings = "tnum"
+                                                    ),
                                                     color = MaterialTheme.colorScheme.onSurface
                                                 )
                                             }

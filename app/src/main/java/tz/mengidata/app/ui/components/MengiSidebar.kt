@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
@@ -223,50 +224,54 @@ fun MengiSidebarSheet(
                             }
                         }
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(0.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
+                            IconButton(
                                 onClick = {
                                     val next = if (themeState.isDark) ThemeMode.LIGHT else ThemeMode.DARK
                                     themeState.onSetThemeMode(next)
                                 },
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, colors.cardBorder),
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .testTag("sidebar_theme_toggle_btn")
+                                modifier = Modifier.testTag("sidebar_theme_toggle_btn")
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (themeState.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                        contentDescription = tr(
-                                            language,
-                                            if (themeState.isDark) "Badili kwenda Mwanga" else "Badili kwenda Giza",
-                                            if (themeState.isDark) "Switch to Light Mode" else "Switch to Dark Mode"
-                                        ),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(17.dp)
-                                    )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (themeState.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                            contentDescription = tr(
+                                                language,
+                                                if (themeState.isDark) "Badili kwenda Mwanga" else "Badili kwenda Giza",
+                                                if (themeState.isDark) "Switch to Light Mode" else "Switch to Dark Mode"
+                                            ),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
                                 }
                             }
-                            Surface(
+                            IconButton(
                                 onClick = onCloseDrawer,
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, colors.cardBorder),
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .testTag("close_sidebar_btn")
+                                modifier = Modifier.testTag("close_sidebar_btn")
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = tr(language, "Funga menyu", "Close menu"),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(17.dp)
-                                    )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    border = BorderStroke(1.dp, colors.cardBorder),
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = tr(language, "Funga menyu", "Close menu"),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -280,23 +285,72 @@ fun MengiSidebarSheet(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "WALLET",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = "WALLET",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(walletBalance, currency),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (walletBalance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            HorizontalDivider(
+                                thickness = 0.8.dp,
+                                color = colors.cardBorder.copy(alpha = 0.7f)
                             )
-                            Text(
-                                text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(walletBalance, currency),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (walletBalance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = tr(language, "Kuingia", "Money In"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (privacyMaskEnabled) "••••" else "+${FormatUtils.formatCompactMoney(walletRealIn, currency)}",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.income,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = tr(language, "Kutoka", "Money Out"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (privacyMaskEnabled) "••••" else "-${FormatUtils.formatCompactMoney(walletRealOut, currency)}",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.expense,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }

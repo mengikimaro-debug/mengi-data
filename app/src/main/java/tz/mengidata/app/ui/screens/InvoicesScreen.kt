@@ -8,6 +8,7 @@ import tz.mengidata.app.ui.components.MengiMotion
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -68,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import java.time.Instant
@@ -247,11 +250,12 @@ fun InvoicesScreen(
     val collectionRatio = if (totalBilled > 0.0) (totalReceived / totalBilled).toFloat().coerceIn(0f, 1f) else 0f
     val collectionPct = (collectionRatio * 100f).toInt()
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val isWide = maxWidth >= 740.dp
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 920.dp),
+                .widthIn(max = 980.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 160.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -354,7 +358,7 @@ fun InvoicesScreen(
                                             }
                                             Text(
                                                 text = FormatUtils.formatCompactMoney(totalReceived, currency),
-                                                style = MaterialTheme.typography.titleMedium,
+                                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color(0xFFFFFFFF),
                                                 maxLines = 1,
@@ -393,7 +397,7 @@ fun InvoicesScreen(
                                             }
                                             Text(
                                                 text = FormatUtils.formatCompactMoney(totalReceivables, currency),
-                                                style = MaterialTheme.typography.titleMedium,
+                                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (totalReceivables > 0.005) Color(0xFFFF96A8) else Color(0xFFFFFFFF),
                                                 maxLines = 1,
@@ -414,33 +418,41 @@ fun InvoicesScreen(
                     tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.FolderOpen,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = tr(language, "PDF za Ankara", "Saved PDFs"),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${savedPublicPdfs.size} PDF",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr(language, "PDF za Ankara", "Saved PDFs"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${savedPublicPdfs.size} PDF",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
                         }
                         FilledTonalButton(
                             onClick = {
@@ -448,14 +460,17 @@ fun InvoicesScreen(
                                 showSavedPdfsSheet = true
                             },
                             shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
                                 .testTag("open_saved_pdfs_btn")
                         ) {
-                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.size(6.dp))
                             Text(
                                 text = tr(language, "Fungua PDF", "Open PDFs"),
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -493,15 +508,20 @@ fun InvoicesScreen(
                                 border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else colors.cardBorder),
                                 tonalElevation = 0.dp,
                                 shadowElevation = if (selected || colors.isDark) 0.dp else 1.5.dp,
-                                modifier = Modifier.testTag("inv_filter_$key")
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("inv_filter_$key")
                             ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -521,28 +541,61 @@ fun InvoicesScreen(
                     )
                 }
             } else {
-                items(
-                    items = filtered,
-                    key = { it.invoice.id },
-                    contentType = { "invoice_card" }
-                ) { item ->
-                    val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                val renderInvoiceItem: @Composable (InvoiceWithItems, Modifier) -> Unit = { item, itemModifier ->
                     InvoiceRowCard(
                         item = item,
                         paidWalletChannel = invoiceWalletMethods[item.invoice.id],
                         currency = currency,
                         language = language,
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
-                            placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
-                            fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
-                        ),
+                        modifier = itemModifier,
                         onClick = { viewingInvoice = item },
                         onOpenDocument = { onOpenPdf(item) },
                         onSavePdf = { onExportPdf(item) },
                         onSharePdf = { onShareInvoicePdf(item) },
                         onMarkPaid = { markPaidTarget = item }
                     )
+                }
+                if (isWide) {
+                    items(
+                        items = filtered.chunked(2),
+                        key = { row -> "inv_row_${row.first().invoice.id}" },
+                        contentType = { "invoice_card_pair" }
+                    ) { rowItems ->
+                        val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                        val rowModifier = Modifier.animateItem(
+                            fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                            placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                            fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                        )
+                        Row(
+                            modifier = rowModifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            renderInvoiceItem(rowItems[0], Modifier.weight(1f))
+                            if (rowItems.size > 1) {
+                                renderInvoiceItem(rowItems[1], Modifier.weight(1f))
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else {
+                    items(
+                        items = filtered,
+                        key = { it.invoice.id },
+                        contentType = { "invoice_card" }
+                    ) { item ->
+                        val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                        renderInvoiceItem(
+                            item,
+                            Modifier.animateItem(
+                                fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -770,14 +823,14 @@ private fun InvoiceRowCard(
                 StatusPill(text = statusLabel, containerColor = bg, contentColor = fg)
                 Text(
                     text = formattedTotal,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (!isPaid && !isDraft && balanceVal > 0) {
                     Text(
                         text = formattedBalance,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Normal,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -811,7 +864,7 @@ private fun InvoiceRowCard(
                             )
                             Text(
                                 text = FormatUtils.formatCompactMoney(split.netMaterialTotal, currency),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1
@@ -829,7 +882,7 @@ private fun InvoiceRowCard(
                             )
                             Text(
                                 text = FormatUtils.formatCompactMoney(split.netLabourTotal, currency),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1
@@ -937,37 +990,52 @@ private fun InvoiceRowCard(
                 TextButton(
                     onClick = onSavePdf,
                     shape = CircleShape,
-                    modifier = Modifier.testTag("save_invoice_pdf_card_${item.invoice.id}")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("save_invoice_pdf_card_${item.invoice.id}")
                 ) {
                     Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))
-                    Text(tr(language, "Hifadhi PDF", "Save PDF"))
+                    Text(tr(language, "Hifadhi PDF", "Save PDF"), maxLines = 1)
                 }
-                TextButton(onClick = onSharePdf, shape = CircleShape) {
+                TextButton(
+                    onClick = onSharePdf,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                ) {
                     Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))
-                    Text(tr(language, "Tuma PDF", "Share PDF"))
+                    Text(tr(language, "Tuma PDF", "Share PDF"), maxLines = 1)
                 }
             }
             if (!item.isPaid) {
                 TextButton(
                     onClick = onMarkPaid,
                     shape = CircleShape,
-                    modifier = Modifier.testTag("card_mark_paid_${item.invoice.id}")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("card_mark_paid_${item.invoice.id}")
                 ) {
                     Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(tr(language, "Weka Imelipwa", "Mark Paid"))
+                    Text(tr(language, "Weka Imelipwa", "Mark Paid"), maxLines = 1)
                 }
             } else {
                 TextButton(
                     onClick = onOpenDocument,
                     shape = CircleShape,
-                    modifier = Modifier.testTag("card_open_doc_${item.invoice.id}")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("card_open_doc_${item.invoice.id}")
                 ) {
                     Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(5.dp))
-                    Text(tr(language, "Fungua Nyaraka", "Open Doc"))
+                    Text(tr(language, "Fungua Nyaraka", "Open Doc"), maxLines = 1)
                 }
             }
         }

@@ -78,6 +78,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,6 +121,7 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.ui.components.AdaptiveBentoPane
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.CategoryManagerSheet
 import tz.mengidata.app.ui.components.CompactCategoryPickerField
@@ -426,46 +428,34 @@ fun TransactionsScreen(
                             border = BorderStroke(1.dp, colors.cardBorder)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
+                                IconButton(
                                     onClick = {
                                         categoryManagerInitialType = "expense"
                                         showCategoryManager = true
                                     },
-                                    shape = CircleShape,
-                                    color = Color.Transparent,
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .testTag("txns_manage_categories_btn")
+                                    modifier = Modifier.testTag("txns_manage_categories_btn")
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Category,
-                                            contentDescription = tr(language, "Simamia Makundi", "Manage Categories"),
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.Category,
+                                        contentDescription = tr(language, "Simamia Makundi", "Manage Categories"),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(19.dp)
+                                    )
                                 }
-                                Surface(
+                                IconButton(
                                     onClick = { onExportStatementPdf(selectedPeriod) },
-                                    shape = CircleShape,
-                                    color = Color.Transparent,
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .testTag("txns_export_statement_pdf_btn")
+                                    modifier = Modifier.testTag("txns_export_statement_pdf_btn")
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PictureAsPdf,
-                                            contentDescription = tr(language, "Pakua Taarifa PDF", "Export Statement PDF"),
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.PictureAsPdf,
+                                        contentDescription = tr(language, "Pakua Taarifa PDF", "Export Statement PDF"),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(19.dp)
+                                    )
                                 }
                                 Surface(
                                     onClick = {
@@ -478,11 +468,13 @@ fun TransactionsScreen(
                                     shape = CircleShape,
                                     color = if (colors.isDark) Color(0xFF222227) else Color(0xFF353A46),
                                     modifier = Modifier
-                                        .height(34.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 36.dp)
+                                        .padding(end = 2.dp)
                                         .testTag("txns_screen_export_csv_btn")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp),
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
@@ -619,7 +611,8 @@ fun TransactionsScreen(
                                 color = catBg,
                                 border = BorderStroke(1.dp, catBorder),
                                 modifier = Modifier
-                                    .heightIn(min = 36.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 38.dp)
                                     .testTag("pending_category_pop_filter_btn")
                             ) {
                                 Row(
@@ -653,7 +646,9 @@ fun TransactionsScreen(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     border = BorderStroke(1.dp, colors.cardBorder),
-                                    modifier = Modifier.heightIn(min = 36.dp)
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 38.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
@@ -753,7 +748,7 @@ fun TransactionsScreen(
                     onExportCategoryCsv = { onExportCategoryAnalyticsCsv(selectedPeriod) }
                 )
             } else {
-                // Obsidian Jet Black · Smoke Grey Ledger Hero Card with Real Money In / Out Analysis
+                // Obsidian Jet Black · Smoke Grey Ledger Hero Card + Pending Incoming Banner (Bento 2-col on >= 740.dp)
                 item(key = "summary_strip") {
                     val perf = LocalDevicePerformance.current
                     val animationsActive = perf.animationScale > 0.01f
@@ -800,10 +795,12 @@ fun TransactionsScreen(
                         animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
                         label = "ledger_out_share"
                     )
-                    PremiumReveal(delayMillis = 0) {
-                    HeroDashboardCard(
-                        modifier = Modifier.testTag("ledger_summary_hero_card")
-                    ) {
+                    val showPendingBanner = openPendingIncoming.isNotEmpty() && (typeFilter == "all" || typeFilter == "income")
+                    val heroCard: @Composable () -> Unit = {
+                        PremiumReveal(delayMillis = 0) {
+                            HeroDashboardCard(
+                                modifier = Modifier.testTag("ledger_summary_hero_card")
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -937,128 +934,136 @@ fun TransactionsScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
                     }
-                    }
-                }
 
-                // Clear, Readable Pending Incoming (Income) Banner directly on Ledger tab
-                if (openPendingIncoming.isNotEmpty() && (typeFilter == "all" || typeFilter == "income")) {
-                    item(key = "ledger_pending_income_banner") {
+                    if (showPendingBanner) {
                         val pendingInRemaining = remember(openPendingIncoming) {
                             openPendingIncoming.sumOf { it.remainingAmount }
                         }
                         val pendingInReceived = remember(periodPendingTransactions) {
                             periodPendingTransactions.filter { it.isIncome }.sumOf { it.effectivePaidAmount }
                         }
-                        MengiCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("ledger_pending_income_card"),
-                            onClick = {
-                                pendingFilter = "income"
-                                activeTab = "pending"
-                            },
-                            contentPadding = 16.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        AdaptiveBentoPane(
+                            breakpoint = 740.dp,
+                            leftWeight = 1.15f,
+                            rightWeight = 0.85f,
+                            first = heroCard,
+                            second = {
+                                MengiCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ledger_pending_income_card"),
+                                    onClick = {
+                                        pendingFilter = "income"
+                                        activeTab = "pending"
+                                    },
+                                    contentPadding = 16.dp
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(colors.incomeSoft),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Schedule,
-                                            contentDescription = null,
-                                            tint = colors.income,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = tr(language, "Inayosubiri Kuingia", "Pending Incoming"),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = tr(
-                                                language,
-                                                "Imepokea ${FormatUtils.formatCompactMoney(pendingInReceived, currency)} · Bado ${FormatUtils.formatCompactMoney(pendingInRemaining, currency)}",
-                                                "Received ${FormatUtils.formatCompactMoney(pendingInReceived, currency)} · Left ${FormatUtils.formatCompactMoney(pendingInRemaining, currency)}"
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                StatusPill(
-                                    text = tr(language, "${openPendingIncoming.size} Mapato", "${openPendingIncoming.size} Income"),
-                                    containerColor = colors.incomeSoft,
-                                    contentColor = colors.income
-                                )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                openPendingIncoming.take(2).forEach { item ->
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = colors.subtleSurface,
-                                        border = BorderStroke(1.dp, colors.cardBorder),
-                                        modifier = Modifier.fillMaxWidth()
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            Column(
-                                                modifier = Modifier.weight(1f).padding(end = 10.dp),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(42.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(colors.incomeSoft),
+                                                contentAlignment = Alignment.Center
                                             ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Schedule,
+                                                    contentDescription = null,
+                                                    tint = colors.income,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
-                                                    text = item.party.trim().ifBlank { item.description.trim() },
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    text = tr(language, "Inayosubiri Kuingia", "Pending Incoming"),
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Text(
                                                     text = tr(
                                                         language,
-                                                        "Bado ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)} · ${FormatUtils.formatDateWithTime(item.expectedDate, item.createdAt, language, friendly = true)}",
-                                                        "Left ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)} · ${FormatUtils.formatDateWithTime(item.expectedDate, item.createdAt, language, friendly = true)}"
+                                                        "Imepokea ${FormatUtils.formatCompactMoney(pendingInReceived, currency)} · Bado ${FormatUtils.formatCompactMoney(pendingInRemaining, currency)}",
+                                                        "Received ${FormatUtils.formatCompactMoney(pendingInReceived, currency)} · Left ${FormatUtils.formatCompactMoney(pendingInRemaining, currency)}"
                                                     ),
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            Text(
-                                                text = "+" + FormatUtils.formatCompactMoney(item.amount, currency),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = colors.income,
-                                                maxLines = 1
-                                            )
+                                        }
+                                        StatusPill(
+                                            text = tr(language, "${openPendingIncoming.size} Mapato", "${openPendingIncoming.size} Income"),
+                                            containerColor = colors.incomeSoft,
+                                            contentColor = colors.income
+                                        )
+                                    }
+                                    Spacer(Modifier.height(12.dp))
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        openPendingIncoming.take(2).forEach { item ->
+                                            Surface(
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = colors.subtleSurface,
+                                                border = BorderStroke(1.dp, colors.cardBorder),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.weight(1f).padding(end = 10.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = item.party.trim().ifBlank { item.description.trim() },
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = tr(
+                                                                language,
+                                                                "Bado ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)} · ${FormatUtils.formatDateWithTime(item.expectedDate, item.createdAt, language, friendly = true)}",
+                                                                "Left ${FormatUtils.formatCompactMoney(item.remainingAmount, currency)} · ${FormatUtils.formatDateWithTime(item.expectedDate, item.createdAt, language, friendly = true)}"
+                                                            ),
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = "+" + FormatUtils.formatCompactMoney(item.amount, currency),
+                                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = colors.income,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
+                        )
+                    } else {
+                        heroCard()
                     }
                 }
 
@@ -1124,6 +1129,7 @@ fun TransactionsScreen(
                                 color = catPillBg,
                                 border = BorderStroke(if (catPillActive) 1.4.dp else 1.dp, catPillBorder),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .heightIn(min = 40.dp)
                                     .testTag("txn_category_pop_filter_btn")
                             ) {
@@ -1163,6 +1169,7 @@ fun TransactionsScreen(
                                     color = if (colors.isDark) Color(0xFF222227) else Color(0xFFE7EAF0),
                                     border = BorderStroke(1.dp, colors.cardBorder),
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .heightIn(min = 40.dp)
                                         .testTag("clear_category_filter_chip")
                                 ) {
@@ -1632,7 +1639,7 @@ private fun LedgerHeroStatTile(
                 )
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = valueColor,
                     maxLines = 1,
@@ -1700,7 +1707,8 @@ private fun LedgerSolidFilterPill(
         color = bg,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 38.dp)
             .graphicsLayer {
                 scaleX = pillScale
                 scaleY = pillScale

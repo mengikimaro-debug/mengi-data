@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -376,7 +377,8 @@ private fun ComparisonCategoryTile(
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 18.5.sp,
                     lineHeight = 22.sp,
-                    letterSpacing = (-0.2).sp
+                    letterSpacing = (-0.2).sp,
+                    fontFeatureSettings = "tnum"
                 ),
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White,
@@ -463,7 +465,7 @@ fun BillsDailyGroupHeader(
                         ) {
                             Text(
                                 text = "${group.totalCount}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = visualColors.ink,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -510,7 +512,7 @@ fun BillsDailyGroupHeader(
                 )
                 Text(
                     text = FormatUtils.formatMoney(group.dayTotal, currency),
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp, fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = visualColors.ink,
                     maxLines = 1
@@ -601,7 +603,7 @@ fun AutoBillExpenseRowCard(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = FormatUtils.formatMoney(txn.amount, currency),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1
@@ -690,7 +692,8 @@ fun AutoBillExpenseRowCard(
                     color = targetColors.softBg,
                     border = BorderStroke(0.8.dp, targetColors.border),
                     modifier = Modifier
-                        .heightIn(min = 34.dp)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 36.dp)
                         .testTag("auto_bill_switch_scope_${txn.id}")
                 ) {
                     Row(
@@ -729,7 +732,8 @@ fun AutoBillExpenseRowCard(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = BorderStroke(0.8.dp, colors.cardBorder),
                     modifier = Modifier
-                        .heightIn(min = 34.dp)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 36.dp)
                         .testTag("auto_bill_edit_btn_${txn.id}")
                 ) {
                     Row(

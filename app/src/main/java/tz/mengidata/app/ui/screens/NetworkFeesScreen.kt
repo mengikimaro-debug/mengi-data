@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +50,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,6 +79,7 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.ui.components.AdaptiveBentoPane
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.ConfirmActionDialog
@@ -86,6 +89,7 @@ import tz.mengidata.app.ui.components.HeroDashboardEyebrow
 import tz.mengidata.app.ui.components.HeroStatusCapsule
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiFieldShape
+import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.OneUiSheetShape
 import tz.mengidata.app.ui.components.PastMonthSelectorRow
@@ -168,17 +172,24 @@ fun NetworkFeesScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val isWide = maxWidth >= 740.dp
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 920.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .widthIn(max = 980.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item(key = "fees_header") {
+                OneUiScreenHeader(
+                    title = tr(language, "Makato", "Fees")
+                )
+            }
+
             item(key = "fees_tab_switcher") {
                 OneUiSegmentedTabs(
                     options = listOf(
@@ -205,6 +216,24 @@ fun NetworkFeesScreen(
                     }
                 )
             } else {
+            // Period Selector placed consistently below tab bar
+            item(key = "fees_period_selector") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PeriodSelectorRow(
+                        selected = selectedPeriod,
+                        language = language,
+                        onSelect = onSelectPeriod
+                    )
+                    AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
+                        PastMonthSelectorRow(
+                            months = effectivePastMonths,
+                            selectedMonthKey = resolvedPastMonthKey,
+                            onSelectMonth = onSelectPastMonth
+                        )
+                    }
+                }
+            }
+
             // Matte Hero Summary Card
             item(key = "fees_hero") {
                 PremiumReveal(delayMillis = 0) {
@@ -302,84 +331,82 @@ fun NetworkFeesScreen(
                 }
             }
 
-            // Period Selector
-            item(key = "fees_period_selector") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PeriodSelectorRow(
-                        selected = selectedPeriod,
-                        language = language,
-                        onSelect = onSelectPeriod
-                    )
-                    AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
-                        PastMonthSelectorRow(
-                            months = effectivePastMonths,
-                            selectedMonthKey = resolvedPastMonthKey,
-                            onSelectMonth = onSelectPastMonth
-                        )
-                    }
-                }
-            }
-
-            // Service Type Breakdown Strip (Kutoa Pesa vs Kutuma Pesa vs Lipa Namba)
-            if (summary.totalCount > 0) {
-                item(key = "fees_service_breakdown") {
-                    ServiceFeeBreakdownCard(
-                        cashOutTotal = summary.cashOutTotal,
-                        cashOutCount = summary.cashOutCount,
-                        sendTotal = summary.sendTotal,
-                        sendCount = summary.sendCount,
-                        lipaNambaTotal = summary.lipaNambaTotal,
-                        lipaNambaCount = summary.lipaNambaCount,
-                        currency = currency,
-                        language = language,
-                        masked = privacyMaskEnabled
-                    )
-                }
-            }
-
-            // Per-Provider Breakdown Card (M-Pesa, Tigo Pesa, Airtel Money, CRDB/NMB, Benki, etc.)
-            if (summary.providers.isNotEmpty()) {
-                item(key = "fees_providers_card") {
-                    MengiCard(
-                        contentPadding = 16.dp,
-                        modifier = Modifier.testTag("network_fees_providers_card")
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = tr(language, "Kwa Mtandao & Benki", "By Network & Bank"),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (selectedProvider != null) {
-                                    TextButton(
-                                        onClick = { selectedProvider = null },
-                                        modifier = Modifier.testTag("network_fees_clear_provider_btn")
-                                    ) {
-                                        Text(tr(language, "Zote", "All"))
+            // Service Type Breakdown & Per-Provider Breakdown (side-by-side Bento on tablets)
+            if (summary.totalCount > 0 || summary.providers.isNotEmpty()) {
+                item(key = "fees_breakdown_and_providers") {
+                    val providersCard: @Composable () -> Unit = {
+                        MengiCard(
+                            contentPadding = 16.dp,
+                            modifier = Modifier.testTag("network_fees_providers_card")
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = tr(language, "Kwa Mtandao & Benki", "By Network & Bank"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (selectedProvider != null) {
+                                        TextButton(
+                                            onClick = { selectedProvider = null },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("network_fees_clear_provider_btn")
+                                        ) {
+                                            Text(tr(language, "Zote", "All"))
+                                        }
                                     }
                                 }
-                            }
 
-                            summary.providers.forEach { provider ->
-                                val isPicked = selectedProvider != null &&
-                                    FormatUtils.samePaymentMethod(provider.channelKey, selectedProvider!!)
-                                ProviderFeeRow(
-                                    provider = provider,
-                                    selected = isPicked,
-                                    currency = currency,
-                                    language = language,
-                                    masked = privacyMaskEnabled,
-                                    onClick = {
-                                        selectedProvider = if (isPicked) null else provider.channelKey
-                                    }
-                                )
+                                summary.providers.forEach { provider ->
+                                    val isPicked = selectedProvider != null &&
+                                        FormatUtils.samePaymentMethod(provider.channelKey, selectedProvider!!)
+                                    ProviderFeeRow(
+                                        provider = provider,
+                                        selected = isPicked,
+                                        currency = currency,
+                                        language = language,
+                                        masked = privacyMaskEnabled,
+                                        onClick = {
+                                            selectedProvider = if (isPicked) null else provider.channelKey
+                                        }
+                                    )
+                                }
                             }
                         }
+                    }
+
+                    val serviceBreakdownCard: @Composable () -> Unit = {
+                        ServiceFeeBreakdownCard(
+                            cashOutTotal = summary.cashOutTotal,
+                            cashOutCount = summary.cashOutCount,
+                            sendTotal = summary.sendTotal,
+                            sendCount = summary.sendCount,
+                            lipaNambaTotal = summary.lipaNambaTotal,
+                            lipaNambaCount = summary.lipaNambaCount,
+                            currency = currency,
+                            language = language,
+                            masked = privacyMaskEnabled
+                        )
+                    }
+
+                    if (summary.totalCount > 0 && summary.providers.isNotEmpty()) {
+                        AdaptiveBentoPane(
+                            breakpoint = 740.dp,
+                            leftWeight = 0.92f,
+                            rightWeight = 1.08f,
+                            first = serviceBreakdownCard,
+                            second = providersCard
+                        )
+                    } else if (summary.totalCount > 0) {
+                        serviceBreakdownCard()
+                    } else {
+                        providersCard()
                     }
                 }
             }
@@ -399,7 +426,7 @@ fun NetworkFeesScreen(
                         )
                         Text(
                             text = "${filteredFeeTxns.size}",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -429,6 +456,7 @@ fun NetworkFeesScreen(
                                 },
                                 label = { Text(label, maxLines = 1) },
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .heightIn(min = 40.dp)
                                     .testTag("network_fees_filter_$key")
                             )
@@ -454,7 +482,9 @@ fun NetworkFeesScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                modifier = Modifier.heightIn(min = 40.dp)
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 40.dp)
                             )
                         }
                     }
@@ -470,6 +500,41 @@ fun NetworkFeesScreen(
                         actionLabel = tr(language, "Rekodi Makato", "Record Fee"),
                         onAction = { showRecordSheet = true }
                     )
+                }
+            } else if (isWide) {
+                itemsIndexed(
+                    items = filteredFeeTxns.chunked(2),
+                    key = { _, row -> "fee_row_${row.first().id}" },
+                    contentType = { _, _ -> "fee_txn_pair" }
+                ) { _, rowTxns ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            FeeHistoryRow(
+                                txn = rowTxns[0],
+                                currency = currency,
+                                language = language,
+                                masked = privacyMaskEnabled,
+                                onDelete = { pendingDeleteId = rowTxns[0].id }
+                            )
+                        }
+                        if (rowTxns.size > 1) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                FeeHistoryRow(
+                                    txn = rowTxns[1],
+                                    currency = currency,
+                                    language = language,
+                                    masked = privacyMaskEnabled,
+                                    onDelete = { pendingDeleteId = rowTxns[1].id }
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
             } else {
                 itemsIndexed(
@@ -569,7 +634,7 @@ private fun FeeHeroBucketTile(
             }
             Text(
                 text = if (masked) "••••••" else FormatUtils.formatMoney(amount, currency),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
                 color = Color(0xFFFFFFFF),
                 maxLines = 1,
@@ -577,7 +642,7 @@ private fun FeeHeroBucketTile(
             )
             Text(
                 text = tr(language, "$count miamala", "$count fees"),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = iconTint,
                 maxLines = 1
             )
@@ -649,7 +714,7 @@ private fun ProviderFeeRow(
                 }
                 Text(
                     text = if (masked) "••••" else FormatUtils.formatMoney(provider.totalAmount, currency),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = accent,
                     maxLines = 1
@@ -722,7 +787,7 @@ private fun FeeHistoryRow(
             ) {
                 Text(
                     text = if (masked) "••••" else "-${FormatUtils.formatMoney(txn.amount, currency)}",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = accent,
                     maxLines = 1
@@ -849,7 +914,7 @@ private fun ServiceFeeMiniTile(
             )
             Text(
                 text = if (masked) "••••" else FormatUtils.formatCompactMoney(amount, currency),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
                 color = tint,
                 maxLines = 1,
@@ -857,7 +922,7 @@ private fun ServiceFeeMiniTile(
             )
             Text(
                 text = "${count}x",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1
             )
@@ -982,7 +1047,8 @@ private fun RecordNetworkFeeSheet(
                                 size = 20.dp
                             )
                         },
-                        label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
+                        label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) },
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     )
                 }
             }
@@ -1019,7 +1085,9 @@ private fun RecordNetworkFeeSheet(
                                 )
                             },
                             label = { Text(TanzaniaTariffSchedule.shortOperationLabel(op, language), maxLines = 1) },
-                            modifier = Modifier.testTag("record_fee_op_${op.name.lowercase(Locale.ROOT)}")
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("record_fee_op_${op.name.lowercase(Locale.ROOT)}")
                         )
                     }
                 }
@@ -1052,7 +1120,8 @@ private fun RecordNetworkFeeSheet(
                             selected = kotlin.math.abs(parsedTxnAmount - preset) < 0.01,
                             onClick = { txnAmountText = FormatUtils.formatEditableAmount(preset, currency) },
                             shape = CircleShape,
-                            label = { Text(FormatUtils.formatCompactMoney(preset, currency), maxLines = 1) }
+                            label = { Text(FormatUtils.formatCompactMoney(preset, currency), maxLines = 1) },
+                            modifier = Modifier.minimumInteractiveComponentSize()
                         )
                     }
                 }
@@ -1094,7 +1163,7 @@ private fun RecordNetworkFeeSheet(
                             }
                             Text(
                                 text = FormatUtils.formatMoney(autoQuote.totalFee, currency),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = colors.expense
                             )
@@ -1153,7 +1222,8 @@ private fun RecordNetworkFeeSheet(
                             selected = kotlin.math.abs(parsedNow - preset) < 0.01,
                             onClick = { amountText = FormatUtils.formatEditableAmount(preset, currency) },
                             shape = CircleShape,
-                            label = { Text(FormatUtils.formatCompactMoney(preset, currency), maxLines = 1) }
+                            label = { Text(FormatUtils.formatCompactMoney(preset, currency), maxLines = 1) },
+                            modifier = Modifier.minimumInteractiveComponentSize()
                         )
                     }
                 }

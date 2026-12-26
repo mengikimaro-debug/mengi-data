@@ -44,6 +44,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -776,14 +777,14 @@ fun SmartAutoEntrySheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 345.dp)
-                .heightIn(max = 460.dp)
+                .widthIn(max = 400.dp)
+                .heightIn(max = 520.dp)
                 .testTag("smart_entry_small_pop_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Row(
@@ -803,11 +804,11 @@ fun SmartAutoEntrySheet(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.Rounded.Close,
                             contentDescription = tr(language, "Funga", "Close"),
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -889,7 +890,9 @@ fun SmartAutoEntrySheet(
                             onClick = { manualOverride = null },
                             shape = CircleShape,
                             label = { Text(tr(language, "Kiotomatiki", "Auto"), style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.height(30.dp)
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 36.dp)
                         )
                         listOf(
                             AutoBucket.HOUSEHOLD_BILL to tr(language, "Bili ya Nyumbani", "Household Bill"),
@@ -904,7 +907,8 @@ fun SmartAutoEntrySheet(
                                 shape = CircleShape,
                                 label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier
-                                    .height(30.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 36.dp)
                                     .testTag("smart_override_${bucket.code.lowercase()}")
                             )
                         }
@@ -975,14 +979,22 @@ fun SmartAutoEntrySheet(
                             onClick = { pendingOverride = false },
                             shape = ReUiButtonShape,
                             label = { Text(tr(language, "Kamili", "Completed"), style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.weight(1f).height(32.dp).testTag("smart_status_completed")
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 36.dp)
+                                .testTag("smart_status_completed")
                         )
                         FilterChip(
                             selected = isPendingActive,
                             onClick = { pendingOverride = true },
                             shape = ReUiButtonShape,
                             label = { Text(tr(language, "Inasubiri (Pending)", "Pending"), style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.weight(1f).height(32.dp).testTag("smart_status_pending")
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 36.dp)
+                                .testTag("smart_status_pending")
                         )
                     }
 
@@ -1064,10 +1076,12 @@ fun SmartAutoEntrySheet(
                                     0.8.dp,
                                     if (selectedMethod) MaterialTheme.colorScheme.secondary else colors.cardBorder
                                 ),
-                                modifier = Modifier.height(28.dp)
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 36.dp)
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -1112,10 +1126,10 @@ fun SmartAutoEntrySheet(
                         )
                     },
                     shape = ReUiButtonShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("smart_entry_save_btn")
                 ) {
                     Text(

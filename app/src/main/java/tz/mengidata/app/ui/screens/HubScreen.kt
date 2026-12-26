@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -249,11 +251,12 @@ fun HubScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val isWide = maxWidth >= 740.dp
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 920.dp),
+                .widthIn(max = 980.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 160.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -264,7 +267,10 @@ fun HubScreen(
                         FilledTonalButton(
                             onClick = onExportSavingsCsv,
                             shape = CircleShape,
-                            modifier = Modifier.testTag("savings_export_csv_btn")
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("savings_export_csv_btn")
                         ) {
                             Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
@@ -304,15 +310,18 @@ fun HubScreen(
                                 shadowElevation = if (selected || colors.isDark) 0.dp else 1.5.dp,
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
                                     .testTag("savings_period_$mode")
                             ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -391,15 +400,18 @@ fun HubScreen(
                                 shadowElevation = if (selected || colors.isDark) 0.dp else 1.5.dp,
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .heightIn(min = 48.dp)
                                     .testTag("savings_filter_$key")
                             ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -419,14 +431,9 @@ fun HubScreen(
                     )
                 }
             } else {
-                items(
-                    items = filteredGoals,
-                    key = { it.id },
-                    contentType = { "savings_goal_card" }
-                ) { goal ->
+                val renderGoalItem: @Composable (SavingsGoalEntity, Modifier) -> Unit = { goal, itemModifier ->
                     val goalSummary = summaryByGoalId[goal.id]
                         ?: SavingsRecordEngine.summarizeGoalHistory(goal, emptyList(), todayIso)
-                    val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
                     OneUiSavingsGoalCard(
                         goal = goal,
                         historySummary = goalSummary,
@@ -435,11 +442,7 @@ fun HubScreen(
                         todayIso = todayIso,
                         currency = currency,
                         language = language,
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
-                            placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
-                            fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
-                        ),
+                        modifier = itemModifier,
                         onDeposit = { txnTarget = goal to "deposit" },
                         onWithdraw = { txnTarget = goal to "withdraw" },
                         onHistory = { logsGoalId = goal.id },
@@ -455,6 +458,48 @@ fun HubScreen(
                             }
                         }
                     )
+                }
+                if (isWide) {
+                    items(
+                        items = filteredGoals.chunked(2),
+                        key = { row -> "goal_row_${row.first().id}" },
+                        contentType = { "savings_goal_pair" }
+                    ) { rowGoals ->
+                        val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                        val rowModifier = Modifier.animateItem(
+                            fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                            placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                            fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                        )
+                        Row(
+                            modifier = rowModifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            renderGoalItem(rowGoals[0], Modifier.weight(1f))
+                            if (rowGoals.size > 1) {
+                                renderGoalItem(rowGoals[1], Modifier.weight(1f))
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else {
+                    items(
+                        items = filteredGoals,
+                        key = { it.id },
+                        contentType = { "savings_goal_card" }
+                    ) { goal ->
+                        val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                        renderGoalItem(
+                            goal,
+                            Modifier.animateItem(
+                                fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -695,7 +740,7 @@ private fun OneUiSavingsVaultSummaryCard(
                     )
                     Text(
                         text = "+${FormatUtils.formatCompactMoney(vaultBreakdown.selectedDeposited, currency)}",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF7FD9B3),
                         maxLines = 1,
@@ -722,7 +767,7 @@ private fun OneUiSavingsVaultSummaryCard(
                     )
                     Text(
                         text = "-${FormatUtils.formatCompactMoney(vaultBreakdown.selectedWithdrawn, currency)}",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFFFB2C0),
                         maxLines = 1,
@@ -849,13 +894,13 @@ private fun OneUiSavingsGoalCard(
         ) {
             Text(
                 text = formattedPrimaryAmount,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = secondaryTargetText,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -896,7 +941,7 @@ private fun OneUiSavingsGoalCard(
                         )
                         Text(
                             text = FormatUtils.formatCompactMoney(historySummary.thisMonthNet, currency),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = if (historySummary.thisMonthNet >= 0.0) colors.income else colors.expense,
                             maxLines = 1,
@@ -922,7 +967,7 @@ private fun OneUiSavingsGoalCard(
                         )
                         Text(
                             text = FormatUtils.formatCompactMoney(historySummary.previousMonthsNet, currency),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -949,7 +994,7 @@ private fun OneUiSavingsGoalCard(
                         )
                         Text(
                             text = "+${FormatUtils.formatCompactMoney(periodDeposited, currency)}",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = colors.income,
                             maxLines = 1,
@@ -975,7 +1020,7 @@ private fun OneUiSavingsGoalCard(
                         )
                         Text(
                             text = "-${FormatUtils.formatCompactMoney(periodWithdrawn, currency)}",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = colors.expense,
                             maxLines = 1,
@@ -1107,7 +1152,7 @@ private fun OneUiSavingsGoalCard(
                             )
                             Text(
                                 text = logAmtText,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                                 color = if (log.isDeposit) colors.income else colors.expense
                             )
@@ -1153,7 +1198,9 @@ private fun OneUiSavingsGoalCard(
                     onClick = onDeposit,
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    modifier = Modifier.minimumInteractiveComponentSize()
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))
@@ -1163,7 +1210,9 @@ private fun OneUiSavingsGoalCard(
                     onClick = onWithdraw,
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    modifier = Modifier.minimumInteractiveComponentSize()
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))

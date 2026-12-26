@@ -197,7 +197,7 @@ fun AnimatedMoneyText(
     val pulseScale = settleScale.value.coerceIn(0.96f, 1.06f)
     Text(
         text = display,
-        style = style,
+        style = style.copy(fontFeatureSettings = "tnum"),
         color = color,
         fontWeight = fontWeight ?: style.fontWeight,
         maxLines = 1,

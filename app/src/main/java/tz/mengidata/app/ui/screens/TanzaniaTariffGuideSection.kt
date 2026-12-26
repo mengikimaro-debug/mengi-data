@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,9 +124,11 @@ fun LazyListScope.tanzaniaTariffGuideItems(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             )
                         },
-                        modifier = Modifier.testTag(
-                            "tariff_provider_${profile.channelKey.lowercase(Locale.ROOT).replace(" ", "_")}"
-                        )
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag(
+                                "tariff_provider_${profile.channelKey.lowercase(Locale.ROOT).replace(" ", "_")}"
+                            )
                     )
                 }
             }
@@ -313,7 +316,7 @@ private fun LimitMiniPill(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -391,7 +394,8 @@ private fun TariffLiveCalculatorCard(
                         selected = parsedAmount.toLong() == sample,
                         onClick = { onAmountChange(sample.toString()) },
                         shape = CircleShape,
-                        label = { Text(FormatUtils.formatCompactMoney(sample.toDouble(), "TZS"), maxLines = 1) }
+                        label = { Text(FormatUtils.formatCompactMoney(sample.toDouble(), "TZS"), maxLines = 1) },
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     )
                 }
             }
@@ -445,7 +449,7 @@ private fun TariffLiveCalculatorCard(
                             }
                             Text(
                                 text = FormatUtils.formatMoney(cashOutFee, "TZS"),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = colors.expense
                             )
@@ -468,7 +472,7 @@ private fun TariffLiveCalculatorCard(
                             )
                             Text(
                                 text = if (sameNetFee <= 0.005) tr(language, "BURE (0)", "FREE (0)") else FormatUtils.formatMoney(sameNetFee, "TZS"),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                                 color = if (sameNetFee <= 0.005) colors.income else MaterialTheme.colorScheme.onSurface
                             )
@@ -489,7 +493,7 @@ private fun TariffLiveCalculatorCard(
                             )
                             Text(
                                 text = if (otherNetFee <= 0.005) tr(language, "BURE (0)", "FREE (0)") else FormatUtils.formatMoney(otherNetFee, "TZS"),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                                 color = if (otherNetFee <= 0.005) colors.income else MaterialTheme.colorScheme.onSurface
                             )
@@ -527,7 +531,7 @@ private fun TariffLiveCalculatorCard(
                                 } else {
                                     FormatUtils.formatMoney(lipaNambaFee, "TZS")
                                 },
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = if (lipaNambaFee <= 0.005) colors.income else MaterialTheme.colorScheme.primary
                             )
@@ -598,7 +602,7 @@ private fun TariffTierRow(
             ) {
                 Text(
                     text = "TSh ${formatTzsLong(tier.minAmount)} – ${formatTzsLong(tier.maxAmount)}",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -607,7 +611,7 @@ private fun TariffTierRow(
                 )
                 Text(
                     text = FormatUtils.formatMoney(tier.cashOutTotal, "TZS"),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = colors.expense,
                     maxLines = 1
@@ -625,12 +629,12 @@ private fun TariffTierRow(
                     } else {
                         tr(language, "Tozo: TSh 0 (Bila Tozo)", "Govt Levy: TZS 0")
                     },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = "${tr(language, "Kutuma", "Send")}: ${formatTzsLong(tier.sendSameNetworkFee.toLong())} / ${formatTzsLong(tier.sendOtherNetworkFee.toLong())}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -651,7 +655,7 @@ private fun TariffTierRow(
                     } else {
                         FormatUtils.formatMoney(tier.lipaNambaFee, "TZS")
                     },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )

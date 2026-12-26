@@ -972,6 +972,41 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         .distinctUntilChanged()
         .stateIn(viewModelScope, warmSharing, SpendingAlertState())
 
+    private val healthContextExtra: kotlinx.coroutines.flow.Flow<HealthExtraContext> = combine(
+        walletSnapshot,
+        detectedAccountsSummary,
+        pendingIncomingAlerts,
+        networkFeeSummary,
+        deletedRecords,
+        autoPhoneBackupEnabled,
+        pinLockEnabled,
+        biometricLockEnabled
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val pendingAlerts = values[2] as List<DetectedAccountBalance>
+        @Suppress("UNCHECKED_CAST")
+        val deleted = values[4] as List<DeletedRecordEntity>
+        HealthExtraContext(
+            wallet = values[0] as WalletSnapshot,
+            detectedAccounts = values[1] as DetectedAccountsSummary,
+            pendingAlertsCount = pendingAlerts.size,
+            networkFees = values[3] as NetworkFeeSummary,
+            deletedRecordsCount = deleted.size,
+            autoBackup = values[5] as Boolean,
+            pinOrBiometric = (values[6] as Boolean) || (values[7] as Boolean)
+        )
+    }
+
+    private data class HealthExtraContext(
+        val wallet: WalletSnapshot = WalletSnapshot(),
+        val detectedAccounts: DetectedAccountsSummary = DetectedAccountsSummary(),
+        val pendingAlertsCount: Int = 0,
+        val networkFees: NetworkFeeSummary = NetworkFeeSummary(),
+        val deletedRecordsCount: Int = 0,
+        val autoBackup: Boolean = true,
+        val pinOrBiometric: Boolean = false
+    )
+
     val businessHealth: StateFlow<BusinessHealthReport> = combine(
         transactions,
         invoices,
@@ -982,7 +1017,8 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         pendingTransactions,
         settings,
         selectedPeriod,
-        selectedPastMonthKey
+        selectedPastMonthKey,
+        healthContextExtra
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val txns = values[0] as List<TransactionEntity>
@@ -1000,6 +1036,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
         val s = values[7] as BusinessSettingsEntity
         val period = values[8] as PeriodFilter
         val pastMonthKey = FormatUtils.resolvePastMonthKey(values[9] as String)
+        val extra = values[10] as HealthExtraContext
         BusinessHealthEngine.evaluate(
             transactions = txns,
             invoices = invs,
@@ -1010,7 +1047,14 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             pendingTransactions = pendings,
             period = period,
             pastMonthKey = pastMonthKey,
-            savingsLogs = logs
+            savingsLogs = logs,
+            walletSnapshot = extra.wallet,
+            detectedAccounts = extra.detectedAccounts,
+            pendingAlertsCount = extra.pendingAlertsCount,
+            networkFeeSummary = extra.networkFees,
+            deletedRecordsCount = extra.deletedRecordsCount,
+            autoPhoneBackupEnabled = extra.autoBackup,
+            pinOrBiometricEnabled = extra.pinOrBiometric
         )
     }
         .catch { emit(BusinessHealthReport()) }

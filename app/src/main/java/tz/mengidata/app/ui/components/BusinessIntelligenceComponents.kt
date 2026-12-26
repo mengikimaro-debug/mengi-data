@@ -42,8 +42,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -63,6 +65,7 @@ import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -171,7 +174,9 @@ private fun healthLetterGrade(score: Int, isEmpty: Boolean): String = when {
 fun BusinessHealthScoreCard(
     report: BusinessHealthReport,
     language: AppLanguage,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    masked: Boolean = false,
+    onNavigateModule: (String) -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
     val isDark = colors.isDark
@@ -273,6 +278,7 @@ fun BusinessHealthScoreCard(
     }
 
     var insightsExpanded by remember { mutableStateOf(false) }
+    var showDiagnosticsSheet by remember { mutableStateOf(false) }
 
     val cardBg = MaterialTheme.colorScheme.surface
     val cardBorderColor = if (isDark) Color(0xFF323236) else Color(0xFFD5DCE8)
@@ -683,8 +689,159 @@ fun BusinessHealthScoreCard(
                         }
                     }
                 }
+
+                // 5. Spend & Money Leak Diagnostic Engine (Kinachokula pesa, wapi inapotea, nini kifanyike)
+                if (report.diagnostics.hasData) {
+                    val diag = report.diagnostics
+                    val leakTone = if (diag.estimatedLeakTotal > 0.005) {
+                        healthCrimsonTone(isDark)
+                    } else {
+                        healthEmeraldTone(isDark)
+                    }
+                    val topEatTone = if (diag.topCategorySharePct >= 45f) {
+                        healthAmberTone(isDark)
+                    } else {
+                        healthNeutralActiveTone(isDark)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            color = recessedTileBg,
+                            border = BorderStroke(1.dp, recessedTileBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = tr(language, "INAYOKULA ZAIDI", "TOP CASH DRAIN"),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        letterSpacing = 0.6.sp
+                                    ),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = diag.topCategoryLabel(language).ifBlank { "—" },
+                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = topEatTone.accentInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (diag.topCategoryAmount > 0.005) {
+                                        val amtStr = if (masked) "••••" else FormatUtils.formatCompactMoney(diag.topCategoryAmount, diag.currency)
+                                        "$amtStr · ${diag.topCategorySharePct.roundToInt()}%"
+                                    } else "—",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            color = recessedTileBg,
+                            border = BorderStroke(1.dp, recessedTileBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = tr(language, "UVUJAJI & HATUA", "LEAKS & ACTIONS"),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        letterSpacing = 0.6.sp
+                                    ),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (diag.estimatedLeakTotal > 0.005) {
+                                        if (masked) "••••" else FormatUtils.formatCompactMoney(diag.estimatedLeakTotal, diag.currency)
+                                    } else {
+                                        tr(language, "Shwari (0%)", "Clean (0%)")
+                                    },
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 13.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = leakTone.accentInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (diag.potentialRecoverableAmount > 0.005) {
+                                        val rec = if (masked) "••••" else FormatUtils.formatCompactMoney(diag.potentialRecoverableAmount, diag.currency)
+                                        tr(language, "Okoa ~$rec · Hatua ${diag.actionPlan.size}", "Save ~$rec · ${diag.actionPlan.size} steps")
+                                    } else {
+                                        tr(language, "Hatua ${diag.actionPlan.size} tayari", "${diag.actionPlan.size} action steps")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    FilledTonalButton(
+                        onClick = { showDiagnosticsSheet = true },
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("business_health_diagnostics_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Analytics,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = tr(
+                                language,
+                                "Chambua Data Zote & Pata Ushauri",
+                                "Analyze All Data & Get Advice"
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
+    }
+
+    if (showDiagnosticsSheet) {
+        BusinessHealthDiagnosticsSheet(
+            diagnostics = report.diagnostics,
+            language = language,
+            masked = masked,
+            onNavigateModule = onNavigateModule,
+            onDismiss = { showDiagnosticsSheet = false }
+        )
     }
 }
 

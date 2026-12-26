@@ -72,10 +72,10 @@ import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.data.accounting.DetectedAccountsSummary
+import tz.mengidata.app.ui.components.AdaptiveBentoPane
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.BusinessHealthScoreCard
 import tz.mengidata.app.ui.components.DashboardDetectedAccountsStrip
-import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.HeroDashboardCard
 import tz.mengidata.app.ui.components.HeroDashboardEyebrow
 import tz.mengidata.app.ui.components.HeroStatusCapsule
@@ -83,17 +83,13 @@ import tz.mengidata.app.ui.components.HighBillTodayAlertBanner
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.PastMonthSelectorRow
-import tz.mengidata.app.ui.components.PaymentBrandBadge
 import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.MengiMotion
 import tz.mengidata.app.ui.components.SmartAutoEntrySheet
-import tz.mengidata.app.ui.components.SpendingTrendsChartCard
 import tz.mengidata.app.ui.components.DashboardUpdateCapsule
-import tz.mengidata.app.ui.components.ReUiButtonShape
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.theme.LocalMengiColors
-import tz.mengidata.app.ui.theme.heroDashboardBrush
 import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
 import tz.mengidata.app.viewmodel.DashboardMetrics
@@ -123,6 +119,7 @@ fun DashboardScreen(
     onOpenInvoices: () -> Unit,
     onOpenBills: () -> Unit,
     onOpenHub: () -> Unit,
+    onOpenNetworkFees: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onQuickAddTransaction: () -> Unit,
     onSaveSmartAutoEntry: (String, Double, String, String, String, AutoBucket?, Boolean, Boolean, Double, String) -> Unit,
@@ -426,8 +423,40 @@ fun DashboardScreen(
                 }
             }
 
-            // Live Bank & Mobile Money Detected Accounts Strip (always visible if pending arrivals wait for approval)
-            if (selectedPeriod != PeriodFilter.LAST_MONTHS || pendingIncomingAlertsCount > 0) {
+            // Live Bank & Mobile Money Detected Accounts + Pending Outgoing (Responsive 2-pane on wide displays)
+            val showDetectedStrip = selectedPeriod != PeriodFilter.LAST_MONTHS || pendingIncomingAlertsCount > 0
+            val showPendingSummary = metrics.pendingOutgoingCount > 0 || metrics.pendingOutgoingPaid > 0.005
+            if (showDetectedStrip && showPendingSummary) {
+                item(key = "dashboard_detected_and_pending_bento") {
+                    AdaptiveBentoPane(
+                        breakpoint = 700.dp,
+                        first = {
+                            PremiumReveal(delayMillis = 10) {
+                                DashboardDetectedAccountsStrip(
+                                    summary = detectedAccountsSummary,
+                                    listenerEnabled = notificationListenerEnabled,
+                                    currency = currency,
+                                    language = language,
+                                    masked = privacyMaskEnabled,
+                                    onOpenWallet = onOpenWallet,
+                                    pendingAlertsCount = pendingIncomingAlertsCount
+                                )
+                            }
+                        },
+                        second = {
+                            PremiumReveal(delayMillis = 50) {
+                                DashboardPendingSummaryCard(
+                                    metrics = metrics,
+                                    currency = currency,
+                                    language = language,
+                                    privacyMaskEnabled = privacyMaskEnabled,
+                                    onClick = onOpenPendingTransactions
+                                )
+                            }
+                        }
+                    )
+                }
+            } else if (showDetectedStrip) {
                 item(key = "dashboard_detected_accounts") {
                     PremiumReveal(delayMillis = 10) {
                         DashboardDetectedAccountsStrip(
@@ -441,114 +470,58 @@ fun DashboardScreen(
                         )
                     }
                 }
-            }
-
-            // Business Intelligence & Health Score Card
-            item(key = "business_health_card") {
-                PremiumReveal(delayMillis = 50) {
-                    BusinessHealthScoreCard(
-                        report = businessHealth,
-                        language = language
-                    )
-                }
-            }
-
-            // Pending Outgoing Payments Card (Roomy, Readable Full-Width Layout)
-            if (metrics.pendingOutgoingCount > 0 || metrics.pendingOutgoingPaid > 0.005) {
+            } else if (showPendingSummary) {
                 item(key = "pending_outgoing_summary") {
-                    PremiumReveal(delayMillis = 120) {
-                        MengiCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("dashboard_pending_summary_card"),
-                            onClick = onOpenPendingTransactions,
-                            contentPadding = 16.dp
-                        ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Schedule,
-                                            contentDescription = null,
-                                            tint = colors.expense,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Text(
-                                            text = tr(language, "Yanayosubiri", "Pending"),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    StatusPill(
-                                        text = tr(
-                                            language,
-                                            "${metrics.pendingOutgoingCount} wazi",
-                                            "${metrics.pendingOutgoingCount} open"
-                                        ),
-                                        containerColor = colors.expenseSoft,
-                                        contentColor = colors.expense
-                                    )
-                                }
-                                Spacer(Modifier.height(10.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = colors.expenseSoft,
-                                        border = BorderStroke(1.dp, colors.expense.copy(alpha = 0.25f)),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                            Text(
-                                                text = tr(language, "Bado", "Remaining"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = colors.expense
-                                            )
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(
-                                                text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(metrics.pendingPayables, currency),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = colors.expense
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = colors.subtleSurface,
-                                        border = BorderStroke(1.dp, colors.cardBorder),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                            Text(
-                                                text = tr(language, "Imelipwa", "Paid"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(
-                                                text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(metrics.pendingOutgoingPaid, currency),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                    }
-                                }
-                        }
+                    PremiumReveal(delayMillis = 50) {
+                        DashboardPendingSummaryCard(
+                            metrics = metrics,
+                            currency = currency,
+                            language = language,
+                            privacyMaskEnabled = privacyMaskEnabled,
+                            onClick = onOpenPendingTransactions
+                        )
                     }
                 }
+            }
+
+            // Business Intelligence & Health Score + Live Obligations & Reserves Snapshot (Bento on >= 700.dp)
+            item(key = "business_health_and_pulse_bento") {
+                AdaptiveBentoPane(
+                    breakpoint = 700.dp,
+                    first = {
+                        PremiumReveal(delayMillis = 60) {
+                            BusinessHealthScoreCard(
+                                report = businessHealth,
+                                language = language,
+                                masked = privacyMaskEnabled,
+                                onNavigateModule = { route ->
+                                    when (route) {
+                                        "transactions" -> onOpenTransactions()
+                                        "wallet" -> onOpenWallet()
+                                        "bills" -> onOpenBills()
+                                        "invoices" -> onOpenInvoices()
+                                        "savings" -> onOpenHub()
+                                        "network_fees" -> onOpenNetworkFees()
+                                        "settings" -> onOpenSettings()
+                                    }
+                                }
+                            )
+                        }
+                    },
+                    second = {
+                        PremiumReveal(delayMillis = 90) {
+                            DashboardObligationsSnapshotCard(
+                                metrics = metrics,
+                                currency = currency,
+                                language = language,
+                                masked = privacyMaskEnabled,
+                                onOpenInvoices = onOpenInvoices,
+                                onOpenBills = onOpenBills,
+                                onOpenHub = onOpenHub
+                            )
+                        }
+                    }
+                )
             }
 
         }
@@ -565,6 +538,239 @@ fun DashboardScreen(
                 showSmartEntry = false
             }
         )
+    }
+}
+
+@Composable
+private fun DashboardPendingSummaryCard(
+    metrics: DashboardMetrics,
+    currency: String,
+    language: AppLanguage,
+    privacyMaskEnabled: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = LocalMengiColors.current
+    MengiCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("dashboard_pending_summary_card"),
+        onClick = onClick,
+        contentPadding = 16.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = colors.expense,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = tr(language, "Yanayosubiri", "Pending"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            StatusPill(
+                text = tr(
+                    language,
+                    "${metrics.pendingOutgoingCount} wazi",
+                    "${metrics.pendingOutgoingCount} open"
+                ),
+                containerColor = colors.expenseSoft,
+                contentColor = colors.expense
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.expenseSoft,
+                border = BorderStroke(1.dp, colors.expense.copy(alpha = 0.25f)),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Text(
+                        text = tr(language, "Bado", "Remaining"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.expense
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(metrics.pendingPayables, currency),
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.expense,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.subtleSurface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Text(
+                        text = tr(language, "Imelipwa", "Paid"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(metrics.pendingOutgoingPaid, currency),
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardObligationsSnapshotCard(
+    metrics: DashboardMetrics,
+    currency: String,
+    language: AppLanguage,
+    masked: Boolean,
+    onOpenInvoices: () -> Unit,
+    onOpenBills: () -> Unit,
+    onOpenHub: () -> Unit
+) {
+    val colors = LocalMengiColors.current
+    val totalReceivable = metrics.receivablesBalance + metrics.pendingIncomingTotal
+    MengiCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("dashboard_snapshot_card"),
+        contentPadding = 16.dp
+    ) {
+        Text(
+            text = tr(language, "Muhtasari wa Shughuli", "Workspace Pulse"),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DashboardPulseRow(
+                icon = Icons.Rounded.Description,
+                iconTint = colors.income,
+                iconBg = colors.incomeSoft,
+                title = tr(language, "Ankara & Madeni ya Nje", "Invoices & Receivables"),
+                value = if (masked) "••••" else FormatUtils.formatMoney(totalReceivable, currency),
+                valueColor = colors.income,
+                onClick = onOpenInvoices,
+                testTag = "dashboard_pulse_invoices_btn"
+            )
+            DashboardPulseRow(
+                icon = Icons.Rounded.Home,
+                iconTint = if (metrics.overdueBillsCount > 0) colors.expense else MaterialTheme.colorScheme.primary,
+                iconBg = if (metrics.overdueBillsCount > 0) colors.expenseSoft else colors.subtleSurface,
+                title = if (metrics.overdueBillsCount > 0) {
+                    tr(language, "Bili (${metrics.overdueBillsCount} zimepita)", "Bills (${metrics.overdueBillsCount} overdue)")
+                } else {
+                    tr(language, "Bili Zinazodaiwa", "Upcoming Bills")
+                },
+                value = if (masked) "••••" else FormatUtils.formatMoney(metrics.unpaidBillsTotal, currency),
+                valueColor = if (metrics.unpaidBillsTotal > 0.005) colors.expense else MaterialTheme.colorScheme.onSurface,
+                onClick = onOpenBills,
+                testTag = "dashboard_pulse_bills_btn"
+            )
+            DashboardPulseRow(
+                icon = Icons.Rounded.Savings,
+                iconTint = colors.savings,
+                iconBg = colors.savingsSoft,
+                title = tr(language, "Akiba Iliyohifadhiwa", "Savings Reserve"),
+                value = if (masked) "••••" else FormatUtils.formatMoney(metrics.totalSavings, currency),
+                valueColor = colors.savings,
+                onClick = onOpenHub,
+                testTag = "dashboard_pulse_savings_btn"
+            )
+        }
+    }
+}
+
+@Composable
+private fun DashboardPulseRow(
+    icon: ImageVector,
+    iconTint: Color,
+    iconBg: Color,
+    title: String,
+    value: String,
+    valueColor: Color,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = LocalMengiColors.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = colors.subtleSurface,
+        border = BorderStroke(1.dp, colors.cardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(iconBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.ExtraBold,
+                color = valueColor,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 
@@ -668,7 +874,7 @@ private fun HeroBreakdownCell(
         )
         Text(
             text = if (masked) "••••" else FormatUtils.formatMoney(amount, currency),
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Bold,
             color = Color(0xFFFFFFFF),
             maxLines = 1,

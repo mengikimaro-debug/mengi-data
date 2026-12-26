@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -76,6 +77,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -240,11 +242,12 @@ fun BillsScreen(
     val activePaidCount = comparison.paidCountFor(selectedCategoryTab)
     val activeAutoCount = comparison.autoCountFor(selectedCategoryTab)
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val isWide = maxWidth >= 740.dp
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 920.dp),
+                .widthIn(max = 980.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 160.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -368,7 +371,7 @@ fun BillsScreen(
                                         ) {
                                             Text(
                                                 text = "${monthSummary.totalCount}",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = if (isSelected) fg else MaterialTheme.colorScheme.onPrimaryContainer,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -658,22 +661,7 @@ fun BillsScreen(
                         }
                     }
 
-                    items(
-                        items = dayGroup.entries,
-                        key = { "${selectedCategoryTab.name}_${it.stableKey}" },
-                        contentType = { entry ->
-                            when (entry) {
-                                is BillLedgerEntry.ScheduledBill -> "bill_card"
-                                is BillLedgerEntry.AutoExpense -> "auto_expense_card"
-                            }
-                        }
-                    ) { entry ->
-                        val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
-                        val itemAnimModifier = Modifier.animateItem(
-                            fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
-                            placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
-                            fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
-                        )
+                    val renderDailyEntry: @Composable (BillLedgerEntry, Modifier) -> Unit = { entry, itemMod ->
                         when (entry) {
                             is BillLedgerEntry.ScheduledBill -> {
                                 val bill = entry.bill
@@ -684,7 +672,7 @@ fun BillsScreen(
                                     isHighToday = isHighToday,
                                     currency = currency,
                                     language = language,
-                                    modifier = itemAnimModifier,
+                                    modifier = itemMod,
                                     onTogglePaid = { onTogglePaid(bill.id) },
                                     onDuplicate = { onDuplicateBill(bill) },
                                     onScheduleNextMonth = { onScheduleNextMonth(bill.id) },
@@ -700,7 +688,7 @@ fun BillsScreen(
                                     entry = entry,
                                     currency = currency,
                                     language = language,
-                                    modifier = itemAnimModifier,
+                                    modifier = itemMod,
                                     onEdit = { editingAutoExpense = entry },
                                     onQuickSwitchScope = {
                                         val txn = entry.txn
@@ -741,6 +729,52 @@ fun BillsScreen(
                                     }
                                 )
                             }
+                        }
+                    }
+
+                    if (isWide) {
+                        items(
+                            items = dayGroup.entries.chunked(2),
+                            key = { row -> "${selectedCategoryTab.name}_row_${row.first().stableKey}" },
+                            contentType = { "bill_row_pair" }
+                        ) { rowEntries ->
+                            val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                            val rowAnimModifier = Modifier.animateItem(
+                                fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                            )
+                            Row(
+                                modifier = rowAnimModifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                renderDailyEntry(rowEntries[0], Modifier.weight(1f))
+                                if (rowEntries.size > 1) {
+                                    renderDailyEntry(rowEntries[1], Modifier.weight(1f))
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    } else {
+                        items(
+                            items = dayGroup.entries,
+                            key = { "${selectedCategoryTab.name}_${it.stableKey}" },
+                            contentType = { entry ->
+                                when (entry) {
+                                    is BillLedgerEntry.ScheduledBill -> "bill_card"
+                                    is BillLedgerEntry.AutoExpense -> "auto_expense_card"
+                                }
+                            }
+                        ) { entry ->
+                            val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                            val itemAnimModifier = Modifier.animateItem(
+                                fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                            )
+                            renderDailyEntry(entry, itemAnimModifier)
                         }
                     }
                 }
@@ -1225,7 +1259,7 @@ private fun BillsSolidFilterPill(
             ) {
                 Text(
                     text = "$count",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = if (selected) selectedFg else unselectedAccent,
                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -1360,7 +1394,7 @@ private fun BillCard(
             ) {
                 Text(
                     text = formattedAmount,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = when {
                         bill.paid -> colors.income
@@ -1465,7 +1499,8 @@ private fun BillCard(
                     shape = CircleShape,
                     color = if (bill.paid) colors.incomeSoft else MaterialTheme.colorScheme.primary,
                     modifier = Modifier
-                        .heightIn(min = 40.dp)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 42.dp)
                         .testTag("toggle_bill_paid_${bill.id}")
                 ) {
                     Row(
@@ -1496,7 +1531,7 @@ private fun BillCard(
                 Box {
                     IconButton(
                         onClick = { showMenu = true },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
@@ -1571,6 +1606,7 @@ private fun BillCard(
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("schedule_next_bill_${bill.id}")
             ) {
                 Row(

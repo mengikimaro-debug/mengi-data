@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -428,19 +429,26 @@ fun SpendingTrendsChartCard(
         ) {
             points.forEachIndexed { idx, pt ->
                 val isSelected = idx == safeIndex
-                Surface(
-                    onClick = { selectedIdx = idx },
-                    shape = CircleShape,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.testTag("trends_month_selector_$idx")
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable { selectedIdx = idx }
+                        .testTag("trends_month_selector_$idx"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = pt.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+                    ) {
+                        Text(
+                            text = pt.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -476,7 +484,7 @@ fun SpendingTrendsChartCard(
                             } else {
                                 "${tr(language, "Jumla:", "Total:")} ${FormatUtils.formatCompactMoney(monthTotalOut, currency)}"
                             },
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -541,19 +549,26 @@ private fun ChartModeToggleButton(
         animationSpec = tween(180),
         label = "chart_mode_fg"
     )
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = bg,
-        modifier = modifier.size(36.dp)
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = fg,
-                modifier = Modifier.size(18.dp)
-            )
+        Surface(
+            shape = CircleShape,
+            color = bg,
+            modifier = Modifier.size(36.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = fg,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -569,33 +584,42 @@ private fun SeriesToggleChip(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalMengiColors.current
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = if (selected) activeBg else colors.subtleSurface,
-        border = BorderStroke(1.dp, if (selected) dotColor else colors.cardBorder),
-        modifier = modifier.heightIn(min = 34.dp)
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+        Surface(
+            shape = CircleShape,
+            color = if (selected) activeBg else colors.subtleSurface,
+            border = BorderStroke(1.dp, if (selected) dotColor else colors.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 36.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) dotColor else MaterialTheme.colorScheme.onSurfaceVariant)
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) activeFg else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) dotColor else MaterialTheme.colorScheme.onSurfaceVariant)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) activeFg else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -640,7 +664,7 @@ private fun TrendTooltipMetric(
             }
             Text(
                 text = if (masked) "••••" else FormatUtils.formatCompactMoney(amount, currency),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
                 color = contentColor,
                 maxLines = 1,

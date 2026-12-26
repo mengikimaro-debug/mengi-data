@@ -144,7 +144,7 @@ fun DetectedBankAndMobileAccountsCard(
                         if (summary.accounts.isNotEmpty()) {
                             Text(
                                 text = if (masked) "••••••" else FormatUtils.formatMoney(summary.combinedTotal, currency),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.income,
                                 maxLines = 1,
@@ -558,7 +558,7 @@ private fun DetectedCategoryTile(
             }
             Text(
                 text = if (masked) "••••••" else FormatUtils.formatCompactMoney(amount, currency),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -643,7 +643,7 @@ private fun DetectedAccountRow(
             ) {
                 Text(
                     text = if (masked) "••••••" else FormatUtils.formatMoney(account.balance, currency),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1
@@ -786,7 +786,7 @@ fun DashboardDetectedAccountsStrip(
             } else if (summary.accounts.isNotEmpty()) {
                 Text(
                     text = if (masked) "••••••" else FormatUtils.formatCompactMoney(summary.combinedTotal, currency),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = colors.income,
                     maxLines = 1

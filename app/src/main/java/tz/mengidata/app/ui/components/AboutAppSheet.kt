@@ -234,6 +234,10 @@ fun AboutAppSheet(
                     }
 
                     val highlights = listOf(
+                        tr(language, "v10.12.0 · Injini kamili ya Afya ya Biashara inayochambua data zote za mfumo (Mapato, Matumizi, Wallet/SMS, Ankara, Bili, Akiba & Usalama) na kutoa ushauri wa moja kwa moja", "v10.12.0 · Full All-Data Business Health Analyzer & Advisory Engine auditing every app module (Revenue, Leaks, Wallet/SMS, Invoices, Bills, Savings & Security) with actionable guidance"),
+                        tr(language, "v10.11.0 · Mpangilio mpya wa Bento kwa skrini zote (simu & tablet) · Namba zinazolingana (tnum) & vitufe vyenye mguso wa 48dp", "v10.11.0 · Full Bento & adaptive layout upgrade (mobile & tablet) · Tabular digit alignment & 48dp touch targets"),
+                        tr(language, "v10.10.0 · Mpangilio wa madirisha (pop-view) · Mfumo wa Window ulioboreshwa", "v10.10.0 · Unified pop-view dialogs · Streamlined window-first layout"),
+                        tr(language, "v10.8.0 · Mtambo wa Android & Windows x64 uliosawazishwa · Kadi za uchambuzi mpya", "v10.8.0 · Unified Android & Windows x64 engine · Enhanced telemetry cards"),
                         tr(language, "v10.5.0 · Rangi za tahadhari matumizi yakiwa makubwa · Arifa kwanza bila auto-add", "v10.5.0 · Dynamic spending-alert colors · Notify-first protection (no silent auto-add)"),
                         tr(language, "v10.4.0 · Afya ya Biashara mpya: Radar ya mhimili 3, daraja la herufi (A+–D) & kadi za Bento", "v10.4.0 · Redesigned Business Health: Live 3-axis radar, letter grade (A+–D) & Bento telemetry"),
                         tr(language, "v10.3.0 · Animation za kipekee (Android & Windows) · Ledger mpya & fonti kali", "v10.3.0 · Signature animations (Android & Windows) · Upgraded Ledger & crisp fonts"),

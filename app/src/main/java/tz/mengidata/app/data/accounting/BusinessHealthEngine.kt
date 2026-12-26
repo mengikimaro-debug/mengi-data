@@ -50,6 +50,155 @@ data class BusinessInsight(
     fun detail(language: AppLanguage): String = tr(language, detailSw, detailEn)
 }
 
+enum class SpendConsumerKind {
+    CATEGORY,
+    PAYEE,
+    FLOW_BUCKET
+}
+
+data class SpendConsumerItem(
+    val id: String,
+    val labelSw: String,
+    val labelEn: String,
+    val subtitleSw: String,
+    val subtitleEn: String,
+    val amount: Double,
+    val sharePct: Float,
+    val txnCount: Int,
+    val flowTagSw: String,
+    val flowTagEn: String,
+    val isOverBudget: Boolean = false,
+    val momDeltaPct: Double? = null,
+    val kind: SpendConsumerKind = SpendConsumerKind.CATEGORY
+) {
+    fun label(language: AppLanguage): String = tr(language, labelSw, labelEn)
+    fun subtitle(language: AppLanguage): String = tr(language, subtitleSw, subtitleEn)
+    fun flowTag(language: AppLanguage): String = tr(language, flowTagSw, flowTagEn)
+}
+
+enum class MoneyLeakType {
+    NETWORK_FEES,
+    UNCATEGORIZED_OR_BLIND,
+    MICRO_DRIPS,
+    BUDGET_OVERRUN,
+    HIGH_BURN_DEFICIT,
+    PERSONAL_HOUSEHOLD_DRAIN,
+    OVERDUE_OBLIGATIONS
+}
+
+data class MoneyLeakAlert(
+    val id: String,
+    val leakType: MoneyLeakType,
+    val titleSw: String,
+    val titleEn: String,
+    val whySw: String,
+    val whyEn: String,
+    val impactAmount: Double,
+    val shareOfOutflowPct: Float,
+    val occurrenceCount: Int,
+    val severity: InsightSeverity
+) {
+    fun title(language: AppLanguage): String = tr(language, titleSw, titleEn)
+    fun why(language: AppLanguage): String = tr(language, whySw, whyEn)
+}
+
+enum class BusinessDataDomain {
+    INCOME_GROWTH,
+    SPENDING_LEAKS,
+    WALLET_LIQUIDITY,
+    RECEIVABLES_DEBTS,
+    BILLS_HOUSEHOLD,
+    SAVINGS_PROTECTION;
+
+    fun label(language: AppLanguage): String = when (this) {
+        INCOME_GROWTH -> tr(language, "Mapato & Ankara", "Income & Invoices")
+        SPENDING_LEAKS -> tr(language, "Matumizi & Uvujaji", "Spend & Leaks")
+        WALLET_LIQUIDITY -> tr(language, "Wallet & Akaunti", "Wallet & Accounts")
+        RECEIVABLES_DEBTS -> tr(language, "Madai & Madeni", "Receivables & Debts")
+        BILLS_HOUSEHOLD -> tr(language, "Bili & Nyumbani", "Bills & Household")
+        SAVINGS_PROTECTION -> tr(language, "Akiba & Ulinzi", "Savings & Security")
+    }
+}
+
+data class DataModuleAudit(
+    val domain: BusinessDataDomain,
+    val titleSw: String,
+    val titleEn: String,
+    val headlineValue: String,
+    val statusLabelSw: String,
+    val statusLabelEn: String,
+    val findingSw: String,
+    val findingEn: String,
+    val adviceSw: String,
+    val adviceEn: String,
+    val severity: InsightSeverity,
+    val targetRoute: String = ""
+) {
+    fun title(language: AppLanguage): String = tr(language, titleSw, titleEn)
+    fun statusLabel(language: AppLanguage): String = tr(language, statusLabelSw, statusLabelEn)
+    fun finding(language: AppLanguage): String = tr(language, findingSw, findingEn)
+    fun advice(language: AppLanguage): String = tr(language, adviceSw, adviceEn)
+}
+
+data class HealthActionDirective(
+    val id: String,
+    val priority: Int,
+    val titleSw: String,
+    val titleEn: String,
+    val actionStepSw: String,
+    val actionStepEn: String,
+    val estimatedSavingsMonthly: Double = 0.0,
+    val targetRoute: String = "",
+    val severity: InsightSeverity = InsightSeverity.ACTION,
+    val domain: BusinessDataDomain = BusinessDataDomain.SPENDING_LEAKS,
+    val impactKind: String = "save" // "save" | "collect" | "protect"
+) {
+    fun title(language: AppLanguage): String = tr(language, titleSw, titleEn)
+    fun actionStep(language: AppLanguage): String = tr(language, actionStepSw, actionStepEn)
+}
+
+data class SpendDiagnosticsSummary(
+    val totalOutflow: Double = 0.0,
+    val totalOperatingIncome: Double = 0.0,
+    val burnRatioPct: Double = 0.0,
+    val estimatedLeakTotal: Double = 0.0,
+    val potentialRecoverableAmount: Double = 0.0,
+    val topCategoryNameSw: String = "",
+    val topCategoryNameEn: String = "",
+    val topCategoryAmount: Double = 0.0,
+    val topCategorySharePct: Float = 0f,
+    val topPayeeName: String = "",
+    val topPayeeAmount: Double = 0.0,
+    val topCategories: List<SpendConsumerItem> = emptyList(),
+    val topPayees: List<SpendConsumerItem> = emptyList(),
+    val flowBuckets: List<SpendConsumerItem> = emptyList(),
+    val leaks: List<MoneyLeakAlert> = emptyList(),
+    val actionPlan: List<HealthActionDirective> = emptyList(),
+    val totalRecordsAnalyzed: Int = 0,
+    val moduleAudits: List<DataModuleAudit> = emptyList(),
+    val topIncomeSources: List<SpendConsumerItem> = emptyList(),
+    val walletBalanceTotal: Double = 0.0,
+    val pendingAlertsCount: Int = 0,
+    val draftInvoicesCount: Int = 0,
+    val draftInvoicesTotal: Double = 0.0,
+    val openReceivablesTotal: Double = 0.0,
+    val savingsTotalSaved: Double = 0.0,
+    val savingsNetPeriod: Double = 0.0,
+    val channelBalancesSummarySw: String = "",
+    val channelBalancesSummaryEn: String = "",
+    val currency: String = "TZS"
+) {
+    val hasData: Boolean
+        get() = totalOutflow > 0.005 ||
+            totalOperatingIncome > 0.005 ||
+            moduleAudits.isNotEmpty() ||
+            leaks.isNotEmpty() ||
+            actionPlan.isNotEmpty()
+
+    fun topCategoryLabel(language: AppLanguage): String =
+        tr(language, topCategoryNameSw, topCategoryNameEn)
+}
+
 data class BusinessHealthReport(
     val score: Int = 0,
     val grade: HealthGrade = HealthGrade.CRITICAL,
@@ -61,7 +210,8 @@ data class BusinessHealthReport(
     val overdueBillsCount: Int = 0,
     val overdueInvoicesCount: Int = 0,
     val budgetAlertsCount: Int = 0,
-    val insights: List<BusinessInsight> = emptyList()
+    val insights: List<BusinessInsight> = emptyList(),
+    val diagnostics: SpendDiagnosticsSummary = SpendDiagnosticsSummary()
 )
 
 enum class PartyRole {
@@ -132,7 +282,14 @@ object BusinessHealthEngine {
         pendingTransactions: List<PendingTransactionEntity> = emptyList(),
         period: PeriodFilter = PeriodFilter.ALL,
         pastMonthKey: String = "",
-        savingsLogs: List<tz.mengidata.app.data.db.SavingsLogEntity>? = null
+        savingsLogs: List<tz.mengidata.app.data.db.SavingsLogEntity>? = null,
+        walletSnapshot: WalletSnapshot = WalletSnapshot(),
+        detectedAccounts: DetectedAccountsSummary = DetectedAccountsSummary(),
+        pendingAlertsCount: Int = 0,
+        networkFeeSummary: NetworkFeeSummary = NetworkFeeSummary(),
+        deletedRecordsCount: Int = 0,
+        autoPhoneBackupEnabled: Boolean = true,
+        pinOrBiometricEnabled: Boolean = false
     ): BusinessHealthReport {
         val referenceDate = runCatching { LocalDate.parse(todayIso.trim().take(10)) }.getOrElse { LocalDate.now() }
         val resolvedPastMonthKey = FormatUtils.resolvePastMonthKey(pastMonthKey, referenceDate)
@@ -463,6 +620,64 @@ object BusinessHealthEngine {
             )
         }
 
+        val diagnostics = buildAllDataDiagnostics(
+            operationalTxns = operationalTxns,
+            allOperationalTxns = allOperationalTxns,
+            scopedInvoices = scopedInvoices,
+            scopedBills = scopedBills,
+            scopedPending = scopedPending,
+            savingsGoals = savingsGoals,
+            savingsLogs = savingsLogs.orEmpty(),
+            prevMonthKey = prevMonthKey,
+            operatingIncome = FinancialMathEngine.sumMoneyOf(
+                operationalTxns.filter { AutoAccountingEngine.classifyLedgerFlow(it) == LedgerFlowKind.OPERATING_INCOME }
+            ) { it.amount },
+            incomeMoM = incomeMoM,
+            categoryAnalytics = categoryAnalytics,
+            overdueBillsCount = overdueBills.size + overduePendingOut.size,
+            overdueBillsTotal = FinancialMathEngine.sumMoneyOf(overdueBills) { it.amount },
+            openInvoiceReceivables = openInvoiceReceivables,
+            pendingIncomingRemaining = pendingIncomingRemaining,
+            pendingOutgoingRemaining = pendingOutgoingRemaining,
+            overdueInvoicesCount = overdueInvoices.size + overduePendingIn.size,
+            totalSaved = totalSaved,
+            totalSavingsTarget = totalSavingsTarget,
+            runwayMonths = runwayMonths,
+            walletSnapshot = walletSnapshot,
+            detectedAccounts = detectedAccounts,
+            pendingAlertsCount = pendingAlertsCount,
+            networkFeeSummary = networkFeeSummary,
+            deletedRecordsCount = deletedRecordsCount,
+            autoPhoneBackupEnabled = autoPhoneBackupEnabled,
+            pinOrBiometricEnabled = pinOrBiometricEnabled,
+            currency = currency
+        )
+
+        if (diagnostics.topCategoryAmount > 0.005 && insights.size < 4) {
+            val topShare = diagnostics.topCategorySharePct.roundToInt()
+            insights += BusinessInsight(
+                id = "top_cash_consumer",
+                titleSw = "Inayokula pesa nyingi: ${diagnostics.topCategoryNameSw} ($topShare%)",
+                titleEn = "Top spend: ${diagnostics.topCategoryNameEn} ($topShare%)",
+                detailSw = "${FormatUtils.formatCompactMoney(diagnostics.topCategoryAmount, currency)} · Fungua injini ya uchambuzi wa data zote.",
+                detailEn = "${FormatUtils.formatCompactMoney(diagnostics.topCategoryAmount, currency)} · Open full-data analyzer.",
+                severity = if (diagnostics.topCategorySharePct >= 45f) InsightSeverity.WARNING else InsightSeverity.INFO
+            )
+        }
+
+        if (diagnostics.estimatedLeakTotal > 0.005 && insights.size < 4) {
+            insights += BusinessInsight(
+                id = "money_leak_alert",
+                titleSw = "Uvujaji uliogunduliwa: ${FormatUtils.formatCompactMoney(diagnostics.estimatedLeakTotal, currency)}",
+                titleEn = "Detected leaks: ${FormatUtils.formatCompactMoney(diagnostics.estimatedLeakTotal, currency)}",
+                detailSw = diagnostics.leaks.firstOrNull()?.whySw
+                    ?: "Kagua makato, matumizi madogo au rekodi zisizo na maelezo.",
+                detailEn = diagnostics.leaks.firstOrNull()?.whyEn
+                    ?: "Review fees, micro-spend, or unlabeled expenses.",
+                severity = InsightSeverity.WARNING
+            )
+        }
+
         return BusinessHealthReport(
             score = finalScore,
             grade = grade,
@@ -474,8 +689,1005 @@ object BusinessHealthEngine {
             overdueBillsCount = overdueBills.size + overduePendingOut.size,
             overdueInvoicesCount = overdueInvoices.size + overduePendingIn.size,
             budgetAlertsCount = overBudgetCategories.size,
-            insights = insights.take(4)
+            insights = insights.take(4),
+            diagnostics = diagnostics
         )
+    }
+
+    private fun buildAllDataDiagnostics(
+        operationalTxns: List<TransactionEntity>,
+        allOperationalTxns: List<TransactionEntity>,
+        scopedInvoices: List<InvoiceWithItems>,
+        scopedBills: List<BillEntity>,
+        scopedPending: List<PendingTransactionEntity>,
+        savingsGoals: List<SavingsGoalEntity>,
+        savingsLogs: List<SavingsLogEntity>,
+        prevMonthKey: String,
+        operatingIncome: Double,
+        incomeMoM: Double?,
+        categoryAnalytics: CategoryAnalyticsReport,
+        overdueBillsCount: Int,
+        overdueBillsTotal: Double,
+        openInvoiceReceivables: Double,
+        pendingIncomingRemaining: Double,
+        pendingOutgoingRemaining: Double,
+        overdueInvoicesCount: Int,
+        totalSaved: Double,
+        totalSavingsTarget: Double,
+        runwayMonths: Double,
+        walletSnapshot: WalletSnapshot,
+        detectedAccounts: DetectedAccountsSummary,
+        pendingAlertsCount: Int,
+        networkFeeSummary: NetworkFeeSummary,
+        deletedRecordsCount: Int,
+        autoPhoneBackupEnabled: Boolean,
+        pinOrBiometricEnabled: Boolean,
+        currency: String
+    ): SpendDiagnosticsSummary {
+        val outflowTxns = operationalTxns.filter {
+            !it.isIncome && AutoAccountingEngine.classifyLedgerFlow(it) != LedgerFlowKind.SAVINGS_DEPOSIT_OUT
+        }
+        val allOutflowTxns = allOperationalTxns.filter {
+            !it.isIncome && AutoAccountingEngine.classifyLedgerFlow(it) != LedgerFlowKind.SAVINGS_DEPOSIT_OUT
+        }
+        val incomeTxns = operationalTxns.filter {
+            AutoAccountingEngine.classifyLedgerFlow(it) == LedgerFlowKind.OPERATING_INCOME
+        }
+        val totalRecordsAnalyzed = operationalTxns.size + scopedInvoices.size + scopedBills.size +
+            scopedPending.size + savingsGoals.size + detectedAccounts.accounts.size
+        val openReceivables = FinancialMathEngine.addMoney(openInvoiceReceivables, pendingIncomingRemaining)
+        val totalOutflow = FinancialMathEngine.sumMoneyOf(outflowTxns) { it.amount }
+        val safeIncome = FinancialMathEngine.safeMoney(operatingIncome)
+
+        if (totalOutflow <= 0.005 && safeIncome <= 0.005 && openReceivables <= 0.005 &&
+            overdueBillsTotal <= 0.005 && scopedInvoices.isEmpty() && scopedBills.isEmpty() &&
+            savingsGoals.isEmpty() && detectedAccounts.accounts.isEmpty()
+        ) {
+            return SpendDiagnosticsSummary(
+                totalOutflow = 0.0,
+                totalOperatingIncome = 0.0,
+                currency = currency
+            )
+        }
+
+        val burnRatioPct = when {
+            safeIncome > 0.005 -> FinancialMathEngine.percentageOf(totalOutflow, safeIncome)
+            totalOutflow > 0.005 -> 100.0
+            else -> 0.0
+        }
+
+        val budgetLookup = categoryAnalytics.expenseBreakdown.associateBy {
+            it.categoryName.trim().lowercase(Locale.ROOT)
+        }
+
+        val prevMonthByCategory = allOutflowTxns
+            .filter { FormatUtils.monthKey(it.date) == prevMonthKey }
+            .groupBy { it.category.trim().ifBlank { "General" }.lowercase(Locale.ROOT) }
+            .mapValues { (_, list) -> FinancialMathEngine.sumMoneyOf(list) { it.amount } }
+
+        // 1. Top money-consuming categories across ALL outflows (operations, bills, household, fees, depends)
+        val topCategories = outflowTxns
+            .groupBy { it.category.trim().ifBlank { "General" } }
+            .map { (rawCat, list) ->
+                val catKey = rawCat.lowercase(Locale.ROOT)
+                val amt = FinancialMathEngine.sumMoneyOf(list) { it.amount }
+                val share = if (totalOutflow > 0.005) {
+                    FinancialMathEngine.percentageOf(amt, totalOutflow, clamp0To100 = true).toFloat()
+                } else 0f
+                val catSw = FormatUtils.localizedCategory(rawCat, AppLanguage.SW)
+                val catEn = FormatUtils.localizedCategory(rawCat, AppLanguage.EN)
+                val budgetItem = budgetLookup[catKey]
+                val prevAmt = prevMonthByCategory[catKey] ?: 0.0
+                val momDelta = if (prevAmt > 0.005) {
+                    FinancialMathEngine.percentageOf(FinancialMathEngine.subtractMoney(amt, prevAmt), prevAmt)
+                } else null
+                val dominantFlow = list
+                    .groupingBy { AutoAccountingEngine.classifyLedgerFlow(it) }
+                    .eachCount()
+                    .maxByOrNull { it.value }
+                    ?.key ?: LedgerFlowKind.DIRECT_EXPENSE_OUT
+                val (flowSw, flowEn) = flowLabels(dominantFlow)
+                val budgetWarnSw = if (budgetItem?.isOverBudget == true) " · Imevuka bajeti" else ""
+                val budgetWarnEn = if (budgetItem?.isOverBudget == true) " · Over budget" else ""
+
+                SpendConsumerItem(
+                    id = "cat_$catKey",
+                    labelSw = catSw,
+                    labelEn = catEn,
+                    subtitleSw = "Miamala ${list.size}$budgetWarnSw",
+                    subtitleEn = "${list.size} txns$budgetWarnEn",
+                    amount = amt,
+                    sharePct = share,
+                    txnCount = list.size,
+                    flowTagSw = flowSw,
+                    flowTagEn = flowEn,
+                    isOverBudget = budgetItem?.isOverBudget == true,
+                    momDeltaPct = momDelta,
+                    kind = SpendConsumerKind.CATEGORY
+                )
+            }
+            .sortedByDescending { it.amount }
+            .take(6)
+
+        // 2. Top money-consuming payees / items
+        val topPayees = outflowTxns
+            .mapNotNull { txn ->
+                val label = txn.party.trim().ifBlank { txn.description.trim() }
+                if (label.isBlank()) null else label to txn
+            }
+            .groupBy({ it.first.lowercase(Locale.ROOT) }, { it.second })
+            .map { (_, list) ->
+                val displayName = list.firstNotNullOfOrNull { it.party.trim().takeIf(String::isNotBlank) }
+                    ?: list.first().description.trim()
+                val amt = FinancialMathEngine.sumMoneyOf(list) { it.amount }
+                val share = if (totalOutflow > 0.005) {
+                    FinancialMathEngine.percentageOf(amt, totalOutflow, clamp0To100 = true).toFloat()
+                } else 0f
+                val dominantFlow = list
+                    .groupingBy { AutoAccountingEngine.classifyLedgerFlow(it) }
+                    .eachCount()
+                    .maxByOrNull { it.value }
+                    ?.key ?: LedgerFlowKind.DIRECT_EXPENSE_OUT
+                val (flowSw, flowEn) = flowLabels(dominantFlow)
+                val topCat = list.first().category.trim()
+                val catLabelSw = if (topCat.isNotBlank()) FormatUtils.localizedCategory(topCat, AppLanguage.SW) else flowSw
+                val catLabelEn = if (topCat.isNotBlank()) FormatUtils.localizedCategory(topCat, AppLanguage.EN) else flowEn
+
+                SpendConsumerItem(
+                    id = "payee_${displayName.lowercase(Locale.ROOT)}",
+                    labelSw = displayName,
+                    labelEn = displayName,
+                    subtitleSw = "$catLabelSw · Mara ${list.size}",
+                    subtitleEn = "$catLabelEn · ${list.size}x",
+                    amount = amt,
+                    sharePct = share,
+                    txnCount = list.size,
+                    flowTagSw = flowSw,
+                    flowTagEn = flowEn,
+                    kind = SpendConsumerKind.PAYEE
+                )
+            }
+            .sortedByDescending { it.amount }
+            .take(6)
+
+        // 3. Flow buckets (Operations vs Bills vs Household vs Network Fees vs Personal/Depends)
+        val bucketOrder = listOf(
+            LedgerFlowKind.DIRECT_EXPENSE_OUT,
+            LedgerFlowKind.BILL_OUT,
+            LedgerFlowKind.HOUSEHOLD_OUT,
+            LedgerFlowKind.NETWORK_FEE_OUT,
+            LedgerFlowKind.DEPENDS_SPEND_OUT
+        )
+        val groupedByFlow = outflowTxns.groupBy { AutoAccountingEngine.classifyLedgerFlow(it) }
+        val flowBuckets = bucketOrder.mapNotNull { kind ->
+            val list = groupedByFlow[kind].orEmpty()
+            if (list.isEmpty()) return@mapNotNull null
+            val amt = FinancialMathEngine.sumMoneyOf(list) { it.amount }
+            if (amt <= 0.005) return@mapNotNull null
+            val share = if (totalOutflow > 0.005) {
+                FinancialMathEngine.percentageOf(amt, totalOutflow, clamp0To100 = true).toFloat()
+            } else 0f
+            val (labelSw, labelEn) = flowLabels(kind)
+            SpendConsumerItem(
+                id = "flow_${kind.name.lowercase(Locale.ROOT)}",
+                labelSw = labelSw,
+                labelEn = labelEn,
+                subtitleSw = "Miamala ${list.size}",
+                subtitleEn = "${list.size} txns",
+                amount = amt,
+                sharePct = share,
+                txnCount = list.size,
+                flowTagSw = labelSw,
+                flowTagEn = labelEn,
+                kind = SpendConsumerKind.FLOW_BUCKET
+            )
+        }.sortedByDescending { it.amount }
+
+        // 4. Leak Detection Engine (tracks non-overlapping transaction IDs for honest totals)
+        val leaks = mutableListOf<MoneyLeakAlert>()
+        val countedLeakTxnIds = HashSet<String>()
+
+        // Leak A: Network & Bank Transfer Fees
+        val feeTxns = groupedByFlow[LedgerFlowKind.NETWORK_FEE_OUT].orEmpty()
+        val feeTotal = FinancialMathEngine.sumMoneyOf(feeTxns) { it.amount }
+        if (feeTotal > 0.005) {
+            feeTxns.forEach { countedLeakTxnIds += it.id }
+            val feeShare = if (totalOutflow > 0.005) {
+                FinancialMathEngine.percentageOf(feeTotal, totalOutflow, clamp0To100 = true).toFloat()
+            } else 0f
+            leaks += MoneyLeakAlert(
+                id = "leak_network_fees",
+                leakType = MoneyLeakType.NETWORK_FEES,
+                titleSw = "Makato ya mitandao & benki",
+                titleEn = "Mobile money & bank transfer fees",
+                whySw = "Miamala ${feeTxns.size} ya kutuma/kutoa imekula ${FormatUtils.formatCompactMoney(feeTotal, currency)} (${feeShare.roundToInt()}%) bila kukuongezea faida.",
+                whyEn = "${feeTxns.size} transfer/cash-out fees drained ${FormatUtils.formatCompactMoney(feeTotal, currency)} (${feeShare.roundToInt()}%) with zero return.",
+                impactAmount = feeTotal,
+                shareOfOutflowPct = feeShare,
+                occurrenceCount = feeTxns.size,
+                severity = if (feeShare >= 5f || feeTxns.size >= 6) InsightSeverity.ACTION else InsightSeverity.WARNING
+            )
+        }
+
+        // Leak B: Unlabeled / Generic ("Mengineyo / General") Spending — literal "lost without clear reason"
+        val genericCats = setOf(
+            "", "general", "mengineyo", "other", "misc", "miscellaneous",
+            "matumizi", "matumizi mengine", "uncategorized"
+        )
+        val blindTxns = outflowTxns.filter { txn ->
+            if (txn.id in countedLeakTxnIds) return@filter false
+            val catLow = txn.category.trim().lowercase(Locale.ROOT)
+            val missingNoteAndParty = txn.party.isBlank() && txn.description.trim().length <= 3
+            (catLow in genericCats && txn.source == "manual") || missingNoteAndParty
+        }
+        val blindTotal = FinancialMathEngine.sumMoneyOf(blindTxns) { it.amount }
+        if (blindTotal > 0.005) {
+            blindTxns.forEach { countedLeakTxnIds += it.id }
+            val blindShare = if (totalOutflow > 0.005) {
+                FinancialMathEngine.percentageOf(blindTotal, totalOutflow, clamp0To100 = true).toFloat()
+            } else 0f
+            leaks += MoneyLeakAlert(
+                id = "leak_blind_spend",
+                leakType = MoneyLeakType.UNCATEGORIZED_OR_BLIND,
+                titleSw = "Pesa iliyotoka bila sababu wazi",
+                titleEn = "Unexplained or generic spending",
+                whySw = "Rekodi ${blindTxns.size} (${FormatUtils.formatCompactMoney(blindTotal, currency)}) zipo chini ya 'Mengineyo' au hazina maelezo kamili.",
+                whyEn = "${blindTxns.size} entries (${FormatUtils.formatCompactMoney(blindTotal, currency)}) sit in 'General' or lack a clear description/party.",
+                impactAmount = blindTotal,
+                shareOfOutflowPct = blindShare,
+                occurrenceCount = blindTxns.size,
+                severity = if (blindShare >= 15f) InsightSeverity.ACTION else InsightSeverity.WARNING
+            )
+        }
+
+        // Leak C: Micro-Spending Drips (frequent small leaks that quietly stack up)
+        val microThreshold = max(totalOutflow * 0.04, 1.0)
+        val microTxns = outflowTxns.filter { txn ->
+            txn.id !in countedLeakTxnIds &&
+                txn.amount > 0.0 &&
+                txn.amount <= microThreshold
+        }
+        val microTotal = FinancialMathEngine.sumMoneyOf(microTxns) { it.amount }
+        if (microTxns.size >= 3 && microTotal > 0.005) {
+            microTxns.forEach { countedLeakTxnIds += it.id }
+            val microShare = if (totalOutflow > 0.005) {
+                FinancialMathEngine.percentageOf(microTotal, totalOutflow, clamp0To100 = true).toFloat()
+            } else 0f
+            val avgMicro = FinancialMathEngine.divideMoney(microTotal, microTxns.size.toDouble())
+            leaks += MoneyLeakAlert(
+                id = "leak_micro_drips",
+                leakType = MoneyLeakType.MICRO_DRIPS,
+                titleSw = "Matumizi madogo yanayovuja (${microTxns.size}x)",
+                titleEn = "Frequent micro-spending drips (${microTxns.size}x)",
+                whySw = "Malipo madogo madogo (wastani ${FormatUtils.formatCompactMoney(avgMicro, currency)}) yamekusanyika kimya kimya hadi kufikia ${FormatUtils.formatCompactMoney(microTotal, currency)}.",
+                whyEn = "Small purchases averaging ${FormatUtils.formatCompactMoney(avgMicro, currency)} quietly stacked up to ${FormatUtils.formatCompactMoney(microTotal, currency)}.",
+                impactAmount = microTotal,
+                shareOfOutflowPct = microShare,
+                occurrenceCount = microTxns.size,
+                severity = if (microShare >= 12f) InsightSeverity.ACTION else InsightSeverity.WARNING
+            )
+        }
+
+        // Leak D: Over-Budget Category Overruns
+        val overBudgetList = categoryAnalytics.expenseBreakdown.filter { it.isOverBudget }
+        val budgetOverrunTotal = FinancialMathEngine.sumMoneyOf(overBudgetList) {
+            FinancialMathEngine.subtractNonNegative(it.totalAmount, it.monthlyBudget)
+        }
+        if (budgetOverrunTotal > 0.005) {
+            val topOver = overBudgetList.first()
+            val topOverSw = FormatUtils.localizedCategory(topOver.categoryName, AppLanguage.SW)
+            val topOverEn = FormatUtils.localizedCategory(topOver.categoryName, AppLanguage.EN)
+            val overShare = if (totalOutflow > 0.005) {
+                FinancialMathEngine.percentageOf(budgetOverrunTotal, totalOutflow, clamp0To100 = true).toFloat()
+            } else 0f
+            leaks += MoneyLeakAlert(
+                id = "leak_budget_overrun",
+                leakType = MoneyLeakType.BUDGET_OVERRUN,
+                titleSw = "Kuvuka bajeti (${overBudgetList.size})",
+                titleEn = "Budget overruns (${overBudgetList.size})",
+                whySw = "\"$topOverSw\" na zingine zimevuka ukomo wa bajeti kwa ziada ya ${FormatUtils.formatCompactMoney(budgetOverrunTotal, currency)}.",
+                whyEn = "\"$topOverEn\" and peers exceeded set budgets by ${FormatUtils.formatCompactMoney(budgetOverrunTotal, currency)}.",
+                impactAmount = budgetOverrunTotal,
+                shareOfOutflowPct = overShare,
+                occurrenceCount = overBudgetList.size,
+                severity = InsightSeverity.ACTION
+            )
+        }
+
+        // Leak E: Personal & Household Capital Drain on Business Income
+        val householdTotal = FinancialMathEngine.sumMoneyOf(groupedByFlow[LedgerFlowKind.HOUSEHOLD_OUT].orEmpty()) { it.amount }
+        val dependsTotal = FinancialMathEngine.sumMoneyOf(groupedByFlow[LedgerFlowKind.DEPENDS_SPEND_OUT].orEmpty()) { it.amount }
+        val personalDrainTotal = FinancialMathEngine.addMoney(householdTotal, dependsTotal)
+        if (personalDrainTotal > 0.005 && (
+                (safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.28) ||
+                    (totalOutflow > 0.005 && personalDrainTotal >= totalOutflow * 0.35)
+                )
+        ) {
+            val drainShare = if (totalOutflow > 0.005) {
+                FinancialMathEngine.percentageOf(personalDrainTotal, totalOutflow, clamp0To100 = true).toFloat()
+            } else 0f
+            val drainPctIncome = if (safeIncome > 0.005) {
+                FinancialMathEngine.percentageOf(personalDrainTotal, safeIncome).roundToInt()
+            } else drainShare.roundToInt()
+            leaks += MoneyLeakAlert(
+                id = "leak_personal_drain",
+                leakType = MoneyLeakType.PERSONAL_HOUSEHOLD_DRAIN,
+                titleSw = "Matumizi binafsi/nyumbani yanakula mtaji",
+                titleEn = "Personal & household draws draining float",
+                whySw = "Matumizi yasiyo ya biashara yamechukua ${FormatUtils.formatCompactMoney(personalDrainTotal, currency)} ($drainPctIncome% ya mzunguko).",
+                whyEn = "Non-business draws took ${FormatUtils.formatCompactMoney(personalDrainTotal, currency)} ($drainPctIncome% of flow).",
+                impactAmount = personalDrainTotal,
+                shareOfOutflowPct = drainShare,
+                occurrenceCount = groupedByFlow[LedgerFlowKind.HOUSEHOLD_OUT].orEmpty().size +
+                    groupedByFlow[LedgerFlowKind.DEPENDS_SPEND_OUT].orEmpty().size,
+                severity = InsightSeverity.WARNING
+            )
+        }
+
+        // Leak F: Deficit / Overspending relative to Income
+        if (totalOutflow > 0.005 && safeIncome > 0.005 && burnRatioPct >= 85.0) {
+            val overIncome = FinancialMathEngine.subtractNonNegative(totalOutflow, safeIncome)
+            val burnInt = burnRatioPct.roundToInt()
+            leaks += MoneyLeakAlert(
+                id = "leak_high_burn",
+                leakType = MoneyLeakType.HIGH_BURN_DEFICIT,
+                titleSw = if (overIncome > 0.005) "Matumizi yamezidi mapato" else "Kasi kubwa ya matumizi ($burnInt%)",
+                titleEn = if (overIncome > 0.005) "Spending exceeds income" else "High expense burn rate ($burnInt%)",
+                whySw = if (overIncome > 0.005) {
+                    "Umetumia ${FormatUtils.formatCompactMoney(overIncome, currency)} zaidi ya mapato yako ya kipindi hiki."
+                } else {
+                    "Asilimia $burnInt% ya mapato yako yanakwenda moja kwa moja kwenye matumizi — nafasi ya faida ni finyu."
+                },
+                whyEn = if (overIncome > 0.005) {
+                    "Outflows exceeded income by ${FormatUtils.formatCompactMoney(overIncome, currency)} this period."
+                } else {
+                    "$burnInt% of income is being burned immediately, leaving razor-thin retained profit."
+                },
+                impactAmount = if (overIncome > 0.005) overIncome else totalOutflow,
+                shareOfOutflowPct = burnRatioPct.coerceIn(0.0, 100.0).toFloat(),
+                occurrenceCount = outflowTxns.size,
+                severity = if (overIncome > 0.005) InsightSeverity.ACTION else InsightSeverity.WARNING
+            )
+        }
+
+        val estimatedLeakTotal = leaks
+            .filter {
+                it.leakType == MoneyLeakType.NETWORK_FEES ||
+                    it.leakType == MoneyLeakType.UNCATEGORIZED_OR_BLIND ||
+                    it.leakType == MoneyLeakType.MICRO_DRIPS ||
+                    it.leakType == MoneyLeakType.BUDGET_OVERRUN
+            }
+            .sumOf { it.impactAmount }
+            .coerceAtMost(totalOutflow)
+
+        // 5. Concrete "Nini Kifanyike" Action Plan with estimated savings
+        val actions = mutableListOf<HealthActionDirective>()
+        var priorityCounter = 1
+        var potentialSaved = 0.0
+
+        val topCat = topCategories.firstOrNull()
+        if (topCat != null && topCat.sharePct >= 25f) {
+            val save20 = topCat.amount * 0.20
+            potentialSaved = FinancialMathEngine.addMoney(potentialSaved, save20)
+            actions += HealthActionDirective(
+                id = "act_trim_top_cat",
+                priority = priorityCounter++,
+                titleSw = "Punguza '${topCat.labelSw}' kwa 20%",
+                titleEn = "Trim '${topCat.labelEn}' by 20%",
+                actionStepSw = "Kipengele hiki kinakula ${topCat.sharePct.roundToInt()}% ya matumizi yote (${FormatUtils.formatCompactMoney(topCat.amount, currency)}). Kata gharama zisizo za lazima hapa kuokoa ~${FormatUtils.formatCompactMoney(save20, currency)}.",
+                actionStepEn = "Consumes ${topCat.sharePct.roundToInt()}% of all outflows (${FormatUtils.formatCompactMoney(topCat.amount, currency)}). Cutting non-essential spend here saves ~${FormatUtils.formatCompactMoney(save20, currency)}.",
+                estimatedSavingsMonthly = save20,
+                targetRoute = "transactions",
+                severity = InsightSeverity.ACTION
+            )
+        }
+
+        if (feeTotal > 0.005) {
+            val feeSave = feeTotal * 0.45
+            potentialSaved = FinancialMathEngine.addMoney(potentialSaved, feeSave)
+            actions += HealthActionDirective(
+                id = "act_cut_fees",
+                priority = priorityCounter++,
+                titleSw = "Kusanya malipo ili kupunguza makato",
+                titleEn = "Batch transfers to slash fees",
+                actionStepSw = "Badala ya kutuma pesa mara nyingi (${feeTxns.size}x), lipa kwa pamoja au tumia Lipa Namba/benki yenye ada nafuu kuokoa ~${FormatUtils.formatCompactMoney(feeSave, currency)}.",
+                actionStepEn = "Combine frequent transfers (${feeTxns.size}x) or prefer zero-fee merchant channels to recover ~${FormatUtils.formatCompactMoney(feeSave, currency)}.",
+                estimatedSavingsMonthly = feeSave,
+                targetRoute = "network_fees",
+                severity = InsightSeverity.WARNING
+            )
+        }
+
+        if (blindTotal > 0.005) {
+            val blindSave = blindTotal * 0.25
+            potentialSaved = FinancialMathEngine.addMoney(potentialSaved, blindSave)
+            actions += HealthActionDirective(
+                id = "act_label_blind",
+                priority = priorityCounter++,
+                titleSw = "Ziba uvujaji wa 'Mengineyo' (${blindTxns.size})",
+                titleEn = "Audit unlabeled spending (${blindTxns.size})",
+                actionStepSw = "Kila shilingi inayotoka lazima iandikiwe jina na kategoria halisi. Kuacha kuandika 'Mengineyo' huzuia upotevu wa ~${FormatUtils.formatCompactMoney(blindSave, currency)}.",
+                actionStepEn = "Assign a concrete category & payee to every generic entry — strict labeling stops ~${FormatUtils.formatCompactMoney(blindSave, currency)} in blind spend.",
+                estimatedSavingsMonthly = blindSave,
+                targetRoute = "transactions",
+                severity = InsightSeverity.WARNING
+            )
+        }
+
+        if (microTxns.size >= 3 && microTotal > 0.005) {
+            val microSave = microTotal * 0.30
+            potentialSaved = FinancialMathEngine.addMoney(potentialSaved, microSave)
+            actions += HealthActionDirective(
+                id = "act_cap_micro",
+                priority = priorityCounter++,
+                titleSw = "Weka ukomo wa matumizi madogo kwa wiki",
+                titleEn = "Set a weekly micro-expense cap",
+                actionStepSw = "Malipo madogo ${microTxns.size} yanamaliza pesa kimya kimya. Tenga kikomo maalum cha wiki ili usivuke bajeti na kuokoa ~${FormatUtils.formatCompactMoney(microSave, currency)}.",
+                actionStepEn = "Cap daily small cash-outs under a fixed weekly petty-cash budget to save ~${FormatUtils.formatCompactMoney(microSave, currency)}.",
+                estimatedSavingsMonthly = microSave,
+                targetRoute = "transactions",
+                severity = InsightSeverity.INFO
+            )
+        }
+
+        if (personalDrainTotal > 0.005 && (
+                (safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.28) ||
+                    (totalOutflow > 0.005 && personalDrainTotal >= totalOutflow * 0.35)
+                )
+        ) {
+            val drainSave = personalDrainTotal * 0.20
+            potentialSaved = FinancialMathEngine.addMoney(potentialSaved, drainSave)
+            actions += HealthActionDirective(
+                id = "act_separate_personal",
+                priority = priorityCounter++,
+                titleSw = "Tenganisha matumizi binafsi na mtaji",
+                titleEn = "Ring-fence personal draws from business cash",
+                actionStepSw = "Jilipe mshahara/posho maalum badala ya kuchota mtaji kwa bili za nyumbani (${FormatUtils.formatCompactMoney(personalDrainTotal, currency)}).",
+                actionStepEn = "Pay yourself a fixed owner allowance rather than drawing ad-hoc from working capital (${FormatUtils.formatCompactMoney(personalDrainTotal, currency)}).",
+                estimatedSavingsMonthly = drainSave,
+                targetRoute = "bills",
+                severity = InsightSeverity.ACTION
+            )
+        }
+
+        if (openReceivables > 0.005 || overdueBillsCount > 0) {
+            actions += HealthActionDirective(
+                id = "act_collect_and_clear",
+                priority = priorityCounter++,
+                titleSw = if (openReceivables > 0.005) {
+                    "Kusanya madai (${FormatUtils.formatCompactMoney(openReceivables, currency)})"
+                } else {
+                    "Kamilisha bili zilizochelewa ($overdueBillsCount)"
+                },
+                titleEn = if (openReceivables > 0.005) {
+                    "Collect receivables (${FormatUtils.formatCompactMoney(openReceivables, currency)})"
+                } else {
+                    "Clear overdue bills ($overdueBillsCount)"
+                },
+                actionStepSw = if (openReceivables > 0.005) {
+                    "Tuma vikumbusho vya ankara na malipo yanayosubiri kurudisha ukwasi wa biashara haraka."
+                } else {
+                    "Lipa bili zilizopitiliza muda kuepuka faini au kukwamisha huduma muhimu."
+                },
+                actionStepEn = if (openReceivables > 0.005) {
+                    "Follow up on unpaid invoices and pending incoming funds to restore liquid cash immediately."
+                } else {
+                    "Settle overdue bills immediately to avoid late fees or service disruption."
+                },
+                estimatedSavingsMonthly = 0.0,
+                targetRoute = if (openReceivables > 0.005) "invoices" else "bills",
+                severity = if (overdueInvoicesCount > 0 || overdueBillsCount > 0) InsightSeverity.ACTION else InsightSeverity.INFO
+            )
+        }
+
+        if (actions.isEmpty() && totalOutflow > 0.005) {
+            actions += HealthActionDirective(
+                id = "act_maintain_budget",
+                priority = 1,
+                titleSw = "Weka bajeti ya kategoria kuu & ongeza Akiba",
+                titleEn = "Set category budgets & grow reserves",
+                actionStepSw = "Matumizi yako yana uwiano mzuri. Tenga bajeti ya mwezi kwa '${topCat?.labelSw ?: "Matumizi"}' na hifadhi 15% ya faida.",
+                actionStepEn = "Your spend mix is well controlled. Lock a monthly cap on '${topCat?.labelEn ?: "Expenses"}' and save 15% of profit.",
+                estimatedSavingsMonthly = totalOutflow * 0.10,
+                targetRoute = "transactions",
+                severity = InsightSeverity.POSITIVE
+            )
+        }
+
+        val topIncomeSources = incomeTxns
+            .groupBy { it.category.trim().ifBlank { "Mauzo ya bidhaa" } }
+            .map { (rawCat, list) ->
+                val amt = FinancialMathEngine.sumMoneyOf(list) { it.amount }
+                val share = if (safeIncome > 0.005) {
+                    FinancialMathEngine.percentageOf(amt, safeIncome, clamp0To100 = true).toFloat()
+                } else 0f
+                val catSw = FormatUtils.localizedCategory(rawCat, AppLanguage.SW)
+                val catEn = FormatUtils.localizedCategory(rawCat, AppLanguage.EN)
+                val topCustomer = list
+                    .filter { it.party.isNotBlank() }
+                    .groupBy { it.party.trim() }
+                    .maxByOrNull { (_, pList) -> pList.sumOf { it.amount } }
+                    ?.key.orEmpty()
+                val subSw = if (topCustomer.isNotBlank()) "Miamala ${list.size} · Juu: $topCustomer" else "Miamala ${list.size}"
+                val subEn = if (topCustomer.isNotBlank()) "${list.size} txns · Top: $topCustomer" else "${list.size} txns"
+                SpendConsumerItem(
+                    id = "inc_${rawCat.lowercase(Locale.ROOT)}",
+                    labelSw = catSw,
+                    labelEn = catEn,
+                    subtitleSw = subSw,
+                    subtitleEn = subEn,
+                    amount = amt,
+                    sharePct = share,
+                    txnCount = list.size,
+                    flowTagSw = "Mapato",
+                    flowTagEn = "Income",
+                    kind = SpendConsumerKind.CATEGORY
+                )
+            }
+            .sortedByDescending { it.amount }
+            .take(5)
+
+        // 6. All-Data Cross-Module Audits (6 Domains across the entire app)
+        val moduleAudits = mutableListOf<DataModuleAudit>()
+
+        // Domain 1: Income & Invoices (including drafts & Material/Labour split)
+        val draftInvoices = scopedInvoices.filter { it.isDraft }
+        val draftInvoicesTotal = FinancialMathEngine.sumMoneyOf(draftInvoices) { it.total }
+        val issuedInvoices = scopedInvoices.filter { !it.isDraft }
+        val labourTotal = FinancialMathEngine.sumMoneyOf(issuedInvoices) { it.labourSplit.labourSubtotal }
+        val materialTotal = FinancialMathEngine.sumMoneyOf(issuedInvoices) { it.labourSplit.materialSubtotal }
+        val topInc = topIncomeSources.firstOrNull()
+        val incFindingSw = buildString {
+            append(
+                if (safeIncome > 0.005 && topInc != null) {
+                    "Mapato ${FormatUtils.formatCompactMoney(safeIncome, currency)} — chanzo kikuu ni ${topInc.labelSw} (${topInc.sharePct.roundToInt()}%)."
+                } else {
+                    "Hakuna mapato halisi yaliyoingia kwenye kipindi hiki bado."
+                }
+            )
+            if (draftInvoices.isNotEmpty()) {
+                append(" Kuna ankara za rasimu ${draftInvoices.size} (${FormatUtils.formatCompactMoney(draftInvoicesTotal, currency)}) hazijatumwa.")
+            } else if (labourTotal > 0.005 || materialTotal > 0.005) {
+                append(" Ankara: Ufundi ${FormatUtils.formatCompactMoney(labourTotal, currency)} vs Vifaa ${FormatUtils.formatCompactMoney(materialTotal, currency)}.")
+            }
+        }
+        val incFindingEn = buildString {
+            append(
+                if (safeIncome > 0.005 && topInc != null) {
+                    "Revenue ${FormatUtils.formatCompactMoney(safeIncome, currency)} — top driver is ${topInc.labelEn} (${topInc.sharePct.roundToInt()}%)."
+                } else {
+                    "No operating revenue logged in this period yet."
+                }
+            )
+            if (draftInvoices.isNotEmpty()) {
+                append(" ${draftInvoices.size} draft invoice(s) (${FormatUtils.formatCompactMoney(draftInvoicesTotal, currency)}) remain unsent.")
+            } else if (labourTotal > 0.005 || materialTotal > 0.005) {
+                append(" Invoices: Labour ${FormatUtils.formatCompactMoney(labourTotal, currency)} vs Material ${FormatUtils.formatCompactMoney(materialTotal, currency)}.")
+            }
+        }
+        val incAdviceSw = when {
+            draftInvoices.isNotEmpty() ->
+                "Tuma ankara ${draftInvoices.size} za rasimu kwa wateja leo ili zianze kuingiza pesa."
+            topInc != null && topInc.sharePct >= 65f ->
+                "Mapato yanategemea '${topInc.labelSw}' pekee (${topInc.sharePct.roundToInt()}%). Panua bidhaa/huduma zingine kupunguza hatari."
+            incomeMoM != null && incomeMoM <= -15.0 ->
+                "Mapato yameshuka ${abs(incomeMoM).roundToInt()}% — fuatilia wateja wa zamani na uongeze mauzo."
+            else ->
+                "Ongeza wateja wapya kupitia ankara rasmi na ufuatilie faida ya ufundi dhidi ya vifaa."
+        }
+        val incAdviceEn = when {
+            draftInvoices.isNotEmpty() ->
+                "Issue the ${draftInvoices.size} pending draft invoice(s) to customers so revenue starts flowing."
+            topInc != null && topInc.sharePct >= 65f ->
+                "${topInc.sharePct.roundToInt()}% of income relies on '${topInc.labelEn}'. Diversify revenue streams to cut risk."
+            incomeMoM != null && incomeMoM <= -15.0 ->
+                "Revenue dipped ${abs(incomeMoM).roundToInt()}% MoM — reconnect with repeat buyers."
+            else ->
+                "Keep growing repeat customers with issued invoices and separate labour margins."
+        }
+        moduleAudits += DataModuleAudit(
+            domain = BusinessDataDomain.INCOME_GROWTH,
+            titleSw = "Mapato, Wateja & Ankara",
+            titleEn = "Revenue, Buyers & Invoices",
+            headlineValue = FormatUtils.formatCompactMoney(safeIncome, currency),
+            statusLabelSw = if (draftInvoices.isNotEmpty() || (incomeMoM != null && incomeMoM <= -15.0)) "Angalizo" else if (safeIncome > 0.005) "Imara" else "Tayari",
+            statusLabelEn = if (draftInvoices.isNotEmpty() || (incomeMoM != null && incomeMoM <= -15.0)) "Watch" else if (safeIncome > 0.005) "Strong" else "Ready",
+            findingSw = incFindingSw,
+            findingEn = incFindingEn,
+            adviceSw = incAdviceSw,
+            adviceEn = incAdviceEn,
+            severity = if (draftInvoices.isNotEmpty() || (incomeMoM != null && incomeMoM <= -15.0)) InsightSeverity.WARNING else InsightSeverity.POSITIVE,
+            targetRoute = if (draftInvoices.isNotEmpty()) "invoices" else "transactions"
+        )
+
+        // Domain 2: Spending, Top Consumers & Leaks
+        val topFeeProvider = networkFeeSummary.providers.maxByOrNull { it.totalAmount }
+        val spendFindingSw = buildString {
+            append(
+                if (topCat != null) {
+                    "Matumizi ${FormatUtils.formatCompactMoney(totalOutflow, currency)} · '${topCat.labelSw}' inakula ${topCat.sharePct.roundToInt()}%."
+                } else {
+                    "Matumizi ni ${FormatUtils.formatCompactMoney(totalOutflow, currency)}."
+                }
+            )
+            if (estimatedLeakTotal > 0.005) {
+                append(" Uvujaji ${FormatUtils.formatCompactMoney(estimatedLeakTotal, currency)}")
+                if (topFeeProvider != null) {
+                    append(" (Makato makubwa: ${topFeeProvider.channelKey}).")
+                } else {
+                    append(".")
+                }
+            }
+        }
+        val spendFindingEn = buildString {
+            append(
+                if (topCat != null) {
+                    "Total spend ${FormatUtils.formatCompactMoney(totalOutflow, currency)} · '${topCat.labelEn}' eats ${topCat.sharePct.roundToInt()}%."
+                } else {
+                    "Total spend is ${FormatUtils.formatCompactMoney(totalOutflow, currency)}."
+                }
+            )
+            if (estimatedLeakTotal > 0.005) {
+                append(" Leaks total ${FormatUtils.formatCompactMoney(estimatedLeakTotal, currency)}")
+                if (topFeeProvider != null) {
+                    append(" (Highest fee channel: ${topFeeProvider.channelKey}).")
+                } else {
+                    append(".")
+                }
+            }
+        }
+        moduleAudits += DataModuleAudit(
+            domain = BusinessDataDomain.SPENDING_LEAKS,
+            titleSw = "Matumizi, Makato & Uvujaji",
+            titleEn = "Spending, Fees & Leaks",
+            headlineValue = FormatUtils.formatCompactMoney(totalOutflow, currency),
+            statusLabelSw = if (burnRatioPct >= 95.0 || estimatedLeakTotal > totalOutflow * 0.25) "Hatua Haraka" else if (estimatedLeakTotal > 0.005) "Kagua" else "Safi",
+            statusLabelEn = if (burnRatioPct >= 95.0 || estimatedLeakTotal > totalOutflow * 0.25) "Action" else if (estimatedLeakTotal > 0.005) "Review" else "Clean",
+            findingSw = spendFindingSw,
+            findingEn = spendFindingEn,
+            adviceSw = when {
+                topCat != null && estimatedLeakTotal > 0.005 ->
+                    "Punguza '${topCat.labelSw}' na udhibiti makato/matumizi yasiyo na maelezo kuokoa ~${FormatUtils.formatCompactMoney(potentialSaved, currency)}."
+                topCat != null ->
+                    "Kagua gharama kuu kwenye '${topCat.labelSw}' ili kuongeza faida halisi."
+                else -> "Rekodi matumizi yote kwa uwazi."
+            },
+            adviceEn = when {
+                topCat != null && estimatedLeakTotal > 0.005 ->
+                    "Trim '${topCat.labelEn}' and curb fees/unlabeled leaks to recover ~${FormatUtils.formatCompactMoney(potentialSaved, currency)}."
+                topCat != null ->
+                    "Audit top spend in '${topCat.labelEn}' to widen net profit margin."
+                else -> "Keep logging expenses cleanly."
+            },
+            severity = if (burnRatioPct >= 95.0) InsightSeverity.ACTION else if (estimatedLeakTotal > 0.005) InsightSeverity.WARNING else InsightSeverity.POSITIVE,
+            targetRoute = if (feeTotal > 0.005 && feeTotal >= blindTotal) "network_fees" else "transactions"
+        )
+
+        // Domain 3: Wallet, Channels & Detected Bank/Mobile Accounts
+        val walletBal = walletSnapshot.totalBalance
+        val topChannel = walletSnapshot.channels.maxByOrNull { abs(it.balance) }
+        val detectedCount = detectedAccounts.accounts.size
+        val channelSummarySw = walletSnapshot.channels.take(3).joinToString(" · ") {
+            "${it.channelKey}: ${FormatUtils.formatCompactMoney(it.balance, currency)}"
+        }
+        val channelSummaryEn = channelSummarySw
+        val walletFindingSw = buildString {
+            append("Salio la Wallet: ${FormatUtils.formatCompactMoney(walletBal, currency)}.")
+            if (topChannel != null) {
+                append(" Njia kuu: ${topChannel.channelKey} (${FormatUtils.formatCompactMoney(topChannel.balance, currency)}).")
+            }
+            if (detectedCount > 0) {
+                append(" Akaunti $detectedCount za SMS/Benki (${FormatUtils.formatCompactMoney(detectedAccounts.combinedTotal, currency)}).")
+            }
+            if (pendingAlertsCount > 0) {
+                append(" Kuna arifa $pendingAlertsCount hazijathibitishwa!")
+            }
+        }
+        val walletFindingEn = buildString {
+            append("Wallet balance: ${FormatUtils.formatCompactMoney(walletBal, currency)}.")
+            if (topChannel != null) {
+                append(" Top channel: ${topChannel.channelKey} (${FormatUtils.formatCompactMoney(topChannel.balance, currency)}).")
+            }
+            if (detectedCount > 0) {
+                append(" $detectedCount detected SMS/Bank account(s) (${FormatUtils.formatCompactMoney(detectedAccounts.combinedTotal, currency)}).")
+            }
+            if (pendingAlertsCount > 0) {
+                append(" $pendingAlertsCount alert(s) awaiting confirmation!")
+            }
+        }
+        moduleAudits += DataModuleAudit(
+            domain = BusinessDataDomain.WALLET_LIQUIDITY,
+            titleSw = "Wallet, Mifereji & SMS",
+            titleEn = "Wallet, Channels & SMS",
+            headlineValue = FormatUtils.formatCompactMoney(walletBal, currency),
+            statusLabelSw = if (walletBal < 0.0) "Hasi" else if (pendingAlertsCount > 0) "Arifa $pendingAlertsCount" else "Imara",
+            statusLabelEn = if (walletBal < 0.0) "Deficit" else if (pendingAlertsCount > 0) "$pendingAlertsCount Alerts" else "Balanced",
+            findingSw = walletFindingSw,
+            findingEn = walletFindingEn,
+            adviceSw = when {
+                pendingAlertsCount > 0 ->
+                    "Thibitisha arifa $pendingAlertsCount kwenye Wallet ili salio la benki/simu lilingane na daftari."
+                walletBal < 0.0 ->
+                    "Wallet ina nakisi — sawazisha miamala au kusanya madai kuimarisha ukwasi."
+                walletSnapshot.dependsBalance > 0.005 ->
+                    "Simamia mfuko wa matumizi (Depends: ${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}) usizidi ukomo."
+                else -> "Kagua uwiano wa Cash vs M-Pesa/Benki kila mwisho wa siku."
+            },
+            adviceEn = when {
+                pendingAlertsCount > 0 ->
+                    "Review $pendingAlertsCount pending SMS/bank alert(s) in Wallet so ledger matches actual balances."
+                walletBal < 0.0 ->
+                    "Wallet shows deficit — reconcile balances or collect receivables to restore cash flow."
+                walletSnapshot.dependsBalance > 0.005 ->
+                    "Monitor Depends petty-cash float (${FormatUtils.formatCompactMoney(walletSnapshot.dependsBalance, currency)}) closely."
+                else -> "Reconcile Cash vs Mobile Money & Bank channels daily."
+            },
+            severity = if (walletBal < 0.0 || pendingAlertsCount > 0) InsightSeverity.WARNING else InsightSeverity.INFO,
+            targetRoute = "wallet"
+        )
+
+        // Domain 4: Receivables & Pending Debts
+        val openPendingIn = scopedPending.filter { it.isIncome && !it.isFullyPaid }
+        val openPendingOut = scopedPending.filter { !it.isIncome && !it.isFullyPaid }
+        val topDebtor = openPendingIn.maxByOrNull { it.remainingAmount }?.party
+            ?: issuedInvoices.filter { !it.isPaid }.maxByOrNull { it.balance }?.invoice?.customerName
+            ?: ""
+        val debtFindingSw = buildString {
+            append("Unadai: ${FormatUtils.formatCompactMoney(openReceivables, currency)}")
+            if (topDebtor.isNotBlank()) append(" (Mdeni mkuu: $topDebtor)")
+            append(" · Unadaiwa: ${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}.")
+        }
+        val debtFindingEn = buildString {
+            append("Owed to you: ${FormatUtils.formatCompactMoney(openReceivables, currency)}")
+            if (topDebtor.isNotBlank()) append(" (Top: $topDebtor)")
+            append(" · You owe: ${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}.")
+        }
+        moduleAudits += DataModuleAudit(
+            domain = BusinessDataDomain.RECEIVABLES_DEBTS,
+            titleSw = "Madai & Malipo Yanayosubiri",
+            titleEn = "Receivables & Pending",
+            headlineValue = FormatUtils.formatCompactMoney(openReceivables, currency),
+            statusLabelSw = if (overdueInvoicesCount > 0) "Cheleweshwa" else if (openReceivables > 0.005) "Fuatilia" else "Safi",
+            statusLabelEn = if (overdueInvoicesCount > 0) "Overdue" else if (openReceivables > 0.005) "Open" else "Clear",
+            findingSw = debtFindingSw,
+            findingEn = debtFindingEn,
+            adviceSw = when {
+                openReceivables > 0.005 ->
+                    "Fuatilia madai (${FormatUtils.formatCompactMoney(openReceivables, currency)}) kabla hayajachelewa zaidi — tuma ukumbusho sasa."
+                pendingOutgoingRemaining > 0.005 ->
+                    "Panga ratiba ya kulipa madeni ya wasambazaji (${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}) mapema."
+                else -> "Hakuna madeni yanayosubiri — endelea kukusanya malipo kwa wakati."
+            },
+            adviceEn = when {
+                openReceivables > 0.005 ->
+                    "Follow up on ${FormatUtils.formatCompactMoney(openReceivables, currency)} open receivables before aging worsens."
+                pendingOutgoingRemaining > 0.005 ->
+                    "Schedule vendor payables (${FormatUtils.formatCompactMoney(pendingOutgoingRemaining, currency)}) smoothly."
+                else -> "Receivables & payables are clear."
+            },
+            severity = if (overdueInvoicesCount > 0) InsightSeverity.ACTION else if (openReceivables > 0.005) InsightSeverity.WARNING else InsightSeverity.POSITIVE,
+            targetRoute = if (openInvoiceReceivables >= pendingIncomingRemaining) "invoices" else "transactions"
+        )
+
+        // Domain 5: Bills & Household Separation
+        val unpaidBillsList = scopedBills.filter { !it.paid }
+        val unpaidBillsTotal = FinancialMathEngine.sumMoneyOf(unpaidBillsList) { it.amount }
+        val recurringBillsCount = scopedBills.count { it.recurring }
+        val hhBillCount = scopedBills.count { AutoAccountingEngine.isHouseholdBill(it) }
+        val billsFindingSw = "Bili ${unpaidBillsList.size} hazijalipwa (${FormatUtils.formatCompactMoney(unpaidBillsTotal, currency)}) · Zilizochelewa: $overdueBillsCount · Nyumbani: $hhBillCount · Zinajirudia: $recurringBillsCount."
+        val billsFindingEn = "${unpaidBillsList.size} unpaid bill(s) (${FormatUtils.formatCompactMoney(unpaidBillsTotal, currency)}) · Overdue: $overdueBillsCount · Household: $hhBillCount · Recurring: $recurringBillsCount."
+        moduleAudits += DataModuleAudit(
+            domain = BusinessDataDomain.BILLS_HOUSEHOLD,
+            titleSw = "Bili (Biashara vs Nyumbani)",
+            titleEn = "Bills & Household Split",
+            headlineValue = FormatUtils.formatCompactMoney(unpaidBillsTotal, currency),
+            statusLabelSw = if (overdueBillsCount > 0) "Cheleweshwa $overdueBillsCount" else if (unpaidBillsList.isNotEmpty()) "Wazi ${unpaidBillsList.size}" else "Zote Lipwa",
+            statusLabelEn = if (overdueBillsCount > 0) "$overdueBillsCount Overdue" else if (unpaidBillsList.isNotEmpty()) "${unpaidBillsList.size} Unpaid" else "All Paid",
+            findingSw = billsFindingSw,
+            findingEn = billsFindingEn,
+            adviceSw = when {
+                overdueBillsCount > 0 ->
+                    "Kamilisha bili $overdueBillsCount zilizochelewa kuepuka usumbufu na faini."
+                personalDrainTotal > 0.005 && safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.25 ->
+                    "Bili za nyumbani/binafsi zimefikia ${FormatUtils.formatCompactMoney(personalDrainTotal, currency)} — weka mpaka kati ya nyumbani na mtaji."
+                unpaidBillsTotal > 0.005 ->
+                    "Tenga ${FormatUtils.formatCompactMoney(unpaidBillsTotal, currency)} kwenye bajeti yako kufidia bili zilizobaki."
+                else -> "Bili zote ziko sawa na nyumbani imetengwa na biashara."
+            },
+            adviceEn = when {
+                overdueBillsCount > 0 ->
+                    "Pay $overdueBillsCount overdue bill(s) promptly to avoid penalties."
+                personalDrainTotal > 0.005 && safeIncome > 0.005 && personalDrainTotal >= safeIncome * 0.25 ->
+                    "Personal/household outflows hit ${FormatUtils.formatCompactMoney(personalDrainTotal, currency)} — cap owner draws."
+                unpaidBillsTotal > 0.005 ->
+                    "Reserve ${FormatUtils.formatCompactMoney(unpaidBillsTotal, currency)} to cover upcoming bills."
+                else -> "All bills are up to date with clean household separation."
+            },
+            severity = if (overdueBillsCount > 0) InsightSeverity.ACTION else if (unpaidBillsList.isNotEmpty()) InsightSeverity.INFO else InsightSeverity.POSITIVE,
+            targetRoute = "bills"
+        )
+
+        // Domain 6: Savings Reserves, Runway & Data Security Posture
+        val depositsSum = FinancialMathEngine.sumMoneyOf(savingsLogs.filter { it.isDeposit }) { it.amount }
+        val withdrawalsSum = FinancialMathEngine.sumMoneyOf(savingsLogs.filter { !it.isDeposit }) { it.amount }
+        val netSavingsFlow = FinancialMathEngine.subtractMoney(depositsSum, withdrawalsSum)
+        val pctTarget = if (totalSavingsTarget > 0.005) {
+            FinancialMathEngine.percentageOf(totalSaved, totalSavingsTarget, clamp0To100 = true).roundToInt()
+        } else 0
+        val securityGaps = mutableListOf<String>()
+        val securityGapsEn = mutableListOf<String>()
+        if (!pinOrBiometricEnabled) {
+            securityGaps += "PIN/Biometric imezimwa"
+            securityGapsEn += "PIN/Biometric off"
+        }
+        if (!autoPhoneBackupEnabled) {
+            securityGaps += "Auto-Backup imezimwa"
+            securityGapsEn += "Auto-Backup off"
+        }
+        val savFindingSw = buildString {
+            append("Akiba: ${FormatUtils.formatCompactMoney(totalSaved, currency)} ($pctTarget% ya malengo ${savingsGoals.size}) · Uhimilivu: ${String.format(Locale.US, "%.1f", runwayMonths)} miezi.")
+            if (withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005) {
+                append(" Utoaji akiba (${FormatUtils.formatCompactMoney(withdrawalsSum, currency)}) ni mkubwa.")
+            }
+            if (deletedRecordsCount > 0) {
+                append(" Kikapu kina rekodi $deletedRecordsCount.")
+            }
+        }
+        val savFindingEn = buildString {
+            append("Saved: ${FormatUtils.formatCompactMoney(totalSaved, currency)} ($pctTarget% across ${savingsGoals.size} goals) · Runway: ${String.format(Locale.US, "%.1f", runwayMonths)} mo.")
+            if (withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005) {
+                append(" Heavy savings withdrawals (${FormatUtils.formatCompactMoney(withdrawalsSum, currency)}).")
+            }
+            if (deletedRecordsCount > 0) {
+                append(" Recovery vault holds $deletedRecordsCount deleted item(s).")
+            }
+        }
+        moduleAudits += DataModuleAudit(
+            domain = BusinessDataDomain.SAVINGS_PROTECTION,
+            titleSw = "Akiba, Uhimilivu & Usalama",
+            titleEn = "Savings, Runway & Security",
+            headlineValue = FormatUtils.formatCompactMoney(totalSaved, currency),
+            statusLabelSw = if (runwayMonths < 1.0 || securityGaps.isNotEmpty()) "Boresha" else "Imara",
+            statusLabelEn = if (runwayMonths < 1.0 || securityGapsEn.isNotEmpty()) "Strengthen" else "Strong",
+            findingSw = savFindingSw,
+            findingEn = savFindingEn,
+            adviceSw = when {
+                !pinOrBiometricEnabled || !autoPhoneBackupEnabled ->
+                    "Washa ${securityGaps.joinToString(" na ")} kwenye Mipangilio kulinda data zako, na uhifadhi akiba kufikia miezi 3 ya matumizi."
+                withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005 ->
+                    "Punguza kutoa akiba mara kwa mara; weka akiba ya dharura kufidia miezi 3+."
+                runwayMonths < 3.0 ->
+                    "Ongeza akiba kidogo kidogo kila mapato yanapoingia ili ufikie akiba ya miezi 3+."
+                else -> "Akiba na usalama wa data vipo katika kiwango bora sana!"
+            },
+            adviceEn = when {
+                !pinOrBiometricEnabled || !autoPhoneBackupEnabled ->
+                    "Enable ${securityGapsEn.joinToString(" and ")} in Settings to protect data, and build toward 3+ months cash runway."
+                withdrawalsSum > depositsSum * 0.6 && withdrawalsSum > 0.005 ->
+                    "Slow down savings withdrawals so emergency reserves stay intact."
+                runwayMonths < 3.0 ->
+                    "Keep channeling 10–15% of net profit into savings until runway reaches 3+ months."
+                else -> "Reserves, runway, and data security are all in great shape!"
+            },
+            severity = if (runwayMonths < 1.0 || (!pinOrBiometricEnabled && totalRecordsAnalyzed >= 5)) InsightSeverity.WARNING else InsightSeverity.POSITIVE,
+            targetRoute = if (!pinOrBiometricEnabled || !autoPhoneBackupEnabled) "settings" else "savings"
+        )
+
+        // Append extra cross-module action directives (Draft Invoices, Pending SMS Alerts, Security/Backup, Savings)
+        if (draftInvoices.isNotEmpty()) {
+            actions += HealthActionDirective(
+                id = "act_issue_draft_invoices",
+                priority = priorityCounter++,
+                titleSw = "Tuma ankara za rasimu ${draftInvoices.size} (${FormatUtils.formatCompactMoney(draftInvoicesTotal, currency)})",
+                titleEn = "Issue ${draftInvoices.size} draft invoice(s) (${FormatUtils.formatCompactMoney(draftInvoicesTotal, currency)})",
+                actionStepSw = "Una ankara ambazo bado hazijatumwa kwa wateja. Zikamilishe na uzitume leo kuongeza mapato.",
+                actionStepEn = "You have unsent draft invoices ready. Finalize and send them to accelerate incoming cash.",
+                estimatedSavingsMonthly = draftInvoicesTotal,
+                targetRoute = "invoices",
+                severity = InsightSeverity.WARNING,
+                domain = BusinessDataDomain.INCOME_GROWTH,
+                impactKind = "collect"
+            )
+        }
+
+        if (pendingAlertsCount > 0) {
+            actions += HealthActionDirective(
+                id = "act_confirm_sms_alerts",
+                priority = priorityCounter++,
+                titleSw = "Thibitisha arifa $pendingAlertsCount za SMS/Benki",
+                titleEn = "Review $pendingAlertsCount SMS/bank balance alert(s)",
+                actionStepSw = "Kuna mabadiliko ya salio la benki au mtandao yametambuliwa — yapitie kwenye Wallet kuweka hesabu sawa.",
+                actionStepEn = "Unconfirmed bank/mobile alerts were detected — approve them in Wallet to keep balances synced.",
+                estimatedSavingsMonthly = 0.0,
+                targetRoute = "wallet",
+                severity = InsightSeverity.WARNING,
+                domain = BusinessDataDomain.WALLET_LIQUIDITY,
+                impactKind = "protect"
+            )
+        }
+
+        if (!pinOrBiometricEnabled || !autoPhoneBackupEnabled) {
+            actions += HealthActionDirective(
+                id = "act_harden_security_backup",
+                priority = priorityCounter++,
+                titleSw = "Linda daftari: ${securityGaps.joinToString(" & ")}",
+                titleEn = "Protect ledger: ${securityGapsEn.joinToString(" & ")}",
+                actionStepSw = "Washa kufuli la Fingerprint/PIN na hifadhi ya kiotomatiki kwenye Mipangilio ili usipoteze rekodi zako.",
+                actionStepEn = "Turn on Fingerprint/PIN lock and automatic phone backup in Settings to safeguard your financial records.",
+                estimatedSavingsMonthly = 0.0,
+                targetRoute = "settings",
+                severity = InsightSeverity.INFO,
+                domain = BusinessDataDomain.SAVINGS_PROTECTION,
+                impactKind = "protect"
+            )
+        }
+
+        if (runwayMonths < 2.0 && safeIncome > 0.005 && actions.size < 8) {
+            val targetMonthlyReserve = safeIncome * 0.15
+            actions += HealthActionDirective(
+                id = "act_build_runway",
+                priority = priorityCounter++,
+                titleSw = "Jenga akiba ya dharura (15% ya mapato)",
+                titleEn = "Build emergency buffer (15% of revenue)",
+                actionStepSw = "Uhimilivu wako ni miezi ${String.format(Locale.US, "%.1f", runwayMonths)}. Tenga ~${FormatUtils.formatCompactMoney(targetMonthlyReserve, currency)} kwenye Akiba kujikinga na dharura.",
+                actionStepEn = "Cash runway is ${String.format(Locale.US, "%.1f", runwayMonths)} mo. Transfer ~${FormatUtils.formatCompactMoney(targetMonthlyReserve, currency)} to Savings.",
+                estimatedSavingsMonthly = targetMonthlyReserve,
+                targetRoute = "savings",
+                severity = InsightSeverity.INFO,
+                domain = BusinessDataDomain.SAVINGS_PROTECTION,
+                impactKind = "protect"
+            )
+        }
+
+        val finalActions = actions
+            .mapIndexed { idx, dir -> dir.copy(priority = idx + 1) }
+            .take(8)
+
+        val topPayee = topPayees.firstOrNull()
+        return SpendDiagnosticsSummary(
+            totalOutflow = totalOutflow,
+            totalOperatingIncome = safeIncome,
+            burnRatioPct = burnRatioPct,
+            estimatedLeakTotal = estimatedLeakTotal,
+            potentialRecoverableAmount = potentialSaved,
+            topCategoryNameSw = topCat?.labelSw.orEmpty(),
+            topCategoryNameEn = topCat?.labelEn.orEmpty(),
+            topCategoryAmount = topCat?.amount ?: 0.0,
+            topCategorySharePct = topCat?.sharePct ?: 0f,
+            topPayeeName = topPayee?.labelEn.orEmpty(),
+            topPayeeAmount = topPayee?.amount ?: 0.0,
+            topCategories = topCategories,
+            topPayees = topPayees,
+            flowBuckets = flowBuckets,
+            leaks = leaks,
+            actionPlan = finalActions,
+            totalRecordsAnalyzed = totalRecordsAnalyzed,
+            moduleAudits = moduleAudits,
+            topIncomeSources = topIncomeSources,
+            walletBalanceTotal = walletBal,
+            pendingAlertsCount = pendingAlertsCount,
+            draftInvoicesCount = draftInvoices.size,
+            draftInvoicesTotal = draftInvoicesTotal,
+            openReceivablesTotal = openReceivables,
+            savingsTotalSaved = totalSaved,
+            savingsNetPeriod = netSavingsFlow,
+            channelBalancesSummarySw = channelSummarySw,
+            channelBalancesSummaryEn = channelSummaryEn,
+            currency = currency
+        )
+    }
+
+    private fun flowLabels(kind: LedgerFlowKind): Pair<String, String> = when (kind) {
+        LedgerFlowKind.DIRECT_EXPENSE_OUT -> "Matumizi ya Kazi" to "Business Expenses"
+        LedgerFlowKind.BILL_OUT -> "Bili" to "Bills"
+        LedgerFlowKind.HOUSEHOLD_OUT -> "Nyumbani" to "Household"
+        LedgerFlowKind.NETWORK_FEE_OUT -> "Makato & Ada" to "Network Fees"
+        LedgerFlowKind.DEPENDS_SPEND_OUT -> "Matumizi Mengine" to "Personal & Other"
+        LedgerFlowKind.SAVINGS_DEPOSIT_OUT -> "Akiba" to "Savings"
+        LedgerFlowKind.SAVINGS_WITHDRAWAL_IN -> "Kutoa Akiba" to "Savings Draw"
+        LedgerFlowKind.OPERATING_INCOME -> "Mapato" to "Income"
+        LedgerFlowKind.WALLET_TRANSFER -> "Uhamisho" to "Transfer"
+        LedgerFlowKind.BALANCE_SYNC -> "Usawazisho" to "Balance Sync"
     }
 }
 

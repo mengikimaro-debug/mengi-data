@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -56,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,6 +89,7 @@ import tz.mengidata.app.security.CopyrightVault
 import tz.mengidata.app.security.UninstallGuardStatus
 import tz.mengidata.app.system.DevicePerformanceProfile
 import tz.mengidata.app.system.PerformanceModePreference
+import tz.mengidata.app.ui.components.AdaptiveBentoPane
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.MengiCard
@@ -197,8 +200,8 @@ fun SettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 920.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 48.dp),
+                .widthIn(max = 980.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "header") {
@@ -234,21 +237,24 @@ fun SettingsScreen(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.testTag("settings_hero_check_update_btn")
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 38.dp)
+                                        .testTag("settings_hero_check_update_btn")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.SystemUpdate,
                                             contentDescription = tr(language, "Kagua Toleo Jipya", "Check Updates"),
-                                            modifier = Modifier.size(13.dp)
+                                            modifier = Modifier.size(14.dp)
                                         )
                                         Text(
                                             text = "v${BuildConfig.VERSION_NAME}",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -447,11 +453,13 @@ fun SettingsScreen(
                 }
             }
 
-            // 1. Appearance & Language Grouped Card
-            item(key = "theme_card") {
+            // 1. Appearance & Language + Security & Privacy (Bento paired on wide screens)
+            item(key = "theme_and_security") {
                 val themeState = LocalMengiThemeState.current
-
-                MengiCard {
+                AdaptiveBentoPane(
+                    breakpoint = 740.dp,
+                    first = {
+                        MengiCard {
                     OneUiSettingsSectionHeader(
                         icon = Icons.Rounded.Palette,
                         iconBg = colors.limeSoft,
@@ -531,10 +539,8 @@ fun SettingsScreen(
                         testTags = langs.map { "settings_lang_${it.code}" }
                     )
                 }
-            }
-
-            // 1B. Security & Privacy Card (Biometric Lock + PIN Lock + Balance Mask)
-            item(key = "security_privacy_card") {
+                    },
+                    second = {
                 val anyAppLockActive = pinLockEnabled || biometricLockEnabled
                 val lockStatusLabel = when {
                     biometricLockEnabled && pinLockEnabled -> tr(language, "Biometric + PIN", "Biometric + PIN")
@@ -813,12 +819,17 @@ fun SettingsScreen(
                         }
                     }
                 }
+                    }
+                )
             }
 
             // Copyright & Anti-Clone certificate lives cleanly inside About App to keep Settings uncluttered.
 
-            // 2. Automatic Phone Storage Backup & Zero-Loss Vault Card
-            item(key = "database_phone_storage_card") {
+            // 2. Automatic Phone Storage Backup + Reports & Zero-Loss Backups (Bento paired on wide screens)
+            item(key = "storage_and_backup") {
+                AdaptiveBentoPane(
+                    breakpoint = 740.dp,
+                    first = {
                 val lastSyncedLabel = remember(phoneStorageStatus.lastSyncedMillis, language) {
                     if (phoneStorageStatus.lastSyncedMillis > 0L) {
                         val fmt = SimpleDateFormat("dd MMM yyyy, HH:mm:ss", Locale.getDefault())
@@ -885,7 +896,7 @@ fun SettingsScreen(
                         ) {
                             Text(
                                 text = "• ${phoneStorageStatus.phoneBackupPathLabel} ($sizeLabel)",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             if (phoneStorageStatus.hasCustomFolderBackup && phoneStorageStatus.customFolderLabel.isNotBlank()) {
@@ -898,12 +909,12 @@ fun SettingsScreen(
                             }
                             Text(
                                 text = "${tr(language, "Hifadhi ya mwisho", "Last auto-save")}: $lastSyncedLabel",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "${tr(language, "Nakala za siku", "Daily snapshots")}: ${phoneStorageStatus.dailySnapshotCount} · ${tr(language, "Kikapu", "Vault")}: ${deletedRecords.size}",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -1034,10 +1045,8 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
-
-            // 4B. Reports & Zero-Loss Backups
-            item(key = "backup_card") {
+                    },
+                    second = {
                 MengiCard {
                     OneUiSettingsSectionHeader(
                         icon = Icons.Rounded.Storage,
@@ -1083,6 +1092,7 @@ fun SettingsScreen(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("export_txns_only_csv_btn")
                             ) {
                                 Text(
@@ -1096,6 +1106,7 @@ fun SettingsScreen(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("export_bills_only_csv_btn")
                             ) {
                                 Text(
@@ -1115,6 +1126,7 @@ fun SettingsScreen(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("export_savings_only_csv_btn")
                             ) {
                                 Text(
@@ -1128,6 +1140,7 @@ fun SettingsScreen(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("export_master_csv_btn")
                             ) {
                                 Text(
@@ -1146,6 +1159,7 @@ fun SettingsScreen(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
                                     .testTag("restore_auto_snapshot_btn")
                             ) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1163,6 +1177,7 @@ fun SettingsScreen(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("export_json_backup_btn")
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1178,6 +1193,7 @@ fun SettingsScreen(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("import_json_backup_btn")
                             ) {
                                 Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1202,7 +1218,9 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = { showDemoConfirm = true },
                             shape = CircleShape,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
@@ -1219,7 +1237,10 @@ fun SettingsScreen(
                                 containerColor = MaterialTheme.colorScheme.error,
                                 contentColor = MaterialTheme.colorScheme.onError
                             ),
-                            modifier = Modifier.weight(1f).testTag("clear_all_data_btn")
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("clear_all_data_btn")
                         ) {
                             Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
@@ -1231,6 +1252,8 @@ fun SettingsScreen(
                         }
                     }
                 }
+                    }
+                )
             }
         }
     }

@@ -48,22 +48,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Copyright
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Percent
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -953,7 +958,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                         topBar = {
                             Column(modifier = Modifier.fillMaxWidth()) {
                             CenterAlignedTopAppBar(
-                                expandedHeight = 52.dp,
+                                expandedHeight = 58.dp,
                                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                                     containerColor = MaterialTheme.colorScheme.surface,
                                     titleContentColor = MaterialTheme.colorScheme.onSurface
@@ -1288,24 +1293,110 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     modifier = Modifier.fillMaxHeight(),
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                                 ) {
-                                    PrimaryDestinations.forEach { dest ->
-                                        val selected = currentDestination?.hasRoute(dest.route::class) == true
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .verticalScroll(rememberScrollState()),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        PrimaryDestinations.forEach { dest ->
+                                            val selected = currentDestination?.hasRoute(dest.route::class) == true
+                                            NavigationRailItem(
+                                                selected = selected,
+                                                onClick = { navigateTopLevel(dest.route) },
+                                                icon = { Icon(dest.icon, contentDescription = dest.labelEn) },
+                                                label = {
+                                                    Text(
+                                                        text = if (language == AppLanguage.EN) dest.labelEn else dest.labelSw,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                },
+                                                colors = NavigationRailItemDefaults.colors(
+                                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                                ),
+                                                modifier = Modifier.testTag(dest.tag)
+                                            )
+                                        }
+                                        val invoicesSelected = currentDestination?.hasRoute(InvoicesRoute::class) == true
                                         NavigationRailItem(
-                                            selected = selected,
-                                            onClick = { navigateTopLevel(dest.route) },
-                                            icon = { Icon(dest.icon, contentDescription = dest.labelEn) },
+                                            selected = invoicesSelected,
+                                            onClick = { navigateTopLevel(InvoicesRoute) },
+                                            icon = {
+                                                Icon(
+                                                    Icons.Rounded.Description,
+                                                    contentDescription = tr(language, "Ankara", "Invoices")
+                                                )
+                                            },
                                             label = {
-                                                Text(if (language == AppLanguage.EN) dest.labelEn else dest.labelSw)
+                                                Text(
+                                                    text = tr(language, "Ankara", "Invoices"),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             },
                                             colors = NavigationRailItemDefaults.colors(
                                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                                 selectedTextColor = MaterialTheme.colorScheme.primary,
                                                 indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                             ),
-                                            modifier = Modifier.testTag(dest.tag)
+                                            modifier = Modifier.testTag("rail_invoices_btn")
+                                        )
+                                        val hubSelected = currentDestination?.hasRoute(HubRoute::class) == true
+                                        NavigationRailItem(
+                                            selected = hubSelected,
+                                            onClick = { navigateTopLevel(HubRoute) },
+                                            icon = {
+                                                Icon(
+                                                    Icons.Rounded.Savings,
+                                                    contentDescription = tr(language, "Akiba", "Savings")
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = tr(language, "Akiba", "Savings"),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            },
+                                            colors = NavigationRailItemDefaults.colors(
+                                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                            ),
+                                            modifier = Modifier.testTag("rail_hub_btn")
+                                        )
+                                        NavigationRailItem(
+                                            selected = isNetworkFeesScreen,
+                                            onClick = { openNetworkFees() },
+                                            icon = {
+                                                Icon(
+                                                    Icons.Rounded.Percent,
+                                                    contentDescription = tr(language, "Makato", "Fees")
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = tr(language, "Makato", "Fees"),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            },
+                                            colors = NavigationRailItemDefaults.colors(
+                                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                            ),
+                                            modifier = Modifier.testTag("rail_fees_btn")
                                         )
                                     }
-                                    Spacer(Modifier.weight(1f))
+                                    androidx.compose.material3.HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                                        color = colors.cardBorder.copy(alpha = 0.65f)
+                                    )
                                     NavigationRailItem(
                                         selected = isSettings,
                                         onClick = { openSettings() },
@@ -1316,11 +1407,19 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             )
                                         },
                                         label = {
-                                            Text(tr(language, "Mipangilio", "Settings"))
+                                            Text(
+                                                text = tr(language, "Mipangilio", "Settings"),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         },
                                         modifier = Modifier.testTag("rail_settings_btn")
                                     )
                                 }
+                                VerticalDivider(
+                                    thickness = 0.8.dp,
+                                    color = colors.cardBorder.copy(alpha = 0.7f)
+                                )
                             }
 
                             Box(
@@ -1487,6 +1586,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onOpenInvoices = { navigateTopLevel(InvoicesRoute) },
                                             onOpenBills = { navigateTopLevel(BillsRoute) },
                                             onOpenHub = { navigateTopLevel(HubRoute) },
+                                            onOpenNetworkFees = { navigateTopLevel(NetworkFeesRoute) },
                                             onOpenSettings = { navController.navigate(SettingsRoute) },
                                             onQuickAddTransaction = {
                                                 quickAddTxnTrigger++

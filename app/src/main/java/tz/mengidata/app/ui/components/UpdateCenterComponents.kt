@@ -62,6 +62,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -294,8 +295,10 @@ fun UpdateCenterCard(
                                         shape = CircleShape,
                                         border = BorderStroke(1.dp, VaultPanelBorder),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = VaultTextMuted),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                        modifier = Modifier.heightIn(min = 40.dp)
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .heightIn(min = 48.dp)
                                     ) {
                                         Text(tr(language, "Ghairi", "Cancel"), style = MaterialTheme.typography.labelMedium)
                                     }
@@ -555,7 +558,7 @@ fun UpdateCenterCard(
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 44.dp)
+                                            .heightIn(min = 48.dp)
                                     ) {
                                         Icon(Icons.Rounded.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -699,7 +702,7 @@ fun UpdateCenterCard(
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .heightIn(min = 46.dp)
+                                                .heightIn(min = 48.dp)
                                                 .testTag("uninstall_old_app_btn")
                                         ) {
                                             Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -719,7 +722,7 @@ fun UpdateCenterCard(
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .heightIn(min = 46.dp)
+                                                .heightIn(min = 48.dp)
                                                 .testTag("install_cached_apk_btn")
                                         ) {
                                             Icon(Icons.Rounded.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -739,7 +742,9 @@ fun UpdateCenterCard(
                                                     containerColor = AlertCoral,
                                                     contentColor = OnAccentInk
                                                 ),
-                                                modifier = Modifier.heightIn(min = 44.dp)
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .heightIn(min = 48.dp)
                                             ) {
                                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(6.dp))
@@ -751,7 +756,9 @@ fun UpdateCenterCard(
                                             shape = CircleShape,
                                             border = BorderStroke(1.dp, VaultPanelBorder),
                                             colors = ButtonDefaults.outlinedButtonColors(contentColor = VaultTextPrimary),
-                                            modifier = Modifier.heightIn(min = 44.dp)
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .heightIn(min = 48.dp)
                                         ) {
                                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
@@ -950,7 +957,7 @@ fun DashboardUpdateCapsule(
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("dashboard_quick_download_btn")
                             ) {
                                 Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -965,7 +972,7 @@ fun DashboardUpdateCapsule(
                                 shape = CircleShape,
                                 border = BorderStroke(1.dp, VaultPanelBorder),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = VaultTextPrimary),
-                                modifier = Modifier.height(44.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Text(tr(language, "Maelezo", "Details"))
                             }
@@ -1042,7 +1049,10 @@ fun DashboardUpdateCapsule(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ChampagneGold,
                                 contentColor = OnAccentInk
-                            )
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
                         ) {
                             Text(tr(language, "Ruhusu", "Allow"), fontWeight = FontWeight.Bold)
                         }
@@ -1073,7 +1083,10 @@ fun DashboardUpdateCapsule(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = TurboMint,
                                 contentColor = OnAccentInk
-                            )
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
                         ) {
                             Text(tr(language, "Sakinisha", "Install"), fontWeight = FontWeight.Bold)
                         }
@@ -1204,14 +1217,14 @@ private fun OrbitalUpdateDial(updateState: UpdateUiState) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "${updateState.progressPercent}%",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = VaultTextPrimary,
                     fontSize = 15.sp
                 )
                 Text(
                     text = "${updateState.activeStreams}×",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = ChampagneGold,
                     fontSize = 9.5.sp
                 )
@@ -1286,7 +1299,7 @@ private fun TurboDownloadTelemetryPanel(
                 }
                 Text(
                     text = "${state.progressPercent}%",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = TurboMint
                 )
@@ -1349,7 +1362,8 @@ private fun TurboDownloadTelemetryPanel(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertCoral),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier
-                        .heightIn(min = 40.dp)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
                         .testTag("cancel_update_download_btn")
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1453,7 +1467,7 @@ private fun TelemetryMetricChip(
             Spacer(Modifier.width(4.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
                 color = VaultTextPrimary,
                 maxLines = 1,

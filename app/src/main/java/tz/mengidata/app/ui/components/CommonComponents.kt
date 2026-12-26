@@ -218,6 +218,46 @@ fun MengiCard(
 }
 
 /**
+ * Responsive Bento 2-Pane container: stacks vertically on compact phones and displays
+ * two balanced side-by-side columns on tablets / unfolded foldables (>= 680.dp).
+ */
+@Composable
+fun AdaptiveBentoPane(
+    modifier: Modifier = Modifier,
+    breakpoint: Dp = 680.dp,
+    spacing: Dp = 14.dp,
+    leftWeight: Float = 1f,
+    rightWeight: Float = 1f,
+    first: @Composable () -> Unit,
+    second: @Composable () -> Unit
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (maxWidth >= breakpoint) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(modifier = Modifier.weight(leftWeight)) {
+                    first()
+                }
+                Box(modifier = Modifier.weight(rightWeight)) {
+                    second()
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing)
+            ) {
+                first()
+                second()
+            }
+        }
+    }
+}
+
+/**
  * Android 17 Material 3 Expressive Screen Header.
  */
 @Composable
@@ -363,7 +403,7 @@ fun OneUiSegmentedTabs(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 48.dp)
                             .clip(thumbShape)
                             .clickable(
                                 interactionSource = itemInteraction,
