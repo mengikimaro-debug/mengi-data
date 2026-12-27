@@ -451,5 +451,69 @@ class WalletEngineTest {
         assertEquals(snap.totalBalance, snap.cashBalance + snap.digitalAccountsBalance, 0.01)
         assertEquals(548_000.0, snap.totalBalance, 0.01)
     }
+
+    @Test
+    fun oldRecordPartitioning_separatesPastEntriesWhileKeepingTodayAndUnpaidBillsVisible() {
+        val today = "2026-12-27"
+        val txns = listOf(
+            TransactionEntity(id = "t_today", type = "income", date = today, description = "Leo", amount = 50_000.0),
+            TransactionEntity(id = "t_yday", type = "expense", date = "2026-12-26", description = "Jana", amount = 20_000.0),
+            TransactionEntity(id = "t_old", type = "expense", date = "2026-12-15", description = "Zamani", amount = 10_000.0)
+        )
+        val (recentTxns, oldTxns) = WalletEngine.splitRecentAndOldTransactions(txns, todayIso = today)
+        assertEquals(listOf("t_today"), recentTxns.map { it.id })
+        assertEquals(listOf("t_yday", "t_old"), oldTxns.map { it.id })
+
+        val bills = listOf(
+            tz.mengidata.app.data.db.BillEntity(
+                id = "b_old_paid",
+                name = "Maji Nov/Dec",
+                amount = 30_000.0,
+                dueDate = "2026-12-10",
+                paid = true,
+                paidDate = "2026-12-10",
+                billScope = "household"
+            ),
+            tz.mengidata.app.data.db.BillEntity(
+                id = "b_old_unpaid",
+                name = "Umeme Bado",
+                amount = 45_000.0,
+                dueDate = "2026-12-10",
+                paid = false,
+                billScope = "household"
+            ),
+            tz.mengidata.app.data.db.BillEntity(
+                id = "b_today_paid",
+                name = "Gesi Leo",
+                amount = 25_000.0,
+                dueDate = today,
+                paid = true,
+                paidDate = today,
+                billScope = "household"
+            )
+        )
+        val comparison = tz.mengidata.app.data.accounting.BillsComparisonEngine.analyze(
+            bills = bills,
+            transactions = emptyList(),
+            todayIso = today,
+            monthKey = "2026-12"
+        )
+        val (recentBillGroups, oldBillGroups) = tz.mengidata.app.data.accounting.BillsComparisonEngine.partitionRecentAndOldGroups(
+            groups = comparison.householdDailyGroups,
+            todayIso = today
+        )
+        // Today paid bill & past UNPAID bill stay in recent; past PAID bill is minimized into old
+        assertEquals(setOf("bill_b_today_paid", "bill_b_old_unpaid"), recentBillGroups.flatMap { it.entries }.map { it.stableKey }.toSet())
+        assertEquals(setOf("bill_b_old_paid"), oldBillGroups.flatMap { it.entries }.map { it.stableKey }.toSet())
+
+        // Searching automatically reveals old settled items too
+        val (searchRecent, searchOld) = tz.mengidata.app.data.accounting.BillsComparisonEngine.partitionRecentAndOldGroups(
+            groups = comparison.householdDailyGroups,
+            todayIso = today,
+            searchQuery = "Maji"
+        )
+        assertEquals(comparison.householdDailyGroups.size, searchRecent.size)
+        assertEquals(0, searchOld.size)
+    }
 }
 

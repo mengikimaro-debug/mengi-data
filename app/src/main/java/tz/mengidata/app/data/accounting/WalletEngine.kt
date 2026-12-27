@@ -1078,4 +1078,30 @@ object WalletEngine {
         txn.source == "bill" -> tr(language, "Bili", "Bill")
         else -> tr(language, "Miamala", "Ledger")
     }
+
+    fun isOldRecordDate(
+        dateIso: String,
+        todayIso: String = FormatUtils.todayIso()
+    ): Boolean {
+        val clean = dateIso.trim().take(10)
+        if (clean.length < 10) return false
+        return clean < todayIso
+    }
+
+    fun splitRecentAndOldTransactions(
+        transactions: List<TransactionEntity>,
+        todayIso: String = FormatUtils.todayIso()
+    ): Pair<List<TransactionEntity>, List<TransactionEntity>> {
+        if (transactions.isEmpty()) return emptyList<TransactionEntity>() to emptyList()
+        val recent = ArrayList<TransactionEntity>()
+        val old = ArrayList<TransactionEntity>()
+        for (txn in transactions) {
+            if (isOldRecordDate(txn.date, todayIso)) {
+                old += txn
+            } else {
+                recent += txn
+            }
+        }
+        return recent to old
+    }
 }

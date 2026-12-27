@@ -401,6 +401,48 @@ object BillsComparisonEngine {
         }
     }
 
+    fun partitionRecentAndOldGroups(
+        groups: List<DailyBillGroup>,
+        todayIso: String = FormatUtils.todayIso(),
+        isPastMonthSelected: Boolean = false,
+        searchQuery: String = ""
+    ): Pair<List<DailyBillGroup>, List<DailyBillGroup>> {
+        if (groups.isEmpty() || isPastMonthSelected || searchQuery.isNotBlank()) {
+            return groups to emptyList()
+        }
+        val recent = ArrayList<DailyBillGroup>()
+        val old = ArrayList<DailyBillGroup>()
+        for (group in groups) {
+            if (group.dayIso >= todayIso || group.dayIso.length < 10) {
+                recent += group
+            } else {
+                val activeEntries = group.entries.filter { !it.isPaid }
+                val settledEntries = group.entries.filter { it.isPaid }
+                if (activeEntries.isNotEmpty()) {
+                    recent += DailyBillGroup(
+                        dayIso = group.dayIso,
+                        entries = activeEntries,
+                        dayTotal = FinancialMathEngine.sumMoneyOf(activeEntries) { it.amount },
+                        otherCategoryDayTotal = group.otherCategoryDayTotal,
+                        billCount = activeEntries.count { !it.isAutoFromLedger },
+                        autoTxnCount = activeEntries.count { it.isAutoFromLedger }
+                    )
+                }
+                if (settledEntries.isNotEmpty()) {
+                    old += DailyBillGroup(
+                        dayIso = group.dayIso,
+                        entries = settledEntries,
+                        dayTotal = FinancialMathEngine.sumMoneyOf(settledEntries) { it.amount },
+                        otherCategoryDayTotal = group.otherCategoryDayTotal,
+                        billCount = settledEntries.count { !it.isAutoFromLedger },
+                        autoTxnCount = settledEntries.count { it.isAutoFromLedger }
+                    )
+                }
+            }
+        }
+        return recent to old
+    }
+
     private fun buildDailyGroups(
         grouped: Map<String, List<BillLedgerEntry>>,
         otherDayTotals: Map<String, Double>

@@ -51,7 +51,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -204,6 +207,7 @@ fun TransactionsScreen(
     var categoryFilter by remember { mutableStateOf<String?>(null) }
     var showCategoryStrip by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf("list") } // "list" | "pending" | "analytics"
+    var expandOldLedgerGroups by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(initialTabRequestTrigger) {
         if (initialTabRequestTrigger > 0) {
             activeTab = initialTabRequest
@@ -392,6 +396,18 @@ fun TransactionsScreen(
             .entries
             .sortedByDescending { it.key }
             .map { it.key to it.value }
+    }
+
+    val ledgerTodayIso = FormatUtils.todayIso()
+    val autoExpandOldLedger = search.isNotBlank() || selectedPeriod == PeriodFilter.LAST_MONTHS
+    val (recentGroups, oldGroups) = remember(groupedByDate, ledgerTodayIso, autoExpandOldLedger) {
+        if (autoExpandOldLedger) {
+            groupedByDate to emptyList()
+        } else {
+            groupedByDate.partition { (dateIso, _) ->
+                !tz.mengidata.app.data.accounting.WalletEngine.isOldRecordDate(dateIso, ledgerTodayIso)
+            }
+        }
     }
 
     val ledgerTotals = remember(activeTab, filtered) {
@@ -1265,123 +1281,265 @@ fun TransactionsScreen(
                         )
                     }
                 } else {
-                    groupedByDate.forEach { (dateIso, dayTxns) ->
+                    val renderDateGroup: @Composable (String, List<TransactionEntity>, Modifier) -> Unit = { dateIso, dayTxns, groupModifier ->
+                        val dayNet = remember(dayTxns) {
+                            var incDec = java.math.BigDecimal.ZERO
+                            var outDec = java.math.BigDecimal.ZERO
+                            for (t in dayTxns) {
+                                if (AutoAccountingEngine.isWalletTransfer(t)) continue
+                                val amtDec = tz.mengidata.app.data.accounting.FinancialMathEngine.toSafeDecimal(t.amount)
+                                if (amtDec.signum() <= 0) continue
+                                if (t.isIncome) incDec = incDec.add(amtDec) else outDec = outDec.add(amtDec)
+                            }
+                            tz.mengidata.app.data.accounting.FinancialMathEngine.roundMoney(incDec.subtract(outDec))
+                        }
+                        val friendlyDate = remember(dateIso, language) {
+                            FormatUtils.friendlyDateLabel(dateIso, language).uppercase()
+                        }
+                        val formattedDayNet = remember(dayNet, currency) {
+                            (if (dayNet >= 0.0) "+" else "") + FormatUtils.formatMoney(dayNet, currency)
+                        }
+                        Column(
+                            modifier = groupModifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = friendlyDate,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            letterSpacing = 0.6.sp
+                                        ),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colors.subtleSurface,
+                                        border = BorderStroke(0.8.dp, colors.cardBorder)
+                                    ) {
+                                        Text(
+                                            text = "${dayTxns.size}",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (dayNet >= 0.0) colors.incomeSoft else colors.expenseSoft,
+                                    border = BorderStroke(
+                                        0.75.dp,
+                                        (if (dayNet >= 0.0) colors.income else colors.expense).copy(alpha = 0.28f)
+                                    )
+                                ) {
+                                    Text(
+                                        text = formattedDayNet,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (dayNet >= 0.0) colors.income else colors.expense,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+
+                            MengiCard(contentPadding = 0.dp) {
+                                dayTxns.forEachIndexed { index, txn ->
+                                    val catMeta = remember(categoryLookup, txn.type, txn.category) {
+                                        categoryLookup["${txn.type}:${txn.category.trim().lowercase()}"]
+                                    }
+                                    VaultListRowReveal(index = index) {
+                                        LedgerTransactionRow(
+                                            txn = txn,
+                                            categoryMeta = catMeta,
+                                            currency = currency,
+                                            language = language,
+                                            onEdit = {
+                                                editingTxn = txn
+                                                showEditor = true
+                                            },
+                                            onDuplicate = { onDuplicateTransaction(txn) },
+                                            onShareReceipt = { onShareTransactionReceipt(txn) },
+                                            onDelete = { pendingDeleteTxnId = txn.id }
+                                        )
+                                    }
+                                    if (index < dayTxns.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(start = 77.dp, end = 16.dp),
+                                            thickness = 0.75.dp,
+                                            color = colors.cardBorder.copy(alpha = 0.75f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    recentGroups.forEach { (dateIso, dayTxns) ->
                         item(
                             key = "date_group_$dateIso",
                             contentType = "txn_day_group"
                         ) {
-                            val dayNet = remember(dayTxns) {
-                                var incDec = java.math.BigDecimal.ZERO
-                                var outDec = java.math.BigDecimal.ZERO
-                                for (t in dayTxns) {
-                                    if (AutoAccountingEngine.isWalletTransfer(t)) continue
-                                    val amtDec = tz.mengidata.app.data.accounting.FinancialMathEngine.toSafeDecimal(t.amount)
-                                    if (amtDec.signum() <= 0) continue
-                                    if (t.isIncome) incDec = incDec.add(amtDec) else outDec = outDec.add(amtDec)
-                                }
-                                tz.mengidata.app.data.accounting.FinancialMathEngine.roundMoney(incDec.subtract(outDec))
-                            }
-                            val friendlyDate = remember(dateIso, language) {
-                                FormatUtils.friendlyDateLabel(dateIso, language).uppercase()
-                            }
-                            val formattedDayNet = remember(dayNet, currency) {
-                                (if (dayNet >= 0.0) "+" else "") + FormatUtils.formatMoney(dayNet, currency)
-                            }
                             val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
-                            Column(
+                            renderDateGroup(
+                                dateIso,
+                                dayTxns,
+                                Modifier.animateItem(
+                                    fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                    placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                    fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                                )
+                            )
+                        }
+                    }
+
+                    if (oldGroups.isNotEmpty()) {
+                        item(
+                            key = "ledger_old_groups_toggle",
+                            contentType = "ledger_old_toggle"
+                        ) {
+                            val oldTxnCount = remember(oldGroups) { oldGroups.sumOf { it.second.size } }
+                            val latestOldDate = oldGroups.firstOrNull()?.first.orEmpty()
+                            Surface(
+                                onClick = { expandOldLedgerGroups = !expandOldLedgerGroups },
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.subtleSurface,
+                                border = BorderStroke(1.dp, colors.cardBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .animateItem(
-                                        fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
-                                        placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
-                                        fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
-                                    ),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("ledger_old_groups_toggle_btn")
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Text(
-                                            text = friendlyDate,
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                letterSpacing = 0.6.sp
-                                            ),
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
                                         Surface(
                                             shape = CircleShape,
-                                            color = colors.subtleSurface,
-                                            border = BorderStroke(0.8.dp, colors.cardBorder)
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, colors.cardBorder),
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.History,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
                                             Text(
-                                                text = "${dayTxns.size}",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontFeatureSettings = "tnum"
+                                                text = tr(
+                                                    language,
+                                                    "Miamala ya Zamani ($oldTxnCount)",
+                                                    "Older Ledger ($oldTxnCount)"
                                                 ),
+                                                style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = if (expandOldLedgerGroups) {
+                                                    tr(
+                                                        language,
+                                                        "Inaonyesha siku ${oldGroups.size} zilizopita",
+                                                        "Showing ${oldGroups.size} past days"
+                                                    )
+                                                } else {
+                                                    tr(
+                                                        language,
+                                                        "Siku ${oldGroups.size} · Hivi karibuni: ${FormatUtils.friendlyDateLabel(latestOldDate, language)}",
+                                                        "${oldGroups.size} past days · Latest: ${FormatUtils.friendlyDateLabel(latestOldDate, language)}"
+                                                    )
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
                                     Surface(
                                         shape = CircleShape,
-                                        color = if (dayNet >= 0.0) colors.incomeSoft else colors.expenseSoft,
-                                        border = BorderStroke(
-                                            0.75.dp,
-                                            (if (dayNet >= 0.0) colors.income else colors.expense).copy(alpha = 0.28f)
-                                        )
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, colors.cardBorder)
                                     ) {
-                                        Text(
-                                            text = formattedDayNet,
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFeatureSettings = "tnum"
-                                            ),
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (dayNet >= 0.0) colors.income else colors.expense,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = if (expandOldLedgerGroups) {
+                                                    tr(language, "Funga", "Minimize")
+                                                } else {
+                                                    tr(language, "Fungua", "Show")
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Icon(
+                                                imageVector = if (expandOldLedgerGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
+                            }
+                        }
 
-                                MengiCard(contentPadding = 0.dp) {
-                                    dayTxns.forEachIndexed { index, txn ->
-                                        val catMeta = remember(categoryLookup, txn.type, txn.category) {
-                                            categoryLookup["${txn.type}:${txn.category.trim().lowercase()}"]
-                                        }
-                                        VaultListRowReveal(index = index) {
-                                            LedgerTransactionRow(
-                                                txn = txn,
-                                                categoryMeta = catMeta,
-                                                currency = currency,
-                                                language = language,
-                                                onEdit = {
-                                                    editingTxn = txn
-                                                    showEditor = true
-                                                },
-                                                onDuplicate = { onDuplicateTransaction(txn) },
-                                                onShareReceipt = { onShareTransactionReceipt(txn) },
-                                                onDelete = { pendingDeleteTxnId = txn.id }
-                                            )
-                                        }
-                                        if (index < dayTxns.lastIndex) {
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(start = 77.dp, end = 16.dp),
-                                                thickness = 0.75.dp,
-                                                color = colors.cardBorder.copy(alpha = 0.75f)
-                                            )
-                                        }
-                                    }
+                        if (expandOldLedgerGroups) {
+                            oldGroups.forEach { (dateIso, dayTxns) ->
+                                item(
+                                    key = "date_group_old_$dateIso",
+                                    contentType = "txn_day_group"
+                                ) {
+                                    val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                                    renderDateGroup(
+                                        dateIso,
+                                        dayTxns,
+                                        Modifier.animateItem(
+                                            fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                            placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                            fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                                        )
+                                    )
                                 }
                             }
                         }

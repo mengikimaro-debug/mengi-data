@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Percent
@@ -181,6 +182,7 @@ fun WalletScreen(
     var showSpendDependsSheet by remember { mutableStateOf(false) }
     var showReturnDependsSheet by remember { mutableStateOf(false) }
     var expandDependsList by rememberSaveable { mutableStateOf(false) }
+    var expandOldWalletActivity by rememberSaveable { mutableStateOf(false) }
     var showTransferSheet by remember { mutableStateOf(false) }
     var reconcileChannelTarget by remember { mutableStateOf<String?>(null) }
     var pendingDeleteTxn by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -217,6 +219,19 @@ fun WalletScreen(
                 else -> true
             }
             channelOk && flowOk
+        }
+    }
+
+    val walletTodayIso = FormatUtils.todayIso()
+    val (recentWalletTxns, oldWalletTxns) = remember(
+        filteredTransactions,
+        walletTodayIso,
+        selectedPeriod
+    ) {
+        if (selectedPeriod == PeriodFilter.LAST_MONTHS) {
+            filteredTransactions to emptyList()
+        } else {
+            WalletEngine.splitRecentAndOldTransactions(filteredTransactions, walletTodayIso)
         }
     }
 
@@ -1064,7 +1079,7 @@ fun WalletScreen(
                 }
             } else {
                 itemsIndexed(
-                    items = filteredTransactions.take(80),
+                    items = recentWalletTxns.take(80),
                     key = { _, txn -> txn.id },
                     contentType = { _, _ -> "wallet_txn_row" }
                 ) { _, txn ->
@@ -1082,6 +1097,161 @@ fun WalletScreen(
                         onClick = onOpenTransactions,
                         onDelete = { pendingDeleteTxn = txn }
                     )
+                }
+
+                if (oldWalletTxns.isNotEmpty()) {
+                    item(key = "wallet_old_activity_toggle", contentType = "wallet_old_toggle") {
+                        val latestOld = oldWalletTxns.firstOrNull()
+                        val oldPreview = if (latestOld != null) {
+                            val prefix = if (latestOld.isIncome) "+" else "-"
+                            val amtText = if (privacyMaskEnabled) "••••" else "$prefix${FormatUtils.formatCompactMoney(latestOld.amount, currency)}"
+                            val titlePart = latestOld.description.ifBlank { FormatUtils.localizedCategory(latestOld.category, language) }
+                            "$titlePart · ${FormatUtils.friendlyDateLabel(latestOld.date, language)} · $amtText"
+                        } else {
+                            tr(language, "Gusa kuona miamala iliyopita", "Tap to view past activity")
+                        }
+                        Surface(
+                            onClick = { expandOldWalletActivity = !expandOldWalletActivity },
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.subtleSurface,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("wallet_old_activity_toggle_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, colors.cardBorder),
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.History,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = tr(
+                                                language,
+                                                "Miamala ya Zamani (${oldWalletTxns.size})",
+                                                "Older Activity (${oldWalletTxns.size})"
+                                            ),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (expandOldWalletActivity) {
+                                                tr(language, "Inaonyesha miamala ya siku zilizopita", "Showing past days activity")
+                                            } else {
+                                                oldPreview
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, colors.cardBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = if (expandOldWalletActivity) {
+                                                tr(language, "Funga", "Minimize")
+                                            } else {
+                                                tr(language, "Fungua", "Show")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Icon(
+                                            imageVector = if (expandOldWalletActivity) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (expandOldWalletActivity) {
+                        itemsIndexed(
+                            items = oldWalletTxns.take(80),
+                            key = { _, txn -> "old_${txn.id}" },
+                            contentType = { _, _ -> "wallet_txn_row" }
+                        ) { _, txn ->
+                            val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                            WalletActivityRow(
+                                txn = txn,
+                                currency = currency,
+                                language = language,
+                                masked = privacyMaskEnabled,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                    placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                    fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                                ),
+                                onClick = onOpenTransactions,
+                                onDelete = { pendingDeleteTxn = txn }
+                            )
+                        }
+                        if (oldWalletTxns.size > 80) {
+                            item(key = "wallet_old_activity_more") {
+                                TextButton(
+                                    onClick = onOpenTransactions,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Text(
+                                        text = tr(
+                                            language,
+                                            "Ona zote (${oldWalletTxns.size}) kwenye Miamala",
+                                            "View all ${oldWalletTxns.size} in Ledger"
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

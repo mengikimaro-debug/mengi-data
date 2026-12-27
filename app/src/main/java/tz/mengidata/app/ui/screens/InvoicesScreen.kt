@@ -5,11 +5,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.components.MengiMotion
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,14 +47,18 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -2361,6 +2368,90 @@ private data class DraftLineItem(
     val itemType: String = InvoiceLabourEngine.TYPE_AUTO // "" = Auto, "material", "labour"
 )
 
+private data class InvoiceUnitOption(
+    val code: String,
+    val labelSw: String,
+    val labelEn: String
+)
+
+private data class InvoiceUnitGroup(
+    val titleSw: String,
+    val titleEn: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val options: List<InvoiceUnitOption>
+)
+
+private val invoiceUnitGroups = listOf(
+    InvoiceUnitGroup(
+        titleSw = "Idadi",
+        titleEn = "Count",
+        icon = Icons.Rounded.Tag,
+        options = listOf(
+            InvoiceUnitOption("", "Bila kipimo", "No unit"),
+            InvoiceUnitOption("pcs", "Vipande", "Pieces")
+        )
+    ),
+    InvoiceUnitGroup(
+        titleSw = "Urefu & Eneo",
+        titleEn = "Length & Area",
+        icon = Icons.Rounded.Straighten,
+        options = listOf(
+            InvoiceUnitOption("Meter", "Mita (m)", "Meter (m)"),
+            InvoiceUnitOption("cm", "Sentimita", "Centimeter"),
+            InvoiceUnitOption("km", "Kilomita", "Kilometer"),
+            InvoiceUnitOption("ft", "Futi", "Feet"),
+            InvoiceUnitOption("in", "Inchi", "Inches"),
+            InvoiceUnitOption("m²", "Mita mraba", "Sq. Meter")
+        )
+    ),
+    InvoiceUnitGroup(
+        titleSw = "Uzito & Lita",
+        titleEn = "Weight & Volume",
+        icon = Icons.Rounded.Scale,
+        options = listOf(
+            InvoiceUnitOption("kg", "Kilo", "Kilogram"),
+            InvoiceUnitOption("g", "Gramu", "Gram"),
+            InvoiceUnitOption("L", "Lita", "Litre")
+        )
+    ),
+    InvoiceUnitGroup(
+        titleSw = "Vifungashio",
+        titleEn = "Packaging",
+        icon = Icons.Rounded.Inventory2,
+        options = listOf(
+            InvoiceUnitOption("roll", "Rola", "Roll"),
+            InvoiceUnitOption("box", "Boksi", "Box"),
+            InvoiceUnitOption("bag", "Mfuko", "Sack / Bag"),
+            InvoiceUnitOption("set", "Seti", "Set"),
+            InvoiceUnitOption("pair", "Jozi", "Pair")
+        )
+    ),
+    InvoiceUnitGroup(
+        titleSw = "Muda",
+        titleEn = "Time",
+        icon = Icons.Rounded.Schedule,
+        options = listOf(
+            InvoiceUnitOption("hr", "Saa", "Hour"),
+            InvoiceUnitOption("siku", "Siku", "Day")
+        )
+    )
+)
+
+private fun invoiceUnitDisplayLabel(unit: String, language: AppLanguage): String {
+    val clean = unit.trim()
+    if (clean.isBlank()) return tr(language, "Idadi tu", "Count only")
+    return when {
+        clean.equals("Meter", ignoreCase = true) -> "Meter (m)"
+        clean.equals("cm", ignoreCase = true) -> "cm"
+        clean.equals("L", ignoreCase = true) -> "L (${tr(language, "Lita", "Litre")})"
+        clean.equals("bag", ignoreCase = true) -> "bag (${tr(language, "Mfuko", "Bag")})"
+        clean.equals("hr", ignoreCase = true) -> "hr (${tr(language, "Saa", "Hour")})"
+        clean.equals("siku", ignoreCase = true) -> tr(language, "Siku", "Day")
+        else -> clean
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InvoiceUnitSelectorField(
     selectedUnit: String,
@@ -2370,80 +2461,291 @@ private fun InvoiceUnitSelectorField(
     testTag: String
 ) {
     val colors = LocalMengiColors.current
-    var expanded by remember { mutableStateOf(false) }
-    val displayText = selectedUnit.trim().ifBlank {
-        tr(language, "Idadi tu", "Count")
-    }
+    var showPicker by remember { mutableStateOf(false) }
+    val displayText = invoiceUnitDisplayLabel(selectedUnit, language)
+    val baseFieldColors = oneUiTextFieldColors()
+    val hasUnit = selectedUnit.trim().isNotBlank()
 
     Box(modifier = modifier) {
-        Surface(
-            onClick = { expanded = true },
-            shape = OneUiFieldShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 54.dp)
-                .testTag(testTag)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tr(language, "Kipimo", "Unit"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = displayText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (selectedUnit.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+        OutlinedTextField(
+            value = displayText,
+            onValueChange = {},
+            readOnly = true,
+            enabled = false,
+            singleLine = true,
+            label = {
+                Text(
+                    text = tr(language, "Kipimo", "Unit"),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingIcon = {
                 Icon(
-                    imageVector = Icons.Rounded.ArrowDropDown,
+                    imageVector = Icons.Rounded.Straighten,
+                    contentDescription = null,
+                    tint = if (hasUnit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            trailingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = tr(language, "Chagua kipimo", "Select unit"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
-            }
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
+            },
+            shape = OneUiFieldShape,
+            colors = baseFieldColors.copy(
+                disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                disabledLabelColor = if (hasUnit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                disabledLeadingIconColor = if (hasUnit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                disabledIndicatorColor = if (hasUnit) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else colors.cardBorder,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (hasUnit) FontWeight.Bold else FontWeight.Medium
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(OneUiFieldShape)
+                .clickable { showPicker = true }
+                .testTag(testTag)
+        )
+    }
+
+    if (showPicker) {
+        InvoiceUnitPickerDialog(
+            selectedUnit = selectedUnit,
+            language = language,
+            onSelectUnit = { chosen ->
+                onSelectUnit(chosen)
+                showPicker = false
+            },
+            onDismiss = { showPicker = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InvoiceUnitPickerDialog(
+    selectedUnit: String,
+    language: AppLanguage,
+    onSelectUnit: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalMengiColors.current
+    var customUnit by remember {
+        val isKnown = FormatUtils.invoiceQuantityUnits.any { it.equals(selectedUnit.trim(), ignoreCase = true) }
+        mutableStateOf(if (!isKnown) selectedUnit.trim() else "")
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = OneUiDialogShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            tonalElevation = 0.dp,
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .widthIn(max = 460.dp)
+                .testTag("invoice_unit_picker_dialog")
         ) {
-            FormatUtils.invoiceQuantityUnits.forEach { unitOption ->
-                val label = when {
-                    unitOption.isBlank() -> tr(language, "Idadi tu (Hakuna kipimo)", "Count only (No unit)")
-                    unitOption == "Meter" -> tr(language, "Meter (m)", "Meter (m)")
-                    unitOption == "cm" -> tr(language, "cm (Sentimita)", "cm (Centimeter)")
-                    unitOption == "L" -> tr(language, "L (Lita)", "L (Litre)")
-                    unitOption == "bag" -> tr(language, "bag (Mfuko)", "bag (Sack)")
-                    unitOption == "hr" -> tr(language, "hr (Saa)", "hr (Hour)")
-                    unitOption == "siku" -> tr(language, "siku (Siku)", "siku (Day)")
-                    else -> unitOption
-                }
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = label,
-                            fontWeight = if (selectedUnit.equals(unitOption, ignoreCase = true)) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    onClick = {
-                        onSelectUnit(unitOption)
-                        expanded = false
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Straighten,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = tr(language, "Chagua Kipimo", "Select Unit"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = tr(language, "Kipimo cha idadi kwenye ankara", "Quantity unit shown on invoice & PDF"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("invoice_unit_picker_close_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr(language, "Funga", "Close"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                invoiceUnitGroups.forEach { group ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = group.icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = tr(language, group.titleSw, group.titleEn).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            group.options.forEach { opt ->
+                                val isSelected = selectedUnit.trim().equals(opt.code, ignoreCase = true)
+                                val bg = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    colors.subtleSurface
+                                }
+                                val border = if (isSelected) {
+                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    BorderStroke(1.dp, colors.cardBorder)
+                                }
+                                val titleColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                                val subColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Surface(
+                                    onClick = { onSelectUnit(opt.code) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = bg,
+                                    border = border,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("unit_option_${opt.code.ifBlank { "none" }}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = if (opt.code.isBlank()) tr(language, "Idadi tu", "Count") else opt.code,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = titleColor,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = tr(language, opt.labelSw, opt.labelEn),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = subColor,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = colors.cardBorder)
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = tr(language, "Kipimo kingine (hiari)", "Custom unit (optional)"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = customUnit,
+                            onValueChange = { if (it.length <= 14) customUnit = it },
+                            placeholder = { Text(tr(language, "Mf. tray, drum, doz", "e.g. tray, drum, doz")) },
+                            singleLine = true,
+                            shape = OneUiFieldShape,
+                            colors = oneUiTextFieldColors(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("invoice_custom_unit_input")
+                        )
+                        Button(
+                            onClick = { onSelectUnit(customUnit.trim()) },
+                            enabled = customUnit.trim().isNotEmpty(),
+                            shape = ReUiButtonShape,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("invoice_custom_unit_apply_btn")
+                        ) {
+                            Text(tr(language, "Tumia", "Use"), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
     }
@@ -2784,7 +3086,7 @@ private fun InvoiceBuilderSheet(
                             )
                             Spacer(Modifier.height(6.dp))
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 OutlinedTextField(
@@ -2799,7 +3101,7 @@ private fun InvoiceBuilderSheet(
                                     shape = OneUiFieldShape,
                                     colors = oneUiTextFieldColors(),
                                     modifier = Modifier
-                                        .weight(0.46f)
+                                        .weight(0.42f)
                                         .testTag("invoice_item_qty_$idx")
                                 )
                                 InvoiceUnitSelectorField(
@@ -2808,7 +3110,7 @@ private fun InvoiceBuilderSheet(
                                     onSelectUnit = { chosenUnit ->
                                         materialItems[idx] = row.copy(unit = chosenUnit)
                                     },
-                                    modifier = Modifier.weight(0.54f),
+                                    modifier = Modifier.weight(0.58f),
                                     testTag = "invoice_item_unit_$idx"
                                 )
                             }
@@ -2842,6 +3144,39 @@ private fun InvoiceBuilderSheet(
                                             contentDescription = tr(language, "Ondoa kifaa", "Remove material"),
                                             tint = MaterialTheme.colorScheme.error,
                                             modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            val matQtyVal = row.qty.toDoubleOrNull() ?: 0.0
+                            val matPriceVal = row.price.toDoubleOrNull() ?: 0.0
+                            if (matQtyVal > 0.0 && matPriceVal > 0.0) {
+                                Spacer(Modifier.height(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = colors.subtleSurface,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${FormatUtils.formatQtyWithUnit(matQtyVal, row.unit)} × ${FormatUtils.formatMoney(matPriceVal, currency)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = FormatUtils.formatMoney(matQtyVal * matPriceVal, currency),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -2957,7 +3292,7 @@ private fun InvoiceBuilderSheet(
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     OutlinedTextField(
@@ -2972,7 +3307,7 @@ private fun InvoiceBuilderSheet(
                                         shape = OneUiFieldShape,
                                         colors = oneUiTextFieldColors(),
                                         modifier = Modifier
-                                            .weight(0.46f)
+                                            .weight(0.42f)
                                             .testTag("invoice_labour_qty_$idx")
                                     )
                                     InvoiceUnitSelectorField(
@@ -2981,7 +3316,7 @@ private fun InvoiceBuilderSheet(
                                         onSelectUnit = { chosenUnit ->
                                             labourItems[idx] = row.copy(unit = chosenUnit)
                                         },
-                                        modifier = Modifier.weight(0.54f),
+                                        modifier = Modifier.weight(0.58f),
                                         testTag = "invoice_labour_unit_$idx"
                                     )
                                 }
@@ -3015,6 +3350,39 @@ private fun InvoiceBuilderSheet(
                                                 contentDescription = tr(language, "Ondoa labour", "Remove labour item"),
                                                 tint = MaterialTheme.colorScheme.error,
                                                 modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                val labQtyVal = row.qty.toDoubleOrNull() ?: 0.0
+                                val labPriceVal = row.price.toDoubleOrNull() ?: 0.0
+                                if (labQtyVal > 0.0 && labPriceVal > 0.0) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${FormatUtils.formatQtyWithUnit(labQtyVal, row.unit)} × ${FormatUtils.formatMoney(labPriceVal, currency)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = FormatUtils.formatMoney(labQtyVal * labPriceVal, currency),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1
                                             )
                                         }
                                     }

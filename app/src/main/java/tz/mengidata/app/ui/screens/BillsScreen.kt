@@ -50,6 +50,9 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
@@ -188,6 +191,7 @@ fun BillsScreen(
     var pendingDeleteAutoTxnId by remember { mutableStateOf<String?>(null) }
     var showCategoryManager by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    var expandOldBillGroups by rememberSaveable { mutableStateOf(false) }
 
     val billFilterCategories = remember(categories, selectedCategoryTab) {
         buildAllBillCategories(
@@ -234,6 +238,22 @@ fun BillsScreen(
                 if (matchingEntries.isEmpty()) null else group.copy(entries = matchingEntries)
             }
         }
+    }
+
+    val billsTodayIso = FormatUtils.todayIso()
+    val isPastMonthSelected = activeMonthKey < currentMonthKey
+    val (recentDailyGroups, oldDailyGroups) = remember(
+        activeDailyGroups,
+        billsTodayIso,
+        isPastMonthSelected,
+        search
+    ) {
+        BillsComparisonEngine.partitionRecentAndOldGroups(
+            groups = activeDailyGroups,
+            todayIso = billsTodayIso,
+            isPastMonthSelected = isPastMonthSelected,
+            searchQuery = search
+        )
     }
 
     val activeTotalCount = comparison.countFor(selectedCategoryTab)
@@ -639,143 +659,270 @@ fun BillsScreen(
                     )
                 }
             } else {
-                activeDailyGroups.forEach { dayGroup ->
-                    item(
-                        key = "day_header_${selectedCategoryTab.name}_${dayGroup.dayIso}",
-                        contentType = "day_header"
-                    ) {
-                        val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
-                        Box(
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
-                                placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
-                                fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
-                            )
+                val emitBillGroups: (List<tz.mengidata.app.data.accounting.DailyBillGroup>, String) -> Unit = { groups, keyPrefix ->
+                    groups.forEach { dayGroup ->
+                        item(
+                            key = "day_header_${keyPrefix}_${selectedCategoryTab.name}_${dayGroup.dayIso}",
+                            contentType = "day_header"
                         ) {
-                            BillsDailyGroupHeader(
-                                group = dayGroup,
-                                tab = selectedCategoryTab,
-                                currency = currency,
-                                language = language
-                            )
-                        }
-                    }
-
-                    val renderDailyEntry: @Composable (BillLedgerEntry, Modifier) -> Unit = { entry, itemMod ->
-                        when (entry) {
-                            is BillLedgerEntry.ScheduledBill -> {
-                                val bill = entry.bill
-                                val isHighToday = bill.id in zeroLossLedger.highBillIds
-                                BillCard(
-                                    bill = bill,
-                                    categoryMeta = categoryLookup[bill.category.trim().lowercase(Locale.ROOT)],
-                                    isHighToday = isHighToday,
+                            val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                            Box(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                    placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                    fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                                )
+                            ) {
+                                BillsDailyGroupHeader(
+                                    group = dayGroup,
+                                    tab = selectedCategoryTab,
                                     currency = currency,
-                                    language = language,
-                                    modifier = itemMod,
-                                    onTogglePaid = { onTogglePaid(bill.id) },
-                                    onDuplicate = { onDuplicateBill(bill) },
-                                    onScheduleNextMonth = { onScheduleNextMonth(bill.id) },
-                                    onEdit = {
-                                        editingBill = bill
-                                        showEditor = true
-                                    },
-                                    onDelete = { pendingDeleteId = bill.id }
+                                    language = language
                                 )
                             }
-                            is BillLedgerEntry.AutoExpense -> {
-                                AutoBillExpenseRowCard(
-                                    entry = entry,
-                                    currency = currency,
-                                    language = language,
-                                    modifier = itemMod,
-                                    onEdit = { editingAutoExpense = entry },
-                                    onQuickSwitchScope = {
-                                        val txn = entry.txn
-                                        val movingToPersonal = entry.tab == BillCategoryTab.HOUSEHOLD
-                                        val updatedTxn = if (movingToPersonal) {
-                                            val personalCats = buildAllBillCategories(
-                                                categories = categories,
-                                                prioritizeHousehold = false
-                                            )
-                                            val matchedPersonalCat = CategoryAnalyticsEngine.autoMatchCategoryForText(
-                                                inputText = "${txn.description} ${txn.party}".trim(),
-                                                categories = personalCats,
-                                                preferredType = "expense"
-                                            )?.category?.name
-                                            val safeCategory = when {
-                                                !matchedPersonalCat.isNullOrBlank() -> matchedPersonalCat
-                                                txn.category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true) ||
-                                                    txn.category.equals("Bili ya Nyumbani", ignoreCase = true) ||
-                                                    txn.category.isBlank() -> FormatUtils.personalBillCategories.first()
-                                                else -> txn.category
+                        }
+
+                        val renderDailyEntry: @Composable (BillLedgerEntry, Modifier) -> Unit = { entry, itemMod ->
+                            when (entry) {
+                                is BillLedgerEntry.ScheduledBill -> {
+                                    val bill = entry.bill
+                                    val isHighToday = bill.id in zeroLossLedger.highBillIds
+                                    BillCard(
+                                        bill = bill,
+                                        categoryMeta = categoryLookup[bill.category.trim().lowercase(Locale.ROOT)],
+                                        isHighToday = isHighToday,
+                                        currency = currency,
+                                        language = language,
+                                        modifier = itemMod,
+                                        onTogglePaid = { onTogglePaid(bill.id) },
+                                        onDuplicate = { onDuplicateBill(bill) },
+                                        onScheduleNextMonth = { onScheduleNextMonth(bill.id) },
+                                        onEdit = {
+                                            editingBill = bill
+                                            showEditor = true
+                                        },
+                                        onDelete = { pendingDeleteId = bill.id }
+                                    )
+                                }
+                                is BillLedgerEntry.AutoExpense -> {
+                                    AutoBillExpenseRowCard(
+                                        entry = entry,
+                                        currency = currency,
+                                        language = language,
+                                        modifier = itemMod,
+                                        onEdit = { editingAutoExpense = entry },
+                                        onQuickSwitchScope = {
+                                            val txn = entry.txn
+                                            val movingToPersonal = entry.tab == BillCategoryTab.HOUSEHOLD
+                                            val updatedTxn = if (movingToPersonal) {
+                                                val personalCats = buildAllBillCategories(
+                                                    categories = categories,
+                                                    prioritizeHousehold = false
+                                                )
+                                                val matchedPersonalCat = CategoryAnalyticsEngine.autoMatchCategoryForText(
+                                                    inputText = "${txn.description} ${txn.party}".trim(),
+                                                    categories = personalCats,
+                                                    preferredType = "expense"
+                                                )?.category?.name
+                                                val safeCategory = when {
+                                                    !matchedPersonalCat.isNullOrBlank() -> matchedPersonalCat
+                                                    txn.category.equals(AutoAccountingEngine.HOUSEHOLD_CATEGORY, ignoreCase = true) ||
+                                                        txn.category.equals("Bili ya Nyumbani", ignoreCase = true) ||
+                                                        txn.category.isBlank() -> FormatUtils.personalBillCategories.first()
+                                                    else -> txn.category
+                                                }
+                                                txn.copy(
+                                                    source = AutoAccountingEngine.PERSONAL_EXPENSE_SOURCE,
+                                                    category = safeCategory
+                                                )
+                                            } else {
+                                                txn.copy(
+                                                    source = AutoAccountingEngine.HOUSEHOLD_SOURCE,
+                                                    category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
+                                                )
                                             }
-                                            txn.copy(
-                                                source = AutoAccountingEngine.PERSONAL_EXPENSE_SOURCE,
-                                                category = safeCategory
-                                            )
-                                        } else {
-                                            txn.copy(
-                                                source = AutoAccountingEngine.HOUSEHOLD_SOURCE,
-                                                category = AutoAccountingEngine.HOUSEHOLD_CATEGORY
-                                            )
+                                            onSaveAutoExpense(updatedTxn)
+                                            selectedCategoryTab = if (movingToPersonal) {
+                                                BillCategoryTab.PERSONAL
+                                            } else {
+                                                BillCategoryTab.HOUSEHOLD
+                                            }
                                         }
-                                        onSaveAutoExpense(updatedTxn)
-                                        selectedCategoryTab = if (movingToPersonal) {
-                                            BillCategoryTab.PERSONAL
-                                        } else {
-                                            BillCategoryTab.HOUSEHOLD
+                                    )
+                                }
+                            }
+                        }
+
+                        if (isWide) {
+                            items(
+                                items = dayGroup.entries.chunked(2),
+                                key = { row -> "${keyPrefix}_${selectedCategoryTab.name}_row_${row.first().stableKey}" },
+                                contentType = { "bill_row_pair" }
+                            ) { rowEntries ->
+                                val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                                val rowAnimModifier = Modifier.animateItem(
+                                    fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                    placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                    fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                                )
+                                Row(
+                                    modifier = rowAnimModifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    renderDailyEntry(rowEntries[0], Modifier.weight(1f))
+                                    if (rowEntries.size > 1) {
+                                        renderDailyEntry(rowEntries[1], Modifier.weight(1f))
+                                    } else {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        } else {
+                            items(
+                                items = dayGroup.entries,
+                                key = { "${keyPrefix}_${selectedCategoryTab.name}_${it.stableKey}" },
+                                contentType = { entry ->
+                                    when (entry) {
+                                        is BillLedgerEntry.ScheduledBill -> "bill_card"
+                                        is BillLedgerEntry.AutoExpense -> "auto_expense_card"
+                                    }
+                                }
+                            ) { entry ->
+                                val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
+                                val itemAnimModifier = Modifier.animateItem(
+                                    fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
+                                    placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
+                                    fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
+                                )
+                                renderDailyEntry(entry, itemAnimModifier)
+                            }
+                        }
+                    }
+                }
+
+                emitBillGroups(recentDailyGroups, "recent")
+
+                if (oldDailyGroups.isNotEmpty()) {
+                    item(
+                        key = "bills_old_groups_toggle_${selectedCategoryTab.name}",
+                        contentType = "bills_old_toggle"
+                    ) {
+                        val billToggleColors = LocalMengiColors.current
+                        val oldCount = remember(oldDailyGroups) { oldDailyGroups.sumOf { it.entries.size } }
+                        val oldTotal = remember(oldDailyGroups) {
+                            tz.mengidata.app.data.accounting.FinancialMathEngine.sumMoneyOf(oldDailyGroups) { it.dayTotal }
+                        }
+                        Surface(
+                            onClick = { expandOldBillGroups = !expandOldBillGroups },
+                            shape = RoundedCornerShape(16.dp),
+                            color = billToggleColors.subtleSurface,
+                            border = BorderStroke(1.dp, billToggleColors.cardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("bills_old_groups_toggle_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, billToggleColors.cardBorder),
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.History,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
                                     }
-                                )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = tr(
+                                                language,
+                                                "Bili za Zamani ($oldCount)",
+                                                "Older Bills ($oldCount)"
+                                            ),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (expandOldBillGroups) {
+                                                tr(
+                                                    language,
+                                                    "Inaonyesha siku ${oldDailyGroups.size} zilizopita",
+                                                    "Showing ${oldDailyGroups.size} past days"
+                                                )
+                                            } else {
+                                                tr(
+                                                    language,
+                                                    "Siku ${oldDailyGroups.size} zilizopita · Jumla ${FormatUtils.formatCompactMoney(oldTotal, currency)}",
+                                                    "${oldDailyGroups.size} past days · Total ${FormatUtils.formatCompactMoney(oldTotal, currency)}"
+                                                )
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, billToggleColors.cardBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = if (expandOldBillGroups) {
+                                                tr(language, "Funga", "Minimize")
+                                            } else {
+                                                tr(language, "Fungua", "Show")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Icon(
+                                            imageVector = if (expandOldBillGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
-                    if (isWide) {
-                        items(
-                            items = dayGroup.entries.chunked(2),
-                            key = { row -> "${selectedCategoryTab.name}_row_${row.first().stableKey}" },
-                            contentType = { "bill_row_pair" }
-                        ) { rowEntries ->
-                            val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
-                            val rowAnimModifier = Modifier.animateItem(
-                                fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
-                                placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
-                                fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
-                            )
-                            Row(
-                                modifier = rowAnimModifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                renderDailyEntry(rowEntries[0], Modifier.weight(1f))
-                                if (rowEntries.size > 1) {
-                                    renderDailyEntry(rowEntries[1], Modifier.weight(1f))
-                                } else {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    } else {
-                        items(
-                            items = dayGroup.entries,
-                            key = { "${selectedCategoryTab.name}_${it.stableKey}" },
-                            contentType = { entry ->
-                                when (entry) {
-                                    is BillLedgerEntry.ScheduledBill -> "bill_card"
-                                    is BillLedgerEntry.AutoExpense -> "auto_expense_card"
-                                }
-                            }
-                        ) { entry ->
-                            val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
-                            val itemAnimModifier = Modifier.animateItem(
-                                fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
-                                placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
-                                fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
-                            )
-                            renderDailyEntry(entry, itemAnimModifier)
-                        }
+                    if (expandOldBillGroups) {
+                        emitBillGroups(oldDailyGroups, "old")
                     }
                 }
             }
