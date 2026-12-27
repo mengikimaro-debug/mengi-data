@@ -540,30 +540,36 @@ class MengiNotificationManager(private val context: Context) {
         language: AppLanguage
     ): Boolean {
         val effectiveCurrency = alert.currency.ifBlank { currency.ifBlank { "TZS" } }
-        val balStr = FormatUtils.formatMoney(alert.balance, effectiveCurrency)
-        val txnAmt = alert.lastTxnAmount
         val title = tr(
             language,
-            "Kitu Kipya Kimeingia: ${alert.displayName}",
-            "New Arrival in App: ${alert.displayName}"
+            "Muamala Mpya: ${alert.displayName}",
+            "New Alert: ${alert.displayName}"
         )
-        val body = if (txnAmt != null && txnAmt > 0.0) {
-            val amtStr = FormatUtils.formatMoney(txnAmt, effectiveCurrency)
-            val dir = when (alert.lastTxnIsCredit) {
-                true -> tr(language, "Kimeingia +$amtStr", "Received +$amtStr")
-                false -> tr(language, "Kimetoka -$amtStr", "Sent -$amtStr")
-                null -> amtStr
+        val parts = buildList {
+            if (alert.lastInflowAmount > 0.005) {
+                add(tr(language, "Imeingia +${FormatUtils.formatMoney(alert.lastInflowAmount, effectiveCurrency)}", "In +${FormatUtils.formatMoney(alert.lastInflowAmount, effectiveCurrency)}"))
             }
+            if (alert.lastOutflowAmount > 0.005) {
+                add(tr(language, "Imetumiwa -${FormatUtils.formatMoney(alert.lastOutflowAmount, effectiveCurrency)}", "Spent -${FormatUtils.formatMoney(alert.lastOutflowAmount, effectiveCurrency)}"))
+            }
+            if (alert.lastFeeAmount > 0.005) {
+                add(tr(language, "Makato -${FormatUtils.formatMoney(alert.lastFeeAmount, effectiveCurrency)}", "Fee -${FormatUtils.formatMoney(alert.lastFeeAmount, effectiveCurrency)}"))
+            }
+            if (alert.hasExplicitBalance) {
+                add(tr(language, "Salio ${FormatUtils.formatMoney(alert.balance, effectiveCurrency)}", "Bal ${FormatUtils.formatMoney(alert.balance, effectiveCurrency)}"))
+            }
+        }
+        val body = if (parts.isNotEmpty()) {
             tr(
                 language,
-                "$dir • Salio $balStr. Hakijaongezwa auto — fungua app kuthibitisha.",
-                "$dir • Bal $balStr. Not auto-added — tap to review & approve."
+                "${parts.joinToString(" • ")}. Fungua Wallet kuthibitisha.",
+                "${parts.joinToString(" • ")}. Open Wallet to review."
             )
         } else {
             tr(
                 language,
-                "Salio $balStr limetambuliwa. Hakijaongezwa auto — fungua app kuthibitisha.",
-                "Balance $balStr detected. Not auto-added — tap to review & approve."
+                "Salio ${FormatUtils.formatMoney(alert.balance, effectiveCurrency)} limetambuliwa. Fungua Wallet kuthibitisha.",
+                "Balance ${FormatUtils.formatMoney(alert.balance, effectiveCurrency)} detected. Open Wallet to review."
             )
         }
         val baseId = NOTIF_ID_INCOMING_ALERT_BASE + ((alert.providerKey + alert.accountHint).hashCode() and 0x7FF)

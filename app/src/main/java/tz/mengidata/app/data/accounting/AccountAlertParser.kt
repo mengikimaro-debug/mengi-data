@@ -33,7 +33,12 @@ data class DetectedAccountBalance(
     val lastAlertSnippet: String = "",
     val sourceLabel: String = "auto_notification", // "auto_notification" | "sms_scan" | "manual"
     val updatedAtMillis: Long = System.currentTimeMillis(),
-    val updatedDateIso: String = FormatUtils.todayIso()
+    val updatedDateIso: String = FormatUtils.todayIso(),
+    val hasExplicitBalance: Boolean = true,
+    val lastInflowAmount: Double = 0.0,
+    val lastOutflowAmount: Double = 0.0,
+    val lastFeeAmount: Double = 0.0,
+    val lastCounterparty: String = ""
 )
 
 data class AccountProviderSpec(
@@ -54,7 +59,12 @@ data class ParsedAccountAlert(
     val txnAmount: Double? = null,
     val txnIsCredit: Boolean? = null,
     val reference: String = "",
-    val rawSnippet: String = ""
+    val rawSnippet: String = "",
+    val hasExplicitBalance: Boolean = true,
+    val inflowAmount: Double = 0.0,
+    val outflowAmount: Double = 0.0,
+    val feeAmount: Double = 0.0,
+    val counterparty: String = ""
 )
 
 data class DetectedAccountsSummary(
@@ -72,9 +82,11 @@ data class DetectedAccountsSummary(
  * Deterministic on-device parser for Tanzanian & East African Bank and Mobile Money
  * SMS alerts and App Push Notifications.
  *
- * Recognizes balances from:
- * - Mobile Money: M-Pesa (Vodacom), Mixx by Yas / Tigo Pesa, Airtel Money, HaloPesa, T-Pesa, AzamPesa, Selcom Pesa
- * - Banks: CRDB, NMB, NBC, Stanbic, Absa, Equity, Exim, DTB, KCB, Azania, NCBA, PBZ, TCB/TPB, I&M, Standard Chartered, AccessBank, Akiba
+ * Separately extracts:
+ * 1. Existing / New Balance (`Salio lililopo`)
+ * 2. Money In (`Pesa iliyoingia`)
+ * 3. Money Spent / Sent / Withdrawn (`Pesa iliyotumiwa`)
+ * 4. Deducted Fees / Levies / Bank Charges (`Pesa iliyokatwa`)
  */
 object AccountAlertParser {
 
@@ -94,7 +106,7 @@ object AccountAlertParser {
             displayName = "Mixx by Yas (Tigo Pesa)",
             kind = DetectedAccountKind.MOBILE_MONEY,
             walletChannel = "Tigo Pesa",
-            matchTokens = listOf("mixx by yas", "mixx", "tigo pesa", "tigopesa", "yas pesa", "tigo"),
+            matchTokens = listOf("mixx by yas", "mixx", "tigo pesa", "tigo-pesa", "tigopesa", "yas pesa", "tigo", "yas"),
             packageHints = listOf("com.tigo", "tz.co.tigo", "com.yas"),
             ussdHint = "*150*01#"
         ),
@@ -139,7 +151,7 @@ object AccountAlertParser {
             displayName = "Selcom Pesa",
             kind = DetectedAccountKind.MOBILE_MONEY,
             walletChannel = "Selcom",
-            matchTokens = listOf("selcom pesa", "selcompesa", "selcom"),
+            matchTokens = listOf("selcom pesa", "selcompesa", "selcom pay", "selcom"),
             packageHints = listOf("com.selcom"),
             ussdHint = ""
         ),
@@ -158,7 +170,7 @@ object AccountAlertParser {
             displayName = "NMB Bank",
             kind = DetectedAccountKind.BANK,
             walletChannel = "Bank",
-            matchTokens = listOf("nmb", "nmb mkononi", "mkononi"),
+            matchTokens = listOf("nmb mkononi", "nmb", "mkononi"),
             packageHints = listOf("com.nmb", "tz.co.nmb"),
             ussdHint = "*150*66#"
         ),
@@ -167,7 +179,7 @@ object AccountAlertParser {
             displayName = "NBC Bank",
             kind = DetectedAccountKind.BANK,
             walletChannel = "Bank",
-            matchTokens = listOf("nbc bank", "nbc kiganjani", "kiganjani", "nbc "),
+            matchTokens = listOf("nbc bank", "nbc kiganjani", "kiganjani", "nbc"),
             packageHints = listOf("com.nbc", "tz.co.nbc"),
             ussdHint = "*150*55#"
         ),
@@ -257,7 +269,7 @@ object AccountAlertParser {
             displayName = "TCB Bank",
             kind = DetectedAccountKind.BANK,
             walletChannel = "Bank",
-            matchTokens = listOf("tcb bank", "tanzania commercial bank", "tpb", "popote"),
+            matchTokens = listOf("tcb bank", "tanzania commercial bank", "tpb", "tcb", "popote"),
             packageHints = listOf("tz.co.tcb", "com.tpb"),
             ussdHint = ""
         ),
@@ -308,54 +320,147 @@ object AccountAlertParser {
         )
     )
 
+    // Shared currency & money number patterns (handles Tsh., TZS., 450,200.00, 450,200/= and avoids phone numbers starting with 07/06/0152)
+    private const val CUR_PAT = """(?:tzs|tshs?|shs?|usd|kes|ugx|ksh|\$)\.?"""
+    private const val AMT_PAT = """(?:0(?:\.[0-9]{1,2})?|[1-9][0-9,]*(?:\.[0-9]{1,2})?)(?![0-9*xX])"""
+    private const val AMT_TAIL_PAT = """(?:\s*(?:/=|/-))?\s*(?:($CUR_PAT))?"""
+
     private val otpNoiseRegex = Regex(
-        """\b(otp|one[\s-]?time[\s-]?password|verification\s+code|namba\s+ya\s+siri|pin\s+yako|msimbo\s+wa\s+uthibitisho|usimpe\s+mtu\s+yeyote)\b""",
+        """\b(otp|one[\s-]?time[\s-]?password|verification\s+code|namba\s+ya\s+siri|pin\s+yako|msimbo\s+wa\s+uthibitisho|usimpe\s+mtu\s+yeyote|do\s+not\s+share)\b""",
         RegexOption.IGNORE_CASE
     )
 
-    // Balance regexes ordered from most explicit to general — captures currency (optional) and numeric balance.
-    private val balanceRegexes: List<Regex> = listOf(
-        // Swahili explicit balance phrases with connector ("ni" / "is" / ":" / "="):
-        // e.g. "Salio lako jipya la M-Pesa ni Tsh 450,200.00", "Salio jipya: TZS 1,850,000.00"
+    private val promoNoiseRegex = Regex(
+        """\b(pata\s+mkopo|omba\s+mkopo|kopesha|jiunge\s+na|ofa\s+ya|bonasi\s+ya|piga\s+\*\d|dial\s+\*\d|hadi\s+(?:tsh|tzs))\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val balanceKeywordRegex = Regex(
+        """\b(?:salio|balance|bal\.?)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val priorBalancePrefixRegex = Regex(
+        """\b(?:awali|kabla|opening|prev(?:ious)?|prior|before|old)\b\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    // Prioritized explicit "current / new / available" balance patterns first, then general balance patterns
+    private val prioritizedNewBalanceRegexes: List<Regex> = listOf(
+        // Swahili explicit current/new balance: "Salio lako jipya la M-Pesa ni Tsh. 450,200.00", "Salio lililopo: TZS 85,000"
         Regex(
-            """\bsalio(?:\s+[a-z'\-]{1,16}){0,7}?\s*(?:\bni\b|\bis\b|:|=)\s*(tzs|tshs?|shs?|usd|kes|ugx|\$)?\s*(?<![0-9,])([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(tzs|tshs?|shs?|usd|kes|ugx)?""",
+            """\bsalio(?:\s+[a-z0-9'*\-/\.]{1,20}){0,6}?\s+\b(?:jipya|sasa|lililopo|halisi|linalopatikana|la\s+sasa)\b(?:\s+[a-z0-9'*\-/\.]{1,20}){0,4}?\s*(?:\bni\b|\bis\b|:|=|-)?\s*($CUR_PAT)?\s*(?<![0-9,])($AMT_PAT)$AMT_TAIL_PAT""",
             RegexOption.IGNORE_CASE
         ),
-        // Swahili explicit balance without connector when currency precedes amount:
-        // e.g. "Salio jipya Tsh 450,200.00"
+        // English explicit new/available/current/closing balance: "New M-Pesa balance is Tsh 125,000", "Avail Bal: TZS 1,850,000.00"
         Regex(
-            """\bsalio(?:\s+(?:lako|jipya|la|sasa|lililopo|halisi|linalopatikana)){1,4}\s+(tzs|tshs?|shs?|usd|kes|ugx|\$)\s*(?<![0-9,])([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(tzs|tshs?|shs?|usd|kes|ugx)?""",
+            """\b(?:new|avail(?:able)?|curr(?:ent)?|closing|actual|clear(?:ed)?|remaining|updated)\s+(?:[a-z0-9'*\-/\.]{1,20}\s+){0,4}?bal(?:ance)?\.?\s*(?:\bis\b|\bni\b|:|=|-)?\s*($CUR_PAT)?\s*(?<![0-9,])($AMT_PAT)$AMT_TAIL_PAT""",
+            RegexOption.IGNORE_CASE
+        )
+    )
+
+    private val generalBalanceRegexes: List<Regex> = listOf(
+        // Swahili general balance with connector or masked account inside: "Salio lako la akaunti 0152****8912 ni TZS 1,850,000.00"
+        Regex(
+            """\bsalio(?:\s+[a-z0-9'*\-/\.]{1,20}){0,7}?\s*(?:\bni\b|\bis\b|:|=)\s*($CUR_PAT)?\s*(?<![0-9,])($AMT_PAT)$AMT_TAIL_PAT""",
             RegexOption.IGNORE_CASE
         ),
-        // English explicit balance phrases: "New M-Pesa balance is Tsh 120,000.00", "Available Bal: TZS 3,420,500.00"
+        // Swahili balance without "ni/:" when currency token immediately precedes number: "Salio la sasa TZS 920,500.00"
         Regex(
-            """\b(?:new(?:\s+[a-z'\-]{1,14}){0,3}\s+bal(?:ance)?|avail(?:able)?\s*bal(?:ance)?|curr(?:ent)?\s*bal(?:ance)?|closing\s*bal(?:ance)?|ledger\s*bal(?:ance)?|account\s*bal(?:ance)?|wallet\s*bal(?:ance)?|your\s+bal(?:ance)?)\s*(?:\bis\b|\bni\b|:|=)?\s*(tzs|tshs?|shs?|usd|kes|ugx|\$)?\s*(?<![0-9,])([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(tzs|tshs?|shs?|usd|kes|ugx)?""",
+            """\bsalio(?:\s+[a-z0-9'*\-/\.]{1,18}){0,4}?\s+($CUR_PAT)\s*(?<![0-9,])($AMT_PAT)$AMT_TAIL_PAT""",
             RegexOption.IGNORE_CASE
         ),
-        // Compact colon/equals forms: "Salio: Tsh 85,000", "Bal: TZS 450,000.50", "Balance: 1,200,000"
+        // English balance: "Account Balance: TZS 3,420,500.00", "Current Balance is 640,000", "Bal TZS 1,800,000"
         Regex(
-            """\b(?:salio|bal|balance)\s*(?:\bni\b|\bis\b|:|=)\s*(tzs|tshs?|shs?|usd|kes|ugx|\$)?\s*(?<![0-9,])([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(tzs|tshs?|shs?|usd|kes|ugx)?""",
+            """\b(?:ledger\s+|account\s+|wallet\s+|your\s+)?(?:balance|bal\.?)\s*(?:\bis\b|\bni\b|:|=|-)?\s*($CUR_PAT)\s*(?<![0-9,])($AMT_PAT)$AMT_TAIL_PAT""",
+            RegexOption.IGNORE_CASE
+        ),
+        Regex(
+            """\b(?:balance|bal\.?)\s*(?:\bis\b|\bni\b|:|=)\s*($CUR_PAT)?\s*(?<![0-9,])($AMT_PAT)$AMT_TAIL_PAT""",
             RegexOption.IGNORE_CASE
         )
     )
 
     private val accountMaskRegex = Regex(
-        """(?:a/c|acct|acc(?:ount)?|akaunti(?:\s+namba)?|namba\s+ya\s+akaunti)\s*(?:no\.?|#|:|ya)?\s*([0-9xX*]{2,8}[xX*]{2,8}[0-9]{2,6}|[0-9]{4,16})""",
+        """(?:a/c|acct|acc(?:ount)?|akaunti(?:\s+namba)?|namba\s+ya\s+akaunti)\s*(?:no\.?|#|:|ya|yako)?\s*([0-9xX*]{2,8}[xX*]{2,8}[0-9]{2,6}|[0-9]{4,16})""",
         RegexOption.IGNORE_CASE
     )
 
     private val referenceRegex = Regex(
-        """(?:\b(?:ref|kumbukumbu|txn\s*id|id|receipt|risiti)\s*(?:no\.?|#|:|ni)?\s*([A-Z0-9]{6,18})\b|\b([A-Z]{2,4}[0-9][A-Z0-9]{5,12})\b)""",
+        """(?:\b(?:ref(?:erence)?|kumb(?:ukumbu)?(?:\s+ya\s+(?:malipo|muamala)|\s+namba|\s*no)?\.?|txn\s*id|muamala(?:\s*na\.?)?|receipt|risiti|id)\s*(?:no\.?|#|:|ni)?\s*((?=[A-Z0-9]*[0-9])[A-Z0-9]{5,20})\b|\b([A-Z]{2,4}[0-9][A-Z0-9]{4,12})\b)""",
         RegexOption.IGNORE_CASE
     )
 
-    private val creditAmountRegex = Regex(
-        """(?:umepokea|imeingia|imewekwa|imeingizwa|umeweka|umeingiziwa|received|credited(?:\s+with)?|deposited|credit\s+of)\s*(?:kiasi\s+cha\s+|pesa\s+)?(tzs|tshs?|shs?|usd|kes|ugx)?\s*(?<![0-9,])([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
+    // Total Fee summary regex (takes precedence over summing itemized fees if present)
+    private val totalFeeRegex = Regex(
+        """\b(?:jumla\s+ya\s+(?:ada|makato|tozo|gharama)|total\s+(?:fee|fees|charges?))\s*(?:\bni\b|\bis\b|:|=|-)?\s*(?:$CUR_PAT)?\s*(?<![0-9,])($AMT_PAT)""",
         RegexOption.IGNORE_CASE
     )
 
-    private val debitAmountRegex = Regex(
-        """(?:umetuma|umelipa|umetoa|imekatwa|imetolewa|sent|paid|withdrawn|debited(?:\s+with)?|debit\s+of|transfer(?:red)?)\s*(?:kiasi\s+cha\s+|pesa\s+)?(tzs|tshs?|shs?|usd|kes|ugx)?\s*(?<![0-9,])([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
+    // Individual Fee / Charge / Levy / Tax segments (supports combined "Ada/Tozo", "Ada & VAT", "Bank Charges", etc.)
+    private val itemizedFeeRegex = Regex(
+        """\b(?:(?:ada|makato|tozo|gharama)(?:\s*(?:/|&|\bna\b)\s*(?:ada|makato|tozo|gharama|vat|ushuru))?(?:\s+ya\s+[a-z]{2,16}){0,3}|kodi\s+(?:ya\s+)?(?:serikali|muamala|miamala|simu|vat|tozo)|ushuru(?:\s+wa\s+serikali)?|(?:govt\.?|government|service|txn|transaction|transfer|withdrawal|monthly|ledger|maintenance|sms(?:\s+alert)?|bank|atm|card|stamp)?\s*(?:fee|fees|charges?|levy|vat|excise(?:\s+duty)?|stamp\s+duty|commission)(?:\s*(?:/|&|\band\b)\s*(?:fee|fees|charges?|levy|vat))?)\b\s*(?:\bni\b|\bis\b|\bof\b|\bwa\b|:|=|-)?\s*(?:kiasi\s+cha\s+|ya\s+)?(?:$CUR_PAT)?\s*(?<![0-9,])($AMT_PAT)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    // Passive Swahili or English fee-after-amount deduction:
+    // e.g. "Imekatwa Tsh 2,500 ada ya akaunti", "A/C debited with TZS 2,000 being Monthly Maintenance Fee", "charged TZS 500 as Transfer Fee"
+    private val standaloneFeeDeductionVerbRegex = Regex(
+        """(?:(?:imekatwa|kimekatwa|zimekatwa|umekatwa|debited(?:\s+with)?|charged(?:\s+with)?|deducted)\s+(?:kiasi\s+cha\s+|of\s+)?(?:$CUR_PAT)?\s*($AMT_PAT)[^.\n]{0,60}\b(?:ada|makato|tozo|gharama|fee|fees|charge|charges|levy|vat|commission|excise|stamp\s+duty|huduma(?:\s+ya\s+(?:mwezi|akaunti|sms|ujumbe|benki|kadi))?|mwezi|monthly|ledger|maintenance|sms(?:\s+alert)?)\b|(?:$CUR_PAT)\s*($AMT_PAT)\s+(?:imekatwa|zimekatwa|kimekatwa|deducted|charged|debited)[^.\n]{0,60}\b(?:ada|makato|tozo|gharama|fee|fees|charge|charges|levy|vat|commission|excise|stamp\s+duty|huduma|mwezi|monthly|ledger|maintenance|sms(?:\s+alert)?)\b)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    // Credit / Money In patterns (direct, descriptive+currency, and amount-first Swahili passive)
+    private val creditVerbFirstRegexes: List<Regex> = listOf(
+        Regex(
+            """\b(?:umepokea|imeingia|zimeingia|umeingiziwa|imeingiziwa|imewekwa|zimewekwa|umeweka|umewekewa|umeongezewa|umerudishiwa|received|credited(?:\s+with)?|deposited|deposit\s+of|credit(?:\s+amt|\s+amount|\s+of)?|cash[\s-]?in|incoming|inward|\bcr\b)\b\s*(?:kiasi\s+cha\s+|pesa\s+|malipo\s+ya\s+)?(?:\bni\b|\bof\b|:|=)?\s*(?:$CUR_PAT)?\s*(?<![0-9,])($AMT_PAT)""",
+            RegexOption.IGNORE_CASE
+        ),
+        Regex(
+            """\b(?:umepokea|imeingia|zimeingia|umeingiziwa|imeingiziwa|imewekwa|zimewekwa|umeweka|umewekewa|umeongezewa|umerudishiwa|received|credited(?:\s+with)?|deposited|deposit\s+of|credit(?:\s+amt|\s+amount|\s+of)?|cash[\s-]?in|incoming|inward)\b\s+(?:(?!(?:salio|balance|bal|ada|makato|tozo|gharama|fee|fees|charges?|levy|vat|kodi\s+ya\s+serikali)\b)[a-z0-9'*\-/]{1,18}\s+){1,6}(?:$CUR_PAT)\s*(?<![0-9,])($AMT_PAT)""",
+            RegexOption.IGNORE_CASE
+        )
+    )
+
+    private val creditAmountFirstRegex = Regex(
+        """(?:$CUR_PAT)\s*($AMT_PAT)\s+(?:zimeingia|imeingia|zimeingizwa|imeingizwa|zimewekwa|imewekwa|zimepokelewa|imepokelewa|credited|deposited|received)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    // Debit / Money Out / Spent / Sent / Withdrawn patterns (direct, descriptive+currency, and amount-first)
+    private val debitVerbFirstRegexes: List<Regex> = listOf(
+        Regex(
+            """\b(?:umetuma|umelipa|umelipia|umetoa|umenunua|umefanya\s+malipo(?:\s+ya)?|malipo\s+ya|imetumwa|zimetumwa|imelipwa|zimelipwa|imetolewa|zimetolewa|imetoka|zimetoka|imekatwa|zimekatwa|kimekatwa|sent|paid|withdrawn|withdrew|withdrawal\s+of|payment\s+of|purchase\s+of|debited(?:\s+with)?|debit(?:\s+amt|\s+amount|\s+of)?|cash[\s-]?out|transferred\s+out|\bdr\b)\b\s*(?:kiasi\s+cha\s+|pesa\s+|malipo\s+ya\s+|bili\s+ya\s+|muda\s+wa\s+maongezi\s+wa\s+|luku\s+ya\s+|bando\s+la\s+)?(?:\bni\b|\bof\b|:|=)?\s*(?:$CUR_PAT)?\s*(?<![0-9,])($AMT_PAT)""",
+            RegexOption.IGNORE_CASE
+        ),
+        Regex(
+            """\b(?:umetuma|umelipa|umelipia|umetoa|umenunua|umefanya\s+malipo(?:\s+ya)?|malipo\s+ya|imetumwa|zimetumwa|imelipwa|zimelipwa|imetolewa|zimetolewa|imetoka|zimetoka|sent|paid|withdrawn|withdrew|withdrawal\s+of|payment\s+of|purchase\s+of|debited(?:\s+with)?|debit(?:\s+amt|\s+amount|\s+of)?|cash[\s-]?out|transferred\s+out)\b\s+(?:(?!(?:salio|balance|bal|ada|makato|tozo|gharama|fee|fees|charges?|levy|vat|kodi\s+ya\s+serikali)\b)[a-z0-9'*\-/]{1,18}\s+){1,6}(?:$CUR_PAT)\s*(?<![0-9,])($AMT_PAT)""",
+            RegexOption.IGNORE_CASE
+        )
+    )
+
+    private val debitAmountFirstRegex = Regex(
+        """(?:$CUR_PAT)\s*($AMT_PAT)\s+(?:zimetumwa|imetumwa|zimelipwa|imelipwa|zimetolewa|imetolewa|zimetoka|imetoka|zimekatwa|imekatwa|kimekatwa|debited|withdrawn|sent|paid)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val transferGenericRegex = Regex(
+        """\btransfer(?:red)?\s*(?:kiasi\s+cha\s+|of\s+)?(?:$CUR_PAT)?\s*(?<![0-9,])($AMT_PAT)([^.\n]{0,60})""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val creditCounterpartyRegex = Regex(
+        """(?:kutoka\s+kwa|kutoka|from)\s+(?:(?:mpesa|m-pesa|airtel(?:\s+money)?|halopesa|halo\s+pesa|mixx(?:\s+by\s+yas)?|tigopesa|tigo\s+pesa|t-?pesa|azampesa|selcom)\s*[;:\-]\s*)?(?:(?:255|0)\d{8,11}\s+(?=[A-Za-z]))?([A-Za-z0-9][A-Za-z0-9\s\-&'./]{1,42}?)(?=\s*(?:\(|,|;|tarehe|mnamo|kumb|ref|salio|ada|makato|tozo|vat|new\s+bal|avail|bal|on\s+\d|\.|\n|$))""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val debitCounterpartyRegex = Regex(
+        """(?:kwenda\s+kwa|kwenda|kwa\s+wakala|kwa|to)\s+(?:mpokeaji\s+(?:wa\s+(?:[A-Za-z]+\s+)?)?|wakala\s+|lipa\s+namba\s+)?([A-Za-z0-9][A-Za-z0-9\s\-&'./]{1,42}?)(?=\s*(?:\(|,|;|-\s*\d|tarehe|mnamo|kumb|ref|salio|ada|makato|tozo|vat|new\s+bal|avail|bal|on\s+\d|\.|\n|$))""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val inclusiveFeePrefixRegex = Regex(
+        """\b(?:ikijumuisha|pamoja\s+na|incl(?:usive)?(?:\s+of)?)\s*$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -363,8 +468,9 @@ object AccountAlertParser {
         supportedProviders.firstOrNull { it.providerKey.equals(key.trim(), ignoreCase = true) }
 
     /**
-     * Parses a single SMS or push notification into a [ParsedAccountAlert] if it contains a valid
-     * bank or mobile money balance. Returns null for OTPs, promos, or non-balance messages.
+     * Parses a single SMS or push notification into a [ParsedAccountAlert], accurately separating
+     * existing balance (`balance`), money received (`inflowAmount`), money spent (`outflowAmount`),
+     * and fees/charges deducted (`feeAmount`).
      */
     fun parseAlert(
         senderOrTitle: String,
@@ -376,52 +482,81 @@ object AccountAlertParser {
         val combined = "$cleanSender $cleanBody".trim()
         if (combined.length < 8) return null
 
-        // Never mistake OTP / PIN security codes for balances when no balance keyword exists
-        val hasBalanceKeyword = combined.contains("salio", ignoreCase = true) ||
-            combined.contains("balance", ignoreCase = true) ||
-            Regex("""\bbal\s*[:=]""", RegexOption.IGNORE_CASE).containsMatchIn(combined)
-        if (!hasBalanceKeyword) return null
-        if (otpNoiseRegex.containsMatchIn(combined) && !combined.contains("salio", ignoreCase = true) && !combined.contains("balance", ignoreCase = true)) {
+        val hasBalanceKeyword = balanceKeywordRegex.containsMatchIn(combined)
+        val hasMovementVerb = creditVerbFirstRegexes.any { it.containsMatchIn(combined) } ||
+            creditAmountFirstRegex.containsMatchIn(combined) ||
+            debitVerbFirstRegexes.any { it.containsMatchIn(combined) } ||
+            debitAmountFirstRegex.containsMatchIn(combined)
+        if (otpNoiseRegex.containsMatchIn(combined) && !hasBalanceKeyword && !hasMovementVerb) {
             return null
         }
 
         // Identify provider from package name, sender/title, or message text
         val provider = detectProvider(cleanSender, cleanBody, packageName) ?: return null
 
-        // Extract balance using prioritized explicit patterns
-        var parsedBalance: Double? = null
-        var currency = "TZS"
-        for (regex in balanceRegexes) {
-            val match = regex.find(cleanBody) ?: regex.find(combined)
-            if (match != null) {
-                val curBefore = match.groupValues.getOrNull(1).orEmpty().trim()
-                val rawNum = match.groupValues.getOrNull(2).orEmpty().replace(",", "").trim()
-                val curAfter = match.groupValues.getOrNull(3).orEmpty().trim()
-                val amount = rawNum.toDoubleOrNull()
-                if (amount != null && amount.isFinite() && amount >= 0.0 && amount <= 100_000_000_000.0) {
-                    parsedBalance = FinancialMathEngine.safeMoney(amount)
-                    currency = normalizeCurrency(curBefore.ifBlank { curAfter })
-                    break
-                }
-            }
+        // 1. Extract current/new balance (`Salio lililopo`)
+        val balanceMatch = extractBalance(cleanBody, combined)
+        val hasExplicitBalance = balanceMatch != null
+        if (!hasBalanceKeyword && promoNoiseRegex.containsMatchIn(combined)) {
+            return null
         }
-        val finalBalance = parsedBalance ?: return null
+        if (hasBalanceKeyword && !hasExplicitBalance && promoNoiseRegex.containsMatchIn(combined)) {
+            return null
+        }
+
+        val excludedRanges = mutableListOf<IntRange>()
+        if (balanceMatch != null) {
+            excludedRanges += balanceMatch.fullRange
+        }
+
+        // 2. Extract deducted fees / charges (`Pesa iliyokatwa`) BEFORE principal credit/debit
+        val feeExtraction = extractFees(cleanBody, excludedRanges)
+        val feeAmount = feeExtraction.totalFee
+        excludedRanges.addAll(feeExtraction.matchedRanges)
+
+        // 3. Extract Money In (`Pesa iliyoingia`) excluding balance and fee ranges
+        val inflowMatch = extractInflow(cleanBody, excludedRanges)
+        val inflowAmount = inflowMatch?.amount ?: 0.0
+        if (inflowMatch != null) {
+            excludedRanges += inflowMatch.numberRange
+        }
+
+        // 4. Extract Money Out / Spent (`Pesa iliyotumiwa`) excluding balance, fee, and inflow ranges
+        val outflowMatch = extractOutflow(cleanBody, excludedRanges)
+        val outflowAmount = outflowMatch?.amount ?: 0.0
+
+        // Must have either a verified balance OR (non-promo SMS with at least one verified inflow/outflow/fee)
+        val hasAnyMovement = inflowAmount > 0.0 || outflowAmount > 0.0 || feeAmount > 0.0
+        if (!hasExplicitBalance && !hasAnyMovement) return null
+        if (!hasExplicitBalance && promoNoiseRegex.containsMatchIn(combined)) return null
+
+        val finalBalance = balanceMatch?.amount ?: 0.0
+        val currency = balanceMatch?.currency ?: detectFallbackCurrency(cleanBody)
 
         val accountHint = accountMaskRegex.find(combined)?.groupValues?.getOrNull(1)?.trim().orEmpty()
 
-        val creditMatch = creditAmountRegex.find(cleanBody)
-        val debitMatch = debitAmountRegex.find(cleanBody)
         val txnAmount: Double?
         val txnIsCredit: Boolean?
         when {
-            creditMatch != null && (debitMatch == null || creditMatch.range.first <= debitMatch.range.first) -> {
-                txnAmount = creditMatch.groupValues.getOrNull(2)?.replace(",", "")?.toDoubleOrNull()
-                    ?.takeIf { it.isFinite() && it > 0.0 }
+            inflowAmount > 0.0 && outflowAmount <= 0.0 -> {
+                txnAmount = inflowAmount
                 txnIsCredit = true
             }
-            debitMatch != null -> {
-                txnAmount = debitMatch.groupValues.getOrNull(2)?.replace(",", "")?.toDoubleOrNull()
-                    ?.takeIf { it.isFinite() && it > 0.0 }
+            outflowAmount > 0.0 && inflowAmount <= 0.0 -> {
+                txnAmount = outflowAmount
+                txnIsCredit = false
+            }
+            inflowAmount > 0.0 && outflowAmount > 0.0 -> {
+                if ((inflowMatch?.numberRange?.first ?: Int.MAX_VALUE) <= (outflowMatch?.numberRange?.first ?: Int.MAX_VALUE)) {
+                    txnAmount = inflowAmount
+                    txnIsCredit = true
+                } else {
+                    txnAmount = outflowAmount
+                    txnIsCredit = false
+                }
+            }
+            feeAmount > 0.0 -> {
+                txnAmount = feeAmount
                 txnIsCredit = false
             }
             else -> {
@@ -430,12 +565,14 @@ object AccountAlertParser {
             }
         }
 
+        val counterparty = extractCounterparty(cleanBody, isCredit = txnIsCredit == true)
+
         val refMatch = referenceRegex.find(cleanBody)
         val ref = (refMatch?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
             ?: refMatch?.groupValues?.getOrNull(2)?.takeIf { it.isNotBlank() }
             ?: "").uppercase(Locale.ROOT)
 
-        val snippet = cleanBody.replace(Regex("""\s+"""), " ").take(140)
+        val snippet = cleanBody.replace(Regex("""\s+"""), " ").take(160)
 
         return ParsedAccountAlert(
             provider = provider,
@@ -445,41 +582,81 @@ object AccountAlertParser {
             txnAmount = txnAmount,
             txnIsCredit = txnIsCredit,
             reference = ref,
-            rawSnippet = snippet
+            rawSnippet = snippet,
+            hasExplicitBalance = hasExplicitBalance,
+            inflowAmount = FinancialMathEngine.safeMoney(inflowAmount),
+            outflowAmount = FinancialMathEngine.safeMoney(outflowAmount),
+            feeAmount = FinancialMathEngine.safeMoney(feeAmount),
+            counterparty = counterparty
         )
     }
 
     /**
-     * Parses pasted text that may contain ONE or MULTIPLE Bank / Mobile Money SMS messages
-     * separated by blank lines or message boundaries. If multiple alerts belong to the same
-     * provider, keeps the latest/last one in the pasted block.
+     * Parses pasted text containing ONE or MULTIPLE Bank / Mobile Money SMS messages,
+     * returning EVERY parsed SMS entry in order (without collapsing multiple transactions
+     * belonging to the same account).
      */
-    fun parseBatch(rawText: String): List<ParsedAccountAlert> {
+    fun parseTransactionBatch(rawText: String): List<ParsedAccountAlert> {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) return emptyList()
 
-        // Split by double newline first; if single block, try line-by-line only if multiple balance keywords appear
         val doubleLineChunks = trimmed.split(Regex("""\n\s*\n+""")).map { it.trim() }.filter { it.isNotEmpty() }
         val chunks = if (doubleLineChunks.size > 1) {
             doubleLineChunks
         } else {
             val singleLines = trimmed.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            val balanceLineCount = singleLines.count { line ->
-                line.contains("salio", ignoreCase = true) ||
-                    line.contains("balance", ignoreCase = true) ||
-                    Regex("""\bbal\s*[:=]""", RegexOption.IGNORE_CASE).containsMatchIn(line)
+            fun isAlertLine(line: String): Boolean =
+                balanceKeywordRegex.containsMatchIn(line) ||
+                    creditVerbFirstRegexes.any { it.containsMatchIn(line) } ||
+                    debitVerbFirstRegexes.any { it.containsMatchIn(line) } ||
+                    creditAmountFirstRegex.containsMatchIn(line) ||
+                    debitAmountFirstRegex.containsMatchIn(line)
+
+            val alertLineCount = singleLines.count { isAlertLine(it) }
+            if (alertLineCount > 1) {
+                val grouped = mutableListOf<String>()
+                var pendingHeader: String? = null
+                singleLines.forEach { line ->
+                    if (!isAlertLine(line) && line.length <= 36 && !line.any { it.isDigit() }) {
+                        pendingHeader = line
+                    } else {
+                        grouped += if (pendingHeader != null) "$pendingHeader\n$line" else line
+                        pendingHeader = null
+                    }
+                }
+                grouped
+            } else {
+                listOf(trimmed)
             }
-            if (balanceLineCount > 1) singleLines else listOf(trimmed)
         }
 
-        val byAccountId = LinkedHashMap<String, ParsedAccountAlert>()
+        val results = mutableListOf<ParsedAccountAlert>()
         chunks.forEach { chunk ->
             val lines = chunk.lines().map { it.trim() }.filter { it.isNotEmpty() }
             val sender = if (lines.size >= 2 && lines.first().length <= 36) lines.first() else ""
             val parsed = parseAlert(senderOrTitle = sender, body = chunk)
             if (parsed != null) {
-                val id = accountIdFor(parsed.provider.providerKey, parsed.accountHint)
-                byAccountId[id] = parsed
+                results += parsed
+            }
+        }
+        return results
+    }
+
+    /**
+     * Parses pasted text that may contain ONE or MULTIPLE Bank / Mobile Money SMS messages
+     * separated by blank lines or message boundaries. Keeps the latest/last balance per account.
+     */
+    fun parseBatch(rawText: String): List<ParsedAccountAlert> {
+        val all = parseTransactionBatch(rawText)
+        if (all.isEmpty()) return emptyList()
+        val byAccountId = LinkedHashMap<String, ParsedAccountAlert>()
+        all.forEach { parsed ->
+            val id = accountIdFor(parsed.provider.providerKey, parsed.accountHint)
+            val prev = byAccountId[id]
+            byAccountId[id] = if (prev != null && !parsed.hasExplicitBalance && prev.hasExplicitBalance) {
+                parsed.copy(balance = prev.balance, hasExplicitBalance = true)
+            } else {
+                parsed
             }
         }
         return byAccountId.values.toList()
@@ -518,6 +695,218 @@ object AccountAlertParser {
         )
     }
 
+    private data class BalanceExtraction(
+        val amount: Double,
+        val currency: String,
+        val fullRange: IntRange
+    )
+
+    private data class FeeExtraction(
+        val totalFee: Double,
+        val matchedRanges: List<IntRange>
+    )
+
+    private data class AmountSpanMatch(
+        val amount: Double,
+        val numberRange: IntRange
+    )
+
+    private fun extractBalance(cleanBody: String, combined: String): BalanceExtraction? {
+        fun tryRegexList(regexes: List<Regex>, skipPriorPrefixed: Boolean): BalanceExtraction? {
+            var bestCandidate: BalanceExtraction? = null
+            for (regex in regexes) {
+                val targetText = if (regex.containsMatchIn(cleanBody)) cleanBody else combined
+                val matches = regex.findAll(targetText).toList()
+                for (match in matches) {
+                    if (skipPriorPrefixed) {
+                        val before = targetText.substring(maxOf(0, match.range.first - 24), match.range.first)
+                        if (priorBalancePrefixRegex.containsMatchIn(before) ||
+                            match.value.contains("awali", ignoreCase = true) ||
+                            match.value.contains("opening", ignoreCase = true) ||
+                            match.value.contains("kabla", ignoreCase = true)
+                        ) {
+                            continue
+                        }
+                    }
+                    val curBefore = match.groupValues.getOrNull(1).orEmpty().trim()
+                    val rawNum = match.groupValues.getOrNull(2).orEmpty().replace(",", "").trim()
+                    val curAfter = match.groupValues.getOrNull(3).orEmpty().trim()
+                    val amount = rawNum.toDoubleOrNull()
+                    if (amount != null && amount.isFinite() && amount >= 0.0 && amount <= 100_000_000_000.0) {
+                        val rangeInBody = if (targetText === cleanBody) match.range else IntRange.EMPTY
+                        val candidate = BalanceExtraction(
+                            amount = FinancialMathEngine.safeMoney(amount),
+                            currency = normalizeCurrency(curBefore.ifBlank { curAfter }),
+                            fullRange = rangeInBody
+                        )
+                        // Prefer the last balance if multiple balances appear in one statement SMS (closing balance at end)
+                        bestCandidate = candidate
+                    }
+                }
+                if (bestCandidate != null) return bestCandidate
+            }
+            return null
+        }
+
+        // 1. Try explicit new/current/available balance patterns first
+        tryRegexList(prioritizedNewBalanceRegexes, skipPriorPrefixed = true)?.let { return it }
+        // 2. Try general balance patterns skipping opening/previous balance
+        tryRegexList(generalBalanceRegexes, skipPriorPrefixed = true)?.let { return it }
+        // 3. Fallback if only a single labeled balance exists
+        return tryRegexList(generalBalanceRegexes, skipPriorPrefixed = false)
+    }
+
+    private fun extractFees(cleanBody: String, excluded: List<IntRange>): FeeExtraction {
+        val matchedRanges = mutableListOf<IntRange>()
+
+        // Check if an explicit "Total Fee / Jumla ya makato" appears
+        val totalMatch = totalFeeRegex.findAll(cleanBody).firstOrNull { match ->
+            !overlapsAny(match.groups[1]?.range ?: match.range, excluded)
+        }
+        if (totalMatch != null) {
+            val totalVal = parseSafePositiveOrZero(totalMatch.groupValues.getOrNull(1))
+            matchedRanges += (totalMatch.groups[1]?.range ?: totalMatch.range)
+            // Also exclude all itemized fee sub-ranges so principal extractor never mistakes e.g. "Ada 500, Tozo 200"
+            itemizedFeeRegex.findAll(cleanBody).forEach { m ->
+                m.groups[1]?.range?.let { matchedRanges += it }
+            }
+            if (totalVal != null) {
+                return FeeExtraction(FinancialMathEngine.safeMoney(totalVal), matchedRanges)
+            }
+        }
+
+        var sumFee = 0.0
+        itemizedFeeRegex.findAll(cleanBody).forEach { match ->
+            val numRange = match.groups[1]?.range ?: match.range
+            val beforePrefix = cleanBody.substring(maxOf(0, match.range.first - 24), match.range.first)
+            if (inclusiveFeePrefixRegex.containsMatchIn(beforePrefix)) {
+                matchedRanges += numRange
+                return@forEach
+            }
+            if (!overlapsAny(numRange, excluded) && !overlapsAny(numRange, matchedRanges)) {
+                val amt = parseSafePositiveOrZero(match.groupValues.getOrNull(1))
+                if (amt != null) {
+                    matchedRanges += numRange
+                    if (amt > 0.0) {
+                        sumFee = FinancialMathEngine.addMoney(sumFee, amt)
+                    }
+                }
+            }
+        }
+
+        // Handle passive fee sentence (e.g. "Imekatwa Tsh 2,500 ada ya akaunti" or "debited with TZS 2,000 being Monthly Maintenance Fee")
+        standaloneFeeDeductionVerbRegex.findAll(cleanBody).forEach { match ->
+            val g1 = match.groups[1]
+            val g2 = match.groups[2]
+            val targetGroup = if (g1 != null && g1.value.isNotBlank()) g1 else g2
+            val numRange = targetGroup?.range ?: match.range
+            if (!overlapsAny(numRange, excluded) && !overlapsAny(numRange, matchedRanges)) {
+                val amt = parseSafePositiveOrZero(targetGroup?.value)
+                if (amt != null && amt > 0.0) {
+                    matchedRanges += numRange
+                    matchedRanges += match.range
+                    sumFee = FinancialMathEngine.addMoney(sumFee, amt)
+                }
+            }
+        }
+
+        return FeeExtraction(FinancialMathEngine.safeMoney(sumFee), matchedRanges)
+    }
+
+    private fun extractInflow(cleanBody: String, excluded: List<IntRange>): AmountSpanMatch? {
+        for (regex in creditVerbFirstRegexes) {
+            for (match in regex.findAll(cleanBody)) {
+                val numGroup = match.groups[1] ?: continue
+                if (overlapsAny(numGroup.range, excluded)) continue
+                val amt = parseSafePositiveOrZero(numGroup.value)?.takeIf { it > 0.0 } ?: continue
+                return AmountSpanMatch(amt, numGroup.range)
+            }
+        }
+        for (match in creditAmountFirstRegex.findAll(cleanBody)) {
+            val numGroup = match.groups[1] ?: continue
+            if (overlapsAny(numGroup.range, excluded)) continue
+            val amt = parseSafePositiveOrZero(numGroup.value)?.takeIf { it > 0.0 } ?: continue
+            return AmountSpanMatch(amt, numGroup.range)
+        }
+        for (match in transferGenericRegex.findAll(cleanBody)) {
+            val numGroup = match.groups[1] ?: continue
+            if (overlapsAny(numGroup.range, excluded)) continue
+            val tail = match.groupValues.getOrNull(2).orEmpty().lowercase(Locale.ROOT)
+            if (tail.contains("to your") || tail.contains("kwenye akaunti yako") || tail.contains("into a/c")) {
+                val amt = parseSafePositiveOrZero(numGroup.value)?.takeIf { it > 0.0 } ?: continue
+                return AmountSpanMatch(amt, numGroup.range)
+            }
+        }
+        return null
+    }
+
+    private fun extractOutflow(cleanBody: String, excluded: List<IntRange>): AmountSpanMatch? {
+        for (regex in debitVerbFirstRegexes) {
+            for (match in regex.findAll(cleanBody)) {
+                val numGroup = match.groups[1] ?: continue
+                if (overlapsAny(numGroup.range, excluded)) continue
+                // Guard against "Umepokea malipo ya Tsh 50,000" and "kumbukumbu ya malipo.: 26405..."
+                val prefixWindow = cleanBody.substring(maxOf(0, match.range.first - 24), match.range.first).lowercase(Locale.ROOT)
+                if (prefixWindow.contains("umepokea") ||
+                    prefixWindow.contains("received") ||
+                    prefixWindow.contains("kumbukumbu") ||
+                    prefixWindow.contains("kumb.") ||
+                    prefixWindow.contains("risiti")
+                ) {
+                    continue
+                }
+                val amt = parseSafePositiveOrZero(numGroup.value)?.takeIf { it > 0.0 } ?: continue
+                return AmountSpanMatch(amt, numGroup.range)
+            }
+        }
+        for (match in debitAmountFirstRegex.findAll(cleanBody)) {
+            val numGroup = match.groups[1] ?: continue
+            if (overlapsAny(numGroup.range, excluded)) continue
+            val amt = parseSafePositiveOrZero(numGroup.value)?.takeIf { it > 0.0 } ?: continue
+            return AmountSpanMatch(amt, numGroup.range)
+        }
+        for (match in transferGenericRegex.findAll(cleanBody)) {
+            val numGroup = match.groups[1] ?: continue
+            if (overlapsAny(numGroup.range, excluded)) continue
+            val tail = match.groupValues.getOrNull(2).orEmpty().lowercase(Locale.ROOT)
+            if (!(tail.contains("to your") || tail.contains("kwenye akaunti yako") || tail.contains("into a/c"))) {
+                val amt = parseSafePositiveOrZero(numGroup.value)?.takeIf { it > 0.0 } ?: continue
+                return AmountSpanMatch(amt, numGroup.range)
+            }
+        }
+        return null
+    }
+
+    private fun extractCounterparty(cleanBody: String, isCredit: Boolean): String {
+        val regex = if (isCredit) creditCounterpartyRegex else debitCounterpartyRegex
+        val raw = regex.find(cleanBody)?.groupValues?.getOrNull(1).orEmpty()
+        return raw.replace(Regex("""\s+"""), " ")
+            .trim(' ', '-', ':', '.', ',', '/')
+            .take(40)
+    }
+
+    private fun overlapsAny(range: IntRange, others: List<IntRange>): Boolean {
+        if (range.isEmpty()) return false
+        return others.any { o -> !o.isEmpty() && range.first <= o.last && o.first <= range.last }
+    }
+
+    private fun parseSafePositiveOrZero(raw: String?): Double? {
+        val clean = raw.orEmpty().replace(",", "").trim()
+        val parsed = clean.toDoubleOrNull() ?: return null
+        if (!parsed.isFinite() || parsed < 0.0 || parsed > 100_000_000_000.0) return null
+        return FinancialMathEngine.safeMoney(parsed)
+    }
+
+    private fun detectFallbackCurrency(text: String): String {
+        val upper = text.uppercase(Locale.ROOT)
+        return when {
+            upper.contains("USD") || upper.contains("$") -> "USD"
+            upper.contains("KES") || upper.contains("KSH") -> "KES"
+            upper.contains("UGX") -> "UGX"
+            else -> "TZS"
+        }
+    }
+
     private fun detectProvider(
         sender: String,
         body: String,
@@ -533,30 +922,73 @@ object AccountAlertParser {
         val lowerSender = sender.lowercase(Locale.ROOT)
         val lowerBody = body.lowercase(Locale.ROOT)
 
-        // Check specific providers (excluding generic bank_other) in sender first, then body
+        fun findTokenRange(text: String, token: String): IntRange? {
+            if (text.isBlank()) return null
+            val cleanTok = token.trim().lowercase(Locale.ROOT)
+            return if (cleanTok.contains(" ") || cleanTok.contains("-") || cleanTok.contains("&") || cleanTok.length >= 6) {
+                val idx = text.indexOf(cleanTok)
+                if (idx >= 0) idx until (idx + cleanTok.length) else null
+            } else {
+                Regex("""\b${Regex.escape(cleanTok)}\b""").find(text)?.range
+            }
+        }
+
+        // Check specific providers (excluding generic bank_other) in sender first
         val specificProviders = supportedProviders.filter { it.providerKey != "bank_other" }
         specificProviders.firstOrNull { spec ->
-            spec.matchTokens.any { token -> lowerSender.contains(token) }
+            spec.matchTokens.any { token -> findTokenRange(lowerSender, token) != null }
         }?.let { return it }
 
-        specificProviders.firstOrNull { spec ->
-            spec.matchTokens.any { token -> lowerBody.contains(token) }
-        }?.let { return it }
+        // In body text, score each provider so recipient/sender counterparty networks ("kwenda kwa Airtel", "kutoka Halopesa")
+        // never override the user's own wallet ("miamala ya Mixx", "MIXX huwasiliana", "Salio la M-Pesa").
+        val scored = specificProviders.mapNotNull { spec ->
+            var bestScore = Int.MIN_VALUE
+            for (token in spec.matchTokens) {
+                val cleanTok = token.trim().lowercase(Locale.ROOT)
+                val regex = if (cleanTok.contains(" ") || cleanTok.contains("-") || cleanTok.contains("&") || cleanTok.length >= 6) {
+                    Regex(Regex.escape(cleanTok))
+                } else {
+                    Regex("""\b${Regex.escape(cleanTok)}\b""")
+                }
+                for (m in regex.findAll(lowerBody)) {
+                    val before = lowerBody.substring(maxOf(0, m.range.first - 36), m.range.first)
+                    val after = lowerBody.substring(m.range.last + 1, minOf(lowerBody.length, m.range.last + 28))
+                    var score = 3
+                    if (Regex("""\b(?:kutoka(?:\s+kwa)?|kwenda(?:\s+kwa)?|mpokeaji(?:\s+wa)?|from|to)\s+(?:[a-z]+\s+){0,2}$""").containsMatchIn(before)) {
+                        score -= 10
+                    }
+                    if (Regex("""\b(?:salio(?:\s+[a-z]+){0,3}\s+la|miamala\s+ya|huduma\s+ya|akaunti\s+ya)\s*$""").containsMatchIn(before) ||
+                        Regex("""^\s*(?:huwasiliana|mkononi|kiganjani|simbanking|balance|bal)\b""").containsMatchIn(after)
+                    ) {
+                        score += 10
+                    }
+                    // Sign-off footer near end of SMS (e.g. "... Mixx.LKS", "... MIXX huwasiliana...")
+                    if (m.range.first >= lowerBody.length / 2 && score > 0) {
+                        score += 2
+                    }
+                    if (score > bestScore) bestScore = score
+                }
+            }
+            if (bestScore > Int.MIN_VALUE) spec to bestScore else null
+        }
+        if (scored.isNotEmpty()) {
+            return scored.maxBy { it.second }.first
+        }
 
         // Fallback to generic Bank only if bank/account wording is present
         val genericBank = supportedProviders.first { it.providerKey == "bank_other" }
-        if (genericBank.matchTokens.any { lowerSender.contains(it) || lowerBody.contains(it) }) {
+        if (genericBank.matchTokens.any { findTokenRange(lowerSender, it) != null || findTokenRange(lowerBody, it) != null }) {
             return genericBank
         }
         return null
     }
 
     private fun normalizeCurrency(raw: String): String {
-        val clean = raw.trim().uppercase(Locale.ROOT)
+        val clean = raw.trim().trimEnd('.').uppercase(Locale.ROOT)
         return when {
             clean.isEmpty() || clean.startsWith("T") || clean.startsWith("SH") -> "TZS"
             clean == "$" || clean == "USD" -> "USD"
-            clean == "KES" -> "KES"
+            clean == "KES" || clean == "KSH" -> "KES"
             clean == "UGX" -> "UGX"
             else -> "TZS"
         }

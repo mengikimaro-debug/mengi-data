@@ -53,6 +53,10 @@ object InvoiceLabourEngine {
         "labor charge",
         "labour change",
         "labor change",
+        "labour charges",
+        "labor charges",
+        "labour changes",
+        "labor changes",
         "labour cost",
         "labor cost",
         "labour fee",
@@ -66,11 +70,18 @@ object InvoiceLabourEngine {
         "service fee",
         "gharama za ufundi",
         "gharama ya ufundi",
+        "gharama za fundi",
+        "gharama ya fundi",
         "gharama za kazi",
         "gharama ya kazi",
+        "kazi ya ufundi",
         "malipo ya fundi",
+        "malipo ya ufundi",
         "malipo ya kazi",
+        "fee ya ufundi",
+        "ujira wa fundi",
         "pesa ya fundi",
+        "pesa ya ufundi",
         "pesa ya kazi",
         "kazi ya mkono",
         "ufundi",
@@ -152,6 +163,10 @@ object InvoiceLabourEngine {
     private val MATERIAL_INDICATORS = listOf(
         "material",
         "materials",
+        "vifaa vya mteja",
+        "client material",
+        "client materials",
+        "equipment",
         "vifaa",
         "kifaa",
         "bidhaa",
@@ -344,12 +359,14 @@ object InvoiceLabourEngine {
             0.0
         }
 
-        // How much of amountPaid counts as the user's real personal income in Ledger:
-        // - Mixed invoice (Materials + Labour): ONLY the Labour Charge portion is personal income!
-        // - Pure Labour/Service invoice: 100% of amountPaid is personal income.
-        // - Pure Material/Sales invoice (no labour line): 100% of amountPaid preserves regular retail invoice accounting.
+        // How much of amountPaid counts as the user's real money entering the Wallet:
+        // - Materials belong to the customer ("vifaa vya mteja") -> NEVER enter Wallet/personal income!
+        // - Mixed invoice (Materials + Labour): ONLY the Labour Charge portion enters Wallet (proportional on partial payment).
+        // - Pure Labour/Service invoice: 100% of amountPaid enters Wallet.
+        // - Pure Material invoice (no labour items): 0.0 enters Wallet (100% is customer materials).
         val recognizedIncomePaid = when {
             amountPaid <= 0.005 -> 0.0
+            !hasLabour -> 0.0
             hasBoth && total > 0.005 -> {
                 if (invoiceWithItems.balance <= 0.005) {
                     netLabourTotal
@@ -360,7 +377,7 @@ object InvoiceLabourEngine {
                     FinancialMathEngine.roundNonNegativeMoney(proportional).coerceAtMost(netLabourTotal)
                 }
             }
-            else -> amountPaid
+            else -> amountPaid.coerceAtMost(if (total > 0.005) netLabourTotal else amountPaid)
         }
 
         val materialPortionOfPaid = when {

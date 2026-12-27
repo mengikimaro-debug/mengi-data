@@ -1953,7 +1953,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             onRecordNetworkFee = { amt, ch, desc, date ->
                                                 viewModel.recordNetworkFee(amt, ch, desc, date)
                                             },
-                                            onDeleteTransaction = viewModel::deleteTransaction
+                                            onDeleteTransaction = viewModel::deleteTransaction,
+                                            onScanSmsAlerts = { rawText, alsoSyncWallet ->
+                                                viewModel.scanAndSaveAccountAlerts(rawText, alsoSyncWallet)
+                                            }
                                         )
                                     }
 

@@ -429,8 +429,8 @@ object TanzaniaTariffSchedule {
         }
 
         val cashOutSignals = listOf(
-            "wakala", "agent", "atm", "kutoa", "toa pesa", "nimetoa", "natoa",
-            "cash out", "cashout", "cash-out", "withdraw", "withdrawal", "taslimu", "depends"
+            "wakala", "agent", "atm", "kutoa", "toa pesa", "nimetoa", "umetoa", "imetolewa", "zimetolewa",
+            "natoa", "cash out", "cashout", "cash-out", "withdraw", "withdrawal", "taslimu", "depends"
         )
         if (cashOutSignals.any { combined.contains(it) }) {
             return FeeOperationType.CASH_OUT
@@ -449,7 +449,7 @@ object TanzaniaTariffSchedule {
             "duka", "dukani", "supermarket", "mgahawa", "restaurant", "hoteli", "hotel",
             "sheli", "petrol", "fuel", "famasi", "pharmacy", "bucha", "bar", "shop", "store"
         )
-        val hasLipaKeyword = combined.contains("lipa") || combined.contains("nimelipa") || combined.contains("kulipa")
+        val hasLipaKeyword = combined.contains("lipa") || combined.contains("nimelipa") || combined.contains("umelipa") || combined.contains("kulipa")
         if (
             lipaNambaSignals.any { combined.contains(it) } ||
             (hasLipaKeyword && merchantContextSignals.any { combined.contains(it) }) ||
@@ -463,10 +463,10 @@ object TanzaniaTariffSchedule {
             !FormatUtils.samePaymentMethod(normSource, mentionedProvider)
 
         val sendSignals = listOf(
-            "kutuma", "tuma", "nimetuma", "natuma", "mtumie", "kumtumia", "tumia pesa",
-            "send", "sent", "transfer", "hamisha", "kuhamisha", "malipo", "lipa", "nimelipa",
+            "kutuma", "tuma", "nimetuma", "umetuma", "imetumwa", "zimetumwa", "natuma", "mtumie", "kumtumia", "tumia pesa",
+            "kwenda kwa", "send", "sent", "transfer", "hamisha", "kuhamisha", "malipo", "lipa", "nimelipa", "umelipa",
             "kulipa", "pay", "paid", "bili", "bill", "luku", "dawasa", "tanesco",
-            "pango", "kodi", "mshahara", "mishahara", "ada", "ankara", "invoice"
+            "pango", "kodi", "mshahara", "mishahara", "ankara", "invoice"
         )
         val isSendIntent = sendSignals.any { combined.contains(it) }
 

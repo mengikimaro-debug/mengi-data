@@ -75,11 +75,19 @@ object NetworkFeeEngine {
         "Lipa Namba"
     )
 
+    private val extraBankTokens = setOf(
+        "nbc", "stanbic", "absa", "equity", "exim", "dtb", "kcb",
+        "azania", "ncba", "pbz", "tcb", "tpb", "i&m", "stanchart",
+        "standard chartered", "akiba", "accessbank", "barclays"
+    )
+
     fun classifyChannel(method: String): FeeChannelType {
         val normalized = FormatUtils.normalizePaymentMethod(method)
+        val lower = normalized.lowercase(Locale.ROOT)
         return when {
             normalized in mobileMoneyChannels -> FeeChannelType.MOBILE_MONEY
             normalized in bankChannels -> FeeChannelType.BANK
+            extraBankTokens.any { lower.contains(it) } || lower.contains("bank") || lower.contains("benki") -> FeeChannelType.BANK
             else -> FeeChannelType.NONE
         }
     }
@@ -303,7 +311,7 @@ object NetworkFeeEngine {
             when (
                 TanzaniaTariffSchedule.detectOperationType(
                     channel = ch,
-                    description = "${t.description} ${t.party}"
+                    description = "${t.description} ${t.party} ${t.notes}"
                 )
             ) {
                 FeeOperationType.PAY_LIPA_NAMBA -> {
@@ -365,18 +373,19 @@ object NetworkFeeEngine {
 
     private fun resolveFeeChannel(txn: TransactionEntity): String {
         val normMethod = FormatUtils.normalizePaymentMethod(txn.method)
-        if (classifyChannel(normMethod) != FeeChannelType.NONE) return normMethod
-        val text = "${txn.description} ${txn.party}".lowercase(Locale.ROOT)
+        if (normMethod in mobileMoneyChannels || normMethod in bankChannels) return normMethod
+        if (classifyChannel(normMethod) == FeeChannelType.BANK) return "Benki"
+        val text = "${txn.description} ${txn.party} ${txn.notes}".lowercase(Locale.ROOT)
         return when {
             text.contains("lipa namba") || text.contains("lipanamba") || text.contains("tanqr") -> "Lipa Namba"
             text.contains("m-pesa") || text.contains("mpesa") -> "M-Pesa"
-            text.contains("tigo") || text.contains("mixx") -> "Tigo Pesa"
+            text.contains("tigo") || text.contains("mixx") || text.contains("yas") -> "Tigo Pesa"
             text.contains("airtel") -> "Airtel Money"
             text.contains("halo") -> "HaloPesa"
             text.contains("azam") -> "AzamPesa"
             text.contains("t-pesa") || text.contains("tpesa") -> "T-Pesa"
             text.contains("crdb") || text.contains("nmb") -> "CRDB / NMB"
-            text.contains("benki") || text.contains("bank") -> "Benki"
+            text.contains("benki") || text.contains("bank") || extraBankTokens.any { text.contains(it) } -> "Benki"
             text.contains("kadi") || text.contains("card") -> "Kadi"
             else -> normMethod
         }

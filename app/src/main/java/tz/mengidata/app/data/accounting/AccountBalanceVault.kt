@@ -100,7 +100,12 @@ object AccountBalanceVault {
             lastAlertSnippet = parsed.rawSnippet,
             sourceLabel = sourceLabel,
             updatedAtMillis = nowMillis,
-            updatedDateIso = FormatUtils.todayIso()
+            updatedDateIso = FormatUtils.todayIso(),
+            hasExplicitBalance = parsed.hasExplicitBalance,
+            lastInflowAmount = parsed.inflowAmount,
+            lastOutflowAmount = parsed.outflowAmount,
+            lastFeeAmount = parsed.feeAmount,
+            lastCounterparty = parsed.counterparty
         )
         synchronized(lock) {
             val latestSameAccount = _pendingAlerts.value.firstOrNull {
@@ -130,10 +135,17 @@ object AccountBalanceVault {
         synchronized(lock) {
             val target = _pendingAlerts.value.firstOrNull { it.id == alertId } ?: return null
             val canonicalId = AccountAlertParser.accountIdFor(target.providerKey, target.accountHint)
-            val approvedRecord = target.copy(id = canonicalId)
-
             val list = _accounts.value.toMutableList()
             val idx = list.indexOfFirst { it.id == canonicalId }
+            val existing = if (idx >= 0) list[idx] else null
+            val resolvedBalance = if (target.hasExplicitBalance) target.balance else (existing?.balance ?: target.balance)
+            val resolvedHasExplicit = target.hasExplicitBalance || (existing?.hasExplicitBalance == true)
+            val approvedRecord = target.copy(
+                id = canonicalId,
+                balance = resolvedBalance,
+                hasExplicitBalance = resolvedHasExplicit
+            )
+
             if (idx >= 0) {
                 list[idx] = approvedRecord
             } else {
@@ -168,13 +180,20 @@ object AccountBalanceVault {
     ): DetectedAccountBalance {
         ensureInitialized(context)
         val id = AccountAlertParser.accountIdFor(parsed.provider.providerKey, parsed.accountHint)
+        val existing = synchronized(lock) { _accounts.value.firstOrNull { it.id == id } }
+        val resolvedBalance = if (parsed.hasExplicitBalance) {
+            FinancialMathEngine.safeMoney(parsed.balance)
+        } else {
+            existing?.balance ?: 0.0
+        }
+        val resolvedHasExplicit = parsed.hasExplicitBalance || (existing?.hasExplicitBalance == true)
         val record = DetectedAccountBalance(
             id = id,
             providerKey = parsed.provider.providerKey,
             displayName = parsed.provider.displayName,
             kind = parsed.provider.kind,
             walletChannel = parsed.provider.walletChannel,
-            balance = FinancialMathEngine.safeMoney(parsed.balance),
+            balance = resolvedBalance,
             currency = parsed.currency,
             accountHint = parsed.accountHint,
             lastTxnAmount = parsed.txnAmount,
@@ -183,7 +202,12 @@ object AccountBalanceVault {
             lastAlertSnippet = parsed.rawSnippet,
             sourceLabel = sourceLabel,
             updatedAtMillis = nowMillis,
-            updatedDateIso = FormatUtils.todayIso()
+            updatedDateIso = FormatUtils.todayIso(),
+            hasExplicitBalance = resolvedHasExplicit,
+            lastInflowAmount = parsed.inflowAmount,
+            lastOutflowAmount = parsed.outflowAmount,
+            lastFeeAmount = parsed.feeAmount,
+            lastCounterparty = parsed.counterparty
         )
         upsertRecord(context, record, emitAlert = false)
         return record
@@ -245,9 +269,13 @@ object AccountBalanceVault {
         windowMs: Long = DUPLICATE_ALERT_WINDOW_MS
     ): Boolean {
         if (existing == null || incoming.sourceLabel != "auto_notification") return false
-        val sameBalance = kotlin.math.abs(existing.balance - incoming.balance) <= 0.005
+        val sameBalance = kotlin.math.abs(existing.balance - incoming.balance) <= 0.005 &&
+            existing.hasExplicitBalance == incoming.hasExplicitBalance
         val sameRef = existing.lastReference.equals(incoming.lastReference, ignoreCase = true)
-        val sameTxnAmt = existing.lastTxnAmount == incoming.lastTxnAmount
+        val sameTxnAmt = existing.lastTxnAmount == incoming.lastTxnAmount &&
+            kotlin.math.abs(existing.lastInflowAmount - incoming.lastInflowAmount) <= 0.005 &&
+            kotlin.math.abs(existing.lastOutflowAmount - incoming.lastOutflowAmount) <= 0.005 &&
+            kotlin.math.abs(existing.lastFeeAmount - incoming.lastFeeAmount) <= 0.005
         val deltaMs = kotlin.math.abs(incoming.updatedAtMillis - existing.updatedAtMillis)
         return sameBalance && sameRef && sameTxnAmt && deltaMs <= windowMs
     }

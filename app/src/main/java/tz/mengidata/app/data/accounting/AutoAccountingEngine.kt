@@ -213,37 +213,83 @@ object AutoAccountingEngine {
         else -> BILL_SCOPE_AUTO
     }
 
-    private val networkFeeKeywords = listOf(
-        "makato", "tozo", "charges", "charge", "bank fee", "mobile fee",
-        "transaction fee", "withdrawal fee", "service fee", "sms fee", "makato ya"
-    )
+    fun isDependsMethod(method: String): Boolean {
+        val trim = method.trim()
+        if (trim.equals(DEPENDS_CHANNEL, ignoreCase = true)) return true
+        return FormatUtils.normalizePaymentMethod(trim).equals(DEPENDS_CHANNEL, ignoreCase = true)
+    }
 
-    fun isWalletTransfer(txn: TransactionEntity): Boolean = txn.source == WALLET_TRANSFER_SOURCE
+    fun isWalletTransfer(txn: TransactionEntity): Boolean =
+        txn.source == WALLET_TRANSFER_SOURCE ||
+            txn.category.equals("Uhamisho wa Wallet", ignoreCase = true) ||
+            txn.category.equals("Wallet Transfer", ignoreCase = true)
 
-    fun isWalletBalanceSync(txn: TransactionEntity): Boolean =
-        txn.reference.trim().startsWith("BAL-SYNC", ignoreCase = true) ||
-            (txn.source == WALLET_SOURCE && (
-                txn.category.equals("Marekebisho ya Salio", ignoreCase = true) ||
-                    txn.category.equals("Balance Sync", ignoreCase = true)
-                ))
-
-    fun isDependsMethod(method: String): Boolean =
-        FormatUtils.normalizePaymentMethod(method).equals(DEPENDS_CHANNEL, ignoreCase = true)
-
-    fun isDependsAllocation(txn: TransactionEntity): Boolean =
-        isWalletTransfer(txn) && (isDependsMethod(txn.method) || isDependsMethod(txn.party))
+    fun isWalletBalanceSync(txn: TransactionEntity): Boolean {
+        if (isWalletTransfer(txn)) return false
+        val refUpper = txn.reference.trim().uppercase(Locale.ROOT)
+        return refUpper.startsWith("BAL-SYNC") ||
+            txn.category.equals("Marekebisho ya Salio", ignoreCase = true) ||
+            txn.category.equals("Balance Sync", ignoreCase = true)
+    }
 
     fun isDependsSpend(txn: TransactionEntity): Boolean =
-        !txn.isIncome && !isWalletTransfer(txn) && (txn.source == DEPENDS_SOURCE || isDependsMethod(txn.method))
+        !txn.isIncome &&
+            !isWalletTransfer(txn) &&
+            !isWalletBalanceSync(txn) &&
+            (txn.source == DEPENDS_SOURCE || isDependsMethod(txn.method))
+
+    fun isDependsAllocation(txn: TransactionEntity): Boolean =
+        isWalletTransfer(txn) && (
+            isDependsMethod(txn.method) ||
+                isDependsMethod(txn.party) ||
+                txn.category.contains(DEPENDS_CHANNEL, ignoreCase = true) ||
+                txn.reference.trim().uppercase(Locale.ROOT).startsWith("DEP-")
+            )
+
+    private val networkFeeKeywords = listOf(
+        "makato", "tozo", "charges", "charge", "bank fee", "mobile fee",
+        "transaction fee", "withdrawal fee", "service fee", "sms fee", "sms alert fee",
+        "transfer fee", "maintenance fee", "ledger fee", "monthly fee", "atm fee", "card fee",
+        "makato ya", "gharama za benki", "gharama za kutuma", "gharama za kutoa",
+        "gharama za muamala", "gharama za miamala", "gharama za uhamisho",
+        "ada ya muamala", "ada ya miamala", "ada ya kutuma", "ada ya kutoa",
+        "ada ya benki", "ada ya mtandao", "ada ya simu", "ada ya atm",
+        "ada ya wakala", "ada ya huduma", "ada ya akaunti", "ada ya mwezi",
+        "ada ya uhamisho", "ada ya sms", "kodi ya serikali", "kodi ya simu",
+        "kodi ya muamala", "excise duty", "stamp duty"
+    )
+
+    private val networkFeeRegex = Regex(
+        """\b(?:vat|govt\s*levy|government\s*levy|levy)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val nonNetworkFeeExclusions = listOf(
+        "ada ya shule", "school fee", "tuition", "kodi ya nyumba", "kodi ya pango", "house rent"
+    )
 
     fun isNetworkFeeTransaction(txn: TransactionEntity): Boolean {
         if (txn.isIncome || isWalletTransfer(txn)) return false
         if (txn.source == NETWORK_FEE_SOURCE) return true
-        if (txn.category.equals(NETWORK_FEE_CATEGORY, ignoreCase = true)) return true
         val normCat = txn.category.trim().lowercase(Locale.ROOT)
-        if (normCat == "bank & mobile fees" || normCat == "transaction fees") return true
+        if (normCat == NETWORK_FEE_CATEGORY.lowercase(Locale.ROOT) ||
+            normCat == "makato ya mitandao" ||
+            normCat == "makato" ||
+            normCat == "bank & mobile fees" ||
+            normCat == "transaction fees" ||
+            normCat == "fees & charges" ||
+            normCat == "ada za miamala" ||
+            normCat == "bank charges"
+        ) {
+            return true
+        }
         val normDesc = txn.description.trim().lowercase(Locale.ROOT)
-        return networkFeeKeywords.any { normDesc.contains(it) }
+        val normNotes = txn.notes.trim().lowercase(Locale.ROOT)
+        if (nonNetworkFeeExclusions.any { normDesc.contains(it) }) return false
+        if (networkFeeKeywords.any { normDesc.contains(it) } || networkFeeRegex.containsMatchIn(normDesc)) {
+            return true
+        }
+        return normNotes.startsWith("makato ya sms") || normNotes.startsWith("makato otomatiki tz")
     }
 
     /**

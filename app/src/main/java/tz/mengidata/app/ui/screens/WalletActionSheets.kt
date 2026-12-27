@@ -223,7 +223,8 @@ fun NetworkBankFeeInputSection(
     defaultOperation: FeeOperationType = FeeOperationType.CASH_OUT,
     contextText: String = "",
     compact: Boolean = false,
-    category: String = ""
+    category: String = "",
+    defaultAutoEnabled: Boolean = false
 ) {
     val channelType = NetworkFeeEngine.classifyChannel(channel)
     if (channelType == FeeChannelType.NONE) return
@@ -283,7 +284,9 @@ fun NetworkBankFeeInputSection(
     var userPinnedOperation by remember(channel, effectiveDefaultOp) { mutableStateOf(false) }
     var operationType by remember(channel, effectiveDefaultOp) { mutableStateOf(effectiveDefaultOp) }
     // 0 = No Fee (0), 1 = Auto TZ Tariff, 2 = Custom Exact Fee (from SMS/Wakala receipt)
-    var feeMode by remember(channel, effectiveDefaultOp) { mutableIntStateOf(0) }
+    var feeMode by remember(channel, effectiveDefaultOp, defaultAutoEnabled) {
+        mutableIntStateOf(if (defaultAutoEnabled && effectiveDefaultOp != FeeOperationType.PAY_LIPA_NAMBA) 1 else 0)
+    }
     var customFeeText by remember(channel, effectiveDefaultOp) { mutableStateOf("") }
 
     val smartDetectedOp = remember(channel, contextText, effectiveDefaultOp) {
@@ -1030,7 +1033,8 @@ fun WalletWithdrawSheet(
                     1 -> "kutoa pesa wakala cash out $description"
                     2 -> "kutoa pesa depends $description"
                     else -> "$description $party"
-                }
+                },
+                defaultAutoEnabled = (modeIndex == 1 || modeIndex == 2)
             )
 
             val parsedFee = if (NetworkFeeEngine.hasFeeByDefault(selectedChannel)) {
@@ -1466,7 +1470,8 @@ fun AddDependsPopDialog(
                         currency = currency,
                         language = language,
                         defaultOperation = FeeOperationType.CASH_OUT,
-                        contextText = "kutoa pesa depends $note"
+                        contextText = "kutoa pesa depends $note",
+                        defaultAutoEnabled = true
                     )
 
                     OutlinedTextField(
@@ -2044,7 +2049,8 @@ fun WalletTransferSheet(
                 onFeeTextChange = { feeText = it },
                 currency = currency,
                 language = language,
-                defaultOperation = transferOp
+                defaultOperation = transferOp,
+                defaultAutoEnabled = (transferOp != FeeOperationType.PAY_LIPA_NAMBA)
             )
 
             OutlinedTextField(

@@ -77,12 +77,24 @@ class BankMobileMoneyNotificationService : NotificationListenerService() {
                 .joinToString(" ")
                 .trim()
 
-            val body = listOf(latestMessagingText, bigText, normalText, textLines)
+            val cleanMessaging = latestMessagingText.trim()
+            val cleanBig = bigText.trim()
+            val cleanNormal = normalText.trim()
+            val isSummaryNormal = Regex("""^\d+\s+(?:new\s+)?messages?$""", RegexOption.IGNORE_CASE).matches(cleanNormal)
+            val lastInboxLine = textLines.lines()
                 .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .distinct()
-                .joinToString("\n")
-                .trim()
+                .lastOrNull { it.isNotBlank() }
+                .orEmpty()
+
+            // Pick a single clean message payload so historical InboxStyle lines or duplicate
+            // bigText + MessagingStyle text never get concatenated and mix balances/fees.
+            val body = when {
+                cleanMessaging.isNotEmpty() -> cleanMessaging
+                cleanBig.isNotEmpty() -> cleanBig
+                cleanNormal.isNotEmpty() && !isSummaryNormal -> cleanNormal
+                lastInboxLine.isNotEmpty() -> lastInboxLine
+                else -> cleanNormal
+            }
 
             if (body.isBlank()) return
 

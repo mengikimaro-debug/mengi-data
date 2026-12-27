@@ -1859,20 +1859,20 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 isPayment = true
             )
             val msg = when {
+                !split.hasLabourItems -> tr(
+                    lang,
+                    "Ankara ya vifaa vya mteja imehifadhiwa Imelipwa (0 $cur imeingia Wallet — hakuna Labour Charge). Imebaki kama Nyaraka ya Kumbukumbu.",
+                    "Client-materials invoice marked Paid (0 $cur credited to Wallet — no Labour Charge). Archived as permanent Document."
+                )
                 split.hasBothMaterialAndLabour -> tr(
                     lang,
-                    "Imelipwa! Labour Charge (${FormatUtils.formatCompactMoney(split.netLabourTotal, cur)}) imeingia moja kwa moja kwenye Wallet ($channelLabel). Ankara imebaki kama Nyaraka ya Kumbukumbu.",
-                    "Paid! Labour Charge (${FormatUtils.formatCompactMoney(split.netLabourTotal, cur)}) went straight to Wallet ($channelLabel). Invoice archived as permanent Document."
-                )
-                split.hasLabourItems -> tr(
-                    lang,
-                    "Imelipwa! Labour Charge (${FormatUtils.formatCompactMoney(split.recognizedIncomeAmountPaid, cur)}) imeingia moja kwa moja kwenye Wallet ($channelLabel). Ankara imebaki kama Nyaraka ya Kumbukumbu.",
-                    "Paid! Labour Charge (${FormatUtils.formatCompactMoney(split.recognizedIncomeAmountPaid, cur)}) went straight to Wallet ($channelLabel). Invoice archived as permanent Document."
+                    "Imelipwa! Labour Charge (${FormatUtils.formatCompactMoney(split.netLabourTotal, cur)}) imeingia moja kwa moja kwenye Wallet ($channelLabel). Vifaa vya mteja vimetengwa.",
+                    "Paid! Labour Charge (${FormatUtils.formatCompactMoney(split.netLabourTotal, cur)}) went straight to Wallet ($channelLabel). Client materials excluded."
                 )
                 else -> tr(
                     lang,
-                    "Ankara imelipwa → Wallet ($channelLabel) na imehifadhiwa kama Nyaraka ya Kumbukumbu.",
-                    "Invoice paid → Wallet ($channelLabel) and archived as permanent Document."
+                    "Imelipwa! Labour Charge (${FormatUtils.formatCompactMoney(split.recognizedIncomeAmountPaid, cur)}) imeingia moja kwa moja kwenye Wallet ($channelLabel). Ankara imebaki kama Nyaraka ya Kumbukumbu.",
+                    "Paid! Labour Charge (${FormatUtils.formatCompactMoney(split.recognizedIncomeAmountPaid, cur)}) went straight to Wallet ($channelLabel). Invoice archived as permanent Document."
                 )
             }
             emitNotice(
@@ -1931,18 +1931,27 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshStorageStatus()
             val split = updatedItem.labourSplit
+            val beforeSplit = before.labourSplit
+            val labourDelta = FinancialMathEngine.subtractNonNegative(
+                split.recognizedIncomeAmountPaid,
+                beforeSplit.recognizedIncomeAmountPaid
+            )
             val channelLabel = FormatUtils.localizedMethod(normalizedChannel, lang)
-            val msg = if (split.hasBothMaterialAndLabour) {
-                tr(
+            val msg = when {
+                !split.hasLabourItems -> tr(
                     lang,
-                    "Malipo yamerekodiwa! Labour Charge (${split.labourSharePercent}%) imeingia moja kwa moja kwenye Wallet ($channelLabel).",
-                    "Partial payment recorded! Labour Charge (${split.labourSharePercent}%) went straight to Wallet ($channelLabel)."
+                    "Malipo ya vifaa vya mteja yamerekodiwa (0 $cur imeingia Wallet — hakuna Labour Charge).",
+                    "Client-materials payment recorded (0 $cur credited to Wallet — no Labour Charge)."
                 )
-            } else {
-                tr(
+                split.hasBothMaterialAndLabour -> tr(
                     lang,
-                    "Malipo ya awamu yamerekodiwa → Wallet ($channelLabel).",
-                    "Partial payment recorded → Wallet ($channelLabel)."
+                    "Malipo yamerekodiwa! Labour Charge (${FormatUtils.formatCompactMoney(labourDelta, cur)}) imeingia Wallet ($channelLabel); vifaa vya mteja vimetengwa.",
+                    "Partial payment recorded! Labour Charge (${FormatUtils.formatCompactMoney(labourDelta, cur)}) entered Wallet ($channelLabel); client materials excluded."
+                )
+                else -> tr(
+                    lang,
+                    "Malipo ya awamu! Labour Charge (${FormatUtils.formatCompactMoney(labourDelta, cur)}) imeingia Wallet ($channelLabel).",
+                    "Partial payment recorded! Labour Charge (${FormatUtils.formatCompactMoney(labourDelta, cur)}) entered Wallet ($channelLabel)."
                 )
             }
             emitNotice(
@@ -1989,11 +1998,11 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             appendLine(dateLine)
             appendLine()
             if (split.hasBothMaterialAndLabour) {
-                appendLine("*1. ${tr(lang, "VIFAA / MATERIALS", "MATERIALS")}*")
+                appendLine("*1. ${tr(lang, "VIFAA VYA MTEJA / MATERIALS", "CLIENT MATERIALS")}*")
                 split.materialItems.forEach { line ->
                     appendLine("• ${line.description} (${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
                 }
-                appendLine("_${tr(lang, "Jumla ya Vifaa", "Materials Subtotal")}: ${FormatUtils.formatMoney(split.materialSubtotal, cur)}_")
+                appendLine("_${tr(lang, "Jumla ya Vifaa vya Mteja", "Client Materials Subtotal")}: ${FormatUtils.formatMoney(split.materialSubtotal, cur)}_")
                 appendLine()
                 appendLine("*2. ${tr(lang, "LABOUR CHARGE / UFUNDI", "LABOUR CHARGE")}*")
                 split.labourItems.forEach { line ->
@@ -2001,6 +2010,11 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 appendLine("_${tr(lang, "Jumla ya Labour Charge", "Labour Charge Subtotal")}: ${FormatUtils.formatMoney(split.labourSubtotal, cur)}_")
             } else {
+                if (split.hasLabourItems) {
+                    appendLine("*${tr(lang, "LABOUR CHARGE / UFUNDI", "LABOUR CHARGE")}*")
+                } else if (split.hasMaterialItems) {
+                    appendLine("*${tr(lang, "VIFAA VYA MTEJA / MATERIALS", "CLIENT MATERIALS")}*")
+                }
                 item.orderedItems.forEach { line ->
                     appendLine("• ${line.description} (${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
                 }
@@ -2579,22 +2593,49 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             if (syncToWallet) {
                 val ch = FormatUtils.normalizePaymentMethod(approved.walletChannel)
                 val matching = AccountBalanceVault.accounts.value.filter {
-                    FormatUtils.samePaymentMethod(it.walletChannel, ch)
+                    FormatUtils.samePaymentMethod(it.walletChannel, ch) && it.hasExplicitBalance
                 }
-                val chTotal = FinancialMathEngine.sumMoneyOf(matching) { it.balance }
-                repository.reconcileWalletChannelBalance(
+                val chTotal = if (matching.isNotEmpty()) {
+                    FinancialMathEngine.sumMoneyOf(matching) { it.balance }
+                } else {
+                    approved.balance
+                }
+                repository.applyDetectedSmsAlertToWallet(
                     channel = ch,
-                    actualBalance = chTotal,
-                    note = "Imethibitishwa: ${approved.displayName}",
-                    date = FormatUtils.todayIso()
+                    displayName = approved.displayName,
+                    balance = approved.balance,
+                    hasExplicitBalance = approved.hasExplicitBalance,
+                    inflowAmount = approved.lastInflowAmount,
+                    outflowAmount = approved.lastOutflowAmount,
+                    feeAmount = approved.lastFeeAmount,
+                    counterparty = approved.lastCounterparty,
+                    reference = approved.lastReference,
+                    snippet = approved.lastAlertSnippet,
+                    date = FormatUtils.todayIso(),
+                    reconcileExactBalance = approved.hasExplicitBalance,
+                    targetChannelTotalBalance = chTotal
                 )
                 refreshStorageStatus()
             }
+            val detailParts = buildList {
+                if (approved.lastInflowAmount > 0.005) {
+                    add("${tr(language.value, "Imeingia", "In")}: +${FormatUtils.formatCompactMoney(approved.lastInflowAmount, cur)}")
+                }
+                if (approved.lastOutflowAmount > 0.005) {
+                    add("${tr(language.value, "Imetumiwa", "Spent")}: -${FormatUtils.formatCompactMoney(approved.lastOutflowAmount, cur)}")
+                }
+                if (approved.lastFeeAmount > 0.005) {
+                    add("${tr(language.value, "Makato", "Fee")}: -${FormatUtils.formatCompactMoney(approved.lastFeeAmount, cur)}")
+                }
+                if (approved.hasExplicitBalance) {
+                    add("${tr(language.value, "Salio", "Bal")}: ${FormatUtils.formatMoney(approved.balance, cur)}")
+                }
+            }.joinToString(" · ")
             emitNotice(
                 tr(
                     language.value,
-                    "Imethibitishwa: ${approved.displayName} (${FormatUtils.formatMoney(approved.balance, cur)}) imeongezwa.",
-                    "Approved: ${approved.displayName} (${FormatUtils.formatMoney(approved.balance, cur)}) added."
+                    "Imethibitishwa (${approved.displayName}): $detailParts",
+                    "Approved (${approved.displayName}): $detailParts"
                 )
             )
         }
@@ -2616,18 +2657,19 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
     fun scanAndSaveAccountAlerts(rawText: String, alsoSyncWallet: Boolean = true) {
         launchSafe {
             val app = getApplication<Application>()
-            val parsedList = AccountAlertParser.parseBatch(rawText)
-            if (parsedList.isEmpty()) {
+            val allParsedTxns = AccountAlertParser.parseTransactionBatch(rawText)
+            val latestByAccount = AccountAlertParser.parseBatch(rawText)
+            if (allParsedTxns.isEmpty() || latestByAccount.isEmpty()) {
                 emitNotice(
                     tr(
                         language.value,
-                        "Hakuna salio la Benki au Mtandao wa Simu lililotambuliwa kwenye ujumbe huo. Nakili SMS kamili yenye neno 'Salio' au 'Balance'.",
-                        "No Bank or Mobile Money balance found in that text. Paste the full alert containing 'Salio' or 'Balance'."
+                        "Hakuna muamala au salio la Benki/Mtandao wa Simu lililotambuliwa. Bandika SMS kamili ya muamala au yenye neno 'Salio'.",
+                        "No Bank or Mobile Money alert found. Paste the full transaction or balance SMS."
                     )
                 )
                 return@launchSafe
             }
-            val savedRecords = parsedList.map { parsed ->
+            val savedRecords = latestByAccount.map { parsed ->
                 AccountBalanceVault.upsertFromAlert(
                     context = app,
                     parsed = parsed,
@@ -2635,39 +2677,66 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (alsoSyncWallet) {
+                val today = FormatUtils.todayIso()
+                // 1. Record every individual SMS inflow, outflow & fee cleanly without calibrating intermediate balances
+                allParsedTxns.forEach { parsed ->
+                    repository.applyDetectedSmsAlertToWallet(
+                        channel = parsed.provider.walletChannel,
+                        displayName = parsed.provider.displayName,
+                        balance = parsed.balance,
+                        hasExplicitBalance = parsed.hasExplicitBalance,
+                        inflowAmount = parsed.inflowAmount,
+                        outflowAmount = parsed.outflowAmount,
+                        feeAmount = parsed.feeAmount,
+                        counterparty = parsed.counterparty,
+                        reference = parsed.reference,
+                        snippet = parsed.rawSnippet,
+                        date = today,
+                        reconcileExactBalance = false
+                    )
+                }
+                // 2. Calibrate each touched channel ONCE to its latest explicit detected balance total
                 val touchedChannels = savedRecords
+                    .filter { it.hasExplicitBalance }
                     .map { FormatUtils.normalizePaymentMethod(it.walletChannel) }
                     .distinct()
                 val allCurrent = AccountBalanceVault.accounts.value
                 touchedChannels.forEach { ch ->
-                    val chTotal = FinancialMathEngine.sumMoneyOf(
-                        allCurrent.filter { FormatUtils.samePaymentMethod(it.walletChannel, ch) }
-                    ) { it.balance }
-                    repository.reconcileWalletChannelBalance(
-                        channel = ch,
-                        actualBalance = chTotal,
-                        note = "Utambuzi wa SMS ($ch)",
-                        date = FormatUtils.todayIso()
-                    )
+                    val matchingWithBalance = allCurrent.filter {
+                        FormatUtils.samePaymentMethod(it.walletChannel, ch) && it.hasExplicitBalance
+                    }
+                    if (matchingWithBalance.isNotEmpty()) {
+                        val chTotal = FinancialMathEngine.sumMoneyOf(matchingWithBalance) { it.balance }
+                        repository.reconcileWalletChannelBalance(
+                            channel = ch,
+                            actualBalance = chTotal,
+                            note = "Utambuzi wa SMS ($ch)",
+                            date = today
+                        )
+                    }
                 }
                 refreshStorageStatus()
             }
             val cur = settings.value.currency.ifBlank { "TZS" }
-            val namesSummary = savedRecords.joinToString(", ") {
-                "${it.displayName} (${FormatUtils.formatCompactMoney(it.balance, cur)})"
+            val namesSummary = savedRecords.joinToString(", ") { rec ->
+                if (rec.hasExplicitBalance) {
+                    "${rec.displayName} (${FormatUtils.formatCompactMoney(rec.balance, cur)})"
+                } else {
+                    rec.displayName
+                }
             }
             emitNotice(
                 if (alsoSyncWallet) {
                     tr(
                         language.value,
-                        "Imetambuliwa na kusawazishwa na Wallet: $namesSummary",
-                        "Detected & synced with Wallet: $namesSummary"
+                        "SMS (${allParsedTxns.size}) zimesomwa & kusawazishwa: $namesSummary",
+                        "Scanned (${allParsedTxns.size}) SMS & synced to Wallet: $namesSummary"
                     )
                 } else {
                     tr(
                         language.value,
-                        "Salio limetambuliwa: $namesSummary",
-                        "Balances detected: $namesSummary"
+                        "SMS (${allParsedTxns.size}) zimetambuliwa: $namesSummary",
+                        "Detected (${allParsedTxns.size}) SMS alerts: $namesSummary"
                     )
                 }
             )

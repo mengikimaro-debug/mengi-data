@@ -52,6 +52,7 @@ import tz.mengidata.app.data.prefs.AppPreferences
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
+import java.security.MessageDigest
 import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
@@ -1683,7 +1684,10 @@ class FinanceRepository(
                         if (!isNew) {
                             invoiceDao.getByIdWithItems(linkedId)?.let { invWithItems ->
                                 val linkedInv = invWithItems.invoice
-                                if (linkedInv.linkedTxnId == clean.id && !invWithItems.labourSplit.hasBothMaterialAndLabour) {
+                                if (linkedInv.linkedTxnId == clean.id &&
+                                    !invWithItems.labourSplit.hasBothMaterialAndLabour &&
+                                    invWithItems.labourSplit.hasLabourItems
+                                ) {
                                     val clampedPaid = clean.amount.coerceIn(0.0, max(invWithItems.total, clean.amount))
                                     invoiceDao.upsertInvoice(
                                         linkedInv.copy(
@@ -1891,7 +1895,8 @@ class FinanceRepository(
         date: String,
         linkedTxnId: String? = null,
         deterministicId: String? = null,
-        noteOverride: String? = null
+        noteOverride: String? = null,
+        referenceOverride: String? = null
     ): TransactionEntity? {
         val safeFee = SystemStabilityEngine.safeMoney(feeAmount)
         val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
@@ -1903,6 +1908,8 @@ class FinanceRepository(
         }
         val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
         val cleanLabel = contextLabel.trim()
+        val resolvedRef = referenceOverride?.trim()?.takeIf { it.isNotBlank() }
+            ?: "FEE-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}"
         val feeTxn = TransactionEntity(
             id = deterministicId?.takeIf { it.isNotBlank() } ?: "txn_fee_${UUID.randomUUID()}",
             type = "expense",
@@ -1912,7 +1919,7 @@ class FinanceRepository(
             category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
             amount = safeFee,
             method = normalizedChannel,
-            reference = "FEE-${UUID.randomUUID().toString().take(6).uppercase(Locale.US)}",
+            reference = resolvedRef,
             notes = noteOverride?.takeIf { it.isNotBlank() }
                 ?: "Makato ya mtandao/benki ($normalizedChannel) yamehesabiwa na kukatwa kiotomatiki kwenye Wallet.",
             source = AutoAccountingEngine.NETWORK_FEE_SOURCE,
@@ -2615,6 +2622,236 @@ class FinanceRepository(
         return result
     }
 
+    data class SmsAlertSyncResult(
+        val channel: String,
+        val recordedInflow: Double = 0.0,
+        val recordedOutflow: Double = 0.0,
+        val recordedFee: Double = 0.0,
+        val balanceDeltaAdjustment: Double = 0.0,
+        val resultingBalance: Double = 0.0,
+        val deduplicated: Boolean = false
+    )
+
+    /**
+     * Records recognized SMS transaction components (inflow, outflow, and fee) cleanly into their
+     * proper Ledger & Wallet buckets, then reconciles ONLY any remaining balance gap when an
+     * explicit balance was provided in the SMS. Uses deterministic reference deduplication so
+     * re-scanning the same SMS never double-records transactions.
+     */
+    suspend fun applyDetectedSmsAlertToWallet(
+        channel: String,
+        displayName: String,
+        balance: Double,
+        hasExplicitBalance: Boolean,
+        inflowAmount: Double,
+        outflowAmount: Double,
+        feeAmount: Double,
+        counterparty: String,
+        reference: String,
+        snippet: String,
+        date: String = FormatUtils.todayIso(),
+        reconcileExactBalance: Boolean = true,
+        targetChannelTotalBalance: Double? = null
+    ): SmsAlertSyncResult {
+        val normalizedChannel = FormatUtils.normalizePaymentMethod(channel)
+        val cleanDate = SystemStabilityEngine.sanitizeIsoDate(date)
+        val safeIn = FinancialMathEngine.safeMoney(inflowAmount)
+        val safeOut = FinancialMathEngine.safeMoney(outflowAmount)
+        val safeFee = FinancialMathEngine.safeMoney(feeAmount)
+        val rawRef = reference.trim().uppercase(Locale.ROOT)
+        val dedupRef = if (rawRef.isNotBlank()) {
+            "SMS-$rawRef"
+        } else {
+            val digestInput = "$normalizedChannel|$displayName|$balance|$safeIn|$safeOut|$safeFee|$snippet"
+            val hashBytes = MessageDigest.getInstance("SHA-256").digest(digestInput.toByteArray(Charsets.UTF_8))
+            val hex = hashBytes.take(5).joinToString("") { "%02X".format(it) }
+            "SMS-$hex"
+        }
+
+        val syncResult = db.withTransaction {
+            val existingTxns = txnDao.getAll()
+            val feeRef = if (safeIn <= 0.005 && safeOut <= 0.005) {
+                dedupRef
+            } else {
+                "FEE-${dedupRef.removePrefix("SMS-")}"
+            }
+            val mainAlreadyImported = existingTxns.any { t ->
+                val refUpper = t.reference.trim().uppercase(Locale.ROOT)
+                !AutoAccountingEngine.isNetworkFeeTransaction(t) &&
+                    (refUpper == dedupRef || (rawRef.isNotBlank() && refUpper == rawRef) || refUpper == "OUT-${dedupRef.removePrefix("SMS-")}")
+            }
+            val feeAlreadyImported = existingTxns.any { t ->
+                val refUpper = t.reference.trim().uppercase(Locale.ROOT)
+                refUpper == feeRef || (AutoAccountingEngine.isNetworkFeeTransaction(t) && (refUpper == dedupRef || (rawRef.isNotBlank() && refUpper == rawRef)))
+            }
+
+            var recordedIn = 0.0
+            var recordedOut = 0.0
+            var recordedFeeVal = 0.0
+
+            val shouldRecordMovement = (!mainAlreadyImported && (safeIn > 0.005 || safeOut > 0.005)) ||
+                (!feeAlreadyImported && safeFee > 0.005)
+
+            if (shouldRecordMovement) {
+                val allCategories = UniqueIdentityGuard.deduplicateCategories(categoryDao.getAll())
+                val cleanParty = counterparty.trim().ifBlank { displayName.trim() }
+                val nowTs = FormatUtils.nowIsoTimestamp()
+                var mainTxnId: String? = existingTxns.firstOrNull { t ->
+                    val refUpper = t.reference.trim().uppercase(Locale.ROOT)
+                    !AutoAccountingEngine.isNetworkFeeTransaction(t) &&
+                        (refUpper == dedupRef || (rawRef.isNotBlank() && refUpper == rawRef))
+                }?.id
+
+                if (!mainAlreadyImported && safeIn > 0.005) {
+                    val matchedInCat = CategoryAnalyticsEngine.autoMatchCategoryForText(
+                        inputText = "$snippet $cleanParty".trim(),
+                        categories = allCategories,
+                        preferredType = "income"
+                    )?.category?.name ?: "Mapato mengine"
+                    val inTxn = TransactionEntity(
+                        id = "txn_${UUID.randomUUID()}",
+                        type = "income",
+                        date = cleanDate,
+                        description = if (counterparty.isNotBlank()) {
+                            "SMS ($displayName) · $counterparty"
+                        } else {
+                            "SMS ($displayName) · Pesa imeingia"
+                        },
+                        party = cleanParty,
+                        category = matchedInCat,
+                        amount = safeIn,
+                        method = normalizedChannel,
+                        reference = dedupRef,
+                        notes = snippet.ifBlank { "Imeingia via SMS ($displayName)." },
+                        source = AutoAccountingEngine.WALLET_SOURCE,
+                        createdAt = nowTs
+                    )
+                    txnDao.upsert(inTxn)
+                    mainTxnId = inTxn.id
+                    recordedIn = safeIn
+                }
+
+                if (!mainAlreadyImported && safeOut > 0.005) {
+                    val matchedOutCat = CategoryAnalyticsEngine.autoMatchCategoryForText(
+                        inputText = "$snippet $cleanParty".trim(),
+                        categories = allCategories,
+                        preferredType = "expense"
+                    )?.category?.name ?: "Matumizi mengine"
+                    val outRef = if (safeIn > 0.005) "OUT-${dedupRef.removePrefix("SMS-")}" else dedupRef
+                    val outTxn = TransactionEntity(
+                        id = "txn_${UUID.randomUUID()}",
+                        type = "expense",
+                        date = cleanDate,
+                        description = if (counterparty.isNotBlank()) {
+                            "SMS ($displayName) · $counterparty"
+                        } else {
+                            "SMS ($displayName) · Matumizi"
+                        },
+                        party = cleanParty,
+                        category = matchedOutCat,
+                        amount = safeOut,
+                        method = normalizedChannel,
+                        reference = outRef,
+                        notes = snippet.ifBlank { "Imetumiwa via SMS ($displayName)." },
+                        source = AutoAccountingEngine.WALLET_SOURCE,
+                        createdAt = nowTs
+                    )
+                    txnDao.upsert(outTxn)
+                    if (mainTxnId == null) mainTxnId = outTxn.id
+                    recordedOut = safeOut
+                }
+
+                if (!feeAlreadyImported && safeFee > 0.005) {
+                    val feeSaved = insertNetworkFeeLocked(
+                        feeAmount = safeFee,
+                        channel = normalizedChannel,
+                        contextLabel = if (counterparty.isNotBlank()) "SMS ($displayName) · $counterparty" else "SMS ($displayName)",
+                        date = cleanDate,
+                        linkedTxnId = mainTxnId,
+                        noteOverride = "Makato ya SMS ($displayName): $snippet",
+                        referenceOverride = feeRef
+                    )
+                    if (feeSaved != null) {
+                        recordedFeeVal = safeFee
+                    }
+                }
+            }
+
+            var balDelta = 0.0
+            var finalChannelBal = 0.0
+            if (reconcileExactBalance && hasExplicitBalance) {
+                val updatedAll = txnDao.getAll()
+                val targetMonthKey = FormatUtils.monthKey(cleanDate)
+                val monthTxns = updatedAll.filter { FormatUtils.monthKey(it.date) == targetMonthKey }
+                val snapshot = WalletEngine.computeSnapshot(monthTxns, emptyList())
+                val currentBal = snapshot.channels
+                    .firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, normalizedChannel) }
+                    ?.balance ?: 0.0
+                val targetBal = FinancialMathEngine.safeMoney(targetChannelTotalBalance ?: balance)
+                val deltaDec = java.math.BigDecimal.valueOf(targetBal)
+                    .subtract(java.math.BigDecimal.valueOf(currentBal))
+                balDelta = FinancialMathEngine.roundMoney(deltaDec)
+                if (kotlin.math.abs(balDelta) > 0.005) {
+                    val isDecrease = balDelta < 0.0
+                    val adjustAmount = FinancialMathEngine.safeMoney(kotlin.math.abs(balDelta))
+                    val adjustDesc = if (isDecrease) {
+                        "Salio Halisi ($normalizedChannel) · Pesa zilizotolewa awali"
+                    } else {
+                        "Salio Halisi ($normalizedChannel) · Salio la awali"
+                    }
+                    txnDao.upsert(
+                        TransactionEntity(
+                            id = "txn_bal_${UUID.randomUUID()}",
+                            type = if (isDecrease) "expense" else "income",
+                            date = cleanDate,
+                            description = adjustDesc,
+                            party = normalizedChannel,
+                            category = "Marekebisho ya Salio",
+                            amount = adjustAmount,
+                            method = normalizedChannel,
+                            reference = "BAL-SYNC",
+                            notes = "Salio halisi la $normalizedChannel limewekwa kuwa ${FormatUtils.formatMoney(targetBal, "TZS")} (awali ${FormatUtils.formatMoney(currentBal, "TZS")}).",
+                            source = AutoAccountingEngine.WALLET_SOURCE,
+                            linkedId = null,
+                            createdAt = FormatUtils.nowIsoTimestamp()
+                        )
+                    )
+                }
+                finalChannelBal = targetBal
+            } else {
+                val updatedAll = txnDao.getAll()
+                val targetMonthKey = FormatUtils.monthKey(cleanDate)
+                val monthTxns = updatedAll.filter { FormatUtils.monthKey(it.date) == targetMonthKey }
+                finalChannelBal = WalletEngine.computeSnapshot(monthTxns, emptyList())
+                    .channels.firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, normalizedChannel) }
+                    ?.balance ?: 0.0
+            }
+
+            val allImportedAlready = ((safeIn > 0.005 || safeOut > 0.005) || safeFee > 0.005) &&
+                ((safeIn <= 0.005 && safeOut <= 0.005) || mainAlreadyImported) &&
+                (safeFee <= 0.005 || feeAlreadyImported)
+
+            SmsAlertSyncResult(
+                channel = normalizedChannel,
+                recordedInflow = recordedIn,
+                recordedOutflow = recordedOut,
+                recordedFee = recordedFeeVal,
+                balanceDeltaAdjustment = balDelta,
+                resultingBalance = finalChannelBal,
+                deduplicated = allImportedAlready
+            )
+        }
+
+        if (syncResult.recordedInflow > 0.005 ||
+            syncResult.recordedOutflow > 0.005 ||
+            syncResult.recordedFee > 0.005 ||
+            kotlin.math.abs(syncResult.balanceDeltaAdjustment) > 0.005
+        ) {
+            scheduleAutoBackup()
+        }
+        return syncResult
+    }
+
     // --- Invoices (with atomic linked-transaction sync) ---
 
     suspend fun nextInvoiceNumber(): String {
@@ -2857,7 +3094,7 @@ class FinanceRepository(
         val txnNotes = when {
             isMixed -> {
                 val labourList = split.labourItemNames.take(3).joinToString(", ")
-                "Labour Charge → Wallet ($targetWalletChannel): ${FormatUtils.formatMoney(ledgerIncomeAmount, "TZS")} ($labourList) · Vifaa/Material (Siyo Pesa Yangu): ${FormatUtils.formatMoney(split.materialPortionOfPaid, "TZS")} · Jumla iliyolipwa: ${FormatUtils.formatMoney(invoice.amountPaid, "TZS")}"
+                "Labour Charge → Wallet ($targetWalletChannel): ${FormatUtils.formatMoney(ledgerIncomeAmount, "TZS")} ($labourList) · Vifaa vya mteja (Havijaingizwa Wallet): ${FormatUtils.formatMoney(split.materialPortionOfPaid, "TZS")} · Jumla iliyolipwa: ${FormatUtils.formatMoney(invoice.amountPaid, "TZS")}"
             }
             hasLabour -> {
                 val labourList = split.labourItemNames.take(3).joinToString(", ")

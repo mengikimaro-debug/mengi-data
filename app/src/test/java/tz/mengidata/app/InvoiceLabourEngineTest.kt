@@ -30,6 +30,10 @@ class InvoiceLabourEngineTest {
         assertEquals(InvoiceLabourEngine.TYPE_MATERIAL, InvoiceLabourEngine.classifyDescription("Saruji / Cement mifuko 10"))
         assertEquals(InvoiceLabourEngine.TYPE_MATERIAL, InvoiceLabourEngine.classifyDescription("Vifaa vya umeme"))
         assertEquals(InvoiceLabourEngine.TYPE_MATERIAL, InvoiceLabourEngine.classifyDescription("Wiring cable 2.5mm"))
+        assertEquals(InvoiceLabourEngine.TYPE_LABOUR, InvoiceLabourEngine.classifyDescription("Kazi ya ufundi"))
+        assertEquals(InvoiceLabourEngine.TYPE_LABOUR, InvoiceLabourEngine.classifyDescription("Pesa ya fundi"))
+        assertEquals(InvoiceLabourEngine.TYPE_MATERIAL, InvoiceLabourEngine.classifyDescription("Vifaa vya mteja"))
+        assertEquals(InvoiceLabourEngine.TYPE_MATERIAL, InvoiceLabourEngine.classifyDescription("Client materials"))
     }
 
     @Test
@@ -119,8 +123,8 @@ class InvoiceLabourEngineTest {
     }
 
     @Test
-    fun pureSalesInvoiceWithoutLabourLinePreservesFullIncomeCompatibility() {
-        val pureGoods = InvoiceWithItems(
+    fun pureMaterialInvoiceExcludesClientMaterialFundsFromWalletAndPersonalIncome() {
+        val pureMaterials = InvoiceWithItems(
             invoice = InvoiceEntity(
                 id = "inv_sales",
                 number = "MD-2026-02",
@@ -132,11 +136,44 @@ class InvoiceLabourEngineTest {
                 InvoiceItemEntity(invoiceId = "inv_sales", description = "Carton of Supplies", qty = 5.0, price = 100_000.0)
             )
         )
-        val split = pureGoods.labourSplit
+        val split = pureMaterials.labourSplit
         assertFalse(split.hasLabourItems)
+        assertTrue(split.hasMaterialItems)
         assertFalse(split.hasBothMaterialAndLabour)
         assertEquals(500_000.0, split.netMaterialTotal, 0.01)
         assertEquals(0.0, split.netLabourTotal, 0.01)
-        assertEquals(500_000.0, split.recognizedIncomeAmountPaid, 0.01)
+        assertEquals(0.0, split.recognizedIncomeAmountPaid, 0.01)
+        assertEquals(500_000.0, split.materialPortionOfPaid, 0.01)
+        assertEquals(0.0, split.remainingLabourBalance, 0.01)
+    }
+
+    @Test
+    fun pureLabourInvoiceCreditsFullPaidAmountToWalletAndIncome() {
+        val pureLabour = InvoiceWithItems(
+            invoice = InvoiceEntity(
+                id = "inv_labour",
+                number = "MD-2026-03",
+                customerName = "Bakari Mwita",
+                state = "issued",
+                amountPaid = 250_000.0
+            ),
+            items = listOf(
+                InvoiceItemEntity(
+                    invoiceId = "inv_labour",
+                    description = "Labour change / Ufundi wa umeme",
+                    qty = 1.0,
+                    price = 250_000.0
+                )
+            )
+        )
+        val split = pureLabour.labourSplit
+        assertTrue(split.hasLabourItems)
+        assertFalse(split.hasMaterialItems)
+        assertFalse(split.hasBothMaterialAndLabour)
+        assertEquals(0.0, split.netMaterialTotal, 0.01)
+        assertEquals(250_000.0, split.netLabourTotal, 0.01)
+        assertEquals(250_000.0, split.recognizedIncomeAmountPaid, 0.01)
+        assertEquals(0.0, split.materialPortionOfPaid, 0.01)
+        assertEquals(0.0, split.remainingLabourBalance, 0.01)
     }
 }

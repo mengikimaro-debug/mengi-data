@@ -472,7 +472,7 @@ object FormatUtils {
         return when (clean.lowercase(Locale.ROOT)) {
             "cash", "taslimu", "pesa taslimu" -> "Taslimu"
             "m-pesa", "mpesa" -> "M-Pesa"
-            "tigo pesa", "tigopesa", "mixx by yas", "tigo" -> "Tigo Pesa"
+            "tigo pesa", "tigopesa", "tigo-pesa", "mixx by yas", "mixx", "yas", "yas pesa", "tigo" -> "Tigo Pesa"
             "airtel money", "airtel" -> "Airtel Money"
             "halopesa", "halo pesa" -> "HaloPesa"
             "azampesa", "azam pesa" -> "AzamPesa"
@@ -480,7 +480,7 @@ object FormatUtils {
             "mobile", "simu", "mobile money" -> "M-Pesa"
             "bank", "benki", "bank transfer", "uhamisho wa benki" -> "Benki"
             "crdb", "nmb", "crdb / nmb", "benki (crdb/nmb)" -> "CRDB / NMB"
-            "lipa namba", "lipanamba", "selcom", "masterpass" -> "Lipa Namba"
+            "lipa namba", "lipanamba", "selcom", "selcom pesa", "selcompesa", "masterpass" -> "Lipa Namba"
             "card", "kadi", "visa", "mastercard" -> "Kadi"
             "cheque", "check", "hundi" -> "Hundi"
             "depends", "depend", "depends (binafsi)", "depends (personal)", "depends (matumizi binafsi)" -> "Depends"
@@ -495,7 +495,7 @@ object FormatUtils {
     fun localizedMethod(code: String, lang: AppLanguage): String = when (code.trim().lowercase(Locale.ROOT)) {
         "cash", "taslimu", "pesa taslimu" -> tr(lang, "Taslimu", "Cash")
         "m-pesa", "mpesa" -> "M-Pesa"
-        "tigo pesa", "tigopesa", "mixx by yas" -> "Tigo Pesa"
+        "tigo pesa", "tigopesa", "tigo-pesa", "mixx by yas", "mixx", "yas", "yas pesa" -> "Tigo Pesa"
         "airtel money", "airtel" -> "Airtel Money"
         "halopesa", "halo pesa" -> "HaloPesa"
         "azampesa", "azam pesa" -> "AzamPesa"
@@ -503,7 +503,7 @@ object FormatUtils {
         "mobile", "simu", "mobile money" -> tr(lang, "Simu (M-Pesa/Tigo/Airtel)", "Mobile Money")
         "bank", "benki", "bank transfer", "uhamisho wa benki" -> tr(lang, "Uhamisho wa Benki", "Bank Transfer")
         "crdb / nmb", "crdb", "nmb", "benki (crdb/nmb)" -> tr(lang, "CRDB / NMB", "CRDB / NMB Bank")
-        "lipa namba", "lipanamba" -> tr(lang, "Lipa Namba", "Merchant Till (Lipa Namba)")
+        "lipa namba", "lipanamba", "selcom", "selcom pesa", "selcompesa" -> tr(lang, "Lipa Namba", "Merchant Till (Lipa Namba)")
         "card", "kadi" -> tr(lang, "Kadi", "Card")
         "hundi", "cheque", "check" -> tr(lang, "Hundi", "Cheque")
         "depends", "depend", "depends (binafsi)", "depends (personal)", "depends (matumizi binafsi)" ->

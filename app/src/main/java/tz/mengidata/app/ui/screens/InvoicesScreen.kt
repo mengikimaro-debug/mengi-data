@@ -97,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import tz.mengidata.app.data.accounting.AutoAccountingEngine
+import tz.mengidata.app.data.accounting.FinancialMathEngine
 import tz.mengidata.app.data.accounting.InvoiceLabourEngine
 import tz.mengidata.app.data.accounting.PartySummary
 import tz.mengidata.app.data.accounting.UniqueIdentityGuard
@@ -403,6 +404,95 @@ fun InvoicesScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                        }
+                                    }
+                                }
+                                if (totalMaterialBilled > 0.005 || totalLabourBilled > 0.005) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = colors.heroTileBg,
+                                            border = BorderStroke(1.dp, colors.heroTileBorder),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = tr(language, "Vifaa vya Mteja", "Client Materials"),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFFD8D8E0),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Text(
+                                                        text = tr(language, "Siyo Wallet", "Not Wallet"),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = Color(0xFFB4B4C2),
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                Text(
+                                                    text = FormatUtils.formatCompactMoney(totalMaterialBilled, currency),
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFFFFFFFF),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = colors.heroTileBg,
+                                            border = BorderStroke(1.dp, colors.heroTileBorder),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = "Labour → Wallet",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFF7FD9B3),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Text(
+                                                        text = tr(language, "Pesa Yako", "Wallet Cash"),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = Color(0xFF7FD9B3),
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                Text(
+                                                    text = FormatUtils.formatCompactMoney(totalLabourCollected, currency),
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF7FD9B3),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -837,7 +927,7 @@ private fun InvoiceRowCard(
                 }
             }
         }
-        if (split.hasLabourItems || split.hasBothMaterialAndLabour) {
+        if (split.hasLabourItems || split.hasMaterialItems) {
             Spacer(Modifier.height(10.dp))
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -858,7 +948,7 @@ private fun InvoiceRowCard(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = tr(language, "Vifaa (Material)", "Materials"),
+                                text = tr(language, "Vifaa (Mteja · Siyo Wallet)", "Materials (Not Wallet)"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -875,7 +965,7 @@ private fun InvoiceRowCard(
                             horizontalAlignment = Alignment.End
                         ) {
                             Text(
-                                text = tr(language, "Labour (Pesa Yangu · ${split.labourSharePercent}%)", "Labour (My Share · ${split.labourSharePercent}%)"),
+                                text = "Labour → Wallet (${split.labourSharePercent}%)",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -884,7 +974,7 @@ private fun InvoiceRowCard(
                                 text = FormatUtils.formatCompactMoney(split.netLabourTotal, currency),
                                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = if (split.netLabourTotal > 0.005) colors.income else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
                             )
                         }
@@ -953,15 +1043,13 @@ private fun InvoiceRowCard(
                         modifier = Modifier.size(15.dp)
                     )
                     val paidDateNote = item.invoice.paidDate.ifBlank { item.invoice.issueDate }
-                    val walletNote = if (!paidWalletChannel.isNullOrBlank()) {
-                        val walletLabel = FormatUtils.localizedMethod(paidWalletChannel, language)
-                        if (split.hasLabourItems) {
+                    val walletNote = when {
+                        !split.hasLabourItems -> " · ${tr(language, "Vifaa pekee (Siyo Wallet)", "Client materials only (Not Wallet)")}"
+                        !paidWalletChannel.isNullOrBlank() -> {
+                            val walletLabel = FormatUtils.localizedMethod(paidWalletChannel, language)
                             " · Labour → $walletLabel"
-                        } else {
-                            " · Wallet: $walletLabel"
                         }
-                    } else {
-                        ""
+                        else -> ""
                     }
                     Text(
                         text = "${tr(language, "Nyaraka ya Kumbukumbu", "Archive Document")} ($paidDateNote)$walletNote",
@@ -1217,26 +1305,25 @@ private fun InvoiceDetailSheet(
                                             color = colors.income
                                         )
                                     }
-                                    val walletInfo = if (!paidWalletChannel.isNullOrBlank()) {
-                                        val chLabel = FormatUtils.localizedMethod(paidWalletChannel, language)
-                                        if (split.hasLabourItems) {
+                                    val paidDateStr = item.invoice.paidDate.ifBlank { item.invoice.issueDate }
+                                    val walletInfo = when {
+                                        !split.hasLabourItems -> tr(
+                                            language,
+                                            "Ankara hii ina vifaa vya mteja pekee — 0 $currency iliingizwa kwenye Wallet. Imelipwa: $paidDateStr.",
+                                            "This invoice covers client materials only — 0 $currency credited to Wallet. Paid: $paidDateStr."
+                                        )
+                                        !paidWalletChannel.isNullOrBlank() -> {
+                                            val chLabel = FormatUtils.localizedMethod(paidWalletChannel, language)
                                             tr(
                                                 language,
-                                                "Labour Charge (${FormatUtils.formatMoney(split.recognizedIncomeAmountPaid, currency)}) iliingia moja kwa moja Wallet ($chLabel). Imelipwa: ${item.invoice.paidDate.ifBlank { item.invoice.issueDate }}.",
-                                                "Labour Charge (${FormatUtils.formatMoney(split.recognizedIncomeAmountPaid, currency)}) credited straight to Wallet ($chLabel). Paid: ${item.invoice.paidDate.ifBlank { item.invoice.issueDate }}."
-                                            )
-                                        } else {
-                                            tr(
-                                                language,
-                                                "Malipo yaliingia moja kwa moja Wallet ($chLabel). Imelipwa: ${item.invoice.paidDate.ifBlank { item.invoice.issueDate }}.",
-                                                "Payment credited straight to Wallet ($chLabel). Paid: ${item.invoice.paidDate.ifBlank { item.invoice.issueDate }}."
+                                                "Labour Charge (${FormatUtils.formatMoney(split.recognizedIncomeAmountPaid, currency)}) iliingia moja kwa moja Wallet ($chLabel). Vifaa vya mteja vimetengwa. Imelipwa: $paidDateStr.",
+                                                "Labour Charge (${FormatUtils.formatMoney(split.recognizedIncomeAmountPaid, currency)}) credited straight to Wallet ($chLabel). Client materials excluded. Paid: $paidDateStr."
                                             )
                                         }
-                                    } else {
-                                        tr(
+                                        else -> tr(
                                             language,
-                                            "Ankara hii imehifadhiwa daima kama nyaraka rasmi ya kumbukumbu (${item.invoice.paidDate.ifBlank { item.invoice.issueDate }}).",
-                                            "This invoice is permanently archived as a paid reference document (${item.invoice.paidDate.ifBlank { item.invoice.issueDate }})."
+                                            "Ankara hii imehifadhiwa daima kama nyaraka rasmi ya kumbukumbu ($paidDateStr).",
+                                            "This invoice is permanently archived as a paid reference document ($paidDateStr)."
                                         )
                                     }
                                     Text(
@@ -1281,7 +1368,7 @@ private fun InvoiceDetailSheet(
                                     modifier = Modifier.size(17.dp)
                                 )
                                 Text(
-                                    text = tr(language, "VIFAA (MATERIALS)", "MATERIALS"),
+                                    text = tr(language, "VIFAA VYA MTEJA · SIYO WALLET", "CLIENT MATERIALS · NOT WALLET"),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -1386,7 +1473,7 @@ private fun InvoiceDetailSheet(
                                     modifier = Modifier.size(17.dp)
                                 )
                                 Text(
-                                    text = tr(language, "LABOUR CHARGE", "LABOUR CHARGE"),
+                                    text = tr(language, "LABOUR CHARGE · INAINGIA WALLET", "LABOUR CHARGE · ENTERS WALLET"),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -1518,7 +1605,7 @@ private fun InvoiceDetailSheet(
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
-                                            text = tr(language, "Vifaa / Material", "Materials"),
+                                            text = tr(language, "Vifaa vya Mteja", "Client Materials"),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1531,7 +1618,7 @@ private fun InvoiceDetailSheet(
                                             maxLines = 1
                                         )
                                         Text(
-                                            text = tr(language, "Siyo pesa yangu (${split.materialSharePercent}%)", "Project cost (${split.materialSharePercent}%)"),
+                                            text = tr(language, "Kwa vifaa vya mteja · Siyo Wallet (${split.materialSharePercent}%)", "Client equipment · Not Wallet (${split.materialSharePercent}%)"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1557,11 +1644,11 @@ private fun InvoiceDetailSheet(
                                             text = FormatUtils.formatMoney(split.netLabourTotal, currency),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            color = if (split.netLabourTotal > 0.005) colors.income else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1
                                         )
                                         Text(
-                                            text = tr(language, "Pesa yangu halisi (${split.labourSharePercent}%)", "My real earnings (${split.labourSharePercent}%)"),
+                                            text = tr(language, "Inaingia Wallet (${split.labourSharePercent}%)", "Enters Wallet (${split.labourSharePercent}%)"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1777,9 +1864,9 @@ private fun ConfirmInvoicePaidDialog(
     val split = remember(item) { item.labourSplit }
     val walletCreditAmount = remember(item, split) {
         when {
-            split.hasBothMaterialAndLabour -> split.netLabourTotal
-            split.hasLabourItems -> split.netLabourTotal.takeIf { it > 0.005 } ?: item.total
-            else -> item.total
+            !split.hasLabourItems -> 0.0
+            item.invoice.amountPaid <= 0.005 -> split.netLabourTotal
+            else -> split.remainingLabourBalance
         }
     }
     var selectedChannel by rememberSaveable(item.invoice.id) { mutableStateOf("M-Pesa") }
@@ -1861,13 +1948,13 @@ private fun ConfirmInvoicePaidDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        if (split.hasBothMaterialAndLabour) {
+                        if (split.hasMaterialItems) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = tr(language, "Vifaa / Materials (Vimetengwa)", "Materials (Excluded)"),
+                                    text = tr(language, "Vifaa vya Mteja (Siyo Wallet)", "Client Materials (Not Wallet)"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1885,52 +1972,68 @@ private fun ConfirmInvoicePaidDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (split.hasLabourItems) {
-                                    tr(language, "Labour Charge → Wallet", "Labour Charge → Wallet")
-                                } else {
-                                    tr(language, "Inaingia Wallet", "Credited to Wallet")
-                                },
+                                text = tr(language, "Labour Charge → Wallet", "Labour Charge → Wallet"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = colors.income
+                                color = if (walletCreditAmount > 0.005) colors.income else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = FormatUtils.formatMoney(walletCreditAmount, currency),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = colors.income
+                                color = if (walletCreditAmount > 0.005) colors.income else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
 
-                // Wallet Account Selector
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = tr(
-                            language,
-                            "Chagua Akaunti ya Wallet itakayopokea pesa hii:",
-                            "Select Wallet account receiving this money:"
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FormatUtils.paymentMethods.forEach { ch ->
-                            FilterChip(
-                                selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
-                                onClick = { selectedChannel = ch },
-                                shape = ReUiButtonShape,
-                                label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) },
-                                modifier = Modifier.testTag("confirm_paid_wallet_${ch.lowercase().replace(" ", "_")}")
-                            )
+                // Wallet Account Selector (shown only when there is Labour Charge to deposit)
+                if (split.hasLabourItems && walletCreditAmount > 0.005) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = tr(
+                                language,
+                                "Chagua Akaunti ya Wallet itakayopokea Labour Charge:",
+                                "Select Wallet account receiving Labour Charge:"
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FormatUtils.paymentMethods.forEach { ch ->
+                                FilterChip(
+                                    selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
+                                    onClick = { selectedChannel = ch },
+                                    shape = ReUiButtonShape,
+                                    label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) },
+                                    modifier = Modifier.testTag("confirm_paid_wallet_${ch.lowercase().replace(" ", "_")}")
+                                )
+                            }
                         }
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = tr(
+                                language,
+                                "Ankara hii ina vifaa vya mteja pekee — hakuna Labour Charge ya kuingia Wallet (0 $currency).",
+                                "Client materials only — no Labour Charge will be credited to Wallet (0 $currency)."
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        )
                     }
                 }
 
@@ -1986,7 +2089,11 @@ private fun ConfirmInvoicePaidDialog(
                             .testTag("confirm_invoice_paid_wallet_btn")
                     ) {
                         Text(
-                            text = tr(language, "Imelipwa → Wallet", "Paid → Wallet"),
+                            text = if (split.hasLabourItems && walletCreditAmount > 0.005) {
+                                tr(language, "Imelipwa → Wallet", "Paid → Wallet")
+                            } else {
+                                tr(language, "Hifadhi Imelipwa", "Save Paid")
+                            },
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -2081,39 +2188,108 @@ private fun PartialInvoicePaymentDialog(
                     modifier = Modifier.fillMaxWidth().testTag("partial_pay_amount_input")
                 )
 
-                Text(
-                    text = tr(language, "Ingiza Kwenye Wallet:", "Credit to Wallet:"),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FormatUtils.paymentMethods.forEach { ch ->
-                        FilterChip(
-                            selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
-                            onClick = { selectedChannel = ch },
-                            shape = ReUiButtonShape,
-                            label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
+                val enteredAmt = amountText.toDoubleOrNull()?.coerceIn(0.0, item.balance) ?: 0.0
+                val projectedSplit = remember(item, enteredAmt) {
+                    if (enteredAmt <= 0.005) {
+                        split
+                    } else {
+                        val projectedPaid = (item.invoice.amountPaid + enteredAmt).coerceAtMost(item.total)
+                        InvoiceLabourEngine.computeSplit(
+                            item.copy(invoice = item.invoice.copy(amountPaid = projectedPaid))
                         )
                     }
                 }
+                val liveLabourDelta = remember(split, projectedSplit, enteredAmt) {
+                    if (enteredAmt <= 0.005 || !split.hasLabourItems) {
+                        0.0
+                    } else {
+                        FinancialMathEngine.subtractNonNegative(
+                            projectedSplit.recognizedIncomeAmountPaid,
+                            split.recognizedIncomeAmountPaid
+                        )
+                    }
+                }
+                val liveMaterialDelta = remember(enteredAmt, liveLabourDelta) {
+                    FinancialMathEngine.subtractNonNegative(enteredAmt, liveLabourDelta)
+                }
 
-                if (split.hasBothMaterialAndLabour) {
+                if (split.hasLabourItems) {
                     Text(
-                        text = tr(
-                            language,
-                            "Labour Charge: ${split.labourSharePercent}% → ${FormatUtils.localizedMethod(selectedChannel, language)}.",
-                            "Labour Charge: ${split.labourSharePercent}% → ${FormatUtils.localizedMethod(selectedChannel, language)}."
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
+                        text = tr(language, "Ingiza Labour Charge Kwenye Wallet:", "Credit Labour Charge to Wallet:"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FormatUtils.paymentMethods.forEach { ch ->
+                            FilterChip(
+                                selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
+                                onClick = { selectedChannel = ch },
+                                shape = ReUiButtonShape,
+                                label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
+                            )
+                        }
+                    }
+
+                    if (enteredAmt > 0.005 || split.hasMaterialItems) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.subtleSurface,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = if (enteredAmt > 0.005) {
+                                        "Labour → ${FormatUtils.localizedMethod(selectedChannel, language)}: ${FormatUtils.formatMoney(liveLabourDelta, currency)}"
+                                    } else {
+                                        "Labour → ${FormatUtils.localizedMethod(selectedChannel, language)} (${split.labourSharePercent}%)"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.income
+                                )
+                                if (split.hasMaterialItems) {
+                                    Text(
+                                        text = if (enteredAmt > 0.005) {
+                                            "${tr(language, "Vifaa vya Mteja (Siyo Wallet)", "Client Materials (Not Wallet)")}: ${FormatUtils.formatMoney(liveMaterialDelta, currency)}"
+                                        } else {
+                                            "${tr(language, "Vifaa vya Mteja (Siyo Wallet)", "Client Materials (Not Wallet)")}: ${split.materialSharePercent}%"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.subtleSurface,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = tr(
+                                language,
+                                "Vifaa vya mteja pekee — 0 $currency itaingia Wallet.",
+                                "Client materials only — 0 $currency will enter Wallet."
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        )
+                    }
                 }
 
                 Row(
@@ -2143,7 +2319,11 @@ private fun PartialInvoicePaymentDialog(
                             .testTag("partial_pay_confirm_btn")
                     ) {
                         Text(
-                            tr(language, "Thibitisha → Wallet", "Record → Wallet"),
+                            if (split.hasLabourItems) {
+                                tr(language, "Thibitisha → Wallet", "Record → Wallet")
+                            } else {
+                                tr(language, "Hifadhi Malipo", "Save Payment")
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -2438,13 +2618,15 @@ private fun InvoiceBuilderSheet(
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
-                                            if (materialSubtotalPreview > 0.005) {
-                                                Text(
-                                                    text = FormatUtils.formatMoney(materialSubtotalPreview, currency),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
+                                            Text(
+                                                text = if (materialSubtotalPreview > 0.005) {
+                                                    "${FormatUtils.formatMoney(materialSubtotalPreview, currency)} · ${tr(language, "Vifaa vya mteja (Siyo Wallet)", "Client materials (Not Wallet)")}"
+                                                } else {
+                                                    tr(language, "Kwa vifaa vya mteja · Haiingii Wallet", "For client materials · Not Wallet")
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
                                     Surface(
@@ -2592,13 +2774,15 @@ private fun InvoiceBuilderSheet(
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
-                                        if (labourSubtotalPreview > 0.005) {
-                                            Text(
-                                                text = FormatUtils.formatMoney(labourSubtotalPreview, currency),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                        Text(
+                                            text = if (labourSubtotalPreview > 0.005) {
+                                                "${FormatUtils.formatMoney(labourSubtotalPreview, currency)} · ${tr(language, "Inaingia Wallet", "Enters Wallet")}"
+                                            } else {
+                                                tr(language, "Pesa ya ufundi · Hii ndiyo inaingia Wallet", "Workmanship · Enters your Wallet")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (labourSubtotalPreview > 0.005) colors.income else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                                 Surface(
@@ -2961,6 +3145,45 @@ private fun InvoiceBuilderSheet(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
+                            val builderSplit = remember(materialSubtotalPreview, labourSubtotalPreview, discount, vatRate, paidPreview) {
+                                val draftItems = buildList {
+                                    if (materialSubtotalPreview > 0.005) {
+                                        add(
+                                            InvoiceItemEntity(
+                                                invoiceId = "",
+                                                description = "Materials",
+                                                qty = 1.0,
+                                                price = materialSubtotalPreview,
+                                                itemType = InvoiceLabourEngine.TYPE_MATERIAL
+                                            )
+                                        )
+                                    }
+                                    if (labourSubtotalPreview > 0.005) {
+                                        add(
+                                            InvoiceItemEntity(
+                                                invoiceId = "",
+                                                description = "Labour Charge",
+                                                qty = 1.0,
+                                                price = labourSubtotalPreview,
+                                                itemType = InvoiceLabourEngine.TYPE_LABOUR
+                                            )
+                                        )
+                                    }
+                                }
+                                InvoiceLabourEngine.computeSplit(
+                                    InvoiceWithItems(
+                                        invoice = InvoiceEntity(
+                                            id = "",
+                                            number = "",
+                                            customerName = "",
+                                            discount = discount,
+                                            vatRate = vatRate,
+                                            amountPaid = paidPreview
+                                        ),
+                                        items = draftItems
+                                    )
+                                )
+                            }
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
                                 color = MaterialTheme.colorScheme.surface,
@@ -2985,14 +3208,16 @@ private fun InvoiceBuilderSheet(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = tr(language, "Vifaa vya Mteja (Siyo Wallet)", "Client Materials (Not Wallet)"),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Normal,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                             Text(
-                                                text = tr(language, "Vifaa (Materials)", "Materials"),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Normal,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                text = FormatUtils.formatMoney(materialSubtotalPreview, currency),
+                                                text = FormatUtils.formatMoney(builderSplit.netMaterialTotal, currency),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Medium,
                                                 color = MaterialTheme.colorScheme.onSurface
@@ -3013,16 +3238,16 @@ private fun InvoiceBuilderSheet(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = tr(language, "Labour Charge", "Labour Charge"),
+                                                text = tr(language, "Labour Charge (Inaingia Wallet)", "Labour Charge (Enters Wallet)"),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                color = if (builderSplit.netLabourTotal > 0.005) colors.income else MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = FormatUtils.formatMoney(labourSubtotalPreview, currency),
+                                                text = FormatUtils.formatMoney(builderSplit.netLabourTotal, currency),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                color = if (builderSplit.netLabourTotal > 0.005) colors.income else MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }

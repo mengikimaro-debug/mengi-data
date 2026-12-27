@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -98,6 +100,7 @@ import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.ReUiButtonShape
 import tz.mengidata.app.ui.components.ReUiSheetDragHandle
+import tz.mengidata.app.ui.components.ScanAccountAlertSheet
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
@@ -117,13 +120,15 @@ fun NetworkFeesScreen(
     language: AppLanguage,
     privacyMaskEnabled: Boolean,
     onRecordNetworkFee: (amount: Double, channel: String, description: String, date: String) -> Unit,
-    onDeleteTransaction: (String) -> Unit
+    onDeleteTransaction: (String) -> Unit,
+    onScanSmsAlerts: (rawText: String, alsoSyncWallet: Boolean) -> Unit = { _, _ -> }
 ) {
     val colors = LocalMengiColors.current
     var activeTabIndex by remember { mutableIntStateOf(0) } // 0 = My Fees, 1 = TZ Tariff Guide
     var typeFilter by remember { mutableStateOf("all") } // "all" | "mobile" | "bank"
     var selectedProvider by remember { mutableStateOf<String?>(null) }
     var showRecordSheet by remember { mutableStateOf(false) }
+    var showScanSmsSheet by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
     val resolvedPastMonthKey = remember(selectedPastMonthKey) {
@@ -306,26 +311,89 @@ fun NetworkFeesScreen(
                                     )
                                 }
 
-                                Button(
-                                    onClick = { showRecordSheet = true },
-                                    shape = CircleShape,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFFFFFFFF),
-                                        contentColor = Color(0xFF101014)
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("network_fees_add_btn")
+                                if (summary.otherFeesTotal > 0.005) {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = colors.heroTileBg,
+                                        border = BorderStroke(1.dp, colors.heroTileBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = tr(
+                                                    language,
+                                                    "Makato mengine (${summary.otherFeesCount})",
+                                                    "Other fees (${summary.otherFeesCount})"
+                                                ),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = Color(0xFFD6D6DE),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = if (privacyMaskEnabled) "••••" else FormatUtils.formatMoney(summary.otherFeesTotal, currency),
+                                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFFFFFFF),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.size(6.dp))
-                                    Text(
-                                        text = tr(language, "Rekodi Makato", "Record Fee"),
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Button(
+                                        onClick = { showRecordSheet = true },
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFFFFFFFF),
+                                            contentColor = Color(0xFF101014)
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("network_fees_add_btn")
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.size(6.dp))
+                                        Text(
+                                            text = tr(language, "Rekodi Makato", "Record Fee"),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showScanSmsSheet = true },
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.dp, Color(0x66FFFFFF)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = Color(0x1FFFFFFF),
+                                            contentColor = Color(0xFFFFFFFF)
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("network_fees_scan_sms_btn")
+                                    ) {
+                                        Icon(Icons.Rounded.Sms, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.size(6.dp))
+                                        Text(
+                                            text = tr(language, "Soma SMS", "Scan SMS"),
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                     }
                 }
@@ -563,6 +631,18 @@ fun NetworkFeesScreen(
             onConfirm = { amount, channel, desc, date ->
                 onRecordNetworkFee(amount, channel, desc, date)
                 showRecordSheet = false
+            }
+        )
+    }
+
+    if (showScanSmsSheet) {
+        ScanAccountAlertSheet(
+            currency = currency,
+            language = language,
+            onDismiss = { showScanSmsSheet = false },
+            onSaveAlerts = { rawText, alsoSyncWallet ->
+                onScanSmsAlerts(rawText, alsoSyncWallet)
+                showScanSmsSheet = false
             }
         )
     }

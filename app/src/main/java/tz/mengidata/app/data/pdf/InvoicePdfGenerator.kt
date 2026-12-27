@@ -469,7 +469,7 @@ object InvoicePdfGenerator {
 
         if (showSplitSections) {
             drawSectionBanner(
-                title = tr(language, "VIFAA (MATERIALS)", "MATERIALS"),
+                title = tr(language, "VIFAA VYA MTEJA (MATERIALS)", "CLIENT MATERIALS"),
                 subtotalLabel = FormatUtils.formatMoney(labourSplit.materialSubtotal, currency),
                 isLabourSection = false
             )
@@ -487,6 +487,12 @@ object InvoicePdfGenerator {
                     title = tr(language, "LABOUR CHARGE", "LABOUR CHARGE"),
                     subtotalLabel = FormatUtils.formatMoney(labourSplit.labourSubtotal, currency),
                     isLabourSection = true
+                )
+            } else if (labourSplit.hasMaterialItems) {
+                drawSectionBanner(
+                    title = tr(language, "VIFAA VYA MTEJA (MATERIALS)", "CLIENT MATERIALS"),
+                    subtotalLabel = FormatUtils.formatMoney(labourSplit.materialSubtotal, currency),
+                    isLabourSection = false
                 )
             }
             drawItemRows(items, isFinalSection = true)
@@ -604,7 +610,7 @@ object InvoicePdfGenerator {
 
         if (showSplitSections) {
             drawTotalLine(
-                tr(language, "Vifaa (Materials)", "Materials"),
+                tr(language, "Vifaa vya Mteja", "Client Materials"),
                 FormatUtils.formatMoney(labourSplit.materialSubtotal, currency)
             )
             val labRowRect = RectF(totalsRect.left + 8f, sy - 13f, totalsRect.right - 8f, sy + 6f)

@@ -210,4 +210,125 @@ class NetworkFeeEngineTest {
         assertEquals(198_300.0, bank.balance, 0.01) // 200,000 - 1,700
         assertTrue(wallet.outflowSources.any { it.sourceKey == "network_fee" && kotlin.math.abs(it.amount - 5_201.0) < 0.01 })
     }
+
+    @Test
+    fun recognizesExpandedFeeDescriptionsCategoriesBanksAndSmsNotesWithoutFalsePositives() {
+        assertEquals(FeeChannelType.MOBILE_MONEY, NetworkFeeEngine.classifyChannel("Mixx"))
+        assertEquals(FeeChannelType.MOBILE_MONEY, NetworkFeeEngine.classifyChannel("Yas"))
+        assertEquals(FeeChannelType.BANK, NetworkFeeEngine.classifyChannel("NBC"))
+        assertEquals(FeeChannelType.BANK, NetworkFeeEngine.classifyChannel("Equity"))
+        assertEquals(FeeChannelType.BANK, NetworkFeeEngine.classifyChannel("Stanbic"))
+
+        val positiveFees = listOf(
+            TransactionEntity(
+                id = "f-1",
+                type = "expense",
+                date = "2026-12-27",
+                description = "Ada ya muamala",
+                category = "Matumizi mengine",
+                amount = 50.0,
+                method = "Mixx"
+            ),
+            TransactionEntity(
+                id = "f-2",
+                type = "expense",
+                date = "2026-12-27",
+                description = "VAT 18%",
+                category = "Makato ya mitandao",
+                amount = 8.0,
+                method = "Tigo Pesa"
+            ),
+            TransactionEntity(
+                id = "f-3",
+                type = "expense",
+                date = "2026-12-27",
+                description = "Monthly Maintenance Fee",
+                category = "Bank Charges",
+                amount = 2_000.0,
+                method = "NBC"
+            ),
+            TransactionEntity(
+                id = "f-4",
+                type = "expense",
+                date = "2026-12-27",
+                description = "Gharama za kutuma",
+                category = "Fees & Charges",
+                amount = 500.0,
+                method = "Equity"
+            ),
+            TransactionEntity(
+                id = "f-5",
+                type = "expense",
+                date = "2026-12-27",
+                description = "Muamala ZUHURA",
+                category = "Uhamisho",
+                amount = 58.0,
+                method = "Mixx",
+                notes = "Makato ya SMS: Umetuma TSh 1,000 kwenda kwa Airtel"
+            )
+        )
+        positiveFees.forEach { txn ->
+            assertTrue("Expected fee recognition for ${txn.id}", AutoAccountingEngine.isNetworkFeeTransaction(txn))
+            assertFalse("Fee ${txn.id} must not reduce Depends", AutoAccountingEngine.isPersonalExpenseCandidate(txn))
+        }
+
+        val excludedNonFees = listOf(
+            TransactionEntity(
+                id = "nf-1",
+                type = "expense",
+                date = "2026-12-27",
+                description = "Ada ya Shule ya mtoto",
+                category = "Elimu",
+                amount = 150_000.0,
+                method = "CRDB / NMB"
+            ),
+            TransactionEntity(
+                id = "nf-2",
+                type = "expense",
+                date = "2026-12-27",
+                description = "Kodi ya nyumba mwezi Desemba",
+                category = "Makazi",
+                amount = 200_000.0,
+                method = "NBC"
+            )
+        )
+        excludedNonFees.forEach { txn ->
+            assertFalse("Should NOT classify ${txn.description} as network fee", AutoAccountingEngine.isNetworkFeeTransaction(txn))
+        }
+
+        val smsSendFee = TransactionEntity(
+            id = "sms-send-fee",
+            type = "expense",
+            date = "2026-12-27",
+            description = "Makato ya Tigo Pesa",
+            category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
+            amount = 58.0,
+            method = "Tigo Pesa",
+            source = AutoAccountingEngine.NETWORK_FEE_SOURCE,
+            notes = "Umetuma TSh 1,000 kwenda kwa mpokeaji wa Airtel ZUHURA. Ada TSh 50. VAT TSh 8."
+        )
+        val smsBankFee = TransactionEntity(
+            id = "sms-bank-fee",
+            type = "expense",
+            date = "2026-12-27",
+            description = "Monthly Maintenance Fee",
+            category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
+            amount = 2_000.0,
+            method = "NBC",
+            source = AutoAccountingEngine.NETWORK_FEE_SOURCE,
+            notes = "Debited TZS 2,000 being Monthly Maintenance Fee"
+        )
+        val summary = NetworkFeeEngine.computeSummary(
+            transactions = listOf(smsSendFee, smsBankFee),
+            period = PeriodFilter.ALL,
+            todayIso = "2026-12-27"
+        )
+        assertEquals(2_058.0, summary.totalInPeriod, 0.01)
+        assertEquals(58.0, summary.mobileNetworksTotal, 0.01)
+        assertEquals(2_000.0, summary.banksTotal, 0.01)
+        assertEquals(58.0, summary.sendTotal, 0.01)
+        assertEquals(1, summary.sendCount)
+        assertEquals(2_000.0, summary.cashOutTotal, 0.01)
+        assertEquals(1, summary.cashOutCount)
+    }
 }

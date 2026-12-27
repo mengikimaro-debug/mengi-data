@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,11 +55,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import tz.mengidata.app.data.accounting.AccountAlertParser
 import tz.mengidata.app.data.accounting.DetectedAccountBalance
 import tz.mengidata.app.data.accounting.DetectedAccountKind
@@ -327,38 +331,36 @@ fun DetectedBankAndMobileAccountsCard(
                                     modifier = Modifier.padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = buildString {
-                                                    append(pending.displayName)
-                                                    if (pending.accountHint.isNotBlank()) {
-                                                        append(" · ")
-                                                        append(pending.accountHint)
-                                                    }
-                                                },
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            val detailAmt = pending.lastTxnAmount?.takeIf { it > 0.0 }?.let { amt ->
-                                                val sign = when (pending.lastTxnIsCredit) {
-                                                    true -> "+"
-                                                    false -> "-"
-                                                    null -> ""
+                                        Text(
+                                            text = buildString {
+                                                append(pending.displayName)
+                                                if (pending.accountHint.isNotBlank()) {
+                                                    append(" · ")
+                                                    append(pending.accountHint)
                                                 }
-                                                "$sign${FormatUtils.formatCompactMoney(amt, currency)} · "
-                                            } ?: ""
-                                            Text(
-                                                text = "${detailAmt}${tr(language, "Salio", "Bal")}: ${if (masked) "••••••" else FormatUtils.formatMoney(pending.balance, currency)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = colors.warning
-                                            )
-                                        }
+                                                if (pending.lastReference.isNotBlank()) {
+                                                    append(" · ")
+                                                    append(pending.lastReference)
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        SmsBreakdownChipsRow(
+                                            inflow = pending.lastInflowAmount,
+                                            outflow = pending.lastOutflowAmount,
+                                            fee = pending.lastFeeAmount,
+                                            balance = pending.balance,
+                                            hasExplicitBalance = pending.hasExplicitBalance,
+                                            counterparty = pending.lastCounterparty,
+                                            currency = pending.currency.ifBlank { currency },
+                                            language = language,
+                                            masked = masked
+                                        )
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -636,6 +638,27 @@ private fun DetectedAccountRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val lastMovementSummary = buildList {
+                    if (account.lastInflowAmount > 0.005) {
+                        add("${tr(language, "Ingia", "In")} +${if (masked) "•••" else FormatUtils.formatCompactMoney(account.lastInflowAmount, currency)}")
+                    }
+                    if (account.lastOutflowAmount > 0.005) {
+                        add("${tr(language, "Tumia", "Out")} -${if (masked) "•••" else FormatUtils.formatCompactMoney(account.lastOutflowAmount, currency)}")
+                    }
+                    if (account.lastFeeAmount > 0.005) {
+                        add("${tr(language, "Kata", "Fee")} -${if (masked) "•••" else FormatUtils.formatCompactMoney(account.lastFeeAmount, currency)}")
+                    }
+                }.joinToString(" · ")
+                if (lastMovementSummary.isNotBlank()) {
+                    Text(
+                        text = lastMovementSummary,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (account.lastInflowAmount > 0.005 && account.lastOutflowAmount <= 0.005) colors.income else MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Column(
                 horizontalAlignment = Alignment.End,
@@ -814,10 +837,10 @@ fun ScanAccountAlertSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = LocalMengiColors.current
     var rawText by remember(initialText) { mutableStateOf(initialText) }
-    var alsoSyncWallet by remember { mutableStateOf(false) }
+    var alsoSyncWallet by remember { mutableStateOf(true) }
 
     val liveMatches = remember(rawText) {
-        AccountAlertParser.parseBatch(rawText)
+        AccountAlertParser.parseTransactionBatch(rawText)
     }
 
     ModalBottomSheet(
@@ -861,19 +884,19 @@ fun ScanAccountAlertSheet(
             if (liveMatches.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = colors.incomeSoft,
+                    color = colors.subtleSurface,
                     border = BorderStroke(1.dp, colors.income.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = tr(
                                 language,
-                                "Zilizotambuliwa (${liveMatches.size})",
-                                "Detected (${liveMatches.size})"
+                                "Miamala & Salio Zilizotambuliwa (${liveMatches.size})",
+                                "Detected Alerts (${liveMatches.size})"
                             ),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
@@ -881,36 +904,60 @@ fun ScanAccountAlertSheet(
                         )
                         liveMatches.forEachIndexed { idx, match ->
                             if (idx > 0) {
-                                HorizontalDivider(color = colors.income.copy(alpha = 0.2f))
+                                HorizontalDivider(color = colors.cardBorder)
                             }
-                            Row(
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = buildString {
-                                            append(match.provider.displayName)
-                                            if (match.accountHint.isNotBlank()) {
-                                                append(" · ")
-                                                append(match.accountHint)
-                                            }
-                                        },
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = match.provider.kind.label(language),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = buildString {
+                                                append(match.provider.displayName)
+                                                if (match.accountHint.isNotBlank()) {
+                                                    append(" · ")
+                                                    append(match.accountHint)
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                append(match.provider.kind.label(language))
+                                                if (match.reference.isNotBlank()) {
+                                                    append(" · Ref: ")
+                                                    append(match.reference)
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (match.hasExplicitBalance) {
+                                        Text(
+                                            text = FormatUtils.formatMoney(match.balance, match.currency.ifBlank { currency }),
+                                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colors.income
+                                        )
+                                    }
                                 }
-                                Text(
-                                    text = FormatUtils.formatMoney(match.balance, currency),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = colors.income
+                                SmsBreakdownChipsRow(
+                                    inflow = match.inflowAmount,
+                                    outflow = match.outflowAmount,
+                                    fee = match.feeAmount,
+                                    balance = match.balance,
+                                    hasExplicitBalance = match.hasExplicitBalance,
+                                    counterparty = match.counterparty,
+                                    currency = match.currency.ifBlank { currency },
+                                    language = language,
+                                    masked = false
                                 )
                             }
                         }
@@ -918,7 +965,11 @@ fun ScanAccountAlertSheet(
                 }
             } else if (rawText.trim().length > 10) {
                 Text(
-                    text = tr(language, "Salio halijapatikana", "No balance found"),
+                    text = tr(
+                        language,
+                        "Hakuna salio au muamala wa benki/simu uliotambuliwa",
+                        "No bank or mobile money balance or transaction found"
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.expense
                 )
@@ -929,12 +980,22 @@ fun ScanAccountAlertSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = tr(language, "Sawazisha na Wallet", "Sync to Wallet"),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr(language, "Sawazisha na Wallet", "Sync to Wallet"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = tr(
+                            language,
+                            "Ingiza pesa iliyoingia, iliyotumiwa, makato na salio lililopo.",
+                            "Records money in, spent, fees deducted, and updates balance."
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Switch(
                     checked = alsoSyncWallet,
                     onCheckedChange = { alsoSyncWallet = it },
@@ -953,7 +1014,7 @@ fun ScanAccountAlertSheet(
             ) {
                 Text(
                     text = if (liveMatches.isNotEmpty()) {
-                        tr(language, "Hifadhi Salio (${liveMatches.size})", "Save Balances (${liveMatches.size})")
+                        tr(language, "Hifadhi (${liveMatches.size})", "Save (${liveMatches.size})")
                     } else {
                         tr(language, "Hifadhi Salio", "Save Balance")
                     },
@@ -1147,3 +1208,93 @@ fun ManualAccountBalanceSheet(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SmsBreakdownChipsRow(
+    inflow: Double,
+    outflow: Double,
+    fee: Double,
+    balance: Double,
+    hasExplicitBalance: Boolean,
+    counterparty: String,
+    currency: String,
+    language: AppLanguage,
+    masked: Boolean
+) {
+    val colors = LocalMengiColors.current
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (inflow > 0.005) {
+            SmsPill(
+                text = "${tr(language, "Imeingia", "Money In")}: +${if (masked) "••••" else FormatUtils.formatCompactMoney(inflow, currency)}",
+                containerColor = colors.incomeSoft,
+                contentColor = colors.income
+            )
+        }
+        if (outflow > 0.005) {
+            SmsPill(
+                text = "${tr(language, "Imetumiwa", "Spent")}: -${if (masked) "••••" else FormatUtils.formatCompactMoney(outflow, currency)}",
+                containerColor = colors.expenseSoft,
+                contentColor = colors.expense
+            )
+        }
+        if (fee > 0.005) {
+            SmsPill(
+                text = "${tr(language, "Imekatwa", "Fee")}: -${if (masked) "••••" else FormatUtils.formatCompactMoney(fee, currency)}",
+                containerColor = colors.warningSoft,
+                contentColor = colors.warning
+            )
+        }
+        if (hasExplicitBalance) {
+            SmsPill(
+                text = "${tr(language, "Salio lililopo", "Balance")}: ${if (masked) "••••••" else FormatUtils.formatMoney(balance, currency)}",
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        } else {
+            SmsPill(
+                text = tr(language, "Salio halikutajwa", "No balance in SMS"),
+                containerColor = colors.subtleSurface,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (counterparty.isNotBlank()) {
+            SmsPill(
+                text = counterparty,
+                containerColor = colors.subtleSurface,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmsPill(
+    text: String,
+    containerColor: Color,
+    contentColor: Color
+) {
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        border = BorderStroke(1.dp, contentColor.copy(alpha = 0.22f))
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.5.sp,
+                fontFeatureSettings = "tnum"
+            ),
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        )
+    }
+}
+
