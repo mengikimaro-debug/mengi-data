@@ -100,10 +100,14 @@ data class InvoiceItemEntity(
     val qty: Double = 1.0,
     val price: Double = 0.0,
     val position: Int = 0,
-    val itemType: String = "" // "" = auto-detect, "material" = Vifaa/Material, "labour" = Labour Charge/Ufundi
+    val itemType: String = "", // "" = auto-detect, "material" = Vifaa/Material, "labour" = Labour Charge/Ufundi
+    val unit: String = "" // "" = count/pcs, "Meter", "cm", "kg", "L", "roll", "box", etc.
 ) {
     val lineTotal: Double
         get() = FinancialMathEngine.multiplyMoney(qty, price)
+
+    val formattedQtyWithUnit: String
+        get() = tz.mengidata.app.i18n.FormatUtils.formatQtyWithUnit(qty, unit)
 
     val resolvedItemType: String
         get() = tz.mengidata.app.data.accounting.InvoiceLabourEngine.resolveEffectiveType(this)

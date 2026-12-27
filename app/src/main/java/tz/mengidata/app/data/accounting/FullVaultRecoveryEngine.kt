@@ -248,7 +248,8 @@ object FullVaultRecoveryEngine {
                     qty = FinancialMathEngine.safeQuantity(io.num("qty")),
                     price = FinancialMathEngine.safeMoney(io.num("price")),
                     position = idx,
-                    itemType = InvoiceLabourEngine.normalizeStoredType(io.str("itemType"))
+                    itemType = InvoiceLabourEngine.normalizeStoredType(io.str("itemType")),
+                    unit = io.str("unit").trim()
                 )
             }
             parsedInvoices += invEntity to items

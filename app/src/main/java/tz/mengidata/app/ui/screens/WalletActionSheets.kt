@@ -64,6 +64,7 @@ import tz.mengidata.app.data.accounting.FeeOperationType
 import tz.mengidata.app.data.accounting.NetworkFeeEngine
 import tz.mengidata.app.data.accounting.TanzaniaTariffSchedule
 import tz.mengidata.app.data.accounting.WalletChannelBalance
+import tz.mengidata.app.data.accounting.WalletEngine
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.i18n.AppLanguage
@@ -768,13 +769,27 @@ fun WalletWithdrawSheet(
     val selectedChannelBalance = remember(channels, selectedChannel) {
         channels.firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, selectedChannel) }?.balance ?: 0.0
     }
-    val otherChannelsAvailable = remember(channels, selectedChannel) {
-        channels
-            .filter { !FormatUtils.samePaymentMethod(it.channelKey, selectedChannel) && it.balance > 0.005 }
-            .sumOf { it.balance }
-    }
     val cashBalance = remember(channels) {
-        channels.firstOrNull { FormatUtils.samePaymentMethod(it.channelKey, "Taslimu") }?.balance ?: 0.0
+        channels.firstOrNull { WalletEngine.isCashChannel(it.channelKey) }?.balance ?: 0.0
+    }
+    val digitalTotalBalance = remember(channels) {
+        channels.filter { WalletEngine.isMobileOrBankChannel(it.channelKey) }.sumOf { it.balance }
+    }
+    val selectedIsCash = WalletEngine.isCashChannel(selectedChannel)
+    val otherChannelsAvailable = remember(channels, selectedChannel, selectedIsCash) {
+        // Keep Cash (Taslimu) and Mobile/Bank physically distinct:
+        // Cash never silently pulls from Simu/Benki; digital channels only draw from other digital channels.
+        if (selectedIsCash) {
+            0.0
+        } else {
+            channels
+                .filter {
+                    !FormatUtils.samePaymentMethod(it.channelKey, selectedChannel) &&
+                        WalletEngine.isMobileOrBankChannel(it.channelKey) &&
+                        it.balance > 0.005
+                }
+                .sumOf { it.balance }
+        }
     }
 
     ModalBottomSheet(
@@ -846,55 +861,106 @@ fun WalletWithdrawSheet(
                 }
             }
 
-            // Context info banner for selected withdrawal mode
+            // Context info banner for selected withdrawal mode showing Cash vs Simu/Bank split
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = colors.subtleSurface,
                 border = BorderStroke(1.dp, colors.cardBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = when (modeIndex) {
-                            0 -> Icons.Rounded.ArrowUpward
-                            1 -> Icons.Rounded.AccountBalanceWallet
-                            2 -> Icons.Rounded.PersonOutline
-                            else -> Icons.Rounded.Home
-                        },
-                        contentDescription = null,
-                        tint = if (modeIndex == 0) colors.expense else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = when (modeIndex) {
-                            0 -> tr(
-                                language,
-                                "Wallet: ${FormatUtils.formatMoney(totalWalletBalance, currency)}",
-                                "Wallet: ${FormatUtils.formatMoney(totalWalletBalance, currency)}"
-                            )
-                            1 -> tr(
-                                language,
-                                "Hamisha kwenda Cash (${FormatUtils.formatMoney(cashBalance, currency)}).",
-                                "Move to Cash (${FormatUtils.formatMoney(cashBalance, currency)})."
-                            )
-                            2 -> tr(
-                                language,
-                                "Hamisha kwenda Depends (${FormatUtils.formatMoney(dependsBalance, currency)}).",
-                                "Move to Depends (${FormatUtils.formatMoney(dependsBalance, currency)})."
-                            )
-                            else -> tr(
-                                language,
-                                "Lipa Bili ya Nyumbani kutoka Wallet.",
-                                "Pay Household Bill from Wallet."
-                            )
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = when (modeIndex) {
+                                0 -> Icons.Rounded.ArrowUpward
+                                1 -> Icons.Rounded.AccountBalanceWallet
+                                2 -> Icons.Rounded.PersonOutline
+                                else -> Icons.Rounded.Home
+                            },
+                            contentDescription = null,
+                            tint = if (modeIndex == 0) colors.expense else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = when (modeIndex) {
+                                0 -> tr(
+                                    language,
+                                    "Chagua kama unatoa kwenye Cash (Mkononi) au Akaunti ya Simu / Benki.",
+                                    "Choose whether to withdraw from Physical Cash or Mobile / Bank Account."
+                                )
+                                1 -> tr(
+                                    language,
+                                    "Toa pesa kutoka Simu/Benki kuja Cash Mkononi (Taslimu).",
+                                    "Cash out from Mobile/Bank into Physical Cash (Taslimu)."
+                                )
+                                2 -> tr(
+                                    language,
+                                    "Hamisha kwenda Depends (${FormatUtils.formatMoney(dependsBalance, currency)}).",
+                                    "Move to Depends (${FormatUtils.formatMoney(dependsBalance, currency)})."
+                                )
+                                else -> tr(
+                                    language,
+                                    "Lipa Bili ya Nyumbani kutoka Cash au Simu/Benki.",
+                                    "Pay Household Bill from Cash or Mobile/Bank."
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text(
+                                    text = tr(language, "Cash Mkononi", "Physical Cash"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = FormatUtils.formatMoney(cashBalance, currency),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, colors.cardBorder),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text(
+                                    text = tr(language, "Simu & Benki", "Mobile & Bank"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = FormatUtils.formatMoney(digitalTotalBalance, currency),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -907,7 +973,7 @@ fun WalletWithdrawSheet(
                     text = if (modeIndex == 1) {
                         tr(language, "Toa Cash Kutoka", "Cash Out From")
                     } else {
-                        tr(language, "Toa Kutoka Wallet", "Withdraw From Wallet")
+                        tr(language, "Toa Kutoka", "Withdraw From")
                     },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -921,7 +987,7 @@ fun WalletWithdrawSheet(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "${tr(language, "Wallet ya Mfumo", "System Wallet")}: ${FormatUtils.formatMoney(totalWalletBalance, currency)}",
+                        text = WalletEngine.channelKindLabel(selectedChannel, language),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1157,56 +1223,112 @@ fun WalletWithdrawSheet(
             }
 
             if (modeIndex == 0 && parsedAmount > 0.0) {
-                val projectedSystemBalance = tz.mengidata.app.data.accounting.FinancialMathEngine.subtractMoney(
-                    totalWalletBalance,
-                    totalDeduction
-                )
+                val math = tz.mengidata.app.data.accounting.FinancialMathEngine
+                val cashAfter = if (selectedIsCash) math.subtractMoney(cashBalance, totalDeduction) else cashBalance
+                val digitalAfter = if (selectedIsCash) digitalTotalBalance else math.subtractMoney(digitalTotalBalance, totalDeduction)
+                val projectedSystemBalance = math.subtractMoney(totalWalletBalance, totalDeduction)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = colors.expenseSoft,
                     border = BorderStroke(1.dp, colors.expense.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = tr(
-                            language,
-                            "Kilichotoka Halisi: -${FormatUtils.formatMoney(totalDeduction, currency)} · Salio jipya la Wallet ya Mfumo: ${FormatUtils.formatMoney(projectedSystemBalance, currency)}",
-                            "Real Money Out: -${FormatUtils.formatMoney(totalDeduction, currency)} · New System Wallet balance: ${FormatUtils.formatMoney(projectedSystemBalance, currency)}"
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.expense,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = if (selectedIsCash) {
+                                tr(
+                                    language,
+                                    "Cash Mkononi: ${FormatUtils.formatMoney(cashBalance, currency)} → ${FormatUtils.formatMoney(cashAfter, currency)} (Simu/Benki inabaki ${FormatUtils.formatMoney(digitalAfter, currency)})",
+                                    "Physical Cash: ${FormatUtils.formatMoney(cashBalance, currency)} → ${FormatUtils.formatMoney(cashAfter, currency)} (Mobile/Bank stays ${FormatUtils.formatMoney(digitalAfter, currency)})"
+                                )
+                            } else {
+                                tr(
+                                    language,
+                                    "Simu & Benki: ${FormatUtils.formatMoney(digitalTotalBalance, currency)} → ${FormatUtils.formatMoney(digitalAfter, currency)} (Cash inabaki ${FormatUtils.formatMoney(cashAfter, currency)})",
+                                    "Mobile & Bank: ${FormatUtils.formatMoney(digitalTotalBalance, currency)} → ${FormatUtils.formatMoney(digitalAfter, currency)} (Cash stays ${FormatUtils.formatMoney(cashAfter, currency)})"
+                                )
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.expense
+                        )
+                        if (selectedIsCash && totalDeduction > cashBalance + 0.005) {
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Salio la Cash Mkononi halitoshi. Tumia 'Toa Cash' kutoa kwenye Simu/Benki kwanza kama umetumia pesa ya mtandaoni.",
+                                    "Physical Cash is lower than this amount. Use 'Cash Out' first if withdrawing from Mobile/Bank."
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.expense
+                            )
+                        } else {
+                            Text(
+                                text = tr(
+                                    language,
+                                    "Jumla ya Wallet baada ya kutoa: ${FormatUtils.formatMoney(projectedSystemBalance, currency)}",
+                                    "Total Wallet after withdrawal: ${FormatUtils.formatMoney(projectedSystemBalance, currency)}"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
 
             if (modeIndex == 1 && parsedAmount > 0.0) {
+                val math = tz.mengidata.app.data.accounting.FinancialMathEngine
+                val sourceAfter = math.subtractMoney(selectedChannelBalance, totalDeduction)
+                val digitalAfter = math.subtractMoney(digitalTotalBalance, totalDeduction)
+                val cashAfter = math.addMoney(cashBalance, parsedAmount)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = colors.incomeSoft,
                     border = BorderStroke(1.dp, colors.income.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = if (parsedFee <= 0.005) {
-                            tr(
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = "${FormatUtils.localizedMethod(selectedChannel, language)}: ${FormatUtils.formatMoney(selectedChannelBalance, currency)} → ${FormatUtils.formatMoney(sourceAfter, currency)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.expense
+                        )
+                        Text(
+                            text = tr(
                                 language,
-                                "${FormatUtils.localizedMethod(selectedChannel, language)} → Cash (Taslimu): ${FormatUtils.formatMoney(parsedAmount, currency)} · Jumla ya Wallet inabaki vilevile.",
-                                "${FormatUtils.localizedMethod(selectedChannel, language)} → Cash (Taslimu): ${FormatUtils.formatMoney(parsedAmount, currency)} · Total Wallet balance stays unchanged."
-                            )
-                        } else {
-                            tr(
-                                language,
-                                "${FormatUtils.localizedMethod(selectedChannel, language)} → Cash (Taslimu): ${FormatUtils.formatMoney(parsedAmount, currency)} · Makato pekee (${FormatUtils.formatMoney(parsedFee, currency)}) yatakatwa.",
-                                "${FormatUtils.localizedMethod(selectedChannel, language)} → Cash (Taslimu): ${FormatUtils.formatMoney(parsedAmount, currency)} · Only fee (${FormatUtils.formatMoney(parsedFee, currency)}) is deducted."
-                            )
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.income,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
+                                "Cash Mkononi (Taslimu): ${FormatUtils.formatMoney(cashBalance, currency)} → ${FormatUtils.formatMoney(cashAfter, currency)}",
+                                "Physical Cash (Taslimu): ${FormatUtils.formatMoney(cashBalance, currency)} → ${FormatUtils.formatMoney(cashAfter, currency)}"
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.income
+                        )
+                        Text(
+                            text = if (parsedFee <= 0.005) {
+                                tr(
+                                    language,
+                                    "Simu & Benki zote: ${FormatUtils.formatMoney(digitalAfter, currency)} · Hakuna makato yaliyoingizwa.",
+                                    "All Mobile & Bank: ${FormatUtils.formatMoney(digitalAfter, currency)} · No fee applied."
+                                )
+                            } else {
+                                tr(
+                                    language,
+                                    "Simu & Benki zote: ${FormatUtils.formatMoney(digitalAfter, currency)} · Makato (${FormatUtils.formatMoney(parsedFee, currency)}) yamekatwa kwenye Mfuko wa Fee.",
+                                    "All Mobile & Bank: ${FormatUtils.formatMoney(digitalAfter, currency)} · Fee (${FormatUtils.formatMoney(parsedFee, currency)}) logged in Fee Fund."
+                                )
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
@@ -1222,7 +1344,7 @@ fun WalletWithdrawSheet(
                                 party,
                                 selectedCategory,
                                 parsedFee,
-                                coverFromSystemWallet
+                                coverFromSystemWallet && !selectedIsCash
                             )
                             1 -> onWithdrawGeneral(
                                 parsedAmount,

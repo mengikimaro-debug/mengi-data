@@ -1989,8 +1989,18 @@ class FinanceRepository(
         var remaining = FinancialMathEngine.subtractMoney(neededTotal, currentChannelBal.coerceAtLeast(0.0))
         if (remaining <= 0.005) return 0.0 to emptyList()
 
+        // Cash (Taslimu) and Digital Accounts (Mobile/Bank) are physically separate:
+        // never silently pull physical Cash into M-Pesa/Bank or pull M-Pesa/Bank into Cash.
+        if (tz.mengidata.app.data.accounting.WalletEngine.isCashChannel(targetChannel)) {
+            return 0.0 to emptyList()
+        }
+
         val donors = snapshot.channels
-            .filter { !FormatUtils.samePaymentMethod(it.channelKey, targetChannel) && it.balance > 0.005 }
+            .filter {
+                !FormatUtils.samePaymentMethod(it.channelKey, targetChannel) &&
+                    tz.mengidata.app.data.accounting.WalletEngine.isMobileOrBankChannel(it.channelKey) &&
+                    it.balance > 0.005
+            }
             .sortedByDescending { it.balance }
 
         var totalCovered = 0.0
@@ -3774,7 +3784,8 @@ class FinanceRepository(
                                 position = j,
                                 itemType = tz.mengidata.app.data.accounting.InvoiceLabourEngine.normalizeStoredType(
                                     io.optString("itemType", "")
-                                )
+                                ),
+                                unit = io.optString("unit", "").trim()
                             )
                         }
                     }
@@ -4112,6 +4123,7 @@ class FinanceRepository(
                     put("qty", FinancialMathEngine.safeQuantity(item.qty))
                     put("price", FinancialMathEngine.safeMoney(item.price))
                     put("itemType", item.itemType)
+                    put("unit", item.unit)
                 })
             }
             invArray.put(JSONObject().apply {
@@ -4327,7 +4339,8 @@ class FinanceRepository(
                         position = j,
                         itemType = tz.mengidata.app.data.accounting.InvoiceLabourEngine.normalizeStoredType(
                             io.optString("itemType", "")
-                        )
+                        ),
+                        unit = io.optString("unit", "").trim()
                     )
                 }
             }

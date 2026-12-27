@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -56,6 +57,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -1390,8 +1393,8 @@ private fun InvoiceDetailSheet(
                     contentType = { "invoice_line_item" }
                 ) { line ->
                     val colors = LocalMengiColors.current
-                    val formattedUnitPrice = remember(line.qty, line.price, currency) {
-                        "${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, currency)}"
+                    val formattedUnitPrice = remember(line.qty, line.unit, line.price, currency) {
+                        "${line.formattedQtyWithUnit} × ${FormatUtils.formatMoney(line.price, currency)}"
                     }
                     val formattedLineTotal = remember(line.lineTotal, currency) {
                         FormatUtils.formatMoney(line.lineTotal, currency)
@@ -1495,8 +1498,8 @@ private fun InvoiceDetailSheet(
                     contentType = { "invoice_line_item" }
                 ) { line ->
                     val colors = LocalMengiColors.current
-                    val formattedUnitPrice = remember(line.qty, line.price, currency) {
-                        "${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, currency)}"
+                    val formattedUnitPrice = remember(line.qty, line.unit, line.price, currency) {
+                        "${line.formattedQtyWithUnit} × ${FormatUtils.formatMoney(line.price, currency)}"
                     }
                     val formattedLineTotal = remember(line.lineTotal, currency) {
                         FormatUtils.formatMoney(line.lineTotal, currency)
@@ -2353,9 +2356,98 @@ private fun SummaryLine(label: String, value: String, bold: Boolean = false) {
 private data class DraftLineItem(
     val description: String = "",
     val qty: String = "1",
+    val unit: String = "",
     val price: String = "",
     val itemType: String = InvoiceLabourEngine.TYPE_AUTO // "" = Auto, "material", "labour"
 )
+
+@Composable
+private fun InvoiceUnitSelectorField(
+    selectedUnit: String,
+    language: AppLanguage,
+    onSelectUnit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String
+) {
+    val colors = LocalMengiColors.current
+    var expanded by remember { mutableStateOf(false) }
+    val displayText = selectedUnit.trim().ifBlank {
+        tr(language, "Idadi tu", "Count")
+    }
+
+    Box(modifier = modifier) {
+        Surface(
+            onClick = { expanded = true },
+            shape = OneUiFieldShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 54.dp)
+                .testTag(testTag)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr(language, "Kipimo", "Unit"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = displayText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (selectedUnit.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ArrowDropDown,
+                    contentDescription = tr(language, "Chagua kipimo", "Select unit"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            FormatUtils.invoiceQuantityUnits.forEach { unitOption ->
+                val label = when {
+                    unitOption.isBlank() -> tr(language, "Idadi tu (Hakuna kipimo)", "Count only (No unit)")
+                    unitOption == "Meter" -> tr(language, "Meter (m)", "Meter (m)")
+                    unitOption == "cm" -> tr(language, "cm (Sentimita)", "cm (Centimeter)")
+                    unitOption == "L" -> tr(language, "L (Lita)", "L (Litre)")
+                    unitOption == "bag" -> tr(language, "bag (Mfuko)", "bag (Sack)")
+                    unitOption == "hr" -> tr(language, "hr (Saa)", "hr (Hour)")
+                    unitOption == "siku" -> tr(language, "siku (Siku)", "siku (Day)")
+                    else -> unitOption
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = label,
+                            fontWeight = if (selectedUnit.equals(unitOption, ignoreCase = true)) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    onClick = {
+                        onSelectUnit(unitOption)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2412,7 +2504,8 @@ private fun InvoiceBuilderSheet(
                     add(
                         DraftLineItem(
                             description = it.description,
-                            qty = it.qty.toInt().toString(),
+                            qty = FormatUtils.formatCleanQuantity(it.qty),
+                            unit = it.unit,
                             price = FormatUtils.formatEditableAmount(it.price, editorCurrency),
                             itemType = InvoiceLabourEngine.TYPE_MATERIAL
                         )
@@ -2432,7 +2525,8 @@ private fun InvoiceBuilderSheet(
                     add(
                         DraftLineItem(
                             description = it.description,
-                            qty = it.qty.toInt().toString(),
+                            qty = FormatUtils.formatCleanQuantity(it.qty),
+                            unit = it.unit,
                             price = FormatUtils.formatEditableAmount(it.price, editorCurrency),
                             itemType = InvoiceLabourEngine.TYPE_LABOUR
                         )
@@ -2705,9 +2799,24 @@ private fun InvoiceBuilderSheet(
                                     shape = OneUiFieldShape,
                                     colors = oneUiTextFieldColors(),
                                     modifier = Modifier
-                                        .weight(0.7f)
+                                        .weight(0.46f)
                                         .testTag("invoice_item_qty_$idx")
                                 )
+                                InvoiceUnitSelectorField(
+                                    selectedUnit = row.unit,
+                                    language = language,
+                                    onSelectUnit = { chosenUnit ->
+                                        materialItems[idx] = row.copy(unit = chosenUnit)
+                                    },
+                                    modifier = Modifier.weight(0.54f),
+                                    testTag = "invoice_item_unit_$idx"
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 OutlinedTextField(
                                     value = row.price,
                                     onValueChange = {
@@ -2720,7 +2829,7 @@ private fun InvoiceBuilderSheet(
                                     shape = OneUiFieldShape,
                                     colors = oneUiTextFieldColors(),
                                     modifier = Modifier
-                                        .weight(1.3f)
+                                        .weight(1f)
                                         .testTag("invoice_item_price_$idx")
                                 )
                                 if (materialItems.size > 1) {
@@ -2863,9 +2972,24 @@ private fun InvoiceBuilderSheet(
                                         shape = OneUiFieldShape,
                                         colors = oneUiTextFieldColors(),
                                         modifier = Modifier
-                                            .weight(0.7f)
+                                            .weight(0.46f)
                                             .testTag("invoice_labour_qty_$idx")
                                     )
+                                    InvoiceUnitSelectorField(
+                                        selectedUnit = row.unit,
+                                        language = language,
+                                        onSelectUnit = { chosenUnit ->
+                                            labourItems[idx] = row.copy(unit = chosenUnit)
+                                        },
+                                        modifier = Modifier.weight(0.54f),
+                                        testTag = "invoice_labour_unit_$idx"
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     OutlinedTextField(
                                         value = row.price,
                                         onValueChange = {
@@ -2878,7 +3002,7 @@ private fun InvoiceBuilderSheet(
                                         shape = OneUiFieldShape,
                                         colors = oneUiTextFieldColors(),
                                         modifier = Modifier
-                                            .weight(1.3f)
+                                            .weight(1f)
                                             .testTag("invoice_labour_price_$idx")
                                     )
                                     if (labourItems.size > 1) {
@@ -3332,7 +3456,8 @@ private fun InvoiceBuilderSheet(
                                         qty = qty,
                                         price = price,
                                         position = 0,
-                                        itemType = InvoiceLabourEngine.TYPE_MATERIAL
+                                        itemType = InvoiceLabourEngine.TYPE_MATERIAL,
+                                        unit = item.unit.trim()
                                     )
                                 } else {
                                     null
@@ -3350,7 +3475,8 @@ private fun InvoiceBuilderSheet(
                                         qty = qty,
                                         price = price,
                                         position = 0,
-                                        itemType = InvoiceLabourEngine.TYPE_LABOUR
+                                        itemType = InvoiceLabourEngine.TYPE_LABOUR,
+                                        unit = item.unit.trim()
                                     )
                                 } else {
                                     null

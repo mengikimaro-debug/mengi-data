@@ -2000,13 +2000,13 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
             if (split.hasBothMaterialAndLabour) {
                 appendLine("*1. ${tr(lang, "VIFAA VYA MTEJA / MATERIALS", "CLIENT MATERIALS")}*")
                 split.materialItems.forEach { line ->
-                    appendLine("• ${line.description} (${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
+                    appendLine("• ${line.description} (${line.formattedQtyWithUnit} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
                 }
                 appendLine("_${tr(lang, "Jumla ya Vifaa vya Mteja", "Client Materials Subtotal")}: ${FormatUtils.formatMoney(split.materialSubtotal, cur)}_")
                 appendLine()
                 appendLine("*2. ${tr(lang, "LABOUR CHARGE / UFUNDI", "LABOUR CHARGE")}*")
                 split.labourItems.forEach { line ->
-                    appendLine("• ${line.description} (${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
+                    appendLine("• ${line.description} (${line.formattedQtyWithUnit} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
                 }
                 appendLine("_${tr(lang, "Jumla ya Labour Charge", "Labour Charge Subtotal")}: ${FormatUtils.formatMoney(split.labourSubtotal, cur)}_")
             } else {
@@ -2016,7 +2016,7 @@ class MengiViewModel(application: Application) : AndroidViewModel(application) {
                     appendLine("*${tr(lang, "VIFAA VYA MTEJA / MATERIALS", "CLIENT MATERIALS")}*")
                 }
                 item.orderedItems.forEach { line ->
-                    appendLine("• ${line.description} (${line.qty.toInt()} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
+                    appendLine("• ${line.description} (${line.formattedQtyWithUnit} × ${FormatUtils.formatMoney(line.price, cur)}) = ${FormatUtils.formatMoney(line.lineTotal, cur)}")
                 }
             }
             appendLine()

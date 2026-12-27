@@ -326,9 +326,9 @@ object InvoicePdfGenerator {
 
         val colBulletCenterX = MARGIN + 18f
         val colDescX = MARGIN + 34f
-        val descMaxWidth = 266f
-        val colQtyRight = 376f
-        val colPriceRight = 464f
+        val descMaxWidth = 248f
+        val colQtyRight = 384f
+        val colPriceRight = 468f
         val colTotalRight = PAGE_WIDTH - MARGIN - 14f
 
         fun drawTableHeader(c: Canvas, topY: Float): Float {
@@ -456,7 +456,7 @@ object InvoicePdfGenerator {
                 descLines.forEachIndexed { lineIdx, line ->
                     canvas.drawText(line, colDescX, firstLineY + (lineIdx * 13.5f), itemDescRegular)
                 }
-                canvas.drawText(formatQty(item.qty), colQtyRight, firstLineY, itemNumRegular)
+                canvas.drawText(item.formattedQtyWithUnit, colQtyRight, firstLineY, itemNumRegular)
                 canvas.drawText(FormatUtils.formatMoney(item.price, ""), colPriceRight, firstLineY, itemNumRegular)
                 canvas.drawText(FormatUtils.formatMoney(item.lineTotal, ""), colTotalRight, firstLineY, itemNumRegular)
 

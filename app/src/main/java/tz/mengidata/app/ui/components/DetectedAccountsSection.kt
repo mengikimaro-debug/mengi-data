@@ -145,16 +145,19 @@ fun DetectedBankAndMobileAccountsCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (summary.accounts.isNotEmpty()) {
-                            Text(
-                                text = if (masked) "••••••" else FormatUtils.formatMoney(summary.combinedTotal, currency),
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.income,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = if (summary.accounts.isNotEmpty()) {
+                                val amt = if (masked) "••••••" else FormatUtils.formatMoney(summary.combinedTotal, currency)
+                                "$amt · ${tr(language, "Akaunti za Simu & Benki (bila Cash)", "Mobile & Bank only (excl. Cash)")}"
+                            } else {
+                                tr(language, "Akaunti za Simu & Benki (bila Cash)", "Mobile & Bank only (excl. Cash)")
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = if (summary.accounts.isNotEmpty()) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (summary.accounts.isNotEmpty()) colors.income else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
                 Surface(

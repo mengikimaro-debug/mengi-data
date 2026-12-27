@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DeletedRecordEntity::class,
         PendingTransactionEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class MengiDatabase : RoomDatabase() {
@@ -353,6 +353,12 @@ abstract class MengiDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addColumnIfMissing(db, "invoice_items", "unit", "TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         private val STABILITY_CALLBACK = object : Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 super.onOpen(db)
@@ -383,7 +389,8 @@ abstract class MengiDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     .addCallback(STABILITY_CALLBACK)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)

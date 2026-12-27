@@ -45,6 +45,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Percent
@@ -74,6 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -177,7 +180,7 @@ fun WalletScreen(
     var showAddDependsDialog by remember { mutableStateOf(false) }
     var showSpendDependsSheet by remember { mutableStateOf(false) }
     var showReturnDependsSheet by remember { mutableStateOf(false) }
-    var expandDependsList by remember { mutableStateOf(false) }
+    var expandDependsList by rememberSaveable { mutableStateOf(false) }
     var showTransferSheet by remember { mutableStateOf(false) }
     var reconcileChannelTarget by remember { mutableStateOf<String?>(null) }
     var pendingDeleteTxn by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -271,7 +274,7 @@ fun WalletScreen(
                                     HeroDashboardEyebrow(
                                         icon = Icons.Rounded.AccountBalanceWallet,
                                         text = if (activeChannelBal != null) {
-                                            FormatUtils.localizedMethod(activeChannelBal.channelKey, language).uppercase()
+                                            "${FormatUtils.localizedMethod(activeChannelBal.channelKey, language).uppercase()} · ${WalletEngine.channelKindLabel(activeChannelBal.channelKey, language).uppercase()}"
                                         } else {
                                             tr(language, "WALLET", "WALLET")
                                         },
@@ -304,6 +307,56 @@ fun WalletScreen(
                                         style = MaterialTheme.typography.displayLarge,
                                         color = Color(0xFFFFFFFF)
                                     )
+                                }
+
+                                // Explicit Physical Cash (Taslimu) vs Mobile & Bank Accounts Split
+                                if (activeChannelBal == null) {
+                                    val digitalNote = if (!privacyMaskEnabled && kotlin.math.abs(snapshot.bankBalance) > 0.005) {
+                                        tr(
+                                            language,
+                                            "Simu: ${FormatUtils.formatCompactMoney(snapshot.mobileMoneyBalance, currency)} · Benki: ${FormatUtils.formatCompactMoney(snapshot.bankBalance, currency)}",
+                                            "Mobile: ${FormatUtils.formatCompactMoney(snapshot.mobileMoneyBalance, currency)} · Bank: ${FormatUtils.formatCompactMoney(snapshot.bankBalance, currency)}"
+                                        )
+                                    } else {
+                                        tr(language, "Akaunti za Simu & Benki", "Mobile & Bank Balances")
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        WalletHeroStatTile(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .clickable { selectedChannel = "Taslimu" }
+                                                .testTag("wallet_hero_cash_tile"),
+                                            icon = Icons.Rounded.Payments,
+                                            iconTint = Color(0xFFF4C56A),
+                                            iconBg = Color(0xFF2B2312),
+                                            label = tr(language, "Cash Mkononi", "Physical Cash"),
+                                            amount = snapshot.cashBalance,
+                                            todayAmount = 0.0,
+                                            extraNote = tr(language, "Taslimu pekee", "Cash in hand only"),
+                                            currency = currency,
+                                            language = language,
+                                            masked = privacyMaskEnabled
+                                        )
+                                        WalletHeroStatTile(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("wallet_hero_digital_tile"),
+                                            icon = Icons.Rounded.AccountBalance,
+                                            iconTint = Color(0xFF91C8FF),
+                                            iconBg = Color(0xFF132436),
+                                            label = tr(language, "Simu & Benki", "Mobile & Bank"),
+                                            amount = snapshot.digitalAccountsBalance,
+                                            todayAmount = 0.0,
+                                            extraNote = digitalNote,
+                                            currency = currency,
+                                            language = language,
+                                            masked = privacyMaskEnabled
+                                        )
+                                    }
                                 }
 
                                 // Unified Inflow / Outflow Summary Row — derived 1:1 from Ledger transactions
@@ -626,66 +679,129 @@ fun WalletScreen(
                                     }
                                 }
 
-                                // Dedicated, crystal-clear Depends Activity List right inside the Depends section
+                                // Minimized by default Depends Activity List inside Depends section
                                 if (snapshot.dependsTransactions.isNotEmpty()) {
                                     HorizontalDivider(color = colors.cardBorder)
                                     Column(
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("wallet_depends_list_section")
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                        val latestDep = snapshot.dependsTransactions.firstOrNull()
+                                        val collapsedSubtitle = if (latestDep != null) {
+                                            val prefix = if (latestDep.isIncome && AutoAccountingEngine.isDependsMethod(latestDep.method)) "+" else "-"
+                                            val amtLabel = if (privacyMaskEnabled) "••••" else "$prefix${FormatUtils.formatCompactMoney(latestDep.amount, currency)}"
+                                            "${latestDep.description.ifBlank { FormatUtils.localizedCategory(latestDep.category, language) }} · $amtLabel"
+                                        } else {
+                                            tr(language, "Gusa kufungua orodha", "Tap to expand list")
+                                        }
+                                        Surface(
+                                            onClick = { expandDependsList = !expandDependsList },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = colors.subtleSurface,
+                                            border = BorderStroke(1.dp, colors.cardBorder),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("wallet_depends_toggle_all_btn")
                                         ) {
-                                            Text(
-                                                text = tr(
-                                                    language,
-                                                    "Orodha ya Depends (${snapshot.dependsTransactions.size})",
-                                                    "Depends List (${snapshot.dependsTransactions.size})"
-                                                ),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            if (snapshot.dependsTransactions.size > 4) {
-                                                TextButton(
-                                                    onClick = { expandDependsList = !expandDependsList },
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(
                                                     modifier = Modifier
-                                                        .heightIn(min = 48.dp)
-                                                        .testTag("wallet_depends_toggle_all_btn")
+                                                        .weight(1f)
+                                                        .padding(end = 8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                                 ) {
                                                     Text(
-                                                        text = if (expandDependsList) {
-                                                            tr(language, "Punguza", "Show Less")
-                                                        } else {
-                                                            tr(language, "Ona Zote (${snapshot.dependsTransactions.size})", "View All (${snapshot.dependsTransactions.size})")
-                                                        },
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = FontWeight.Bold
+                                                        text = tr(
+                                                            language,
+                                                            "Orodha ya Depends (${snapshot.dependsTransactions.size})",
+                                                            "Depends List (${snapshot.dependsTransactions.size})"
+                                                        ),
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
+                                                    if (!expandDependsList) {
+                                                        Text(
+                                                            text = collapsedSubtitle,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.surface,
+                                                    border = BorderStroke(1.dp, colors.cardBorder)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = if (expandDependsList) {
+                                                                tr(language, "Funga", "Minimize")
+                                                            } else {
+                                                                tr(language, "Fungua", "Show")
+                                                            },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                        Icon(
+                                                            imageVector = if (expandDependsList) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
 
-                                        val visibleDepends = if (expandDependsList) {
-                                            snapshot.dependsTransactions.take(25)
-                                        } else {
-                                            snapshot.dependsTransactions.take(4)
-                                        }
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            visibleDepends.forEach { depTxn ->
-                                                DependsActivityRow(
-                                                    txn = depTxn,
-                                                    currency = currency,
-                                                    language = language,
-                                                    masked = privacyMaskEnabled,
-                                                    onClick = onOpenTransactions,
-                                                    onDelete = { pendingDeleteTxn = depTxn }
-                                                )
+                                        AnimatedVisibility(visible = expandDependsList) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                snapshot.dependsTransactions.take(15).forEach { depTxn ->
+                                                    DependsActivityRow(
+                                                        txn = depTxn,
+                                                        currency = currency,
+                                                        language = language,
+                                                        masked = privacyMaskEnabled,
+                                                        onClick = onOpenTransactions,
+                                                        onDelete = { pendingDeleteTxn = depTxn }
+                                                    )
+                                                }
+                                                if (snapshot.dependsTransactions.size > 15) {
+                                                    TextButton(
+                                                        onClick = onOpenTransactions,
+                                                        modifier = Modifier
+                                                            .align(Alignment.End)
+                                                            .heightIn(min = 48.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = tr(
+                                                                language,
+                                                                "Ona zote (${snapshot.dependsTransactions.size}) kwenye Miamala",
+                                                                "View all ${snapshot.dependsTransactions.size} in Ledger"
+                                                            ),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -733,11 +849,28 @@ fun WalletScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = tr(language, "Njia za Wallet", "Wallet Accounts"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr(language, "Njia za Wallet", "Wallet Accounts"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (privacyMaskEnabled) {
+                                    tr(language, "Cash Mkononi vs Simu & Benki", "Physical Cash vs Mobile & Bank")
+                                } else {
+                                    tr(
+                                        language,
+                                        "Cash: ${FormatUtils.formatCompactMoney(snapshot.cashBalance, currency)} · Simu/Benki: ${FormatUtils.formatCompactMoney(snapshot.digitalAccountsBalance, currency)}",
+                                        "Cash: ${FormatUtils.formatCompactMoney(snapshot.cashBalance, currency)} · Mobile/Bank: ${FormatUtils.formatCompactMoney(snapshot.digitalAccountsBalance, currency)}"
+                                    )
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1290,6 +1423,13 @@ private fun WalletChannelCard(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
+                text = WalletEngine.channelKindLabel(channel.channelKey, language),
+                style = MaterialTheme.typography.labelSmall,
+                color = subColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
                 text = if (masked) "••••••" else FormatUtils.formatMoney(channel.balance, currency),
                 style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
@@ -1516,7 +1656,7 @@ private fun DependsActivityRow(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(13.dp),
         color = colors.subtleSurface.copy(alpha = if (colors.isDark) 0.78f else 0.72f),
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = Modifier
@@ -1531,104 +1671,77 @@ private fun DependsActivityRow(
         ) {
             Box(
                 modifier = Modifier
-                    .width(4.dp)
+                    .width(3.5.dp)
                     .fillMaxHeight()
                     .background(accent)
             )
-            Column(
+            Row(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                    .padding(start = 10.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top
+                Surface(
+                    shape = CircleShape,
+                    color = softBg,
+                    modifier = Modifier.size(28.dp)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = softBg,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = statusLabel,
-                                tint = accent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = statusLabel,
+                            tint = accent,
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
                     Text(
                         text = titleText,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = if (masked) "••••" else "$amountPrefix${FormatUtils.formatMoney(txn.amount, currency)}",
-                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = accent,
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis
                     )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = softBg
-                    ) {
-                        Text(
-                            text = statusLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = accent,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    if (secondaryText.isNotBlank()) {
-                        Text(
-                            text = secondaryText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
                     Text(
-                        text = txn.date,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
+                        text = buildString {
+                            append(statusLabel)
+                            if (secondaryText.isNotBlank()) {
+                                append(" · ")
+                                append(secondaryText)
+                            }
+                            append(" · ")
+                            append(txn.date)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis
                     )
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.testTag("depends_delete_txn_${txn.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = tr(language, "Futa na rudisha pesa", "Delete and reverse"),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                }
+                Text(
+                    text = if (masked) "••••" else "$amountPrefix${FormatUtils.formatCompactMoney(txn.amount, currency)}",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("depends_delete_txn_${txn.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = tr(language, "Futa na rudisha pesa", "Delete and reverse"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }

@@ -176,4 +176,34 @@ class InvoiceLabourEngineTest {
         assertEquals(0.0, split.materialPortionOfPaid, 0.01)
         assertEquals(0.0, split.remainingLabourBalance, 0.01)
     }
+
+    @Test
+    fun invoiceItemQuantityUnits_formatMeterCmDecimalAndEmptyCleanly() {
+        val meterCable = InvoiceItemEntity(
+            invoiceId = "inv_units",
+            description = "Cable 2.5mm",
+            qty = 12.5,
+            unit = "Meter",
+            price = 3_500.0
+        )
+        val cmPipe = InvoiceItemEntity(
+            invoiceId = "inv_units",
+            description = "PVC Pipe",
+            qty = 50.0,
+            unit = "cm",
+            price = 800.0
+        )
+        val plainItem = InvoiceItemEntity(
+            invoiceId = "inv_units",
+            description = "Junction Box",
+            qty = 3.0,
+            unit = "",
+            price = 5_000.0
+        )
+
+        assertEquals("12.5 Meter", meterCable.formattedQtyWithUnit)
+        assertEquals("50 cm", cmPipe.formattedQtyWithUnit)
+        assertEquals("3", plainItem.formattedQtyWithUnit)
+        assertEquals(43_750.0, meterCable.lineTotal, 0.01)
+    }
 }

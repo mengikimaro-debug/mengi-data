@@ -276,6 +276,45 @@ object FormatUtils {
         }
     }
 
+    val invoiceQuantityUnits: List<String> = listOf(
+        "",
+        "pcs",
+        "Meter",
+        "cm",
+        "km",
+        "ft",
+        "in",
+        "m²",
+        "kg",
+        "g",
+        "L",
+        "roll",
+        "box",
+        "bag",
+        "set",
+        "pair",
+        "hr",
+        "siku"
+    )
+
+    fun formatCleanQuantity(qty: Double): String {
+        val safe = if (qty.isFinite() && qty >= 0.0) qty else 0.0
+        val rounded = (safe * 100.0).roundToLong() / 100.0
+        return if (abs(rounded - rounded.roundToLong()) <= 0.004) {
+            rounded.roundToLong().toString()
+        } else {
+            String.format(Locale.US, "%.2f", rounded)
+                .trimEnd('0')
+                .trimEnd('.')
+        }
+    }
+
+    fun formatQtyWithUnit(qty: Double, unit: String = ""): String {
+        val qtyStr = formatCleanQuantity(qty)
+        val cleanUnit = unit.trim()
+        return if (cleanUnit.isBlank()) qtyStr else "$qtyStr $cleanUnit"
+    }
+
     fun isDateInPeriod(
         isoDate: String,
         period: PeriodFilter,

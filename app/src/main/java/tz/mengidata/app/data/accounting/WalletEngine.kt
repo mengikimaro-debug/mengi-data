@@ -21,6 +21,12 @@ import kotlin.math.abs
  *
  * Exact invariant: totalIn - totalOut == balance (always, to 0.00).
  */
+enum class WalletChannelKind {
+    CASH,
+    MOBILE_MONEY,
+    BANK
+}
+
 data class WalletChannelBalance(
     val channelKey: String,
     val totalIn: Double = 0.0,
@@ -39,7 +45,16 @@ data class WalletChannelBalance(
     val balanceSyncIn: Double = 0.0,
     val balanceSyncOut: Double = 0.0,
     val balanceSyncNet: Double = 0.0
-)
+) {
+    val kind: WalletChannelKind
+        get() = WalletEngine.channelKind(channelKey)
+
+    val isCash: Boolean
+        get() = kind == WalletChannelKind.CASH
+
+    val isDigitalAccount: Boolean
+        get() = !isCash
+}
 
 /**
  * Aggregated inflow or outflow tied to a specific system module
@@ -144,7 +159,20 @@ data class WalletSnapshot(
     val unsyncedRecordsCount: Int = 0,
     // Cumulative all-time reference balances (always computed across all months for reference)
     val allTimeTotalBalance: Double = 0.0,
-    val allTimeCashWithDepends: Double = 0.0
+    val allTimeCashWithDepends: Double = 0.0,
+    // Physical Cash (Taslimu) vs Digital Accounts (Simu & Benki) exact domain split
+    // Invariant: cashBalance + digitalAccountsBalance == totalBalance
+    // Invariant: mobileMoneyBalance + bankBalance == digitalAccountsBalance
+    val cashBalance: Double = 0.0,
+    val cashIn: Double = 0.0,
+    val cashOut: Double = 0.0,
+    val cashTxnCount: Int = 0,
+    val digitalAccountsBalance: Double = 0.0,
+    val digitalIn: Double = 0.0,
+    val digitalOut: Double = 0.0,
+    val digitalTxnCount: Int = 0,
+    val mobileMoneyBalance: Double = 0.0,
+    val bankBalance: Double = 0.0
 )
 
 object WalletEngine {
@@ -156,6 +184,38 @@ object WalletEngine {
         "Airtel Money",
         "Benki"
     )
+
+    private val bankChannelKeys: Set<String> = setOf(
+        "Benki",
+        "CRDB / NMB",
+        "Kadi",
+        "Hundi"
+    )
+
+    fun isCashChannel(channelKey: String): Boolean =
+        FormatUtils.samePaymentMethod(channelKey, "Taslimu")
+
+    fun isBankChannel(channelKey: String): Boolean {
+        val norm = FormatUtils.normalizePaymentMethod(channelKey)
+        return norm in bankChannelKeys
+    }
+
+    fun isMobileOrBankChannel(channelKey: String): Boolean {
+        val norm = FormatUtils.normalizePaymentMethod(channelKey)
+        return !AutoAccountingEngine.isDependsMethod(norm) && !isCashChannel(norm)
+    }
+
+    fun channelKind(channelKey: String): WalletChannelKind = when {
+        isCashChannel(channelKey) -> WalletChannelKind.CASH
+        isBankChannel(channelKey) -> WalletChannelKind.BANK
+        else -> WalletChannelKind.MOBILE_MONEY
+    }
+
+    fun channelKindLabel(channelKey: String, language: AppLanguage): String = when (channelKind(channelKey)) {
+        WalletChannelKind.CASH -> tr(language, "Cash Mkononi", "Physical Cash")
+        WalletChannelKind.BANK -> tr(language, "Akaunti ya Benki", "Bank Account")
+        WalletChannelKind.MOBILE_MONEY -> tr(language, "Akaunti ya Simu", "Mobile Account")
+    }
 
     /**
      * Exact BigDecimal calculation of the live balance currently sitting in
@@ -673,13 +733,47 @@ object WalletEngine {
         }
 
         var liquidWalletBalanceDec = BigDecimal.ZERO
+        var cashBalanceDec = BigDecimal.ZERO
+        var cashInDec = BigDecimal.ZERO
+        var cashOutDec = BigDecimal.ZERO
+        var cashTxnCount = 0
+        var digitalBalanceDec = BigDecimal.ZERO
+        var digitalInDec = BigDecimal.ZERO
+        var digitalOutDec = BigDecimal.ZERO
+        var digitalTxnCount = 0
+        var mobileMoneyBalanceDec = BigDecimal.ZERO
+        var bankBalanceDec = BigDecimal.ZERO
+
         val channels = allChannelKeys.map { key ->
             val inDec = channelIn[key] ?: BigDecimal.ZERO
             val outDec = channelOut[key] ?: BigDecimal.ZERO
             val balDec = inDec.subtract(outDec)
             val syncInCh = channelSyncIn[key] ?: BigDecimal.ZERO
             val syncOutCh = channelSyncOut[key] ?: BigDecimal.ZERO
+            val cnt = channelCount[key] ?: 0
             liquidWalletBalanceDec = liquidWalletBalanceDec.add(balDec)
+            when (channelKind(key)) {
+                WalletChannelKind.CASH -> {
+                    cashBalanceDec = cashBalanceDec.add(balDec)
+                    cashInDec = cashInDec.add(inDec)
+                    cashOutDec = cashOutDec.add(outDec)
+                    cashTxnCount += cnt
+                }
+                WalletChannelKind.BANK -> {
+                    digitalBalanceDec = digitalBalanceDec.add(balDec)
+                    digitalInDec = digitalInDec.add(inDec)
+                    digitalOutDec = digitalOutDec.add(outDec)
+                    digitalTxnCount += cnt
+                    bankBalanceDec = bankBalanceDec.add(balDec)
+                }
+                WalletChannelKind.MOBILE_MONEY -> {
+                    digitalBalanceDec = digitalBalanceDec.add(balDec)
+                    digitalInDec = digitalInDec.add(inDec)
+                    digitalOutDec = digitalOutDec.add(outDec)
+                    digitalTxnCount += cnt
+                    mobileMoneyBalanceDec = mobileMoneyBalanceDec.add(balDec)
+                }
+            }
             WalletChannelBalance(
                 channelKey = key,
                 totalIn = FinancialMathEngine.roundNonNegativeMoney(inDec),
@@ -687,7 +781,7 @@ object WalletEngine {
                 balance = FinancialMathEngine.roundMoney(balDec),
                 todayIn = FinancialMathEngine.roundNonNegativeMoney(channelTodayIn[key] ?: BigDecimal.ZERO),
                 todayOut = FinancialMathEngine.roundNonNegativeMoney(channelTodayOut[key] ?: BigDecimal.ZERO),
-                transactionCount = channelCount[key] ?: 0,
+                transactionCount = cnt,
                 networkFeesPaid = FinancialMathEngine.roundNonNegativeMoney(channelFees[key] ?: BigDecimal.ZERO),
                 realIn = FinancialMathEngine.roundNonNegativeMoney(channelRealIn[key] ?: BigDecimal.ZERO),
                 realOut = FinancialMathEngine.roundNonNegativeMoney(channelRealOut[key] ?: BigDecimal.ZERO),
@@ -954,7 +1048,17 @@ object WalletEngine {
             pendingOpenCount = pendingOpenCount,
             unsyncedRecordsCount = unsyncedCount,
             allTimeTotalBalance = allTimeTotalBalanceVal,
-            allTimeCashWithDepends = allTimeCashWithDependsVal
+            allTimeCashWithDepends = allTimeCashWithDependsVal,
+            cashBalance = FinancialMathEngine.roundMoney(cashBalanceDec),
+            cashIn = FinancialMathEngine.roundNonNegativeMoney(cashInDec),
+            cashOut = FinancialMathEngine.roundNonNegativeMoney(cashOutDec),
+            cashTxnCount = cashTxnCount,
+            digitalAccountsBalance = FinancialMathEngine.roundMoney(digitalBalanceDec),
+            digitalIn = FinancialMathEngine.roundNonNegativeMoney(digitalInDec),
+            digitalOut = FinancialMathEngine.roundNonNegativeMoney(digitalOutDec),
+            digitalTxnCount = digitalTxnCount,
+            mobileMoneyBalance = FinancialMathEngine.roundMoney(mobileMoneyBalanceDec),
+            bankBalance = FinancialMathEngine.roundMoney(bankBalanceDec)
         )
     }
 

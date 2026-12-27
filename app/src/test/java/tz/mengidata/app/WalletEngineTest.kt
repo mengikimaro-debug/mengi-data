@@ -361,5 +361,95 @@ class WalletEngineTest {
         assertEquals("Labour · Ankara", WalletEngine.sourceBadgeLabel(labourCreditTxn, tz.mengidata.app.i18n.AppLanguage.SW))
         assertEquals("Salio Halisi", WalletEngine.sourceBadgeLabel(balanceSyncTxn, tz.mengidata.app.i18n.AppLanguage.SW))
     }
+
+    @Test
+    fun cashAndDigitalDomainSplit_tracksCashOnHandSeparateFromMobileAndBankOnCashOut() {
+        val today = "2026-12-27"
+        val txns = listOf(
+            // Initial M-Pesa deposit: 200,000 (Mobile Money)
+            TransactionEntity(
+                id = "m1",
+                type = "income",
+                date = today,
+                description = "Malipo M-Pesa",
+                category = "Mauzo ya bidhaa",
+                amount = 200_000.0,
+                method = "M-Pesa",
+                source = "manual"
+            ),
+            // Initial CRDB/Benki deposit: 300,000 (Bank)
+            TransactionEntity(
+                id = "b1",
+                type = "income",
+                date = today,
+                description = "Malipo Benki",
+                category = "Mauzo ya bidhaa",
+                amount = 300_000.0,
+                method = "Benki",
+                source = "manual"
+            ),
+            // Initial physical Cash: 50,000 (Cash)
+            TransactionEntity(
+                id = "c1",
+                type = "income",
+                date = today,
+                description = "Mauzo Cash",
+                category = "Mauzo ya bidhaa",
+                amount = 50_000.0,
+                method = "Cash",
+                source = "manual"
+            ),
+            // Cash Out 80,000 from M-Pesa -> Taslimu + Fee 2,000
+            TransactionEntity(
+                id = "cashout_out",
+                type = "expense",
+                date = today,
+                description = "Toa Cash (M-Pesa → Taslimu)",
+                party = "Taslimu",
+                category = "Uhamisho wa Wallet",
+                amount = 80_000.0,
+                method = "M-Pesa",
+                source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                linkedId = "cashout_in"
+            ),
+            TransactionEntity(
+                id = "cashout_in",
+                type = "income",
+                date = today,
+                description = "Toa Cash (M-Pesa → Taslimu)",
+                party = "M-Pesa",
+                category = "Uhamisho wa Wallet",
+                amount = 80_000.0,
+                method = "Taslimu",
+                source = AutoAccountingEngine.WALLET_TRANSFER_SOURCE,
+                linkedId = "cashout_out"
+            ),
+            TransactionEntity(
+                id = "cashout_fee",
+                type = "expense",
+                date = today,
+                description = "Ada ya Wakala (M-Pesa)",
+                category = AutoAccountingEngine.NETWORK_FEE_CATEGORY,
+                amount = 2_000.0,
+                method = "M-Pesa",
+                source = AutoAccountingEngine.NETWORK_FEE_SOURCE
+            )
+        )
+
+        val snap = WalletEngine.computeSnapshot(txns, emptyList(), todayIso = today)
+
+        // Cash Mkononi: 50,000 + 80,000 = 130,000
+        assertEquals(130_000.0, snap.cashBalance, 0.01)
+        // Mobile Money (M-Pesa): 200,000 - 80,000 - 2,000 = 118,000
+        assertEquals(118_000.0, snap.mobileMoneyBalance, 0.01)
+        // Bank (Benki): 300,000
+        assertEquals(300_000.0, snap.bankBalance, 0.01)
+        // Total Digital Accounts (Simu & Benki): 118,000 + 300,000 = 418,000
+        assertEquals(418_000.0, snap.digitalAccountsBalance, 0.01)
+        // Exact domain invariants
+        assertEquals(snap.digitalAccountsBalance, snap.mobileMoneyBalance + snap.bankBalance, 0.01)
+        assertEquals(snap.totalBalance, snap.cashBalance + snap.digitalAccountsBalance, 0.01)
+        assertEquals(548_000.0, snap.totalBalance, 0.01)
+    }
 }
 

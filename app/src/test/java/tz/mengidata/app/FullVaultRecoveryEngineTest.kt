@@ -137,7 +137,7 @@ class FullVaultRecoveryEngineTest {
                   "state": "issued",
                   "amountPaid": 300000,
                   "items": [
-                    { "description": "Saruji Mifuko 15", "qty": 15, "price": 20000, "itemType": "product" }
+                    { "description": "Saruji Mifuko 15", "qty": 15, "unit": "Meter", "price": 20000, "itemType": "product" }
                   ]
                 }
               ],
@@ -172,6 +172,7 @@ class FullVaultRecoveryEngineTest {
         assertEquals("inv_old_1", result.recoveredInvoices.first().first.id)
         assertEquals(1, result.recoveredInvoices.first().second.size)
         assertEquals("Saruji Mifuko 15", result.recoveredInvoices.first().second.first().description)
+        assertEquals("Meter", result.recoveredInvoices.first().second.first().unit)
         assertEquals(listOf("svg_old_1"), result.recoveredSavingsGoals.map { it.id })
         assertEquals(listOf("slog_old_1"), result.recoveredSavingsLogs.map { it.id })
         assertEquals(listOf("ptx_open_1"), result.recoveredPendingTransactions.map { it.id })
