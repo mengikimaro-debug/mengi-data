@@ -863,12 +863,12 @@ fun BillsScreen(
                             interactionSource = billToggleInteraction,
                             shape = RoundedCornerShape(16.dp),
                             color = billToggleColors.subtleSurface,
-                            border = BorderStroke(1.dp, billToggleColors.cardBorder),
+                            border = BorderStroke(1.dp, billToggleColors.luxuryGoldBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .luxuryPressScale(billToggleInteraction, pressedScale = 0.975f)
-                                .luxurySpecularTopEdge(16.dp, if (billToggleColors.isDark) 0.10f else 0.34f)
+                                .luxuryPressScale(billToggleInteraction, pressedScale = 0.968f)
+                                .luxurySpecularTopEdge(16.dp, if (billToggleColors.isDark) 0.24f else 0.55f, tintColor = billToggleColors.luxuryGold)
                                 .testTag("bills_old_groups_toggle_btn")
                         ) {
                             Row(

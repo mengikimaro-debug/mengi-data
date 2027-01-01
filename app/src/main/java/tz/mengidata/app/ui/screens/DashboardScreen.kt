@@ -446,7 +446,7 @@ fun DashboardScreen(
                     AdaptiveBentoPane(
                         breakpoint = 700.dp,
                         first = {
-                            PremiumReveal(delayMillis = 10) {
+                            PremiumReveal(delayMillis = 70) {
                                 DashboardDetectedAccountsStrip(
                                     summary = detectedAccountsSummary,
                                     listenerEnabled = notificationListenerEnabled,
@@ -459,7 +459,7 @@ fun DashboardScreen(
                             }
                         },
                         second = {
-                            PremiumReveal(delayMillis = 50) {
+                            PremiumReveal(delayMillis = 140) {
                                 DashboardPendingSummaryCard(
                                     metrics = metrics,
                                     currency = currency,
@@ -473,7 +473,7 @@ fun DashboardScreen(
                 }
             } else if (showDetectedStrip) {
                 item(key = "dashboard_detected_accounts") {
-                    PremiumReveal(delayMillis = 10) {
+                    PremiumReveal(delayMillis = 70) {
                         DashboardDetectedAccountsStrip(
                             summary = detectedAccountsSummary,
                             listenerEnabled = notificationListenerEnabled,
@@ -487,7 +487,7 @@ fun DashboardScreen(
                 }
             } else if (showPendingSummary) {
                 item(key = "pending_outgoing_summary") {
-                    PremiumReveal(delayMillis = 50) {
+                    PremiumReveal(delayMillis = 70) {
                         DashboardPendingSummaryCard(
                             metrics = metrics,
                             currency = currency,
@@ -504,7 +504,7 @@ fun DashboardScreen(
                 AdaptiveBentoPane(
                     breakpoint = 700.dp,
                     first = {
-                        PremiumReveal(delayMillis = 60) {
+                        PremiumReveal(delayMillis = 160) {
                             BusinessHealthScoreCard(
                                 report = businessHealth,
                                 language = language,
@@ -524,7 +524,7 @@ fun DashboardScreen(
                         }
                     },
                     second = {
-                        PremiumReveal(delayMillis = 90) {
+                        PremiumReveal(delayMillis = 230) {
                             DashboardObligationsSnapshotCard(
                                 metrics = metrics,
                                 currency = currency,
@@ -747,12 +747,12 @@ private fun DashboardPulseRow(
         interactionSource = interaction,
         shape = RoundedCornerShape(16.dp),
         color = colors.subtleSurface,
-        border = BorderStroke(1.dp, colors.cardBorder),
+        border = BorderStroke(1.dp, colors.luxuryGoldBorder),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .luxuryPressScale(interaction, pressedScale = 0.98f)
-            .luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.10f else 0.35f)
+            .luxuryPressScale(interaction, pressedScale = 0.968f)
+            .luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.24f else 0.55f, tintColor = colors.luxuryGold)
             .testTag(testTag)
     ) {
         Row(
@@ -812,12 +812,13 @@ private fun HeroStatChip(
     iconBg: Color = Color(0xFF222227),
     subtitle: String? = null
 ) {
-    val isDark = LocalMengiColors.current.isDark
+    val colors = LocalMengiColors.current
+    val isDark = colors.isDark
     Surface(
-        modifier = modifier.luxurySpecularTopEdge(18.dp, 0.12f),
+        modifier = modifier.luxurySpecularTopEdge(18.dp, 0.32f, tintColor = colors.luxuryGold),
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor)
+        border = BorderStroke(1.dp, colors.luxuryGoldBorder)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),

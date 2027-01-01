@@ -173,21 +173,30 @@ fun MengiSidebarSheet(
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Clean Theme-Adaptive Workspace Header Card
+            // Sculpted Executive Workspace Header Card
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                shadowElevation = if (colors.isDark) 3.dp else 3.5.dp,
+                border = BorderStroke(
+                    width = 1.1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(colors.luxuryGoldBorder, colors.cardBorder, colors.luxuryGoldBorder)
+                    )
+                ),
+                shadowElevation = if (colors.isDark) 6.dp else 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .luxurySpecularTopEdge(
-                        cornerRadius = 24.dp,
-                        highlightAlpha = if (colors.isDark) 0.13f else 0.45f
+                        cornerRadius = 26.dp,
+                        highlightAlpha = if (colors.isDark) 0.34f else 0.72f,
+                        tintColor = colors.luxuryGold
                     )
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(colors.luxuryCardTop, colors.luxuryCardBottom)))
+                        .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Row(
@@ -249,8 +258,10 @@ fun MengiSidebarSheet(
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = BorderStroke(1.dp, colors.cardBorder),
-                                    modifier = Modifier.size(36.dp)
+                                    border = BorderStroke(1.dp, colors.luxuryGoldBorder),
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .luxurySpecularTopEdge(18.dp, 0.32f, tintColor = colors.luxuryGold)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -260,7 +271,7 @@ fun MengiSidebarSheet(
                                                 if (themeState.isDark) "Badili kwenda Mwanga" else "Badili kwenda Giza",
                                                 if (themeState.isDark) "Switch to Light Mode" else "Switch to Dark Mode"
                                             ),
-                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            tint = colors.luxuryGold,
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
@@ -274,7 +285,9 @@ fun MengiSidebarSheet(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     border = BorderStroke(1.dp, colors.cardBorder),
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .luxurySpecularTopEdge(18.dp, 0.25f)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -292,13 +305,14 @@ fun MengiSidebarSheet(
                     // Net Balance Tile (Synced 1:1 with System Wallet In / Out)
                     Surface(
                         color = colors.subtleSurface,
-                        border = BorderStroke(1.dp, colors.cardBorder),
+                        border = BorderStroke(1.dp, colors.luxuryGoldBorder),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .luxurySpecularTopEdge(
                                 cornerRadius = 18.dp,
-                                highlightAlpha = if (colors.isDark) 0.10f else 0.35f
+                                highlightAlpha = if (colors.isDark) 0.24f else 0.55f,
+                                tintColor = colors.luxuryGold
                             )
                     ) {
                         Column(

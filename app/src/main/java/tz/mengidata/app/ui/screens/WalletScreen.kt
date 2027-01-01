@@ -124,6 +124,7 @@ import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.ScanAccountAlertSheet
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.VaultListRowReveal
 import tz.mengidata.app.ui.components.luxuryPressScale
 import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.components.paymentBrandAccent
@@ -1127,21 +1128,25 @@ fun WalletScreen(
                     items = recentWalletTxns.take(80),
                     key = { _, txn -> txn.id },
                     contentType = { _, _ -> "wallet_txn_row" }
-                ) { _, txn ->
+                ) { idx, txn ->
                     val listAnimOn = LocalDevicePerformance.current.animationScale > 0.01f
-                    WalletActivityRow(
-                        txn = txn,
-                        currency = currency,
-                        language = language,
-                        masked = privacyMaskEnabled,
+                    VaultListRowReveal(
+                        index = idx,
                         modifier = Modifier.animateItem(
                             fadeInSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null,
                             placementSpec = if (listAnimOn) MengiMotion.listPlacementSpring() else null,
                             fadeOutSpec = if (listAnimOn) MengiMotion.listFadeSpring() else null
-                        ),
-                        onClick = onOpenTransactions,
-                        onDelete = { pendingDeleteTxn = txn }
-                    )
+                        )
+                    ) {
+                        WalletActivityRow(
+                            txn = txn,
+                            currency = currency,
+                            language = language,
+                            masked = privacyMaskEnabled,
+                            onClick = onOpenTransactions,
+                            onDelete = { pendingDeleteTxn = txn }
+                        )
+                    }
                 }
 
                 if (oldWalletTxns.isNotEmpty()) {
@@ -1164,12 +1169,12 @@ fun WalletScreen(
                             interactionSource = oldActivityInteraction,
                             shape = RoundedCornerShape(16.dp),
                             color = colors.subtleSurface,
-                            border = BorderStroke(1.dp, colors.cardBorder),
+                            border = BorderStroke(1.dp, colors.luxuryGoldBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .luxuryPressScale(oldActivityInteraction, pressedScale = 0.985f)
-                                .luxurySpecularTopEdge(16.dp, highlightAlpha = if (colors.isDark) 0.12f else 0.08f)
+                                .luxuryPressScale(oldActivityInteraction, pressedScale = 0.968f)
+                                .luxurySpecularTopEdge(16.dp, highlightAlpha = if (colors.isDark) 0.24f else 0.55f, tintColor = colors.luxuryGold)
                                 .testTag("wallet_old_activity_toggle_btn")
                         ) {
                             Row(
@@ -1614,12 +1619,13 @@ private fun WalletChannelCard(
         color = bg,
         border = border,
         tonalElevation = 0.dp,
-        shadowElevation = if (colors.isDark) 2.5.dp else 3.dp,
+        shadowElevation = if (colors.isDark) 5.dp else 6.dp,
         modifier = modifier
-            .luxuryPressScale(channelInteraction, pressedScale = 0.968f)
+            .luxuryPressScale(channelInteraction, pressedScale = 0.945f)
             .luxurySpecularTopEdge(
                 cornerRadius = 22.dp,
-                highlightAlpha = if (selected) 0.18f else if (colors.isDark) 0.11f else 0.07f
+                highlightAlpha = if (selected) 0.42f else if (colors.isDark) 0.24f else 0.45f,
+                tintColor = colors.luxuryGold
             )
             .testTag("wallet_channel_${channel.channelKey.lowercase().replace(" ", "_")}")
     ) {

@@ -1487,12 +1487,12 @@ fun TransactionsScreen(
                                 interactionSource = toggleInteraction,
                                 shape = RoundedCornerShape(16.dp),
                                 color = colors.subtleSurface,
-                                border = BorderStroke(1.dp, colors.cardBorder),
+                                border = BorderStroke(1.dp, colors.luxuryGoldBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
-                                    .luxuryPressScale(toggleInteraction, pressedScale = 0.975f)
-                                    .luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.10f else 0.34f)
+                                    .luxuryPressScale(toggleInteraction, pressedScale = 0.968f)
+                                    .luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.24f else 0.55f, tintColor = colors.luxuryGold)
                                     .testTag("ledger_old_groups_toggle_btn")
                             ) {
                                 Row(

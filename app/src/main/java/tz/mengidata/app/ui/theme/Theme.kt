@@ -163,7 +163,12 @@ data class MengiExtendedColors(
     val subtleSurface: Color,
     val glassHighlight: Color,
     val dockSurface: Color,
-    val dockBorder: Color
+    val dockBorder: Color,
+    val luxuryGold: Color = Color(0xFFD8B25C),
+    val luxuryGoldSoft: Color = Color(0xFF282215),
+    val luxuryGoldBorder: Color = Color(0x55E4C16B),
+    val luxuryCardTop: Color = Color(0xFF222226),
+    val luxuryCardBottom: Color = Color(0xFF141417)
 )
 
 // Shared 70% Architectural Smoke Grey + 30% Executive Cherry Red hero dashboard tokens (Dashboards ONLY)
@@ -197,10 +202,10 @@ fun heroDashboardBrush(
 fun heroDashboardBorderBrush(colors: MengiExtendedColors): Brush =
     Brush.linearGradient(
         colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = if (colors.isDark) 0.18f else 0.24f),
-            0.55f to Color.White.copy(alpha = 0.08f),
-            0.82f to Color(0xFFD93658).copy(alpha = 0.36f),
-            1.00f to Color(0xFFE8486A).copy(alpha = 0.56f)
+            0.00f to colors.luxuryGold.copy(alpha = if (colors.isDark) 0.58f else 0.72f),
+            0.35f to Color.White.copy(alpha = if (colors.isDark) 0.24f else 0.34f),
+            0.70f to Color(0xFFD93658).copy(alpha = 0.42f),
+            1.00f to Color(0xFFE8486A).copy(alpha = 0.72f)
         )
     )
 
@@ -229,7 +234,12 @@ private val LightExtendedColors = MengiExtendedColors(
     subtleSurface = M3LightContainerLow,
     glassHighlight = M3LightContainerHigh,
     dockSurface = Color(0xFFFFFFFF),
-    dockBorder = Color(0xFFD2DAE6)
+    dockBorder = Color(0xFFD2DAE6),
+    luxuryGold = Color(0xFF9E7217),
+    luxuryGoldSoft = Color(0xFFFBF3DC),
+    luxuryGoldBorder = Color(0x52C99A3B),
+    luxuryCardTop = Color(0xFFFFFFFF),
+    luxuryCardBottom = Color(0xFFF5F7FB)
 )
 
 private val DarkExtendedColors = MengiExtendedColors(
@@ -257,7 +267,12 @@ private val DarkExtendedColors = MengiExtendedColors(
     subtleSurface = M3DarkContainerLow,
     glassHighlight = M3DarkContainerHigh,
     dockSurface = Color(0xFF1A1A1C),         // 30% Smoke Grey Floating Dock
-    dockBorder = Color(0xFF36363A)           // 10% Crisp Jet Grey Dock Border
+    dockBorder = Color(0xFF36363A),          // 10% Crisp Jet Grey Dock Border
+    luxuryGold = Color(0xFFE6C26E),
+    luxuryGoldSoft = Color(0xFF282113),
+    luxuryGoldBorder = Color(0x5EE8C675),
+    luxuryCardTop = Color(0xFF222226),
+    luxuryCardBottom = Color(0xFF141416)
 )
 
 val LocalMengiColors = staticCompositionLocalOf { LightExtendedColors }
@@ -617,6 +632,14 @@ private fun deriveExtendedColors(
         else -> base.dockBorder
     }
 
+    val alertGold = when (spendingAlert) {
+        SpendingAlertSeverity.NORMAL -> base.luxuryGold
+        SpendingAlertSeverity.WARNING -> if (isDark) Color(0xFFF4BF68) else Color(0xFF8C4900)
+        SpendingAlertSeverity.CRITICAL -> if (isDark) Color(0xFFFF8C9C) else Color(0xFF9E142D)
+    }
+    val alertCardTop = lerp(scheme.surface, scheme.surfaceContainerHigh, if (isDark) 0.28f else 0.0f)
+    val alertCardBottom = lerp(scheme.surface, scheme.surfaceContainerLow, if (isDark) 0.45f else 0.55f)
+
     if (!dynamicColorActive || spendingAlert != SpendingAlertSeverity.NORMAL) {
         return base.copy(
             heroStart = heroStart,
@@ -631,7 +654,11 @@ private fun deriveExtendedColors(
             subtleSurface = scheme.surfaceContainerLow,
             glassHighlight = scheme.surfaceContainerHigh,
             dockSurface = alertDockSurface,
-            dockBorder = alertDockBorder
+            dockBorder = alertDockBorder,
+            luxuryGold = alertGold,
+            luxuryGoldBorder = alertGold.copy(alpha = if (highContrast) 0.72f else 0.38f),
+            luxuryCardTop = if (spendingAlert == SpendingAlertSeverity.NORMAL) base.luxuryCardTop else alertCardTop,
+            luxuryCardBottom = if (spendingAlert == SpendingAlertSeverity.NORMAL) base.luxuryCardBottom else alertCardBottom
         )
     }
 
@@ -655,7 +682,12 @@ private fun deriveExtendedColors(
         subtleSurface = scheme.surfaceContainerLow,
         glassHighlight = scheme.surfaceContainerHigh,
         dockSurface = alertDockSurface,
-        dockBorder = alertDockBorder
+        dockBorder = alertDockBorder,
+        luxuryGold = scheme.primary,
+        luxuryGoldSoft = scheme.primaryContainer,
+        luxuryGoldBorder = scheme.primary.copy(alpha = 0.42f),
+        luxuryCardTop = alertCardTop,
+        luxuryCardBottom = alertCardBottom
     )
 }
 
@@ -744,7 +776,12 @@ fun MengidataTheme(
         subtleSurface = animateThemeColor(rawExtended.subtleSurface, "ext_subtle"),
         glassHighlight = animateThemeColor(rawExtended.glassHighlight, "ext_glass"),
         dockSurface = animateThemeColor(rawExtended.dockSurface, "ext_dock"),
-        dockBorder = animateThemeColor(rawExtended.dockBorder, "ext_dock_border")
+        dockBorder = animateThemeColor(rawExtended.dockBorder, "ext_dock_border"),
+        luxuryGold = animateThemeColor(rawExtended.luxuryGold, "ext_lux_gold"),
+        luxuryGoldSoft = animateThemeColor(rawExtended.luxuryGoldSoft, "ext_lux_gold_soft"),
+        luxuryGoldBorder = animateThemeColor(rawExtended.luxuryGoldBorder, "ext_lux_gold_border"),
+        luxuryCardTop = animateThemeColor(rawExtended.luxuryCardTop, "ext_lux_card_top"),
+        luxuryCardBottom = animateThemeColor(rawExtended.luxuryCardBottom, "ext_lux_card_bottom")
     )
 
     val themeState = remember(

@@ -1,6 +1,7 @@
 package tz.mengidata.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -66,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -166,17 +168,59 @@ fun MengiCard(
 ) {
     val colors = LocalMengiColors.current
     val highContrast = LocalMengiThemeState.current.highContrastEnabled
-    val border = remember(borderColor, highContrast, colors.cardBorder, colors.isDark) {
+    val isDefaultSurface = containerColor == MaterialTheme.colorScheme.surface
+    val border = remember(borderColor, highContrast, colors.cardBorder, colors.luxuryGoldBorder, colors.isDark) {
         when {
             borderColor != null -> BorderStroke(1.dp, borderColor)
             highContrast -> BorderStroke(1.25.dp, colors.cardBorder)
-            else -> BorderStroke(1.dp, colors.cardBorder)
+            else -> BorderStroke(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.00f to colors.luxuryGoldBorder,
+                        0.42f to colors.cardBorder,
+                        1.00f to colors.cardBorder
+                    )
+                )
+            )
         }
     }
-    val shape = MaterialTheme.shapes.large // 26.dp One UI 8.5 expressive squircle card
+    val shape = MaterialTheme.shapes.large
     val tonal = 0.dp
-    val shadow = if (highContrast) 0.dp else if (colors.isDark) 3.dp else 3.5.dp
-    val topSpecAlpha = if (colors.isDark) 0.11f else 0.42f
+    val shadow = if (highContrast) 0.dp else if (colors.isDark) 6.dp else 7.dp
+    val topSpecAlpha = if (colors.isDark) 0.34f else 0.72f
+    val satinBrush = remember(containerColor, isDefaultSurface, colors.luxuryCardTop, colors.luxuryCardBottom, highContrast) {
+        when {
+            highContrast -> Brush.verticalGradient(listOf(containerColor, containerColor))
+            isDefaultSurface -> Brush.verticalGradient(listOf(colors.luxuryCardTop, colors.luxuryCardBottom))
+            else -> Brush.verticalGradient(
+                listOf(
+                    containerColor,
+                    containerColor.copy(alpha = 0.94f)
+                )
+            )
+        }
+    }
+
+    val cardInnerModifier = Modifier
+        .fillMaxWidth()
+        .background(satinBrush)
+        .drawBehind {
+            if (!highContrast) {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.00f to colors.luxuryGold.copy(alpha = if (colors.isDark) 0.085f else 0.065f),
+                            0.55f to colors.luxuryGold.copy(alpha = 0.015f),
+                            1.00f to Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.92f, size.height * 0.06f),
+                        radius = maxOf(size.width, size.height) * 0.58f
+                    )
+                )
+            }
+        }
+        .padding(contentPadding)
 
     if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
@@ -185,11 +229,12 @@ fun MengiCard(
             interactionSource = interactionSource,
             modifier = modifier
                 .fillMaxWidth()
-                .luxuryPressScale(interactionSource = interactionSource, pressedScale = 0.984f)
+                .luxuryPressScale(interactionSource = interactionSource, pressedScale = 0.972f)
                 .luxurySpecularTopEdge(
                     cornerRadius = 26.dp,
                     highlightAlpha = topSpecAlpha,
-                    enabled = !highContrast
+                    enabled = !highContrast,
+                    tintColor = colors.luxuryGold
                 ),
             shape = shape,
             color = containerColor,
@@ -197,7 +242,7 @@ fun MengiCard(
             tonalElevation = tonal,
             shadowElevation = shadow
         ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
+            Column(modifier = cardInnerModifier, content = content)
         }
     } else {
         Surface(
@@ -206,7 +251,8 @@ fun MengiCard(
                 .luxurySpecularTopEdge(
                     cornerRadius = 26.dp,
                     highlightAlpha = topSpecAlpha,
-                    enabled = !highContrast
+                    enabled = !highContrast,
+                    tintColor = colors.luxuryGold
                 ),
             shape = shape,
             color = containerColor,
@@ -214,14 +260,14 @@ fun MengiCard(
             tonalElevation = tonal,
             shadowElevation = shadow
         ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
+            Column(modifier = cardInnerModifier, content = content)
         }
     }
 }
 
 /**
  * Unified Luxury Option Pill for all filters, currencies, units, methods, and quick controls.
- * Provides smooth animated fill/border/text color, subtle specular highlight, haptics, and 48dp touch safety.
+ * Features satin gradient fills, champagne-gold active rim, jewel indicator, haptics, and 48dp touch safety.
  */
 @Composable
 fun LuxuryOptionPill(
@@ -243,10 +289,11 @@ fun LuxuryOptionPill(
     trailingContentDescription: String? = null
 ) {
     val colors = LocalMengiColors.current
+    val highContrast = LocalMengiThemeState.current.highContrastEnabled
     val perf = LocalDevicePerformance.current
     val haptics = LocalHapticFeedback.current
     val animationsActive = perf.animationScale > 0.01f
-    val colorMs = perf.scaledDuration(175).coerceAtLeast(0)
+    val colorMs = perf.scaledDuration(210).coerceAtLeast(0)
     val interactionSource = remember { MutableInteractionSource() }
 
     val bg by animateColorAsState(
@@ -259,15 +306,42 @@ fun LuxuryOptionPill(
         animationSpec = if (!animationsActive || colorMs == 0) snap() else tween(colorMs, easing = MengiMotion.StandardEasing),
         label = "luxury_pill_fg"
     )
+    val targetBorder = when {
+        selected && selectedBorderColor == selectedContainerColor && !highContrast ->
+            colors.luxuryGold.copy(alpha = if (colors.isDark) 0.72f else 0.78f)
+        selected -> selectedBorderColor
+        else -> unselectedBorderColor ?: colors.cardBorder
+    }
     val borderCol by animateColorAsState(
-        targetValue = if (selected) {
-            selectedBorderColor
-        } else {
-            unselectedBorderColor ?: colors.cardBorder
-        },
+        targetValue = targetBorder,
         animationSpec = if (!animationsActive || colorMs == 0) snap() else tween(colorMs, easing = MengiMotion.StandardEasing),
         label = "luxury_pill_border"
     )
+    val selectedScale by animateFloatAsState(
+        targetValue = if (selected && animationsActive) 1.035f else 1f,
+        animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+        label = "luxury_pill_select_scale"
+    )
+
+    val pillGradient = remember(bg, selected, colors.isDark, colors.luxuryCardTop, colors.luxuryCardBottom, highContrast) {
+        if (highContrast) {
+            Brush.verticalGradient(listOf(bg, bg))
+        } else if (selected) {
+            Brush.verticalGradient(
+                listOf(
+                    bg,
+                    bg.copy(alpha = 0.86f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    colors.luxuryCardTop,
+                    colors.luxuryCardBottom
+                )
+            )
+        }
+    }
 
     Surface(
         onClick = {
@@ -279,71 +353,90 @@ fun LuxuryOptionPill(
         interactionSource = interactionSource,
         shape = CircleShape,
         color = bg,
-        border = BorderStroke(if (selected) 1.2.dp else 1.dp, borderCol),
+        border = BorderStroke(if (selected) 1.35.dp else 1.dp, borderCol),
         tonalElevation = 0.dp,
-        shadowElevation = if (selected && !colors.isDark) 2.5.dp else if (!colors.isDark) 1.dp else 0.dp,
+        shadowElevation = if (selected && !colors.isDark) 5.dp else if (selected) 4.dp else if (!colors.isDark) 1.5.dp else 0.dp,
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .heightIn(min = 38.dp)
-            .luxuryPressScale(interactionSource = interactionSource, pressedScale = 0.945f)
+            .heightIn(min = 40.dp)
+            .graphicsLayer {
+                scaleX = selectedScale
+                scaleY = selectedScale
+            }
+            .luxuryPressScale(interactionSource = interactionSource, pressedScale = 0.925f)
             .luxurySpecularTopEdge(
-                cornerRadius = 19.dp,
-                highlightAlpha = if (selected) 0.24f else 0.08f,
-                enabled = !colors.isDark || selected
+                cornerRadius = 20.dp,
+                highlightAlpha = if (selected) 0.48f else 0.22f,
+                enabled = !highContrast,
+                tintColor = colors.luxuryGold
             )
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+        Box(
+            modifier = Modifier.background(pillGradient)
         ) {
-            if (leadingContent != null) {
-                leadingContent()
-            } else if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = fg,
-                    modifier = Modifier.size(15.dp)
-                )
-            } else if (showActiveDot) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) fg else MaterialTheme.colorScheme.tertiary)
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!trailingBadge.isNullOrBlank()) {
-                Surface(
-                    shape = CircleShape,
-                    color = fg.copy(alpha = if (selected) 0.18f else 0.10f)
-                ) {
-                    Text(
-                        text = trailingBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = fg,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+            ) {
+                if (leadingContent != null) {
+                    leadingContent()
+                } else if (leadingIcon != null) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = if (selected && selectedContentColor == MaterialTheme.colorScheme.onPrimary && !highContrast) {
+                            colors.luxuryGold
+                        } else {
+                            fg
+                        },
+                        modifier = Modifier.size(16.dp)
+                    )
+                } else if (showActiveDot || selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (selected) 7.dp else 5.5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    selected && !highContrast -> colors.luxuryGold
+                                    selected -> fg
+                                    else -> MaterialTheme.colorScheme.tertiary
+                                }
+                            )
                     )
                 }
-            }
-            if (trailingIcon != null) {
-                Icon(
-                    imageVector = trailingIcon,
-                    contentDescription = trailingContentDescription,
-                    tint = fg,
-                    modifier = Modifier.size(14.dp)
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                if (!trailingBadge.isNullOrBlank()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = fg.copy(alpha = if (selected) 0.20f else 0.10f)
+                    ) {
+                        Text(
+                            text = trailingBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = fg,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+                if (trailingIcon != null) {
+                    Icon(
+                        imageVector = trailingIcon,
+                        contentDescription = trailingContentDescription,
+                        tint = fg,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
     }
@@ -400,11 +493,31 @@ fun OneUiScreenHeader(
     modifier: Modifier = Modifier,
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
+    val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val headerProgress = remember(title) { Animatable(if (animationsActive) 0f else 1f) }
+    LaunchedEffect(title, animationsActive) {
+        if (!animationsActive) {
+            headerProgress.snapTo(1f)
+        } else {
+            headerProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = MengiMotion.luxurySpring()
+            )
+        }
+    }
+    val hp = headerProgress.value.coerceIn(0f, 1.05f)
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(top = 6.dp, bottom = 6.dp)
+            .graphicsLayer {
+                alpha = hp.coerceIn(0f, 1f)
+                translationX = (1f - hp) * -28f
+            },
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         if (!eyebrow.isNullOrBlank()) {
             SectionEyebrow(text = eyebrow)
@@ -414,13 +527,30 @@ fun OneUiScreenHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+                Box(
+                    modifier = Modifier
+                        .width((42f * hp.coerceIn(0.2f, 1f)).dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    colors.luxuryGold,
+                                    Color(0xFFD62249)
+                                )
+                            )
+                        )
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
@@ -445,7 +575,7 @@ fun OneUiScreenHeader(
 }
 
 /**
- * Samsung One UI 8.5 Segmented Capsule Tabs (pill track + sliding elevated capsule thumb).
+ * Samsung One UI 8.5 Segmented Capsule Tabs (sculpted track + floating gold-accented thumb).
  */
 @Composable
 fun OneUiSegmentedTabs(
@@ -457,11 +587,12 @@ fun OneUiSegmentedTabs(
 ) {
     if (options.isEmpty()) return
     val colors = LocalMengiColors.current
+    val highContrast = LocalMengiThemeState.current.highContrastEnabled
     val perf = LocalDevicePerformance.current
     val haptics = LocalHapticFeedback.current
     val animationsActive = perf.animationScale > 0.01f
     val clampedIndex = selectedIndex.coerceIn(0, options.lastIndex)
-    val textFgMs = perf.scaledDuration(180)
+    val textFgMs = perf.scaledDuration(200)
     val trackShape = CircleShape
     val thumbShape = CircleShape
 
@@ -470,16 +601,18 @@ fun OneUiSegmentedTabs(
             .fillMaxWidth()
             .luxurySpecularTopEdge(
                 cornerRadius = 28.dp,
-                highlightAlpha = if (colors.isDark) 0.09f else 0.30f
+                highlightAlpha = if (colors.isDark) 0.16f else 0.42f,
+                enabled = !highContrast,
+                tintColor = colors.luxuryGold
             ),
         shape = trackShape,
-        color = if (colors.isDark) Color(0xFF0C0C0D) else Color(0xFFE5EAF2),
-        border = BorderStroke(1.dp, colors.cardBorder)
+        color = if (colors.isDark) Color(0xFF0E0E11) else Color(0xFFE6ECF4),
+        border = BorderStroke(1.dp, if (highContrast) colors.cardBorder else colors.luxuryGoldBorder)
     ) {
         var rowHeightPx by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
         val indicatorHeight = with(density) {
-            if (rowHeightPx > 0) rowHeightPx.toDp() else 44.dp
+            if (rowHeightPx > 0) rowHeightPx.toDp() else 46.dp
         }
         BoxWithConstraints(
             modifier = Modifier
@@ -498,21 +631,55 @@ fun OneUiSegmentedTabs(
 
             Surface(
                 shape = thumbShape,
-                color = if (colors.isDark) Color(0xFF28282C) else Color(0xFFFFFFFF),
+                color = if (colors.isDark) Color(0xFF28282D) else Color(0xFFFFFFFF),
                 border = BorderStroke(
-                    width = 1.dp,
-                    color = if (colors.isDark) Color(0xFF3E3E44) else Color(0xFFD0D8E5)
+                    width = 1.2.dp,
+                    color = if (highContrast) {
+                        colors.cardBorder
+                    } else {
+                        colors.luxuryGold.copy(alpha = if (colors.isDark) 0.56f else 0.65f)
+                    }
                 ),
-                shadowElevation = if (colors.isDark) 4.dp else 3.5.dp,
+                shadowElevation = if (colors.isDark) 6.dp else 5.dp,
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(itemWidth)
                     .height(indicatorHeight)
                     .luxurySpecularTopEdge(
                         cornerRadius = 24.dp,
-                        highlightAlpha = if (colors.isDark) 0.16f else 0.65f
+                        highlightAlpha = if (colors.isDark) 0.30f else 0.80f,
+                        tintColor = colors.luxuryGold
                     )
-            ) {}
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    colors.luxuryCardTop,
+                                    colors.luxuryCardBottom
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    if (!highContrast) {
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = 4.dp)
+                                .width(26.dp)
+                                .height(2.5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(colors.luxuryGold, Color(0xFFD62249))
+                                    )
+                                )
+                        )
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier
@@ -526,7 +693,7 @@ fun OneUiSegmentedTabs(
                     val itemInteraction = remember { MutableInteractionSource() }
                     val itemPressed by itemInteraction.collectIsPressedAsState()
                     val itemScale by animateFloatAsState(
-                        targetValue = if (itemPressed && animationsActive) 0.955f else 1f,
+                        targetValue = if (itemPressed && animationsActive) 0.94f else 1f,
                         animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
                         label = "oneui_tab_scale"
                     )
@@ -561,7 +728,7 @@ fun OneUiSegmentedTabs(
                                 scaleX = itemScale
                                 scaleY = itemScale
                             }
-                            .padding(horizontal = if (compactGrid) 4.dp else 10.dp, vertical = 9.dp)
+                            .padding(horizontal = if (compactGrid) 4.dp else 10.dp, vertical = 10.dp)
                             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
                     ) {
                         Text(
@@ -571,7 +738,7 @@ fun OneUiSegmentedTabs(
                                 lineHeight = if (compactGrid) 15.sp else 17.sp,
                                 letterSpacing = 0.sp
                             ),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                             color = textColor,
                             textAlign = TextAlign.Center,
                             maxLines = if (compactGrid) 1 else 2,
@@ -602,6 +769,7 @@ fun OneUiFloatingNavBar(
 ) {
     if (tabs.isEmpty()) return
     val colors = LocalMengiColors.current
+    val highContrast = LocalMengiThemeState.current.highContrastEnabled
     val perf = LocalDevicePerformance.current
     val haptics = LocalHapticFeedback.current
     val animationsActive = perf.animationScale > 0.01f
@@ -611,7 +779,7 @@ fun OneUiFloatingNavBar(
         else -> 18.dp
     }
     val isDenseDock = tabs.size >= 6 || perf.isCompactScreen
-    val dockColorMs = perf.scaledDuration(180)
+    val dockColorMs = perf.scaledDuration(200)
     val activeIdx = tabs.indexOfFirst { it.selected }
     val dockShape = CircleShape
     val itemShape = CircleShape
@@ -627,19 +795,38 @@ fun OneUiFloatingNavBar(
             shape = dockShape,
             color = colors.dockSurface,
             tonalElevation = 0.dp,
-            border = BorderStroke(1.dp, colors.dockBorder),
-            shadowElevation = if (colors.isDark) 10.dp else 12.dp,
+            border = BorderStroke(
+                width = 1.2.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        if (highContrast) colors.dockBorder else colors.luxuryGoldBorder,
+                        colors.dockBorder,
+                        if (highContrast) colors.dockBorder else colors.luxuryGoldBorder
+                    )
+                )
+            ),
+            shadowElevation = if (colors.isDark) 14.dp else 16.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
                 .luxurySpecularTopEdge(
                     cornerRadius = 32.dp,
-                    highlightAlpha = if (colors.isDark) 0.16f else 0.55f
+                    highlightAlpha = if (colors.isDark) 0.32f else 0.72f,
+                    enabled = !highContrast,
+                    tintColor = colors.luxuryGold
                 )
         ) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                colors.luxuryCardTop,
+                                colors.luxuryCardBottom
+                            )
+                        )
+                    )
                     .padding(horizontal = if (isDenseDock) 6.dp else 8.dp, vertical = 6.dp)
             ) {
                 val gap = if (isDenseDock) 2.dp else 4.dp
@@ -653,15 +840,18 @@ fun OneUiFloatingNavBar(
                 )
                 val indicatorAlpha by animateFloatAsState(
                     targetValue = if (activeIdx >= 0) 1f else 0f,
-                    animationSpec = if (!animationsActive) snap() else tween(160),
+                    animationSpec = if (!animationsActive) snap() else tween(180),
                     label = "oneui_dock_pill_alpha"
                 )
 
                 Surface(
                     shape = itemShape,
                     color = MaterialTheme.colorScheme.primary,
-                    border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.24f)),
-                    shadowElevation = if (colors.isDark) 3.dp else 4.dp,
+                    border = BorderStroke(
+                        1.2.dp,
+                        if (highContrast) Color.White.copy(alpha = 0.28f) else colors.luxuryGold.copy(alpha = 0.76f)
+                    ),
+                    shadowElevation = if (colors.isDark) 6.dp else 7.dp,
                     modifier = Modifier
                         .offset(x = indicatorOffset)
                         .width(slotWidth)
@@ -669,9 +859,23 @@ fun OneUiFloatingNavBar(
                         .graphicsLayer { alpha = indicatorAlpha }
                         .luxurySpecularTopEdge(
                             cornerRadius = 27.dp,
-                            highlightAlpha = 0.28f
+                            highlightAlpha = 0.45f,
+                            tintColor = colors.luxuryGold
                         )
-                ) {}
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.primary,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.86f)
+                                    )
+                                )
+                            )
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -692,16 +896,16 @@ fun OneUiFloatingNavBar(
                         )
                         val iconScale by animateFloatAsState(
                             targetValue = when {
-                                isPressed && animationsActive -> 0.88f
-                                tab.selected && animationsActive -> 1.12f
+                                isPressed && animationsActive -> 0.86f
+                                tab.selected && animationsActive -> 1.16f
                                 else -> 1f
                             },
-                            animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
+                            animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
                             label = "oneui_dock_icon_scale"
                         )
                         val iconLiftPx by animateFloatAsState(
-                            targetValue = if (tab.selected && animationsActive) -3.5f else 0f,
-                            animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
+                            targetValue = if (tab.selected && animationsActive) -4.5f else 0f,
+                            animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
                             label = "oneui_dock_icon_lift"
                         )
 
@@ -731,7 +935,7 @@ fun OneUiFloatingNavBar(
                                 Icon(
                                     imageVector = tab.icon,
                                     contentDescription = tab.label,
-                                    tint = contentColor,
+                                    tint = if (tab.selected && !highContrast) colors.luxuryGold else contentColor,
                                     modifier = Modifier
                                         .size(if (isDenseDock) 20.dp else 21.dp)
                                         .graphicsLayer {
@@ -746,7 +950,7 @@ fun OneUiFloatingNavBar(
                                         fontSize = if (isDenseDock) 10.sp else 11.sp,
                                         letterSpacing = 0.sp
                                     ),
-                                    fontWeight = if (tab.selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    fontWeight = if (tab.selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                     color = contentColor,
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
@@ -763,7 +967,7 @@ fun OneUiFloatingNavBar(
 }
 
 /**
- * Samsung One UI 8.5 / Android 17 Expressive Floating Action Button.
+ * Samsung One UI 8.5 / Android 17 Expressive Floating Action Button with Champagne Gold bezel.
  */
 @Composable
 fun OneUiFloatingFab(
@@ -772,6 +976,8 @@ fun OneUiFloatingFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalMengiColors.current
+    val highContrast = LocalMengiThemeState.current.highContrastEnabled
     val perf = LocalDevicePerformance.current
     val haptics = LocalHapticFeedback.current
     val animationsActive = perf.animationScale > 0.01f
@@ -782,18 +988,18 @@ fun OneUiFloatingFab(
         fabMounted = true
     }
     val mountScale by animateFloatAsState(
-        targetValue = if (fabMounted) 1f else 0.80f,
+        targetValue = if (fabMounted) 1f else 0.74f,
         animationSpec = if (!animationsActive) snap() else MengiMotion.luxurySpring(),
         label = "oneui_fab_mount"
     )
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && animationsActive) 0.90f else 1f,
+        targetValue = if (isPressed && animationsActive) 0.88f else 1f,
         animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
         label = "oneui_fab_scale"
     )
     val scale = mountScale * pressScale
     val iconRotate by animateFloatAsState(
-        targetValue = if (isPressed && animationsActive) 22f else 0f,
+        targetValue = if (isPressed && animationsActive) 45f else 0f,
         animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
         label = "oneui_fab_rot"
     )
@@ -807,24 +1013,39 @@ fun OneUiFloatingFab(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+        border = BorderStroke(
+            1.35.dp,
+            if (highContrast) Color.White.copy(alpha = 0.35f) else colors.luxuryGold.copy(alpha = 0.82f)
+        ),
         tonalElevation = 0.dp,
-        shadowElevation = if (LocalMengiColors.current.isDark) 6.dp else 10.dp,
+        shadowElevation = if (colors.isDark) 10.dp else 14.dp,
         modifier = modifier
             .size(58.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .luxurySpecularTopEdge(cornerRadius = 20.dp, highlightAlpha = 0.28f)
+            .luxurySpecularTopEdge(cornerRadius = 20.dp, highlightAlpha = 0.48f, tintColor = colors.luxuryGold)
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.86f)
+                        )
+                    )
+                )
+        ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = if (highContrast) MaterialTheme.colorScheme.onPrimary else colors.luxuryGold,
                 modifier = Modifier
-                    .size(25.dp)
+                    .size(26.dp)
                     .graphicsLayer { rotationZ = iconRotate }
             )
         }
@@ -832,7 +1053,7 @@ fun OneUiFloatingFab(
 }
 
 /**
- * Expressive One UI Eyebrow Capsule Badge.
+ * Expressive One UI Eyebrow Capsule Badge with Gold Emblem Dot.
  */
 @Composable
 fun SectionEyebrow(
@@ -841,26 +1062,26 @@ fun SectionEyebrow(
 ) {
     val colors = LocalMengiColors.current
     Surface(
-        modifier = modifier,
+        modifier = modifier.luxurySpecularTopEdge(12.dp, if (colors.isDark) 0.18f else 0.45f, tintColor = colors.luxuryGold),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.cardBorder)
+        border = BorderStroke(1.dp, colors.luxuryGoldBorder)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
+                    .size(6.5.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.tertiary)
+                    .background(colors.luxuryGold)
             )
             Text(
                 text = text.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -878,15 +1099,15 @@ fun StatusPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.luxurySpecularTopEdge(14.dp, 0.25f),
         shape = CircleShape,
         color = containerColor,
-        border = BorderStroke(0.8.dp, contentColor.copy(alpha = 0.22f))
+        border = BorderStroke(0.9.dp, contentColor.copy(alpha = 0.28f))
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1264,9 +1485,10 @@ fun ConfirmActionDialog(
 @Composable
 fun HeroArchitecturalBackdrop(
     modifier: Modifier = Modifier,
-    ringColor: Color = Color.White.copy(alpha = 0.055f),
+    ringColor: Color = Color(0xFFE6C26E).copy(alpha = 0.14f),
     accentTint: Color = Color(0xFFD62249)
 ) {
+    val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
     val animationsActive = perf.animationScale > 0.01f
     val sheenProgress: Float
@@ -1277,7 +1499,7 @@ fun HeroArchitecturalBackdrop(
             initialValue = -0.35f,
             targetValue = 1.45f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 6800, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 5200, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "vault_hero_sheen"
@@ -1286,7 +1508,7 @@ fun HeroArchitecturalBackdrop(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4600, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "vault_hero_breath"
@@ -1303,13 +1525,13 @@ fun HeroArchitecturalBackdrop(
         val h = size.height
         if (!w.isFinite() || !h.isFinite() || w <= 2f || h <= 2f) return@Canvas
 
-        // 1. Subtle brushed cool-smoke sheen in top-left for physical card dimension
-        val topLeftRadius = maxOf(w, h) * (0.72f + ringBreath * 0.06f)
+        // 1. Warm Champagne-Gold brushed metal illumination in upper-left
+        val topLeftRadius = maxOf(w, h) * (0.76f + ringBreath * 0.07f)
         drawRect(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.00f to Color.White.copy(alpha = 0.068f),
-                    0.55f to Color.White.copy(alpha = 0.016f),
+                    0.00f to colors.luxuryGold.copy(alpha = 0.14f + ringBreath * 0.04f),
+                    0.45f to Color.White.copy(alpha = 0.045f),
                     1.00f to Color.Transparent
                 ),
                 center = Offset(w * 0.10f, h * 0.06f),
@@ -1318,12 +1540,12 @@ fun HeroArchitecturalBackdrop(
         )
 
         // 2. Sculpted 30% Cherry Red satin ambient sweep anchored in bottom-right corner
-        val cherryRadius = maxOf(w, h) * (0.78f + ringBreath * 0.08f)
+        val cherryRadius = maxOf(w, h) * (0.82f + ringBreath * 0.09f)
         drawRect(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.00f to accentTint.copy(alpha = 0.26f + ringBreath * 0.06f),
-                    0.48f to accentTint.copy(alpha = 0.09f),
+                    0.00f to accentTint.copy(alpha = 0.34f + ringBreath * 0.08f),
+                    0.48f to accentTint.copy(alpha = 0.12f),
                     1.00f to Color.Transparent
                 ),
                 center = Offset(w * 0.96f, h * 0.90f),
@@ -1331,27 +1553,28 @@ fun HeroArchitecturalBackdrop(
             )
         )
 
-        // 3. Precision architectural concentric rings breathing gently in upper-right corner
+        // 3. Precision champagne-gold concentric architectural rings breathing gently in upper-right corner
         val topRight = Offset(w * 0.94f, h * 0.12f)
-        val baseRadius = minOf(w, h) * (0.44f + ringBreath * 0.035f)
-        listOf(0.56f, 0.92f, 1.30f).forEachIndexed { idx, factor ->
+        val baseRadius = minOf(w, h) * (0.45f + ringBreath * 0.045f)
+        listOf(0.54f, 0.90f, 1.28f).forEachIndexed { idx, factor ->
             drawCircle(
-                color = ringColor.copy(alpha = ringColor.alpha * (1f - idx * 0.22f)),
+                color = ringColor.copy(alpha = ringColor.alpha * (1.25f - idx * 0.25f)),
                 radius = baseRadius * factor,
                 center = topRight,
-                style = Stroke(width = 1.dp.toPx())
+                style = Stroke(width = 1.15.dp.toPx())
             )
         }
 
         // 4. Slow diagonal satin light sweep across the hero card
         if (sheenProgress in -0.4f..1.5f) {
             val sweepCenter = w * sheenProgress
-            val band = w * 0.28f
+            val band = w * 0.30f
             drawRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
                         Color.Transparent,
-                        Color.White.copy(alpha = 0.055f),
+                        colors.luxuryGold.copy(alpha = 0.085f),
+                        Color.White.copy(alpha = 0.08f),
                         Color.Transparent
                     ),
                     start = Offset(sweepCenter - band, 0f),
@@ -1360,25 +1583,26 @@ fun HeroArchitecturalBackdrop(
             )
         }
 
-        // 5. Crisp top-edge metallic specular hairline
+        // 5. Crisp top-edge champagne-gold metallic specular bevel
         drawLine(
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
                     0.00f to Color.Transparent,
-                    0.22f to Color.White.copy(alpha = 0.16f),
-                    0.72f to Color.White.copy(alpha = 0.08f),
+                    0.18f to colors.luxuryGold.copy(alpha = 0.52f),
+                    0.50f to Color.White.copy(alpha = 0.40f),
+                    0.82f to colors.luxuryGold.copy(alpha = 0.24f),
                     1.00f to Color.Transparent
                 )
             ),
-            start = Offset(0f, 1.dp.toPx()),
-            end = Offset(w, 1.dp.toPx()),
-            strokeWidth = 1.dp.toPx()
+            start = Offset(0f, 1.2.dp.toPx()),
+            end = Offset(w, 1.2.dp.toPx()),
+            strokeWidth = 1.3.dp.toPx()
         )
     }
 }
 
 /**
- * Unified Executive Dashboard Card Shell (70% Smoke Grey + 30% Cherry Red with metallic bevel border).
+ * Unified Executive Dashboard Card Shell (70% Smoke Grey + 30% Cherry Red with Champagne Gold metallic bevel border).
  */
 @Composable
 fun HeroDashboardCard(
@@ -1391,8 +1615,8 @@ fun HeroDashboardCard(
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = colors.heroStart,
-        border = BorderStroke(1.2.dp, heroDashboardBorderBrush(colors)),
-        shadowElevation = if (colors.isDark) 4.dp else 8.dp,
+        border = BorderStroke(1.35.dp, heroDashboardBorderBrush(colors)),
+        shadowElevation = if (colors.isDark) 8.dp else 12.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Box(

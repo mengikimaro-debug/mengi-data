@@ -173,6 +173,7 @@ import tz.mengidata.app.security.UninstallProtectionManager
 import tz.mengidata.app.data.accounting.SpendingAlertSeverity
 import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.components.BusinessProfileSheet
+import tz.mengidata.app.ui.components.LuxuryAmbientCanvasBackdrop
 import tz.mengidata.app.ui.components.PulsingStatusDot
 import tz.mengidata.app.ui.components.luxuryPressScale
 import tz.mengidata.app.ui.components.luxurySpecularTopEdge
@@ -947,10 +948,21 @@ fun MengiApp(viewModel: MengiViewModel) {
                 val useNavRail = maxWidth >= 680.dp
                 val showFloatingDock = !useNavRail && !isSecondaryFullScreen
 
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    LuxuryAmbientCanvasBackdrop(
+                        goldTint = colors.luxuryGold,
+                        accentTint = Color(0xFFD62249),
+                        isDark = colors.isDark,
+                        highContrast = highContrastEnabled,
+                        modifier = Modifier.fillMaxSize()
+                    )
                     Scaffold(
                         contentWindowInsets = WindowInsets.safeDrawing,
-                        containerColor = MaterialTheme.colorScheme.background,
+                        containerColor = Color.Transparent,
                         snackbarHost = {
                             SnackbarHost(
                                 hostState = snackbarHostState,
@@ -970,13 +982,14 @@ fun MengiApp(viewModel: MengiViewModel) {
                         topBar = {
                             Column(modifier = Modifier.fillMaxWidth()) {
                             CenterAlignedTopAppBar(
-                                expandedHeight = 58.dp,
+                                expandedHeight = 60.dp,
                                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                                     titleContentColor = MaterialTheme.colorScheme.onSurface
                                 ),
                                 navigationIcon = {
                                     Box(modifier = Modifier.padding(start = 6.dp)) {
+                                        val navBtnInteraction = remember { MutableInteractionSource() }
                                         IconButton(
                                             onClick = {
                                                 if (isSecondaryFullScreen) {
@@ -985,14 +998,20 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                     scope.launch { drawerState.open() }
                                                 }
                                             },
-                                            modifier = Modifier.testTag(if (isSecondaryFullScreen) "settings_back_btn" else "open_sidebar_btn")
+                                            interactionSource = navBtnInteraction,
+                                            modifier = Modifier
+                                                .luxuryPressScale(navBtnInteraction, pressedScale = 0.90f)
+                                                .testTag(if (isSecondaryFullScreen) "settings_back_btn" else "open_sidebar_btn")
                                         ) {
                                             Surface(
                                                 shape = CircleShape,
                                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                                border = BorderStroke(1.dp, colors.cardBorder),
+                                                border = BorderStroke(1.dp, if (highContrastEnabled) colors.cardBorder else colors.luxuryGoldBorder),
                                                 tonalElevation = 0.dp,
-                                                modifier = Modifier.size(36.dp)
+                                                shadowElevation = if (colors.isDark) 3.dp else 2.dp,
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .luxurySpecularTopEdge(19.dp, if (colors.isDark) 0.24f else 0.55f, tintColor = colors.luxuryGold)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     AnimatedContent(
@@ -1169,23 +1188,26 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                     border = BorderStroke(
                                                         1.dp,
                                                         if (privacyMaskEnabled) {
-                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                                                        } else {
+                                                            colors.luxuryGold.copy(alpha = 0.72f)
+                                                        } else if (highContrastEnabled) {
                                                             colors.cardBorder
+                                                        } else {
+                                                            colors.luxuryGoldBorder
                                                         }
                                                     ),
                                                     tonalElevation = 0.dp,
+                                                    shadowElevation = if (colors.isDark) 3.dp else 2.dp,
                                                     modifier = Modifier
-                                                        .size(36.dp)
-                                                        .luxurySpecularTopEdge(18.dp, if (colors.isDark) 0.14f else 0.35f)
+                                                        .size(38.dp)
+                                                        .luxurySpecularTopEdge(19.dp, if (colors.isDark) 0.24f else 0.55f, tintColor = colors.luxuryGold)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         AnimatedContent(
                                                             targetState = privacyMaskEnabled,
                                                             transitionSpec = {
                                                                 if (devicePerformance.animationScale > 0.01f) {
-                                                                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.84f, animationSpec = tween(180)))
-                                                                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.84f, animationSpec = tween(120)))
+                                                                    (fadeIn(tween(200)) + scaleIn(initialScale = 0.80f, animationSpec = MengiMotion.snappySpring()))
+                                                                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.80f, animationSpec = tween(120)))
                                                                 } else {
                                                                     EnterTransition.None togetherWith ExitTransition.None
                                                                 }
@@ -1196,7 +1218,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                                 imageVector = if (masked) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                                                 contentDescription = tr(language, "Ficha au onyesha salio", "Toggle balance visibility"),
                                                                 tint = if (masked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                                                modifier = Modifier.size(17.dp)
+                                                                modifier = Modifier.size(18.dp)
                                                             )
                                                         }
                                                     }
@@ -1207,7 +1229,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                 onClick = { showGlobalSearch = true },
                                                 interactionSource = searchInteraction,
                                                 modifier = Modifier
-                                                    .luxuryPressScale(searchInteraction, pressedScale = 0.92f)
+                                                    .luxuryPressScale(searchInteraction, pressedScale = 0.90f)
                                                     .testTag("topbar_global_search_btn")
                                             ) {
                                                 Surface(
@@ -1220,15 +1242,18 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                     border = BorderStroke(
                                                         1.dp,
                                                         if (showGlobalSearch) {
-                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
-                                                        } else {
+                                                            colors.luxuryGold.copy(alpha = 0.72f)
+                                                        } else if (highContrastEnabled) {
                                                             colors.cardBorder
+                                                        } else {
+                                                            colors.luxuryGoldBorder
                                                         }
                                                     ),
                                                     tonalElevation = 0.dp,
+                                                    shadowElevation = if (colors.isDark) 3.dp else 2.dp,
                                                     modifier = Modifier
-                                                        .size(36.dp)
-                                                        .luxurySpecularTopEdge(18.dp, if (colors.isDark) 0.14f else 0.35f)
+                                                        .size(38.dp)
+                                                        .luxurySpecularTopEdge(19.dp, if (colors.isDark) 0.24f else 0.55f, tintColor = colors.luxuryGold)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Icon(
@@ -1239,7 +1264,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                             } else {
                                                                 MaterialTheme.colorScheme.onSurface
                                                             },
-                                                            modifier = Modifier.size(17.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                     }
                                                 }
@@ -1248,9 +1273,23 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     }
                                 }
                             )
-                            androidx.compose.material3.HorizontalDivider(
-                                thickness = 0.6.dp,
-                                color = colors.cardBorder.copy(alpha = 0.55f)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(
+                                        if (highContrastEnabled) {
+                                            Brush.horizontalGradient(listOf(colors.cardBorder, colors.cardBorder))
+                                        } else {
+                                            Brush.horizontalGradient(
+                                                colorStops = arrayOf(
+                                                    0.00f to colors.cardBorder.copy(alpha = 0.30f),
+                                                    0.50f to colors.luxuryGold.copy(alpha = 0.45f),
+                                                    1.00f to colors.cardBorder.copy(alpha = 0.30f)
+                                                )
+                                            )
+                                        }
+                                    )
                             )
                             AnimatedVisibility(
                                 visible = spendingAlert.severity != SpendingAlertSeverity.NORMAL && !isSecondaryFullScreen,
@@ -1457,8 +1496,8 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     .fillMaxHeight()
                             ) {
                                 val animationsActive = devicePerformance.animationScale > 0.01f
-                                val enterMs = devicePerformance.scaledDuration(310).coerceIn(160, 380)
-                                val exitMs = devicePerformance.scaledDuration(210).coerceIn(120, 260)
+                                val enterMs = devicePerformance.scaledDuration(370).coerceIn(190, 460)
+                                val exitMs = devicePerformance.scaledDuration(235).coerceIn(130, 300)
                                 val secondaryEnter: () -> EnterTransition = {
                                     if (!animationsActive) {
                                         EnterTransition.None
@@ -1468,7 +1507,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         ) { it / 3 } + fadeIn(
                                             animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
                                         ) + scaleIn(
-                                            initialScale = 0.96f,
+                                            initialScale = 0.93f,
                                             animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
                                         )
                                     }
@@ -1479,10 +1518,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     } else {
                                         slideOutHorizontally(
                                             animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
-                                        ) { -it / 6 } + fadeOut(
+                                        ) { -it / 5 } + fadeOut(
                                             animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
                                         ) + scaleOut(
-                                            targetScale = 0.97f,
+                                            targetScale = 0.95f,
                                             animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
                                         )
                                     }
@@ -1493,10 +1532,10 @@ fun MengiApp(viewModel: MengiViewModel) {
                                     } else {
                                         slideInHorizontally(
                                             animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
-                                        ) { -it / 6 } + fadeIn(
+                                        ) { -it / 5 } + fadeIn(
                                             animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
                                         ) + scaleIn(
-                                            initialScale = 0.97f,
+                                            initialScale = 0.95f,
                                             animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
                                         )
                                     }
@@ -1510,7 +1549,7 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         ) { it / 3 } + fadeOut(
                                             animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
                                         ) + scaleOut(
-                                            targetScale = 0.96f,
+                                            targetScale = 0.93f,
                                             animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
                                         )
                                     }
@@ -1524,12 +1563,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         } else {
                                             fadeIn(tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)) +
                                                 scaleIn(
-                                                    initialScale = 0.958f,
+                                                    initialScale = 0.925f,
                                                     animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
                                                 ) +
                                                 slideInVertically(
                                                     animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
-                                                ) { it / 24 }
+                                                ) { it / 12 }
                                         }
                                     },
                                     exitTransition = {
@@ -1538,12 +1577,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         } else {
                                             fadeOut(tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)) +
                                                 scaleOut(
-                                                    targetScale = 0.978f,
+                                                    targetScale = 0.955f,
                                                     animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
                                                 ) +
                                                 slideOutVertically(
                                                     animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
-                                                ) { -it / 36 }
+                                                ) { -it / 20 }
                                         }
                                     },
                                     popEnterTransition = {
@@ -1552,9 +1591,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         } else {
                                             fadeIn(tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)) +
                                                 scaleIn(
-                                                    initialScale = 0.968f,
+                                                    initialScale = 0.94f,
                                                     animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
-                                                )
+                                                ) +
+                                                slideInVertically(
+                                                    animationSpec = tween(enterMs, easing = MengiMotion.EmphasizedDecelerate)
+                                                ) { -it / 18 }
                                         }
                                     },
                                     popExitTransition = {
@@ -1563,9 +1605,12 @@ fun MengiApp(viewModel: MengiViewModel) {
                                         } else {
                                             fadeOut(tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)) +
                                                 scaleOut(
-                                                    targetScale = 0.978f,
+                                                    targetScale = 0.94f,
                                                     animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
-                                                )
+                                                ) +
+                                                slideOutVertically(
+                                                    animationSpec = tween(exitMs, easing = MengiMotion.EmphasizedAccelerate)
+                                                ) { it / 16 }
                                         }
                                     }
                                 ) {
