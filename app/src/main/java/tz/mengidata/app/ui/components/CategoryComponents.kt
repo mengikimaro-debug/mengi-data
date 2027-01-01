@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1673,6 +1674,7 @@ fun QuickCategoryIconColorPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        LuxuryDialogContent {
         Surface(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
@@ -1684,6 +1686,7 @@ fun QuickCategoryIconColorPickerDialog(
                 .padding(horizontal = 16.dp, vertical = 20.dp)
                 .widthIn(max = 430.dp)
                 .heightIn(max = 650.dp)
+                .luxurySpecularTopEdge(28.dp, if (colors.isDark) 0.14f else 0.35f)
                 .testTag("quick_category_icon_color_dialog")
         ) {
             Column(
@@ -1827,18 +1830,11 @@ fun QuickCategoryIconColorPickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         iconDomainGroups.forEach { grp ->
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = "${tr(language, grp.labelSw, grp.labelEn)} (${grp.keys.size})",
                                 selected = selectedDomain == grp.id,
                                 onClick = { selectedDomain = grp.id },
-                                shape = ReUiButtonShape,
-                                label = {
-                                    Text(
-                                        text = "${tr(language, grp.labelSw, grp.labelEn)} (${grp.keys.size})",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selectedDomain == grp.id) FontWeight.Bold else FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
-                                }
+                                showActiveDot = true
                             )
                         }
                     }
@@ -1915,6 +1911,7 @@ fun QuickCategoryIconColorPickerDialog(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1997,6 +1994,7 @@ fun CategoryManagerSheet(
             usePlatformDefaultWidth = false
         )
     ) {
+        LuxuryDialogContent {
         Surface(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
@@ -2008,6 +2006,7 @@ fun CategoryManagerSheet(
                 .padding(horizontal = 14.dp, vertical = 16.dp)
                 .widthIn(max = 440.dp)
                 .heightIn(max = 700.dp)
+                .luxurySpecularTopEdge(28.dp, if (colors.isDark) 0.14f else 0.35f)
                 .testTag("category_manager_small_dialog")
         ) {
             LazyColumn(
@@ -2216,16 +2215,11 @@ fun CategoryManagerSheet(
                             ) {
                                 iconDomainGroups.forEach { grp ->
                                     val selectedGroup = selectedIconDomain == grp.id
-                                    FilterChip(
+                                    LuxuryOptionPill(
+                                        label = "${tr(language, grp.labelSw, grp.labelEn)} (${grp.keys.size})",
                                         selected = selectedGroup,
                                         onClick = { selectedIconDomain = grp.id },
-                                        shape = ReUiButtonShape,
-                                        label = {
-                                            Text(
-                                                text = "${tr(language, grp.labelSw, grp.labelEn)} (${grp.keys.size})",
-                                                maxLines = 1
-                                            )
-                                        },
+                                        showActiveDot = true,
                                         modifier = Modifier.testTag("icon_domain_${grp.id}")
                                     )
                                 }
@@ -2587,6 +2581,7 @@ fun CategoryManagerSheet(
             }
         }
         }
+        }
     }
 }
 
@@ -2909,6 +2904,7 @@ fun CompactCategoryGridPopDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        LuxuryDialogContent {
         Surface(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
@@ -2920,6 +2916,7 @@ fun CompactCategoryGridPopDialog(
                 .padding(horizontal = 16.dp, vertical = 20.dp)
                 .widthIn(max = 430.dp)
                 .heightIn(max = 620.dp)
+                .luxurySpecularTopEdge(28.dp, if (colors.isDark) 0.14f else 0.35f)
                 .testTag("compact_category_pop_dialog")
         ) {
             Column(
@@ -2989,13 +2986,16 @@ fun CompactCategoryGridPopDialog(
                         ) {
                             viewModes.forEach { (modeKey, modeLabel, modeIcon) ->
                                 val isActive = compactViewMode == modeKey
+                                val modeInteraction = remember { MutableInteractionSource() }
                                 Surface(
                                     onClick = { compactViewMode = modeKey },
+                                    interactionSource = modeInteraction,
                                     shape = RoundedCornerShape(11.dp),
                                     color = if (isActive) MaterialTheme.colorScheme.primary else Color.Transparent,
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 36.dp)
+                                        .luxuryPressScale(modeInteraction, pressedScale = 0.95f)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
@@ -3385,6 +3385,7 @@ fun CompactCategoryGridPopDialog(
                     }
                 }
             }
+        }
         }
     }
 }

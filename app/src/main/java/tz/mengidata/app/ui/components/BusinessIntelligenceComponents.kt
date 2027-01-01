@@ -684,11 +684,10 @@ fun BusinessHealthScoreCard(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = if (insightsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = null,
+                                LuxuryRotatingChevron(
+                                    expanded = insightsExpanded,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
+                                    size = 18.dp
                                 )
                             }
                         }
@@ -1696,18 +1695,11 @@ fun RecognizedNameSuggestionsBar(
                     } else {
                         party.name
                     }
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = chipLabel,
                         selected = isSelected,
                         onClick = { onSelectParty(party) },
-                        shape = CircleShape,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = chipIcon,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = { Text(chipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = chipIcon,
                         modifier = Modifier.testTag(
                             "name_suggestion_${party.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")}"
                         )
@@ -1892,11 +1884,11 @@ fun PartyDirectorySheet(
                     "savings" to tr(language, "Akiba", "Savings"),
                     "owing" to tr(language, "Wenye Madai", "Owing")
                 ).forEach { (key, label) ->
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = label,
                         selected = filter == key,
                         onClick = { filter = key },
-                        shape = CircleShape,
-                        label = { Text(label) }
+                        showActiveDot = true
                     )
                 }
             }

@@ -53,10 +53,13 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.ui.components.CompactCategoryPickerField
+import tz.mengidata.app.ui.components.LuxuryDialogContent
+import tz.mengidata.app.ui.components.LuxuryOptionPill
 import tz.mengidata.app.ui.components.OneUiDialogShape
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.ReUiButtonShape
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
@@ -132,19 +135,21 @@ internal fun AutoBillExpenseEditorDialog(
             usePlatformDefaultWidth = false
         )
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 355.dp)
-                .heightIn(max = 510.dp)
-                .testTag("auto_bill_editor_dialog")
-        ) {
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 6.dp else 10.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .widthIn(max = 355.dp)
+                    .heightIn(max = 510.dp)
+                    .luxurySpecularTopEdge(cornerRadius = 26.dp, highlightAlpha = if (colors.isDark) 0.14f else 0.45f)
+                    .testTag("auto_bill_editor_dialog")
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -313,28 +318,15 @@ internal fun AutoBillExpenseEditorDialog(
                     ) {
                         FormatUtils.paymentMethods.forEach { m ->
                             val selectedMethod = FormatUtils.samePaymentMethod(method, m)
-                            Surface(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedMethod(m, language),
+                                selected = selectedMethod,
                                 onClick = { method = m },
-                                shape = ReUiButtonShape,
-                                color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
-                                border = BorderStroke(
-                                    0.8.dp,
-                                    if (selectedMethod) MaterialTheme.colorScheme.secondary else colors.cardBorder
-                                ),
-                                modifier = Modifier.height(28.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = FormatUtils.localizedMethod(m, language),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selectedMethod) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selectedMethod) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                selectedBorderColor = MaterialTheme.colorScheme.secondary,
+                                unselectedContainerColor = colors.subtleSurface
+                            )
                         }
                     }
 
@@ -429,6 +421,7 @@ internal fun AutoBillExpenseEditorDialog(
                     }
                 }
             }
+        }
         }
     }
 }

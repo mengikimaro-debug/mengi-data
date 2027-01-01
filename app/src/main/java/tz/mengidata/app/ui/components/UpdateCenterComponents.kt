@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import tz.mengidata.app.BuildConfig
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
@@ -236,7 +237,7 @@ fun UpdateCenterCard(
                     }
                 }
 
-                // 2. 3-Step Visual Pipeline Rail (visible whenever an update flow is active)
+                val perf = LocalDevicePerformance.current
                 val activePipelineStep = when (updateState) {
                     is UpdateUiState.Downloading -> 1
                     is UpdateUiState.Verifying -> 2
@@ -246,8 +247,8 @@ fun UpdateCenterCard(
                 }
                 AnimatedVisibility(
                     visible = activePipelineStep > 0,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
+                    enter = MengiMotion.luxuryExpandEnter(perf.animationScale),
+                    exit = MengiMotion.luxuryExpandExit(perf.animationScale)
                 ) {
                     UpdatePipelineStepper(
                         activeStep = activePipelineStep,
@@ -259,7 +260,7 @@ fun UpdateCenterCard(
                 AnimatedContent(
                     targetState = updateState,
                     transitionSpec = {
-                        fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                        MengiMotion.luxuryTabContentTransform(perf.animationScale)
                     },
                     label = "update_stage_content"
                 ) { state ->

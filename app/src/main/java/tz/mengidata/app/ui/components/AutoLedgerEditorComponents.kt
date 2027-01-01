@@ -196,14 +196,14 @@ fun AutoLedgerEditableSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AutoLedgerFilterTab.entries.forEach { tab ->
-                FilterChip(
+                LuxuryOptionPill(
+                    label = tab.label(language),
                     selected = selectedFilter == tab,
                     onClick = {
                         selectedFilter = tab
                         visibleLimit = 30
                     },
-                    shape = CircleShape,
-                    label = { Text(tab.label(language), maxLines = 1) },
+                    showActiveDot = true,
                     modifier = Modifier.testTag("auto_ledger_filter_${tab.key}")
                 )
             }
@@ -477,18 +477,20 @@ fun AutoLedgerEditDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .widthIn(max = 560.dp)
-                .heightIn(max = 720.dp)
-                .testTag("auto_ledger_edit_dialog")
-        ) {
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 6.dp else 10.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth(0.94f)
+                    .widthIn(max = 560.dp)
+                    .heightIn(max = 720.dp)
+                    .luxurySpecularTopEdge(cornerRadius = 26.dp, highlightAlpha = if (colors.isDark) 0.14f else 0.45f)
+                    .testTag("auto_ledger_edit_dialog")
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -601,11 +603,10 @@ fun AutoLedgerEditDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FormatUtils.paymentMethods.forEach { ch ->
-                        FilterChip(
+                        LuxuryOptionPill(
+                            label = FormatUtils.localizedMethod(ch, language),
                             selected = FormatUtils.samePaymentMethod(method, ch),
-                            onClick = { method = ch },
-                            shape = CircleShape,
-                            label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
+                            onClick = { method = ch }
                         )
                     }
                 }
@@ -625,11 +626,10 @@ fun AutoLedgerEditDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         availableCategories.forEach { catName ->
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedCategory(catName, language),
                                 selected = category.equals(catName, ignoreCase = true),
-                                onClick = { category = catName },
-                                shape = CircleShape,
-                                label = { Text(FormatUtils.localizedCategory(catName, language), maxLines = 1) }
+                                onClick = { category = catName }
                             )
                         }
                     }
@@ -737,6 +737,7 @@ fun AutoLedgerEditDialog(
                     }
                 }
             }
+        }
         }
     }
 

@@ -1,13 +1,12 @@
 package tz.mengidata.app.ui.screens
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
 import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.components.MengiMotion
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -97,6 +96,8 @@ import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroDashboardCard
 import tz.mengidata.app.ui.components.HeroDashboardEyebrow
 import tz.mengidata.app.ui.components.HeroStatusCapsule
+import tz.mengidata.app.ui.components.LuxuryDialogContent
+import tz.mengidata.app.ui.components.LuxuryOptionPill
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiDialogShape
 import tz.mengidata.app.ui.components.OneUiFieldShape
@@ -109,6 +110,8 @@ import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
+import tz.mengidata.app.ui.components.luxuryPressScale
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.heroDashboardBrush
@@ -171,6 +174,7 @@ fun HubScreen(
     }
 
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
     val todayIso = remember { FormatUtils.todayIso() }
     val currentMonthKey = remember(todayIso) { FormatUtils.monthKey(todayIso) }
     val currentMonthLabel = remember(currentMonthKey, language) {
@@ -292,41 +296,25 @@ fun HubScreen(
                             "this_month" to currentMonthLabel,
                             "past_months" to tr(language, "Miezi Iliyopita", "Past Months")
                         ).forEach { (mode, label) ->
-                            val selected = periodMode == mode
-                            Surface(
+                            LuxuryOptionPill(
+                                label = label,
+                                selected = periodMode == mode,
                                 onClick = {
                                     when (mode) {
                                         "this_month" -> onSelectPeriod(PeriodFilter.MONTH)
                                         else -> onSelectPeriod(PeriodFilter.LAST_MONTHS)
                                     }
                                 },
-                                shape = CircleShape,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selected) MaterialTheme.colorScheme.primary else colors.cardBorder
-                                ),
-                                tonalElevation = 0.dp,
-                                shadowElevation = if (selected || colors.isDark) 0.dp else 1.5.dp,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("savings_period_$mode")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp)
-                                    )
-                                }
-                            }
+                                modifier = Modifier.testTag("savings_period_$mode")
+                            )
                         }
                     }
 
-                    if (periodMode == "past_months") {
+                    AnimatedVisibility(
+                        visible = periodMode == "past_months",
+                        enter = MengiMotion.luxuryExpandEnter(perf.animationScale),
+                        exit = MengiMotion.luxuryExpandExit(perf.animationScale)
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -334,27 +322,15 @@ fun HubScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             pastMonthChoices.forEach { monthKey ->
-                                val isSelected = effectivePastMonthKey == monthKey
-                                Surface(
+                                LuxuryOptionPill(
+                                    label = FormatUtils.monthYearLabel(monthKey, language),
+                                    selected = effectivePastMonthKey == monthKey,
                                     onClick = { onSelectPastMonth(monthKey) },
-                                    shape = CircleShape,
-                                    color = if (isSelected) colors.savingsSoft else MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isSelected) colors.savings else colors.cardBorder
-                                    ),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("savings_past_month_$monthKey")
-                                ) {
-                                    Text(
-                                        text = FormatUtils.monthYearLabel(monthKey, language),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) colors.savings else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-                                    )
-                                }
+                                    selectedContainerColor = colors.savingsSoft,
+                                    selectedContentColor = colors.savings,
+                                    selectedBorderColor = colors.savings,
+                                    modifier = Modifier.testTag("savings_past_month_$monthKey")
+                                )
                             }
                         }
                     }
@@ -387,32 +363,12 @@ fun HubScreen(
                             "active" to "${tr(language, "Zinaendelea", "In Progress")} ($activeGoalsCount)",
                             "done" to "${tr(language, "Zimekamilika", "Completed")} ($completedGoalsCount)"
                         ).forEach { (key, label) ->
-                            val selected = goalFilter == key
-                            Surface(
+                            LuxuryOptionPill(
+                                label = label,
+                                selected = goalFilter == key,
                                 onClick = { goalFilter = key },
-                                shape = CircleShape,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selected) MaterialTheme.colorScheme.primary else colors.cardBorder
-                                ),
-                                tonalElevation = 0.dp,
-                                shadowElevation = if (selected || colors.isDark) 0.dp else 1.5.dp,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("savings_filter_$key")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp)
-                                    )
-                                }
-                            }
+                                modifier = Modifier.testTag("savings_filter_$key")
+                            )
                         }
                     }
                 }
@@ -579,65 +535,68 @@ fun HubScreen(
             onDismissRequest = { blockedDeleteGoal = null },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Surface(
-                shape = OneUiDialogShape,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp,
-                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .widthIn(max = 390.dp)
-            ) {
-                Column(
+            LuxuryDialogContent {
+                Surface(
+                    shape = OneUiDialogShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
+                    shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                    border = BorderStroke(1.dp, colors.cardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(horizontal = 24.dp)
+                        .widthIn(max = 390.dp)
+                        .luxurySpecularTopEdge(26.dp, highlightAlpha = if (colors.isDark) 0.14f else 0.10f)
                 ) {
-                    Text(
-                        text = tr(language, "Rekodi za Akiba Zinalindwa", "Savings Records Protected"),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = tr(
-                            language,
-                            "\"${goal.title}\" bado ${FormatUtils.formatMoney(summary.remainingAmount, currency)} kukamilika.",
-                            "\"${goal.title}\" still needs ${FormatUtils.formatMoney(summary.remainingAmount, currency)}."
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    HorizontalDivider(color = colors.cardBorder)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { blockedDeleteGoal = null },
-                            shape = ReUiButtonShape,
-                            border = BorderStroke(1.dp, colors.cardBorder),
-                            modifier = Modifier
-                                .weight(0.85f)
-                                .height(48.dp)
+                        Text(
+                            text = tr(language, "Rekodi za Akiba Zinalindwa", "Savings Records Protected"),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = tr(
+                                language,
+                                "\"${goal.title}\" bado ${FormatUtils.formatMoney(summary.remainingAmount, currency)} kukamilika.",
+                                "\"${goal.title}\" still needs ${FormatUtils.formatMoney(summary.remainingAmount, currency)}."
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        HorizontalDivider(color = colors.cardBorder)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(tr(language, "Sawa", "OK"), fontWeight = FontWeight.SemiBold)
-                        }
-                        Button(
-                            onClick = {
-                                blockedDeleteGoal = null
-                                logsGoalId = goal.id
-                            },
-                            shape = ReUiButtonShape,
-                            modifier = Modifier
-                                .weight(1.3f)
-                                .height(48.dp)
-                                .testTag("blocked_delete_view_history_btn")
-                        ) {
-                            Text(tr(language, "Angalia Rekodi", "View Records"), fontWeight = FontWeight.Bold)
+                            OutlinedButton(
+                                onClick = { blockedDeleteGoal = null },
+                                shape = ReUiButtonShape,
+                                border = BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier
+                                    .weight(0.85f)
+                                    .height(48.dp)
+                            ) {
+                                Text(tr(language, "Sawa", "OK"), fontWeight = FontWeight.SemiBold)
+                            }
+                            Button(
+                                onClick = {
+                                    blockedDeleteGoal = null
+                                    logsGoalId = goal.id
+                                },
+                                shape = ReUiButtonShape,
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .height(48.dp)
+                                    .testTag("blocked_delete_view_history_btn")
+                            ) {
+                                Text(tr(language, "Angalia Rekodi", "View Records"), fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -725,7 +684,9 @@ private fun OneUiSavingsVaultSummaryCard(
                 shape = RoundedCornerShape(18.dp),
                 color = colors.heroTileBg,
                 border = BorderStroke(1.dp, colors.heroTileBorder),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .luxurySpecularTopEdge(18.dp, highlightAlpha = 0.14f)
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -752,7 +713,9 @@ private fun OneUiSavingsVaultSummaryCard(
                 shape = RoundedCornerShape(18.dp),
                 color = colors.heroTileBg,
                 border = BorderStroke(1.dp, colors.heroTileBorder),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .luxurySpecularTopEdge(18.dp, highlightAlpha = 0.14f)
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -1080,13 +1043,17 @@ private fun OneUiSavingsGoalCard(
 
         if (recentLogs.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
+            val historyBoxInteraction = remember { MutableInteractionSource() }
             Surface(
                 onClick = onHistory,
+                interactionSource = historyBoxInteraction,
                 shape = RoundedCornerShape(14.dp),
                 color = colors.subtleSurface,
                 border = BorderStroke(1.dp, colors.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .luxuryPressScale(historyBoxInteraction, pressedScale = 0.985f)
+                    .luxurySpecularTopEdge(14.dp, highlightAlpha = if (colors.isDark) 0.12f else 0.08f)
                     .testTag("savings_past_records_box_${goal.id}")
             ) {
                 Column(
@@ -1193,14 +1160,18 @@ private fun OneUiSavingsGoalCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val depBtnInteraction = remember { MutableInteractionSource() }
+            val wdrBtnInteraction = remember { MutableInteractionSource() }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
                     onClick = onDeposit,
+                    interactionSource = depBtnInteraction,
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .heightIn(min = 48.dp)
+                        .luxuryPressScale(depBtnInteraction)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))
@@ -1208,11 +1179,13 @@ private fun OneUiSavingsGoalCard(
                 }
                 OutlinedButton(
                     onClick = onWithdraw,
+                    interactionSource = wdrBtnInteraction,
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .heightIn(min = 48.dp)
+                        .luxuryPressScale(wdrBtnInteraction)
                 ) {
                     Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))
@@ -1296,19 +1269,21 @@ private fun SavingsGoalEditorSheet(
             usePlatformDefaultWidth = false
         )
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 365.dp)
-                .heightIn(max = 580.dp)
-                .testTag("savings_goal_editor_small_dialog")
-        ) {
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .widthIn(max = 365.dp)
+                    .heightIn(max = 580.dp)
+                    .luxurySpecularTopEdge(26.dp, highlightAlpha = if (colors.isDark) 0.14f else 0.10f)
+                    .testTag("savings_goal_editor_small_dialog")
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1530,6 +1505,7 @@ private fun SavingsGoalEditorSheet(
                 }
             }
         }
+        }
     }
 }
 
@@ -1574,19 +1550,21 @@ private fun SavingsTransactionDialog(
             usePlatformDefaultWidth = false
         )
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 365.dp)
-                .heightIn(max = 580.dp)
-                .testTag("savings_txn_small_dialog")
-        ) {
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .widthIn(max = 365.dp)
+                    .heightIn(max = 580.dp)
+                    .luxurySpecularTopEdge(26.dp, highlightAlpha = if (colors.isDark) 0.14f else 0.10f)
+                    .testTag("savings_txn_small_dialog")
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1643,23 +1621,17 @@ private fun SavingsTransactionDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(10_000L to "+10K", 25_000L to "+25K", 50_000L to "+50K", 100_000L to "+100K").forEach { (preset, chipLabel) ->
-                            Surface(
+                            LuxuryOptionPill(
+                                label = chipLabel,
+                                selected = false,
                                 onClick = {
                                     val current = amountText.toDoubleOrNull()?.toLong() ?: 0L
                                     amountText = (current + preset).toString()
                                 },
-                                shape = ReUiButtonShape,
-                                color = colors.savingsSoft,
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                Text(
-                                    text = chipLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.savings,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
+                                unselectedContainerColor = colors.savingsSoft,
+                                unselectedContentColor = colors.savings,
+                                unselectedBorderColor = colors.savings.copy(alpha = 0.25f)
+                            )
                         }
                     }
 
@@ -1755,6 +1727,7 @@ private fun SavingsTransactionDialog(
                 }
             }
         }
+        }
     }
 }
 
@@ -1769,6 +1742,7 @@ private fun SavingsWalletSyncCard(
 ) {
     val colors = LocalMengiColors.current
     val channelDisplay = savingsWalletChannelLabel(selectedChannel, language)
+    val perf = LocalDevicePerformance.current
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = colors.subtleSurface,
@@ -1776,7 +1750,9 @@ private fun SavingsWalletSyncCard(
             1.dp,
             if (syncWithWallet) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else colors.cardBorder
         ),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .luxurySpecularTopEdge(14.dp, highlightAlpha = if (colors.isDark) 0.12f else 0.08f)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1831,7 +1807,11 @@ private fun SavingsWalletSyncCard(
                 )
             }
 
-            if (syncWithWallet) {
+            AnimatedVisibility(
+                visible = syncWithWallet,
+                enter = MengiMotion.luxuryExpandEnter(perf.animationScale),
+                exit = MengiMotion.luxuryExpandExit(perf.animationScale)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1839,27 +1819,12 @@ private fun SavingsWalletSyncCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SAVINGS_WALLET_CHANNELS.forEach { channel ->
-                        val selected = selectedChannel == channel
-                        Surface(
+                        LuxuryOptionPill(
+                            label = savingsWalletChannelLabel(channel, language),
+                            selected = selectedChannel == channel,
                             onClick = { onChannelSelected(channel) },
-                            shape = CircleShape,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else colors.cardBorder
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("savings_wallet_channel_$channel")
-                        ) {
-                            Text(
-                                text = savingsWalletChannelLabel(channel, language),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                            )
-                        }
+                            modifier = Modifier.testTag("savings_wallet_channel_$channel")
+                        )
                     }
                 }
             }
@@ -1890,40 +1855,24 @@ private fun SavingsMonthQuickPicker(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Surface(
+            LuxuryOptionPill(
+                label = tr(language, "Mwezi Huu (${FormatUtils.monthYearLabel(currentMonthKey, language)})", "This Month (${FormatUtils.monthYearLabel(currentMonthKey, language)})"),
+                selected = isThisMonth,
                 onClick = { onDateChange(todayIso) },
-                shape = CircleShape,
-                color = if (isThisMonth) colors.savingsSoft else MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, if (isThisMonth) colors.savings else colors.cardBorder),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("savings_date_this_month")
-            ) {
-                Text(
-                    text = tr(language, "Mwezi Huu (${FormatUtils.monthYearLabel(currentMonthKey, language)})", "This Month (${FormatUtils.monthYearLabel(currentMonthKey, language)})"),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isThisMonth) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isThisMonth) colors.savings else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                )
-            }
-            Surface(
+                selectedContainerColor = colors.savingsSoft,
+                selectedContentColor = colors.savings,
+                selectedBorderColor = colors.savings,
+                modifier = Modifier.testTag("savings_date_this_month")
+            )
+            LuxuryOptionPill(
+                label = tr(language, "Mwezi Uliopita (${FormatUtils.monthYearLabel(prevMonthKey, language)})", "Last Month (${FormatUtils.monthYearLabel(prevMonthKey, language)})"),
+                selected = isLastMonth,
                 onClick = { onDateChange(pastMonthIso) },
-                shape = CircleShape,
-                color = if (isLastMonth) colors.savingsSoft else MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, if (isLastMonth) colors.savings else colors.cardBorder),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("savings_date_last_month")
-            ) {
-                Text(
-                    text = tr(language, "Mwezi Uliopita (${FormatUtils.monthYearLabel(prevMonthKey, language)})", "Last Month (${FormatUtils.monthYearLabel(prevMonthKey, language)})"),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isLastMonth) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isLastMonth) colors.savings else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                )
-            }
+                selectedContainerColor = colors.savingsSoft,
+                selectedContentColor = colors.savings,
+                selectedBorderColor = colors.savings,
+                modifier = Modifier.testTag("savings_date_last_month")
+            )
         }
         OutlinedTextField(
             value = dateIso,

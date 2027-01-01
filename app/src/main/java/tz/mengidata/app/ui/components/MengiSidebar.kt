@@ -1,13 +1,13 @@
 package tz.mengidata.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,8 +38,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
@@ -69,7 +67,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -86,6 +86,7 @@ import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.ThemeMode
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.security.CopyrightVault
+import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.navigation.BillsRoute
 import tz.mengidata.app.ui.navigation.DashboardRoute
 import tz.mengidata.app.ui.navigation.HubRoute
@@ -150,6 +151,8 @@ fun MengiSidebarSheet(
 ) {
     val colors = LocalMengiColors.current
     val themeState = LocalMengiThemeState.current
+    val perf = LocalDevicePerformance.current
+    val haptics = LocalHapticFeedback.current
     val currency = FormatUtils.normalizeCurrencyCode(settings.currency)
     val activeCurrencyOption = FormatUtils.findCurrency(currency)
     var currencyListExpanded by remember { mutableStateOf(false) }
@@ -175,8 +178,13 @@ fun MengiSidebarSheet(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, colors.cardBorder),
-                shadowElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth()
+                shadowElevation = if (colors.isDark) 3.dp else 3.5.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .luxurySpecularTopEdge(
+                        cornerRadius = 24.dp,
+                        highlightAlpha = if (colors.isDark) 0.13f else 0.45f
+                    )
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -286,7 +294,12 @@ fun MengiSidebarSheet(
                         color = colors.subtleSurface,
                         border = BorderStroke(1.dp, colors.cardBorder),
                         shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .luxurySpecularTopEdge(
+                                cornerRadius = 18.dp,
+                                highlightAlpha = if (colors.isDark) 0.10f else 0.35f
+                            )
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -299,14 +312,24 @@ fun MengiSidebarSheet(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Text(
-                                    text = if (privacyMaskEnabled) "••••••" else FormatUtils.formatMoney(walletBalance, currency),
-                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (walletBalance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                if (privacyMaskEnabled) {
+                                    Text(
+                                        text = "••••••",
+                                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                } else {
+                                    AnimatedMoneyText(
+                                        amount = walletBalance,
+                                        currency = currency,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (walletBalance < 0.0) colors.expense else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                             HorizontalDivider(
                                 thickness = 0.8.dp,
@@ -569,11 +592,10 @@ fun MengiSidebarSheet(
                                     )
                                 }
                             }
-                            Icon(
-                                imageVector = if (currencyListExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                contentDescription = null,
+                            LuxuryRotatingChevron(
+                                expanded = currencyListExpanded,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                size = 18.dp
                             )
                         }
                     },
@@ -586,8 +608,8 @@ fun MengiSidebarSheet(
 
                 AnimatedVisibility(
                     visible = currencyListExpanded,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
+                    enter = MengiMotion.luxuryExpandEnter(perf.animationScale),
+                    exit = MengiMotion.luxuryExpandExit(perf.animationScale)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -596,26 +618,36 @@ fun MengiSidebarSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .luxurySpecularTopEdge(cornerRadius = 18.dp, highlightAlpha = if (colors.isDark) 0.09f else 0.32f)
                             .testTag("drawer_currency_list")
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             FormatUtils.supportedCurrencies.forEachIndexed { index, option ->
                                 val isSelected = option.code.equals(currency, ignoreCase = true)
-                                Surface(
-                                    onClick = {
-                                        if (!isConvertingCurrency) {
-                                            onSelectCurrency(option.code)
-                                            currencyListExpanded = false
-                                        }
-                                    },
-                                    color = if (isSelected) {
+                                val rowInteraction = remember { MutableInteractionSource() }
+                                val rowBg by animateColorAsState(
+                                    targetValue = if (isSelected) {
                                         MaterialTheme.colorScheme.primaryContainer
                                     } else {
                                         Color.Transparent
                                     },
+                                    animationSpec = if (perf.animationScale <= 0.01f) snap() else tween(175),
+                                    label = "sidebar_curr_bg"
+                                )
+                                Surface(
+                                    onClick = {
+                                        if (!isConvertingCurrency) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelectCurrency(option.code)
+                                            currencyListExpanded = false
+                                        }
+                                    },
+                                    interactionSource = rowInteraction,
+                                    color = rowBg,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
+                                        .luxuryPressScale(interactionSource = rowInteraction, pressedScale = 0.975f)
                                         .semantics {
                                             contentDescription = option.symbol
                                         }

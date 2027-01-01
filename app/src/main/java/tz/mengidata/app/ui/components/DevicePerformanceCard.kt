@@ -186,7 +186,9 @@ fun DevicePerformanceSettingsCard(
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .luxurySpecularTopEdge(cornerRadius = 16.dp, highlightAlpha = if (colors.isDark) 0.10f else 0.35f)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -251,19 +253,15 @@ fun DevicePerformanceSettingsCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { telemetry.usedRamPercent },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape),
-                        color = when {
+                    AnimatedMetricProgressBar(
+                        targetFraction = telemetry.usedRamPercent,
+                        fillColor = when {
                             telemetry.usedRamPercent >= 0.85f -> colors.expense
                             telemetry.usedRamPercent >= 0.70f -> colors.warning
                             else -> colors.income
                         },
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        strokeCap = StrokeCap.Round
+                        height = 6.dp
                     )
                 }
             }

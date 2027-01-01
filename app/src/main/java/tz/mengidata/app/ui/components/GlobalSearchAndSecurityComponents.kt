@@ -418,11 +418,9 @@ fun GlobalSearchSheet(
                             onClick = {} // Consume taps inside the floating pop card
                         )
                         .animateContentSize(
-                            animationSpec = spring(
-                                dampingRatio = 0.85f,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
+                            animationSpec = MengiMotion.luxurySpring()
                         )
+                        .luxurySpecularTopEdge(cornerRadius = 26.dp, highlightAlpha = if (colors.isDark) 0.16f else 0.50f)
                         .testTag("global_search_pop_view")
                 ) {
                     Column(
@@ -568,45 +566,25 @@ fun GlobalSearchSheet(
                         ) {
                             scopeTabs.forEach { (key, label, dotAccent) ->
                                 val selected = scope == key
-                                Surface(
+                                LuxuryOptionPill(
+                                    label = label,
+                                    selected = selected,
                                     onClick = { scope = key },
-                                    shape = CircleShape,
-                                    color = if (selected) {
-                                        dotAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLow
-                                    },
-                                    border = BorderStroke(
-                                        width = if (selected) 1.2.dp else 0.8.dp,
-                                        color = if (selected) dotAccent.copy(alpha = 0.65f) else colors.cardBorder
-                                    ),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("global_search_scope_$key")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
+                                    selectedContainerColor = dotAccent.copy(alpha = if (colors.isDark) 0.24f else 0.15f),
+                                    selectedContentColor = if (colors.isDark) MaterialTheme.colorScheme.onSurface else dotAccent,
+                                    unselectedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedBorderColor = dotAccent.copy(alpha = 0.65f),
+                                    leadingContent = {
                                         Box(
                                             modifier = Modifier
                                                 .size(7.dp)
                                                 .clip(CircleShape)
                                                 .background(if (selected) dotAccent else dotAccent.copy(alpha = 0.55f))
                                         )
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                            color = if (selected) {
-                                                if (colors.isDark) MaterialTheme.colorScheme.onSurface else dotAccent
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            }
-                                        )
-                                    }
-                                }
+                                    },
+                                    modifier = Modifier.testTag("global_search_scope_$key")
+                                )
                             }
                         }
 
@@ -629,15 +607,19 @@ fun GlobalSearchSheet(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 quickShortcuts.forEach { shortcut ->
+                                    val shortcutInteraction = remember { MutableInteractionSource() }
                                     Surface(
                                         onClick = {
                                             onDismiss()
                                             onNavigate(shortcut.route)
                                         },
+                                        interactionSource = shortcutInteraction,
                                         shape = RoundedCornerShape(14.dp),
                                         color = shortcut.accent.copy(alpha = if (colors.isDark) 0.14f else 0.09f),
                                         border = BorderStroke(1.dp, shortcut.accent.copy(alpha = 0.28f)),
-                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .luxuryPressScale(shortcutInteraction, pressedScale = 0.94f)
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
@@ -733,17 +715,26 @@ fun GlobalSearchSheet(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 items(results, key = { it.id }) { row ->
+                                    val rowInteraction = remember { MutableInteractionSource() }
                                     Surface(
                                         onClick = {
                                             onDismiss()
                                             onNavigate(row.route)
                                         },
+                                        interactionSource = rowInteraction,
                                         shape = RoundedCornerShape(16.dp),
                                         color = MaterialTheme.colorScheme.surfaceContainerLow.copy(
                                             alpha = if (colors.isDark) 0.72f else 0.70f
                                         ),
                                         border = BorderStroke(0.8.dp, colors.cardBorder.copy(alpha = 0.7f)),
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(
+                                                fadeInSpec = MengiMotion.listFadeSpring(),
+                                                fadeOutSpec = MengiMotion.listFadeSpring(),
+                                                placementSpec = MengiMotion.listPlacementSpring()
+                                            )
+                                            .luxuryPressScale(rowInteraction, pressedScale = 0.975f)
                                     ) {
                                         Row(
                                             modifier = Modifier
@@ -1117,6 +1108,7 @@ fun PinSetupDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        LuxuryDialogContent {
         Surface(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
@@ -1127,6 +1119,7 @@ fun PinSetupDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .widthIn(max = 390.dp)
+                .luxurySpecularTopEdge(28.dp, if (colors.isDark) 0.14f else 0.35f)
         ) {
             Column(
                 modifier = Modifier
@@ -1217,6 +1210,7 @@ fun PinSetupDialog(
                     }
                 }
             }
+        }
         }
     }
 }

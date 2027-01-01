@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -484,8 +485,10 @@ private fun PendingConversationListRow(
         }
     }.joinToString(" · ")
 
+    val rowInteraction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = rowInteraction,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
@@ -493,9 +496,11 @@ private fun PendingConversationListRow(
             color = if (item.isOverdue) colors.expense.copy(alpha = 0.45f) else colors.cardBorder
         ),
         tonalElevation = 0.dp,
-        shadowElevation = if (colors.isDark) 0.dp else 1.5.dp,
+        shadowElevation = if (colors.isDark) 2.5.dp else 3.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .luxuryPressScale(rowInteraction, pressedScale = 0.982f)
+            .luxurySpecularTopEdge(cornerRadius = 24.dp, highlightAlpha = if (colors.isDark) 0.11f else 0.38f)
             .testTag("pending_txn_card_${item.id}")
     ) {
         Column(
@@ -689,28 +694,20 @@ private fun PendingConversationListRow(
                         }
                     }
 
-                    // Clean Progress Bar when partially or fully paid
+                    // Clean Animated Progress Bar when partially or fully paid
                     if (item.effectivePaidAmount > 0.005) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(6.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(item.paymentProgressRatio.coerceIn(0.03f, 1f))
-                                        .fillMaxHeight()
-                                        .clip(CircleShape)
-                                        .background(if (item.isFullyPaid) colors.income else colors.warning)
-                                )
-                            }
+                            AnimatedMetricProgressBar(
+                                targetFraction = item.paymentProgressRatio.coerceIn(0.03f, 1f),
+                                fillColor = if (item.isFullyPaid) colors.income else colors.warning,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                height = 6.dp,
+                                modifier = Modifier.weight(1f)
+                            )
                             Text(
                                 text = "${(item.paymentProgressRatio * 100).toInt()}%",
                                 style = MaterialTheme.typography.labelSmall,
@@ -798,17 +795,19 @@ fun PendingTransactionDetailPopup(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .widthIn(max = 440.dp)
-                .testTag("pending_detail_popup_${item.id}")
-        ) {
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 6.dp else 10.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.94f)
+                    .widthIn(max = 440.dp)
+                    .luxurySpecularTopEdge(cornerRadius = 26.dp, highlightAlpha = if (colors.isDark) 0.14f else 0.45f)
+                    .testTag("pending_detail_popup_${item.id}")
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -980,23 +979,13 @@ fun PendingTransactionDetailPopup(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(7.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            ) {
-                                if (item.paymentProgressRatio > 0.005f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(item.paymentProgressRatio.coerceIn(0.03f, 1f))
-                                            .fillMaxHeight()
-                                            .clip(CircleShape)
-                                            .background(if (item.isFullyPaid) colors.income else colors.warning)
-                                    )
-                                }
-                            }
+                            AnimatedMetricProgressBar(
+                                targetFraction = item.paymentProgressRatio.coerceIn(0f, 1f),
+                                fillColor = if (item.isFullyPaid) colors.income else colors.warning,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                height = 7.dp,
+                                modifier = Modifier.weight(1f)
+                            )
                             Text(
                                 text = "${(item.paymentProgressRatio * 100).toInt()}%",
                                 style = MaterialTheme.typography.labelMedium,
@@ -1284,6 +1273,7 @@ fun PendingTransactionDetailPopup(
                 }
             }
         }
+        }
     }
 }
 
@@ -1319,6 +1309,7 @@ fun PendingPaymentUpdateSheet(
             usePlatformDefaultWidth = false
         )
     ) {
+        LuxuryDialogContent {
         Surface(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
@@ -1329,6 +1320,7 @@ fun PendingPaymentUpdateSheet(
                 .fillMaxWidth(0.94f)
                 .widthIn(max = 440.dp)
                 .heightIn(max = 580.dp)
+                .luxurySpecularTopEdge(28.dp, if (colors.isDark) 0.14f else 0.35f)
                 .testTag("pending_payment_small_pop_dialog")
         ) {
             Column(
@@ -1472,24 +1464,15 @@ fun PendingPaymentUpdateSheet(
                                 Triple(0.75, "75%", "pending_quick_75")
                             ).forEach { (ratio, label, tag) ->
                                 val quickVal = (item.remainingAmount * ratio).roundToLong().toDouble()
-                                FilterChip(
+                                LuxuryOptionPill(
+                                    label = "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
                                     selected = addedAmount > 0.0 && kotlin.math.abs(addedAmount - quickVal) < 0.5,
                                     onClick = {
                                         addedPaymentText = FormatUtils.formatEditableAmount(quickVal, currency)
                                         errorText = null
                                     },
-                                    shape = ReUiButtonShape,
-                                    label = {
-                                        Text(
-                                            text = "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                    },
-                                    modifier = Modifier
-                                        .height(38.dp)
-                                        .testTag(tag)
+                                    showActiveDot = true,
+                                    modifier = Modifier.testTag(tag)
                                 )
                             }
                         }
@@ -1577,6 +1560,7 @@ fun PendingPaymentUpdateSheet(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1716,6 +1700,7 @@ fun PendingTransactionEditorSheet(
             usePlatformDefaultWidth = false
         )
     ) {
+        LuxuryDialogContent {
         Surface(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
@@ -1726,6 +1711,7 @@ fun PendingTransactionEditorSheet(
                 .fillMaxWidth(0.94f)
                 .widthIn(max = 480.dp)
                 .heightIn(max = 680.dp)
+                .luxurySpecularTopEdge(28.dp, if (colors.isDark) 0.14f else 0.35f)
                 .testTag("pending_editor_small_pop_dialog")
         ) {
             Column(
@@ -2024,24 +2010,15 @@ fun PendingTransactionEditorSheet(
                                     Triple(0.75, "75%", "editor_pending_quick_75")
                                 ).forEach { (ratio, label, tag) ->
                                     val quickVal = (parsedTotal * ratio).roundToLong().toDouble()
-                                    FilterChip(
+                                    LuxuryOptionPill(
+                                        label = "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
                                         selected = kotlin.math.abs(parsedPartialPaid - quickVal) < 0.5,
                                         onClick = {
                                             paidAmountText = FormatUtils.formatEditableAmount(quickVal, currency)
                                             errorText = null
                                         },
-                                        shape = ReUiButtonShape,
-                                        label = {
-                                            Text(
-                                                "$label · ${FormatUtils.formatCompactMoney(quickVal, currency)}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1
-                                            )
-                                        },
-                                        modifier = Modifier
-                                            .height(38.dp)
-                                            .testTag(tag)
+                                        showActiveDot = true,
+                                        modifier = Modifier.testTag(tag)
                                     )
                                 }
                             }
@@ -2110,28 +2087,12 @@ fun PendingTransactionEditorSheet(
                     ) {
                         FormatUtils.paymentMethods.forEach { m ->
                             val selectedMethod = FormatUtils.samePaymentMethod(method, m)
-                            Surface(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedMethod(m, language),
+                                selected = selectedMethod,
                                 onClick = { method = m },
-                                shape = ReUiButtonShape,
-                                color = if (selectedMethod) MaterialTheme.colorScheme.primary else colors.subtleSurface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selectedMethod) MaterialTheme.colorScheme.primary else colors.cardBorder
-                                ),
-                                modifier = Modifier.height(36.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = FormatUtils.localizedMethod(m, language),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selectedMethod) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (selectedMethod) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
+                                unselectedContainerColor = colors.subtleSurface
+                            )
                         }
                     }
 
@@ -2239,6 +2200,7 @@ fun PendingTransactionEditorSheet(
                     }
                 }
             }
+        }
         }
     }
 }

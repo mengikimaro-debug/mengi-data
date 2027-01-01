@@ -23,14 +23,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,10 +45,12 @@ import tz.mengidata.app.data.accounting.TariffTier
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.ui.components.LuxuryOptionPill
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.PaymentBrandBadge
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import java.text.NumberFormat
@@ -107,28 +107,19 @@ fun LazyListScope.tanzaniaTariffGuideItems(
             ) {
                 allProfiles.forEach { profile ->
                     val isSelected = profile.channelKey == selectedProfile.channelKey
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = FormatUtils.localizedMethod(profile.channelKey, language),
                         selected = isSelected,
                         onClick = { onSelectProfile(profile) },
-                        shape = CircleShape,
-                        leadingIcon = {
+                        leadingContent = {
                             PaymentBrandBadge(
                                 channelKey = profile.channelKey,
                                 size = 20.dp
                             )
                         },
-                        label = {
-                            Text(
-                                text = FormatUtils.localizedMethod(profile.channelKey, language),
-                                maxLines = 1,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag(
-                                "tariff_provider_${profile.channelKey.lowercase(Locale.ROOT).replace(" ", "_")}"
-                            )
+                        modifier = Modifier.testTag(
+                            "tariff_provider_${profile.channelKey.lowercase(Locale.ROOT).replace(" ", "_")}"
+                        )
                     )
                 }
             }
@@ -301,7 +292,10 @@ private fun LimitMiniPill(
         shape = RoundedCornerShape(12.dp),
         color = colors.subtleSurface,
         border = BorderStroke(1.dp, colors.cardBorder),
-        modifier = modifier
+        modifier = modifier.luxurySpecularTopEdge(
+            cornerRadius = 12.dp,
+            highlightAlpha = if (colors.isDark) 0.10f else 0.35f
+        )
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -390,12 +384,10 @@ private fun TariffLiveCalculatorCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 listOf(10_000L, 50_000L, 100_000L, 500_000L, 1_000_000L, 3_000_000L).forEach { sample ->
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = FormatUtils.formatCompactMoney(sample.toDouble(), "TZS"),
                         selected = parsedAmount.toLong() == sample,
-                        onClick = { onAmountChange(sample.toString()) },
-                        shape = CircleShape,
-                        label = { Text(FormatUtils.formatCompactMoney(sample.toDouble(), "TZS"), maxLines = 1) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                        onClick = { onAmountChange(sample.toString()) }
                     )
                 }
             }
@@ -589,7 +581,12 @@ private fun TariffTierRow(
             width = if (highlighted) 1.5.dp else 1.dp,
             color = if (highlighted) colors.expense else colors.cardBorder
         ),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .luxurySpecularTopEdge(
+                cornerRadius = 16.dp,
+                highlightAlpha = if (colors.isDark) 0.10f else 0.35f
+            )
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

@@ -32,6 +32,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -173,6 +174,8 @@ import tz.mengidata.app.data.accounting.SpendingAlertSeverity
 import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.components.BusinessProfileSheet
 import tz.mengidata.app.ui.components.PulsingStatusDot
+import tz.mengidata.app.ui.components.luxuryPressScale
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.MengidataTheme
 import tz.mengidata.app.viewmodel.MengiViewModel
@@ -1148,9 +1151,13 @@ fun MengiApp(viewModel: MengiViewModel) {
                                             horizontalArrangement = Arrangement.spacedBy(0.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            val privacyInteraction = remember { MutableInteractionSource() }
                                             IconButton(
                                                 onClick = { viewModel.togglePrivacyMask() },
-                                                modifier = Modifier.testTag("topbar_privacy_toggle_btn")
+                                                interactionSource = privacyInteraction,
+                                                modifier = Modifier
+                                                    .luxuryPressScale(privacyInteraction, pressedScale = 0.92f)
+                                                    .testTag("topbar_privacy_toggle_btn")
                                             ) {
                                                 Surface(
                                                     shape = CircleShape,
@@ -1168,7 +1175,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                         }
                                                     ),
                                                     tonalElevation = 0.dp,
-                                                    modifier = Modifier.size(36.dp)
+                                                    modifier = Modifier
+                                                        .size(36.dp)
+                                                        .luxurySpecularTopEdge(18.dp, if (colors.isDark) 0.14f else 0.35f)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         AnimatedContent(
@@ -1193,9 +1202,13 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                     }
                                                 }
                                             }
+                                            val searchInteraction = remember { MutableInteractionSource() }
                                             IconButton(
                                                 onClick = { showGlobalSearch = true },
-                                                modifier = Modifier.testTag("topbar_global_search_btn")
+                                                interactionSource = searchInteraction,
+                                                modifier = Modifier
+                                                    .luxuryPressScale(searchInteraction, pressedScale = 0.92f)
+                                                    .testTag("topbar_global_search_btn")
                                             ) {
                                                 Surface(
                                                     shape = CircleShape,
@@ -1213,7 +1226,9 @@ fun MengiApp(viewModel: MengiViewModel) {
                                                         }
                                                     ),
                                                     tonalElevation = 0.dp,
-                                                    modifier = Modifier.size(36.dp)
+                                                    modifier = Modifier
+                                                        .size(36.dp)
+                                                        .luxurySpecularTopEdge(18.dp, if (colors.isDark) 0.14f else 0.35f)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Icon(
@@ -1238,19 +1253,24 @@ fun MengiApp(viewModel: MengiViewModel) {
                                 color = colors.cardBorder.copy(alpha = 0.55f)
                             )
                             AnimatedVisibility(
-                                visible = spendingAlert.severity != SpendingAlertSeverity.NORMAL && !isSecondaryFullScreen
+                                visible = spendingAlert.severity != SpendingAlertSeverity.NORMAL && !isSecondaryFullScreen,
+                                enter = MengiMotion.luxuryBannerEnter(devicePerformance.animationScale),
+                                exit = MengiMotion.luxuryBannerExit(devicePerformance.animationScale)
                             ) {
                                 val isCritical = spendingAlert.severity == SpendingAlertSeverity.CRITICAL
                                 val stripBg = if (isCritical) colors.expenseSoft else colors.warningSoft
                                 val stripInk = if (isCritical) colors.expense else colors.warning
                                 val stripBorder = stripInk.copy(alpha = 0.45f)
+                                val bannerInteraction = remember { MutableInteractionSource() }
                                 Surface(
                                     onClick = { navigateTopLevel(TransactionsRoute) },
+                                    interactionSource = bannerInteraction,
                                     color = stripBg,
                                     border = BorderStroke(0.8.dp, stripBorder),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
+                                        .luxuryPressScale(bannerInteraction, pressedScale = 0.985f)
                                         .testTag("spending_alert_global_banner")
                                 ) {
                                     Row(

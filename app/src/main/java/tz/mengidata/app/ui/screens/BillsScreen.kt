@@ -50,8 +50,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventRepeat
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -68,7 +66,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -134,6 +131,9 @@ import tz.mengidata.app.ui.components.CategoryManagerSheet
 import tz.mengidata.app.ui.components.CompactCategoryPickerField
 import tz.mengidata.app.ui.components.ConfirmActionDialog
 import tz.mengidata.app.ui.components.EmptyStateCard
+import tz.mengidata.app.ui.components.LuxuryDialogContent
+import tz.mengidata.app.ui.components.LuxuryOptionPill
+import tz.mengidata.app.ui.components.LuxuryRotatingChevron
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.ModernSearchBar
 import tz.mengidata.app.ui.components.OneUiDialogShape
@@ -150,7 +150,10 @@ import tz.mengidata.app.ui.components.accessibleCategoryAccent
 import tz.mengidata.app.ui.components.bucketVisualColors
 import tz.mengidata.app.ui.components.categoryIconForKey
 import tz.mengidata.app.ui.components.categoryIconForName
+import tz.mengidata.app.ui.components.luxuryPressScale
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
+import tz.mengidata.app.ui.components.rememberLuxuryHaptic
 import tz.mengidata.app.ui.theme.ContrastAccessibility
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import java.util.Locale
@@ -332,34 +335,46 @@ fun BillsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val monthHaptic = rememberLuxuryHaptic()
+                        val monthPerf = LocalDevicePerformance.current
+                        val monthAnimOn = monthPerf.animationScale > 0.01f
                         comparison.availableMonths.forEach { monthSummary ->
                             val isSelected = monthSummary.monthKey == activeMonthKey
-                            val isCurrent = monthSummary.monthKey == currentMonthKey
                             val monthName = FormatUtils.monthYearLabel(monthSummary.monthKey, language)
                             val pillLabel = monthName
-                            val bg = when {
-                                isSelected -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.surface
-                            }
-                            val border = if (isSelected) MaterialTheme.colorScheme.primary else billColors.cardBorder
+                            val bg by animateColorAsState(
+                                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                animationSpec = if (!monthAnimOn) snap() else tween(180, easing = MengiMotion.StandardEasing),
+                                label = "bill_month_bg"
+                            )
+                            val border by animateColorAsState(
+                                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else billColors.cardBorder,
+                                animationSpec = if (!monthAnimOn) snap() else tween(180, easing = MengiMotion.StandardEasing),
+                                label = "bill_month_border"
+                            )
                             val fg = if (isSelected) {
                                 MaterialTheme.colorScheme.onPrimary
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             }
                             val unselectedAccent = MaterialTheme.colorScheme.primary
+                            val monthInteraction = remember { MutableInteractionSource() }
                             Surface(
                                 onClick = {
+                                    monthHaptic(true)
                                     if (!isSelected) {
                                         onSelectMonth(monthSummary.monthKey)
                                     }
                                 },
+                                interactionSource = monthInteraction,
                                 shape = RoundedCornerShape(15.dp),
                                 color = bg,
                                 border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, border),
                                 shadowElevation = if (isSelected) 2.dp else 1.dp,
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
+                                    .luxuryPressScale(monthInteraction, pressedScale = 0.945f)
+                                    .luxurySpecularTopEdge(15.dp, if (isSelected) 0.24f else if (billColors.isDark) 0.09f else 0.30f)
                                     .testTag("bill_month_pill_${monthSummary.monthKey}")
                             ) {
                                 Row(
@@ -520,12 +535,23 @@ fun BillsScreen(
                             )
                         }
 
-                        val catPillBg = when {
-                            catPillActive -> activeBillCatAccent
-                            billColors.isDark -> Color(0xFF1A1A1F)
-                            else -> MaterialTheme.colorScheme.surfaceContainerLow
-                        }
-                        val catPillBorder = if (catPillActive) activeBillCatAccent else billColors.cardBorder
+                        val catHaptic = rememberLuxuryHaptic()
+                        val catPerf = LocalDevicePerformance.current
+                        val catAnimOn = catPerf.animationScale > 0.01f
+                        val catPillBg by animateColorAsState(
+                            targetValue = when {
+                                catPillActive -> activeBillCatAccent
+                                billColors.isDark -> Color(0xFF1A1A1F)
+                                else -> MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            animationSpec = if (!catAnimOn) snap() else tween(180, easing = MengiMotion.StandardEasing),
+                            label = "bill_cat_pill_bg"
+                        )
+                        val catPillBorder by animateColorAsState(
+                            targetValue = if (catPillActive) activeBillCatAccent else billColors.cardBorder,
+                            animationSpec = if (!catAnimOn) snap() else tween(180, easing = MengiMotion.StandardEasing),
+                            label = "bill_cat_pill_border"
+                        )
                         val catPillFg = if (catPillActive) {
                             if (activeBillCatAccent.luminance() > 0.42f) Color(0xFF0A0F1A) else Color.White
                         } else {
@@ -536,13 +562,20 @@ fun BillsScreen(
                         } else {
                             MaterialTheme.colorScheme.primary
                         }
+                        val catPillInteraction = remember { MutableInteractionSource() }
                         Surface(
-                            onClick = { showBillCategoryPop = true },
+                            onClick = {
+                                catHaptic(true)
+                                showBillCategoryPop = true
+                            },
+                            interactionSource = catPillInteraction,
                             shape = RoundedCornerShape(14.dp),
                             color = catPillBg,
                             border = BorderStroke(if (catPillActive) 1.5.dp else 1.dp, catPillBorder),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
+                                .luxuryPressScale(catPillInteraction, pressedScale = 0.945f)
+                                .luxurySpecularTopEdge(14.dp, if (catPillActive) 0.22f else if (billColors.isDark) 0.09f else 0.30f)
                                 .testTag("bill_category_pop_filter_btn")
                         ) {
                             Row(
@@ -581,13 +614,20 @@ fun BillsScreen(
                         }
 
                         if (billCategoryFilter != null) {
+                            val clearInteraction = remember { MutableInteractionSource() }
                             Surface(
-                                onClick = { billCategoryFilter = null },
+                                onClick = {
+                                    catHaptic(false)
+                                    billCategoryFilter = null
+                                },
+                                interactionSource = clearInteraction,
                                 shape = RoundedCornerShape(14.dp),
                                 color = billColors.expenseSoft,
                                 border = BorderStroke(1.dp, billColors.expense.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
+                                    .luxuryPressScale(clearInteraction, pressedScale = 0.945f)
+                                    .luxurySpecularTopEdge(14.dp, if (billColors.isDark) 0.12f else 0.30f)
                                     .testTag("clear_bill_category_filter_chip")
                             ) {
                                 Row(
@@ -813,14 +853,22 @@ fun BillsScreen(
                         val oldTotal = remember(oldDailyGroups) {
                             tz.mengidata.app.data.accounting.FinancialMathEngine.sumMoneyOf(oldDailyGroups) { it.dayTotal }
                         }
+                        val billToggleHaptic = rememberLuxuryHaptic()
+                        val billToggleInteraction = remember { MutableInteractionSource() }
                         Surface(
-                            onClick = { expandOldBillGroups = !expandOldBillGroups },
+                            onClick = {
+                                billToggleHaptic(false)
+                                expandOldBillGroups = !expandOldBillGroups
+                            },
+                            interactionSource = billToggleInteraction,
                             shape = RoundedCornerShape(16.dp),
                             color = billToggleColors.subtleSurface,
                             border = BorderStroke(1.dp, billToggleColors.cardBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
+                                .luxuryPressScale(billToggleInteraction, pressedScale = 0.975f)
+                                .luxurySpecularTopEdge(16.dp, if (billToggleColors.isDark) 0.10f else 0.34f)
                                 .testTag("bills_old_groups_toggle_btn")
                         ) {
                             Row(
@@ -909,11 +957,11 @@ fun BillsScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
                                         )
-                                        Icon(
-                                            imageVector = if (expandOldBillGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                        LuxuryRotatingChevron(
+                                            expanded = expandOldBillGroups,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
+                                            size = 16.dp
                                         )
                                     }
                                 }
@@ -1160,6 +1208,7 @@ private fun BillScopeOptionPill(
 ) {
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
+    val haptic = rememberLuxuryHaptic()
     val animationsActive = perf.animationScale > 0.01f
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -1183,7 +1232,10 @@ private fun BillScopeOptionPill(
     )
 
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptic(true)
+            onClick()
+        },
         interactionSource = interactionSource,
         shape = RoundedCornerShape(12.dp),
         color = bgColor,
@@ -1195,6 +1247,7 @@ private fun BillScopeOptionPill(
                 scaleX = pillScale
                 scaleY = pillScale
             }
+            .luxurySpecularTopEdge(12.dp, highlightAlpha = if (selected) 0.20f else 0f, enabled = selected)
     ) {
         Row(
             modifier = Modifier
@@ -1321,6 +1374,7 @@ private fun BillsSolidFilterPill(
 ) {
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
+    val haptic = rememberLuxuryHaptic()
     val animationsActive = perf.animationScale > 0.01f
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -1366,7 +1420,10 @@ private fun BillsSolidFilterPill(
         label = "bill_filter_pill_fg"
     )
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptic(true)
+            onClick()
+        },
         interactionSource = interactionSource,
         shape = RoundedCornerShape(14.dp),
         color = bg,
@@ -1377,6 +1434,7 @@ private fun BillsSolidFilterPill(
                 scaleX = pillScale
                 scaleY = pillScale
             }
+            .luxurySpecularTopEdge(14.dp, if (selected) 0.22f else if (colors.isDark) 0.09f else 0.30f)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1641,13 +1699,28 @@ private fun BillCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                val payHaptic = rememberLuxuryHaptic()
+                val payPerf = LocalDevicePerformance.current
+                val payAnimOn = payPerf.animationScale > 0.01f
+                val payInteraction = remember { MutableInteractionSource() }
+                val payBg by animateColorAsState(
+                    targetValue = if (bill.paid) colors.incomeSoft else MaterialTheme.colorScheme.primary,
+                    animationSpec = if (!payAnimOn) snap() else tween(180, easing = MengiMotion.StandardEasing),
+                    label = "bill_pay_btn_bg"
+                )
                 Surface(
-                    onClick = onTogglePaid,
+                    onClick = {
+                        payHaptic(false)
+                        onTogglePaid()
+                    },
+                    interactionSource = payInteraction,
                     shape = CircleShape,
-                    color = if (bill.paid) colors.incomeSoft else MaterialTheme.colorScheme.primary,
+                    color = payBg,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .heightIn(min = 42.dp)
+                        .luxuryPressScale(payInteraction, pressedScale = 0.94f)
+                        .luxurySpecularTopEdge(21.dp, if (bill.paid) 0.14f else 0.24f)
                         .testTag("toggle_bill_paid_${bill.id}")
                 ) {
                     Row(
@@ -1747,13 +1820,21 @@ private fun BillCard(
 
         if (bill.paid && bill.recurring) {
             Spacer(Modifier.height(10.dp))
+            val schedHaptic = rememberLuxuryHaptic()
+            val schedInteraction = remember { MutableInteractionSource() }
             Surface(
-                onClick = onScheduleNextMonth,
+                onClick = {
+                    schedHaptic(false)
+                    onScheduleNextMonth()
+                },
+                interactionSource = schedInteraction,
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
+                    .luxuryPressScale(schedInteraction, pressedScale = 0.975f)
+                    .luxurySpecularTopEdge(14.dp, if (colors.isDark) 0.14f else 0.34f)
                     .testTag("schedule_next_bill_${bill.id}")
             ) {
                 Row(
@@ -1905,50 +1986,53 @@ private fun BillEditorSheet(
             usePlatformDefaultWidth = false
         )
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 345.dp)
-                .heightIn(max = 465.dp)
-                .testTag("bill_editor_medium_dialog")
-        ) {
-            Column(
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 13.dp, vertical = 11.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .widthIn(max = 345.dp)
+                    .heightIn(max = 465.dp)
+                    .luxurySpecularTopEdge(26.dp, if (colors.isDark) 0.15f else 0.45f)
+                    .testTag("bill_editor_medium_dialog")
             ) {
-                // Compact Medium Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Text(
-                        text = if (initial == null) tr(language, "Ongeza Bili Mpya", "Add New Bill") else tr(language, "Hariri Bili", "Edit Bill"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("close_bill_editor_btn")
+                    // Compact Medium Header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = tr(language, "Funga", "Close"),
-                            modifier = Modifier.size(18.dp)
+                        Text(
+                            text = if (initial == null) tr(language, "Ongeza Bili Mpya", "Add New Bill") else tr(language, "Hariri Bili", "Edit Bill"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
                         )
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(36.dp)
+                                .testTag("close_bill_editor_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = tr(language, "Funga", "Close"),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
-                }
 
                 // Scrollable Medium Form Content
                 Column(
@@ -1991,7 +2075,9 @@ private fun BillEditorSheet(
                     ) {
                         quickBillTemplates.forEach { (presetName, presetPayee, presetCat) ->
                             val selectedPreset = name.equals(presetName, ignoreCase = true)
-                            Surface(
+                            LuxuryOptionPill(
+                                label = presetName,
+                                selected = selectedPreset,
                                 onClick = {
                                     name = presetName
                                     if (presetPayee.isNotBlank() && payee.isBlank()) {
@@ -2000,33 +2086,9 @@ private fun BillEditorSheet(
                                     category = presetCat
                                     errorText = null
                                 },
-                                shape = CircleShape,
-                                color = if (selectedPreset) MaterialTheme.colorScheme.primary else colors.subtleSurface,
-                                border = BorderStroke(
-                                    0.8.dp,
-                                    if (selectedPreset) MaterialTheme.colorScheme.primary else colors.cardBorder
-                                ),
-                                modifier = Modifier.height(28.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = categoryIconForName(presetCat),
-                                        contentDescription = null,
-                                        tint = if (selectedPreset) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = presetName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selectedPreset) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selectedPreset) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
+                                leadingIcon = categoryIconForName(presetCat),
+                                unselectedContainerColor = colors.subtleSurface
+                            )
                         }
                     }
 
@@ -2170,28 +2232,15 @@ private fun BillEditorSheet(
                     ) {
                         FormatUtils.paymentMethods.forEach { m ->
                             val selectedMethod = FormatUtils.samePaymentMethod(method, m)
-                            Surface(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedMethod(m, language),
+                                selected = selectedMethod,
                                 onClick = { method = m },
-                                shape = ReUiButtonShape,
-                                color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
-                                border = BorderStroke(
-                                    0.8.dp,
-                                    if (selectedMethod) MaterialTheme.colorScheme.secondary else colors.cardBorder
-                                ),
-                                modifier = Modifier.height(28.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = FormatUtils.localizedMethod(m, language),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selectedMethod) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selectedMethod) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                selectedBorderColor = MaterialTheme.colorScheme.secondary,
+                                unselectedContainerColor = colors.subtleSurface
+                            )
                         }
                     }
 
@@ -2200,47 +2249,22 @@ private fun BillEditorSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
+                        LuxuryOptionPill(
+                            label = tr(language, "Inajirudia Mwezi", "Monthly"),
                             selected = recurring,
                             onClick = { recurring = !recurring },
-                            shape = ReUiButtonShape,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.EventRepeat,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = tr(language, "Inajirudia Mwezi", "Monthly"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            modifier = Modifier.weight(1f).height(34.dp)
+                            leadingIcon = Icons.Rounded.EventRepeat,
+                            modifier = Modifier.weight(1f)
                         )
-                        FilterChip(
+                        LuxuryOptionPill(
+                            label = tr(language, "Imelipwa", "Already Paid"),
                             selected = paid,
                             onClick = { paid = !paid },
-                            shape = ReUiButtonShape,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = tr(language, "Imelipwa", "Already Paid"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            modifier = Modifier.weight(1f).height(34.dp)
+                            leadingIcon = Icons.Rounded.CheckCircle,
+                            selectedContainerColor = colors.incomeSoft,
+                            selectedContentColor = colors.income,
+                            selectedBorderColor = colors.income,
+                            modifier = Modifier.weight(1f)
                         )
                     }
 
@@ -2356,6 +2380,7 @@ private fun BillEditorSheet(
                         Text(tr(language, "Hifadhi Bili", "Save Bill"), style = MaterialTheme.typography.labelLarge)
                     }
                 }
+            }
             }
         }
     }

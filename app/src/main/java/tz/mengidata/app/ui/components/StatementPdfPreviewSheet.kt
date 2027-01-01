@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -403,41 +404,20 @@ fun StatementPdfPreviewDialog(
                                         } else {
                                             "${fmt.localizedShortBadge(language)} · ${fmt.pageWidthPt}×${fmt.pageHeightPt}"
                                         }
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = if (isSelected) colors.income else MaterialTheme.colorScheme.surface,
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (isSelected) colors.income else colors.cardBorder
-                                            ),
-                                            modifier = Modifier
-                                                .height(34.dp)
-                                                .clickable {
-                                                    zoomScale = 1f
-                                                    panOffset = Offset.Zero
-                                                    onSelectFormat(fmt, screenWidthDp)
-                                                }
-                                                .testTag("pdf_format_chip_${fmt.key}")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(
-                                                    imageVector = fmtIcon,
-                                                    contentDescription = null,
-                                                    tint = if (isSelected) Color.White else colors.income,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Text(
-                                                    text = label,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                                                )
-                                            }
-                                        }
+                                        LuxuryOptionPill(
+                                            label = label,
+                                            selected = isSelected,
+                                            onClick = {
+                                                zoomScale = 1f
+                                                panOffset = Offset.Zero
+                                                onSelectFormat(fmt, screenWidthDp)
+                                            },
+                                            leadingIcon = fmtIcon,
+                                            selectedContainerColor = colors.income,
+                                            selectedContentColor = Color.White,
+                                            selectedBorderColor = colors.income,
+                                            modifier = Modifier.testTag("pdf_format_chip_${fmt.key}")
+                                        )
                                     }
                                 }
                             }

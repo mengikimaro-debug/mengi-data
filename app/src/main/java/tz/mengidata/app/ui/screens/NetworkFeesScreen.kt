@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,7 +43,6 @@ import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +81,7 @@ import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.components.AdaptiveBentoPane
 import tz.mengidata.app.ui.components.AnimatedMetricProgressBar
 import tz.mengidata.app.ui.components.AnimatedMoneyText
@@ -89,7 +90,9 @@ import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroDashboardCard
 import tz.mengidata.app.ui.components.HeroDashboardEyebrow
 import tz.mengidata.app.ui.components.HeroStatusCapsule
+import tz.mengidata.app.ui.components.LuxuryOptionPill
 import tz.mengidata.app.ui.components.MengiCard
+import tz.mengidata.app.ui.components.MengiMotion
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
@@ -102,6 +105,9 @@ import tz.mengidata.app.ui.components.ReUiButtonShape
 import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.ScanAccountAlertSheet
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.VaultListRowReveal
+import tz.mengidata.app.ui.components.luxuryPressScale
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.heroDashboardBrush
@@ -124,6 +130,7 @@ fun NetworkFeesScreen(
     onScanSmsAlerts: (rawText: String, alsoSyncWallet: Boolean) -> Unit = { _, _ -> }
 ) {
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
     var activeTabIndex by remember { mutableIntStateOf(0) } // 0 = My Fees, 1 = TZ Tariff Guide
     var typeFilter by remember { mutableStateOf("all") } // "all" | "mobile" | "bank"
     var selectedProvider by remember { mutableStateOf<String?>(null) }
@@ -229,7 +236,11 @@ fun NetworkFeesScreen(
                         language = language,
                         onSelect = onSelectPeriod
                     )
-                    AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
+                    AnimatedVisibility(
+                        visible = selectedPeriod == PeriodFilter.LAST_MONTHS,
+                        enter = MengiMotion.luxuryExpandEnter(perf.animationScale),
+                        exit = MengiMotion.luxuryExpandExit(perf.animationScale)
+                    ) {
                         PastMonthSelectorRow(
                             months = effectivePastMonths,
                             selectedMonthKey = resolvedPastMonthKey,
@@ -347,12 +358,15 @@ fun NetworkFeesScreen(
                                     }
                                 }
 
+                                val addFeeInteraction = remember { MutableInteractionSource() }
+                                val scanFeeInteraction = remember { MutableInteractionSource() }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Button(
                                         onClick = { showRecordSheet = true },
+                                        interactionSource = addFeeInteraction,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = Color(0xFFFFFFFF),
@@ -361,6 +375,7 @@ fun NetworkFeesScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
+                                            .luxuryPressScale(addFeeInteraction)
                                             .testTag("network_fees_add_btn")
                                     ) {
                                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -374,6 +389,7 @@ fun NetworkFeesScreen(
                                     }
                                     OutlinedButton(
                                         onClick = { showScanSmsSheet = true },
+                                        interactionSource = scanFeeInteraction,
                                         shape = CircleShape,
                                         border = BorderStroke(1.dp, Color(0x66FFFFFF)),
                                         colors = ButtonDefaults.outlinedButtonColors(
@@ -383,6 +399,7 @@ fun NetworkFeesScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
+                                            .luxuryPressScale(scanFeeInteraction)
                                             .testTag("network_fees_scan_sms_btn")
                                     ) {
                                         Icon(Icons.Rounded.Sms, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -511,48 +528,26 @@ fun NetworkFeesScreen(
                             Triple("mobile", tr(language, "Mitandao", "Mobile"), Icons.Rounded.PhoneAndroid),
                             Triple("bank", tr(language, "Benki", "Banks"), Icons.Rounded.AccountBalance)
                         ).forEach { (key, label, chipIcon) ->
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = label,
                                 selected = typeFilter == key,
                                 onClick = { typeFilter = key },
-                                shape = CircleShape,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = chipIcon,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                label = { Text(label, maxLines = 1) },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 40.dp)
-                                    .testTag("network_fees_filter_$key")
+                                leadingIcon = chipIcon,
+                                modifier = Modifier.testTag("network_fees_filter_$key")
                             )
                         }
                         if (selectedProvider != null) {
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedMethod(selectedProvider!!, language),
                                 selected = true,
                                 onClick = { selectedProvider = null },
-                                shape = CircleShape,
-                                leadingIcon = {
+                                leadingContent = {
                                     PaymentBrandBadge(
                                         channelKey = selectedProvider!!,
                                         size = 18.dp
                                     )
                                 },
-                                label = {
-                                    Text(FormatUtils.localizedMethod(selectedProvider!!, language), maxLines = 1)
-                                },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 40.dp)
+                                trailingBadge = "✕"
                             )
                         }
                     }
@@ -574,33 +569,35 @@ fun NetworkFeesScreen(
                     items = filteredFeeTxns.chunked(2),
                     key = { _, row -> "fee_row_${row.first().id}" },
                     contentType = { _, _ -> "fee_txn_pair" }
-                ) { _, rowTxns ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            FeeHistoryRow(
-                                txn = rowTxns[0],
-                                currency = currency,
-                                language = language,
-                                masked = privacyMaskEnabled,
-                                onDelete = { pendingDeleteId = rowTxns[0].id }
-                            )
-                        }
-                        if (rowTxns.size > 1) {
+                ) { rowIdx, rowTxns ->
+                    VaultListRowReveal(index = rowIdx) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
                             Box(modifier = Modifier.weight(1f)) {
                                 FeeHistoryRow(
-                                    txn = rowTxns[1],
+                                    txn = rowTxns[0],
                                     currency = currency,
                                     language = language,
                                     masked = privacyMaskEnabled,
-                                    onDelete = { pendingDeleteId = rowTxns[1].id }
+                                    onDelete = { pendingDeleteId = rowTxns[0].id }
                                 )
                             }
-                        } else {
-                            Spacer(Modifier.weight(1f))
+                            if (rowTxns.size > 1) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    FeeHistoryRow(
+                                        txn = rowTxns[1],
+                                        currency = currency,
+                                        language = language,
+                                        masked = privacyMaskEnabled,
+                                        onDelete = { pendingDeleteId = rowTxns[1].id }
+                                    )
+                                }
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -609,14 +606,16 @@ fun NetworkFeesScreen(
                     items = filteredFeeTxns,
                     key = { _, txn -> txn.id },
                     contentType = { _, _ -> "fee_txn_row" }
-                ) { _, txn ->
-                    FeeHistoryRow(
-                        txn = txn,
-                        currency = currency,
-                        language = language,
-                        masked = privacyMaskEnabled,
-                        onDelete = { pendingDeleteId = txn.id }
-                    )
+                ) { idx, txn ->
+                    VaultListRowReveal(index = idx) {
+                        FeeHistoryRow(
+                            txn = txn,
+                            currency = currency,
+                            language = language,
+                            masked = privacyMaskEnabled,
+                            onDelete = { pendingDeleteId = txn.id }
+                        )
+                    }
                 }
             }
             }
@@ -685,7 +684,7 @@ private fun FeeHeroBucketTile(
         shape = RoundedCornerShape(18.dp),
         color = colors.heroTileBg,
         border = BorderStroke(1.dp, colors.heroTileBorder),
-        modifier = modifier
+        modifier = modifier.luxurySpecularTopEdge(18.dp, 0.12f)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -745,8 +744,10 @@ private fun ProviderFeeRow(
     val accent = if (isBank) colors.warning else colors.expense
     val accentSoft = if (isBank) colors.warningSoft else colors.expenseSoft
 
+    val rowInteraction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = rowInteraction,
         shape = RoundedCornerShape(16.dp),
         color = if (selected) accentSoft else colors.subtleSurface,
         border = BorderStroke(
@@ -755,6 +756,8 @@ private fun ProviderFeeRow(
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .luxuryPressScale(rowInteraction, pressedScale = 0.982f)
+            .luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.10f else 0.35f)
             .testTag("fee_provider_${provider.channelKey.lowercase(Locale.ROOT).replace(" ", "_")}")
     ) {
         Column(
@@ -970,7 +973,7 @@ private fun ServiceFeeMiniTile(
         shape = RoundedCornerShape(16.dp),
         color = colors.subtleSurface,
         border = BorderStroke(1.dp, colors.cardBorder),
-        modifier = modifier
+        modifier = modifier.luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.10f else 0.35f)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -1115,20 +1118,16 @@ private fun RecordNetworkFeeSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 NetworkFeeEngine.feeBearingChannels.forEach { ch ->
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = FormatUtils.localizedMethod(ch, language),
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
-                        onClick = {
-                            selectedChannel = ch
-                        },
-                        shape = ReUiButtonShape,
-                        leadingIcon = {
+                        onClick = { selectedChannel = ch },
+                        leadingContent = {
                             PaymentBrandBadge(
                                 channelKey = ch,
                                 size = 20.dp
                             )
-                        },
-                        label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                        }
                     )
                 }
             }
@@ -1153,21 +1152,12 @@ private fun RecordNetworkFeeSheet(
                             FeeOperationType.PAY_LIPA_NAMBA -> Icons.Rounded.QrCode2
                             else -> Icons.AutoMirrored.Rounded.Send
                         }
-                        FilterChip(
+                        LuxuryOptionPill(
+                            label = TanzaniaTariffSchedule.shortOperationLabel(op, language),
                             selected = selectedOpType == op,
                             onClick = { selectedOpType = op },
-                            shape = ReUiButtonShape,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = opIcon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = { Text(TanzaniaTariffSchedule.shortOperationLabel(op, language), maxLines = 1) },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("record_fee_op_${op.name.lowercase(Locale.ROOT)}")
+                            leadingIcon = opIcon,
+                            modifier = Modifier.testTag("record_fee_op_${op.name.lowercase(Locale.ROOT)}")
                         )
                     }
                 }
@@ -1196,12 +1186,10 @@ private fun RecordNetworkFeeSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     quickTxnAmounts.forEach { preset ->
-                        FilterChip(
+                        LuxuryOptionPill(
+                            label = FormatUtils.formatCompactMoney(preset, currency),
                             selected = kotlin.math.abs(parsedTxnAmount - preset) < 0.01,
-                            onClick = { txnAmountText = FormatUtils.formatEditableAmount(preset, currency) },
-                            shape = CircleShape,
-                            label = { Text(FormatUtils.formatCompactMoney(preset, currency), maxLines = 1) },
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                            onClick = { txnAmountText = FormatUtils.formatEditableAmount(preset, currency) }
                         )
                     }
                 }
@@ -1213,6 +1201,7 @@ private fun RecordNetworkFeeSheet(
                     border = BorderStroke(1.dp, colors.expense.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .luxurySpecularTopEdge(18.dp, if (colors.isDark) 0.12f else 0.35f)
                         .testTag("record_fee_auto_quote_card")
                 ) {
                     Column(
@@ -1241,9 +1230,10 @@ private fun RecordNetworkFeeSheet(
                                     color = colors.expense
                                 )
                             }
-                            Text(
-                                text = FormatUtils.formatMoney(autoQuote.totalFee, currency),
-                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            AnimatedMoneyText(
+                                amount = autoQuote.totalFee,
+                                currency = currency,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = colors.expense
                             )
@@ -1298,12 +1288,10 @@ private fun RecordNetworkFeeSheet(
                 ) {
                     val parsedNow = amountText.toDoubleOrNull() ?: 0.0
                     quickAmounts.forEach { preset ->
-                        FilterChip(
+                        LuxuryOptionPill(
+                            label = FormatUtils.formatCompactMoney(preset, currency),
                             selected = kotlin.math.abs(parsedNow - preset) < 0.01,
-                            onClick = { amountText = FormatUtils.formatEditableAmount(preset, currency) },
-                            shape = CircleShape,
-                            label = { Text(FormatUtils.formatCompactMoney(preset, currency), maxLines = 1) },
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                            onClick = { amountText = FormatUtils.formatEditableAmount(preset, currency) }
                         )
                     }
                 }

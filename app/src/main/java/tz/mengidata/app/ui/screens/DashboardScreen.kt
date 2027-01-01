@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +73,7 @@ import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.data.accounting.DetectedAccountsSummary
+import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.components.AdaptiveBentoPane
 import tz.mengidata.app.ui.components.AnimatedMoneyText
 import tz.mengidata.app.ui.components.BusinessHealthScoreCard
@@ -89,6 +91,8 @@ import tz.mengidata.app.ui.components.MengiMotion
 import tz.mengidata.app.ui.components.SmartAutoEntrySheet
 import tz.mengidata.app.ui.components.DashboardUpdateCapsule
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.luxuryPressScale
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.updater.UpdateInfo
 import tz.mengidata.app.updater.UpdateUiState
@@ -131,6 +135,7 @@ fun DashboardScreen(
     onInstallReadyApk: (UpdateInfo, String) -> Unit = { info, _ -> onDownloadUpdate(info) }
 ) {
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
     val currency = settings.currency.ifBlank { "TZS" }
     var showSmartEntry by remember { mutableStateOf(false) }
     var dismissedUpdateVersion by remember { mutableStateOf<String?>(null) }
@@ -205,7 +210,11 @@ fun DashboardScreen(
                     language = language,
                     onSelect = onSelectPeriod
                 )
-                AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
+                AnimatedVisibility(
+                    visible = selectedPeriod == PeriodFilter.LAST_MONTHS,
+                    enter = MengiMotion.luxuryExpandEnter(perf.animationScale),
+                    exit = MengiMotion.luxuryExpandExit(perf.animationScale)
+                ) {
                     Column {
                         Spacer(Modifier.height(8.dp))
                         PastMonthSelectorRow(
@@ -379,12 +388,15 @@ fun DashboardScreen(
                                 }
 
                                 // Clean Primary Actions (No repeated nav shortcuts)
+                                val addInteraction = remember { MutableInteractionSource() }
+                                val smartInteraction = remember { MutableInteractionSource() }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Button(
                                         onClick = onQuickAddTransaction,
+                                        interactionSource = addInteraction,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = Color(0xFFFFFFFF),
@@ -394,6 +406,7 @@ fun DashboardScreen(
                                         modifier = Modifier
                                             .weight(1.2f)
                                             .height(48.dp)
+                                            .luxuryPressScale(addInteraction)
                                             .testTag("dashboard_add_txn_btn")
                                     ) {
                                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -402,6 +415,7 @@ fun DashboardScreen(
                                     }
                                     FilledTonalButton(
                                         onClick = { showSmartEntry = true },
+                                        interactionSource = smartInteraction,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = Color(0xB8111216),
@@ -412,6 +426,7 @@ fun DashboardScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
+                                            .luxuryPressScale(smartInteraction)
                                             .testTag("dashboard_smart_auto_btn")
                                     ) {
                                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -598,7 +613,9 @@ private fun DashboardPendingSummaryCard(
                 shape = RoundedCornerShape(16.dp),
                 color = colors.expenseSoft,
                 border = BorderStroke(1.dp, colors.expense.copy(alpha = 0.25f)),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.10f else 0.35f)
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Text(
@@ -622,7 +639,9 @@ private fun DashboardPendingSummaryCard(
                 shape = RoundedCornerShape(16.dp),
                 color = colors.subtleSurface,
                 border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.10f else 0.35f)
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Text(
@@ -722,14 +741,18 @@ private fun DashboardPulseRow(
     testTag: String
 ) {
     val colors = LocalMengiColors.current
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = interaction,
         shape = RoundedCornerShape(16.dp),
         color = colors.subtleSurface,
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .luxuryPressScale(interaction, pressedScale = 0.98f)
+            .luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.10f else 0.35f)
             .testTag(testTag)
     ) {
         Row(
@@ -791,7 +814,7 @@ private fun HeroStatChip(
 ) {
     val isDark = LocalMengiColors.current.isDark
     Surface(
-        modifier = modifier,
+        modifier = modifier.luxurySpecularTopEdge(18.dp, 0.12f),
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor)

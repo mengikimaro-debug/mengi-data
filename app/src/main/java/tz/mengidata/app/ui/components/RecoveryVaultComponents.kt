@@ -333,6 +333,7 @@ fun TypedConfirmDangerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        LuxuryDialogContent {
         Surface(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
@@ -343,6 +344,7 @@ fun TypedConfirmDangerDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .widthIn(max = 390.dp)
+                .luxurySpecularTopEdge(28.dp, if (colors.isDark) 0.14f else 0.35f)
         ) {
             Column(
                 modifier = Modifier
@@ -414,6 +416,7 @@ fun TypedConfirmDangerDialog(
                     }
                 }
             }
+        }
         }
     }
 }

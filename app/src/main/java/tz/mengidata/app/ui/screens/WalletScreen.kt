@@ -1,5 +1,7 @@
 package tz.mengidata.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
@@ -45,8 +47,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Payments
@@ -62,7 +62,6 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,7 +98,6 @@ import tz.mengidata.app.data.accounting.WalletSnapshot
 import tz.mengidata.app.data.accounting.WalletSourceFlow
 import tz.mengidata.app.data.db.BillEntity
 import tz.mengidata.app.data.db.TransactionEntity
-import androidx.compose.animation.AnimatedVisibility
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.PeriodFilter
@@ -114,6 +112,8 @@ import tz.mengidata.app.ui.components.HeroArchitecturalBackdrop
 import tz.mengidata.app.ui.components.HeroDashboardCard
 import tz.mengidata.app.ui.components.HeroDashboardEyebrow
 import tz.mengidata.app.ui.components.HeroStatusCapsule
+import tz.mengidata.app.ui.components.LuxuryOptionPill
+import tz.mengidata.app.ui.components.LuxuryRotatingChevron
 import tz.mengidata.app.ui.components.ManualAccountBalanceSheet
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiScreenHeader
@@ -124,7 +124,10 @@ import tz.mengidata.app.ui.components.PeriodSelectorRow
 import tz.mengidata.app.ui.components.PremiumReveal
 import tz.mengidata.app.ui.components.ScanAccountAlertSheet
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.luxuryPressScale
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.components.paymentBrandAccent
+import tz.mengidata.app.ui.components.rememberLuxuryHaptic
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.heroDashboardBrush
 import tz.mengidata.app.viewmodel.PastMonthSummary
@@ -173,6 +176,8 @@ fun WalletScreen(
     onDismissIncomingAlert: (alertId: String) -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
+    val haptic = rememberLuxuryHaptic()
     var selectedChannel by remember { mutableStateOf<String?>(null) }
     var flowFilter by remember { mutableStateOf("all") } // "all" | "depends" | "in" | "out" | "transfer"
     var sourceTabIndex by remember { mutableIntStateOf(0) } // 0 = Inflows, 1 = Outflows
@@ -256,7 +261,11 @@ fun WalletScreen(
                     language = language,
                     onSelect = onSelectPeriod
                 )
-                AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
+                AnimatedVisibility(
+                    visible = selectedPeriod == PeriodFilter.LAST_MONTHS,
+                    enter = MengiMotion.luxuryExpandEnter(perf.animationScale),
+                    exit = MengiMotion.luxuryExpandExit(perf.animationScale)
+                ) {
                     Column {
                         Spacer(Modifier.height(8.dp))
                         PastMonthSelectorRow(
@@ -339,11 +348,19 @@ fun WalletScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
+                                        val cashTileInteraction = remember { MutableInteractionSource() }
                                         WalletHeroStatTile(
                                             modifier = Modifier
                                                 .weight(1f)
+                                                .luxuryPressScale(cashTileInteraction, pressedScale = 0.965f)
                                                 .clip(RoundedCornerShape(18.dp))
-                                                .clickable { selectedChannel = "Taslimu" }
+                                                .clickable(
+                                                    interactionSource = cashTileInteraction,
+                                                    indication = null
+                                                ) {
+                                                    haptic(false)
+                                                    selectedChannel = "Taslimu"
+                                                }
                                                 .testTag("wallet_hero_cash_tile"),
                                             icon = Icons.Rounded.Payments,
                                             iconTint = Color(0xFFF4C56A),
@@ -425,12 +442,19 @@ fun WalletScreen(
                                 }
 
                                 // Primary Wallet Actions
+                                val depositBtnInteraction = remember { MutableInteractionSource() }
+                                val withdrawBtnInteraction = remember { MutableInteractionSource() }
+                                val transferBtnInteraction = remember { MutableInteractionSource() }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Button(
-                                        onClick = { showDepositSheet = true },
+                                        onClick = {
+                                            haptic(true)
+                                            showDepositSheet = true
+                                        },
+                                        interactionSource = depositBtnInteraction,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = Color(0xFFFFFFFF),
@@ -440,6 +464,7 @@ fun WalletScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
+                                            .luxuryPressScale(depositBtnInteraction)
                                             .testTag("wallet_deposit_btn")
                                     ) {
                                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -447,7 +472,11 @@ fun WalletScreen(
                                         Text(tr(language, "Weka", "Add"), maxLines = 1, fontWeight = FontWeight.ExtraBold)
                                     }
                                     FilledTonalButton(
-                                        onClick = { withdrawSheetMode = WalletWithdrawMode.DIRECT_OUT },
+                                        onClick = {
+                                            haptic(false)
+                                            withdrawSheetMode = WalletWithdrawMode.DIRECT_OUT
+                                        },
+                                        interactionSource = withdrawBtnInteraction,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = Color(0xB8111216),
@@ -458,6 +487,7 @@ fun WalletScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
+                                            .luxuryPressScale(withdrawBtnInteraction)
                                             .testTag("wallet_withdraw_btn")
                                     ) {
                                         Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -465,7 +495,11 @@ fun WalletScreen(
                                         Text(tr(language, "Toa", "Withdraw"), maxLines = 1, fontWeight = FontWeight.Bold)
                                     }
                                     FilledTonalButton(
-                                        onClick = { showTransferSheet = true },
+                                        onClick = {
+                                            haptic(false)
+                                            showTransferSheet = true
+                                        },
+                                        interactionSource = transferBtnInteraction,
                                         shape = CircleShape,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = Color(0xB8111216),
@@ -476,6 +510,7 @@ fun WalletScreen(
                                         modifier = Modifier
                                             .weight(1.1f)
                                             .height(48.dp)
+                                            .luxuryPressScale(transferBtnInteraction)
                                             .testTag("wallet_transfer_btn")
                                     ) {
                                         Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -627,17 +662,25 @@ fun WalletScreen(
                                     }
                                 }
 
+                                val depTopUpInteraction = remember { MutableInteractionSource() }
+                                val depSpendInteraction = remember { MutableInteractionSource() }
+                                val depReturnInteraction = remember { MutableInteractionSource() }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Button(
-                                        onClick = { showAddDependsDialog = true },
+                                        onClick = {
+                                            haptic(true)
+                                            showAddDependsDialog = true
+                                        },
+                                        interactionSource = depTopUpInteraction,
                                         shape = CircleShape,
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
+                                            .luxuryPressScale(depTopUpInteraction)
                                             .testTag("wallet_depends_topup_btn")
                                     ) {
                                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -652,12 +695,17 @@ fun WalletScreen(
                                         )
                                     }
                                     FilledTonalButton(
-                                        onClick = { showSpendDependsSheet = true },
+                                        onClick = {
+                                            haptic(false)
+                                            showSpendDependsSheet = true
+                                        },
+                                        interactionSource = depSpendInteraction,
                                         shape = CircleShape,
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
+                                            .luxuryPressScale(depSpendInteraction)
                                             .testTag("wallet_depends_spend_btn")
                                     ) {
                                         Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -672,13 +720,18 @@ fun WalletScreen(
                                         )
                                     }
                                     OutlinedButton(
-                                        onClick = { showReturnDependsSheet = true },
+                                        onClick = {
+                                            haptic(false)
+                                            showReturnDependsSheet = true
+                                        },
+                                        interactionSource = depReturnInteraction,
                                         enabled = snapshot.dependsBalance > 0.005,
                                         shape = CircleShape,
                                         contentPadding = PaddingValues(horizontal = 10.dp),
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
+                                            .luxuryPressScale(depReturnInteraction, enabled = snapshot.dependsBalance > 0.005)
                                             .testTag("wallet_depends_return_btn")
                                     ) {
                                         Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -711,14 +764,21 @@ fun WalletScreen(
                                         } else {
                                             tr(language, "Gusa kufungua orodha", "Tap to expand list")
                                         }
+                                        val dependsToggleInteraction = remember { MutableInteractionSource() }
                                         Surface(
-                                            onClick = { expandDependsList = !expandDependsList },
+                                            onClick = {
+                                                haptic(false)
+                                                expandDependsList = !expandDependsList
+                                            },
+                                            interactionSource = dependsToggleInteraction,
                                             shape = RoundedCornerShape(14.dp),
                                             color = colors.subtleSurface,
                                             border = BorderStroke(1.dp, colors.cardBorder),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 48.dp)
+                                                .luxuryPressScale(dependsToggleInteraction, pressedScale = 0.985f)
+                                                .luxurySpecularTopEdge(14.dp, highlightAlpha = if (colors.isDark) 0.12f else 0.08f)
                                                 .testTag("wallet_depends_toggle_all_btn")
                                         ) {
                                             Row(
@@ -776,18 +836,21 @@ fun WalletScreen(
                                                             fontWeight = FontWeight.Bold,
                                                             color = MaterialTheme.colorScheme.primary
                                                         )
-                                                        Icon(
-                                                            imageVector = if (expandDependsList) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                                            contentDescription = null,
+                                                        LuxuryRotatingChevron(
+                                                            expanded = expandDependsList,
                                                             tint = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.size(15.dp)
+                                                            size = 15.dp
                                                         )
                                                     }
                                                 }
                                             }
                                         }
 
-                                        AnimatedVisibility(visible = expandDependsList) {
+                                        AnimatedVisibility(
+                                            visible = expandDependsList,
+                                            enter = MengiMotion.luxuryExpandEnter(perf.animationScale),
+                                            exit = MengiMotion.luxuryExpandExit(perf.animationScale)
+                                        ) {
                                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 snapshot.dependsTransactions.take(15).forEach { depTxn ->
                                                     DependsActivityRow(
@@ -1025,44 +1088,26 @@ fun WalletScreen(
                             "out" to tr(language, "Kutoka (-)", "Out (-)"),
                             "transfer" to tr(language, "Uhamisho", "Transfers")
                         ).forEach { (key, label) ->
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = label,
                                 selected = flowFilter == key,
                                 onClick = { flowFilter = key },
-                                shape = CircleShape,
-                                label = { Text(label, maxLines = 1) },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 40.dp)
-                                    .testTag("wallet_filter_$key")
+                                modifier = Modifier.testTag("wallet_filter_$key")
                             )
                         }
                         if (selectedChannel != null) {
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedMethod(selectedChannel!!, language),
                                 selected = true,
                                 onClick = { selectedChannel = null },
-                                shape = CircleShape,
-                                leadingIcon = {
+                                leadingContent = {
                                     PaymentBrandBadge(
                                         channelKey = selectedChannel!!,
                                         size = 20.dp
                                     )
                                 },
-                                label = {
-                                    Text(
-                                        FormatUtils.localizedMethod(selectedChannel!!, language),
-                                        maxLines = 1
-                                    )
-                                },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = tr(language, "Ondoa kichujio", "Clear filter"),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 40.dp)
+                                trailingIcon = Icons.Rounded.Close,
+                                trailingContentDescription = tr(language, "Ondoa kichujio", "Clear filter")
                             )
                         }
                     }
@@ -1110,14 +1155,21 @@ fun WalletScreen(
                         } else {
                             tr(language, "Gusa kuona miamala iliyopita", "Tap to view past activity")
                         }
+                        val oldActivityInteraction = remember { MutableInteractionSource() }
                         Surface(
-                            onClick = { expandOldWalletActivity = !expandOldWalletActivity },
+                            onClick = {
+                                haptic(false)
+                                expandOldWalletActivity = !expandOldWalletActivity
+                            },
+                            interactionSource = oldActivityInteraction,
                             shape = RoundedCornerShape(16.dp),
                             color = colors.subtleSurface,
                             border = BorderStroke(1.dp, colors.cardBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
+                                .luxuryPressScale(oldActivityInteraction, pressedScale = 0.985f)
+                                .luxurySpecularTopEdge(16.dp, highlightAlpha = if (colors.isDark) 0.12f else 0.08f)
                                 .testTag("wallet_old_activity_toggle_btn")
                         ) {
                             Row(
@@ -1198,11 +1250,10 @@ fun WalletScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
                                         )
-                                        Icon(
-                                            imageVector = if (expandOldWalletActivity) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                            contentDescription = null,
+                                        LuxuryRotatingChevron(
+                                            expanded = expandOldWalletActivity,
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
+                                            size = 16.dp
                                         )
                                     }
                                 }
@@ -1459,7 +1510,7 @@ private fun WalletHeroStatTile(
         shape = RoundedCornerShape(18.dp),
         color = colors.heroTileBg,
         border = BorderStroke(1.dp, colors.heroTileBorder),
-        modifier = modifier
+        modifier = modifier.luxurySpecularTopEdge(18.dp, highlightAlpha = 0.14f)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -1530,27 +1581,46 @@ private fun WalletChannelCard(
     onReconcileClick: () -> Unit = {}
 ) {
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
+    val haptic = rememberLuxuryHaptic()
     val brandAccent = paymentBrandAccent(channel.channelKey)
-    val bg = when {
+    val channelInteraction = remember { MutableInteractionSource() }
+    val targetBg = when {
         selected && colors.isDark -> Color(0xFF28282C)
         selected -> Color(0xFF161C2B)
         else -> MaterialTheme.colorScheme.surface
     }
+    val bg by animateColorAsState(
+        targetValue = targetBg,
+        animationSpec = if (perf.animationScale <= 0.01f) snap() else MengiMotion.luxurySpring(),
+        label = "wallet_ch_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) brandAccent else colors.cardBorder,
+        animationSpec = if (perf.animationScale <= 0.01f) snap() else MengiMotion.luxurySpring(),
+        label = "wallet_ch_border"
+    )
     val titleColor = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface
     val subColor = if (selected) Color(0xFFC8C8CE) else MaterialTheme.colorScheme.onSurfaceVariant
-    val border = when {
-        selected -> BorderStroke(1.5.dp, brandAccent)
-        else -> BorderStroke(1.dp, colors.cardBorder)
-    }
+    val border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor)
 
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptic(false)
+            onClick()
+        },
+        interactionSource = channelInteraction,
         shape = MaterialTheme.shapes.large,
         color = bg,
         border = border,
         tonalElevation = 0.dp,
         shadowElevation = if (colors.isDark) 2.5.dp else 3.dp,
         modifier = modifier
+            .luxuryPressScale(channelInteraction, pressedScale = 0.968f)
+            .luxurySpecularTopEdge(
+                cornerRadius = 22.dp,
+                highlightAlpha = if (selected) 0.18f else if (colors.isDark) 0.11f else 0.07f
+            )
             .testTag("wallet_channel_${channel.channelKey.lowercase().replace(" ", "_")}")
     ) {
         Column(
@@ -1599,18 +1669,26 @@ private fun WalletChannelCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = if (masked) "••••••" else FormatUtils.formatMoney(channel.balance, currency),
-                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.ExtraBold,
-                color = when {
-                    selected -> Color(0xFFFFFFFF)
-                    channel.balance < 0.0 -> colors.expense
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (masked) {
+                Text(
+                    text = "••••••",
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (selected) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+            } else {
+                AnimatedMoneyText(
+                    amount = channel.balance,
+                    currency = currency,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    color = when {
+                        selected -> Color(0xFFFFFFFF)
+                        channel.balance < 0.0 -> colors.expense
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                )
+            }
             if (channel.totalIn > 0.005 || channel.totalOut > 0.005) {
                 val flowText = if (masked) {
                     tr(language, "Mzunguko: •••", "Flow: •••")
@@ -1824,13 +1902,17 @@ private fun DependsActivityRow(
         }
     }.joinToString(" · ")
 
+    val depRowInteraction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = depRowInteraction,
         shape = RoundedCornerShape(13.dp),
         color = colors.subtleSurface.copy(alpha = if (colors.isDark) 0.78f else 0.72f),
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
+            .luxuryPressScale(depRowInteraction, pressedScale = 0.985f)
+            .luxurySpecularTopEdge(13.dp, highlightAlpha = if (colors.isDark) 0.1f else 0.06f)
             .testTag("depends_list_row_${txn.id}")
     ) {
         Row(
@@ -1983,6 +2065,7 @@ private fun WalletActivityRow(
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = modifier
             .fillMaxWidth()
+            .luxurySpecularTopEdge(18.dp, highlightAlpha = if (colors.isDark) 0.1f else 0.06f)
             .graphicsLayer {
                 scaleX = rowScale
                 scaleY = rowScale

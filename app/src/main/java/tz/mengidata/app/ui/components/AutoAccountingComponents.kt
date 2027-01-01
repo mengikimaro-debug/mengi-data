@@ -768,6 +768,7 @@ fun SmartAutoEntrySheet(
             usePlatformDefaultWidth = false
         )
     ) {
+        LuxuryDialogContent {
         Surface(
             shape = OneUiDialogShape,
             color = MaterialTheme.colorScheme.surface,
@@ -779,6 +780,7 @@ fun SmartAutoEntrySheet(
                 .padding(horizontal = 18.dp, vertical = 12.dp)
                 .widthIn(max = 400.dp)
                 .heightIn(max = 520.dp)
+                .luxurySpecularTopEdge(28.dp, if (colors.isDark) 0.14f else 0.35f)
                 .testTag("smart_entry_small_pop_dialog")
         ) {
             Column(
@@ -885,14 +887,11 @@ fun SmartAutoEntrySheet(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        FilterChip(
+                        LuxuryOptionPill(
+                            label = tr(language, "Kiotomatiki", "Auto"),
                             selected = manualOverride == null,
                             onClick = { manualOverride = null },
-                            shape = CircleShape,
-                            label = { Text(tr(language, "Kiotomatiki", "Auto"), style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .heightIn(min = 36.dp)
+                            showActiveDot = true
                         )
                         listOf(
                             AutoBucket.HOUSEHOLD_BILL to tr(language, "Bili ya Nyumbani", "Household Bill"),
@@ -901,15 +900,12 @@ fun SmartAutoEntrySheet(
                             AutoBucket.MONEY_IN to tr(language, "Pesa Kuingia", "Money In"),
                             AutoBucket.SAVINGS to tr(language, "Akiba", "Savings")
                         ).forEach { (bucket, label) ->
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = label,
                                 selected = manualOverride == bucket,
                                 onClick = { manualOverride = bucket },
-                                shape = CircleShape,
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 36.dp)
-                                    .testTag("smart_override_${bucket.code.lowercase()}")
+                                showActiveDot = true,
+                                modifier = Modifier.testTag("smart_override_${bucket.code.lowercase()}")
                             )
                         }
                     }
@@ -974,26 +970,22 @@ fun SmartAutoEntrySheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        FilterChip(
+                        LuxuryOptionPill(
+                            label = tr(language, "Kamili", "Completed"),
                             selected = !isPendingActive,
                             onClick = { pendingOverride = false },
-                            shape = ReUiButtonShape,
-                            label = { Text(tr(language, "Kamili", "Completed"), style = MaterialTheme.typography.labelSmall) },
+                            showActiveDot = true,
                             modifier = Modifier
                                 .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .heightIn(min = 36.dp)
                                 .testTag("smart_status_completed")
                         )
-                        FilterChip(
+                        LuxuryOptionPill(
+                            label = tr(language, "Inasubiri (Pending)", "Pending"),
                             selected = isPendingActive,
                             onClick = { pendingOverride = true },
-                            shape = ReUiButtonShape,
-                            label = { Text(tr(language, "Inasubiri (Pending)", "Pending"), style = MaterialTheme.typography.labelSmall) },
+                            showActiveDot = true,
                             modifier = Modifier
                                 .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .heightIn(min = 36.dp)
                                 .testTag("smart_status_pending")
                         )
                     }
@@ -1068,30 +1060,15 @@ fun SmartAutoEntrySheet(
                     ) {
                         FormatUtils.paymentMethods.forEach { m ->
                             val selectedMethod = FormatUtils.samePaymentMethod(method, m)
-                            Surface(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedMethod(m, language),
+                                selected = selectedMethod,
                                 onClick = { method = m },
-                                shape = ReUiButtonShape,
-                                color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
-                                border = BorderStroke(
-                                    0.8.dp,
-                                    if (selectedMethod) MaterialTheme.colorScheme.secondary else colors.cardBorder
-                                ),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 36.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = FormatUtils.localizedMethod(m, language),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selectedMethod) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selectedMethod) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                selectedBorderColor = MaterialTheme.colorScheme.secondary,
+                                unselectedContainerColor = colors.subtleSurface
+                            )
                         }
                     }
 
@@ -1142,6 +1119,7 @@ fun SmartAutoEntrySheet(
                     )
                 }
             }
+        }
         }
     }
 }

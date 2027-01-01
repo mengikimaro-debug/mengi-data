@@ -3,6 +3,7 @@ package tz.mengidata.app.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -160,8 +161,10 @@ fun DetectedBankAndMobileAccountsCard(
                         )
                     }
                 }
+                val listenerInteraction = remember { MutableInteractionSource() }
                 Surface(
                     onClick = onOpenListenerSettings,
+                    interactionSource = listenerInteraction,
                     shape = CircleShape,
                     color = if (listenerEnabled) colors.incomeSoft else colors.subtleSurface,
                     border = BorderStroke(
@@ -170,6 +173,7 @@ fun DetectedBankAndMobileAccountsCard(
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
+                        .luxuryPressScale(listenerInteraction, pressedScale = 0.94f)
                         .testTag("detected_accounts_listener_pill")
                 ) {
                     Row(
@@ -199,13 +203,17 @@ fun DetectedBankAndMobileAccountsCard(
 
             // Live listener banner when not yet enabled
             if (!listenerEnabled) {
+                val bannerInteraction = remember { MutableInteractionSource() }
                 Surface(
                     onClick = onOpenListenerSettings,
+                    interactionSource = bannerInteraction,
                     shape = RoundedCornerShape(14.dp),
                     color = colors.subtleSurface,
                     border = BorderStroke(1.dp, colors.cardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .luxuryPressScale(bannerInteraction, pressedScale = 0.975f)
+                        .luxurySpecularTopEdge(cornerRadius = 14.dp, highlightAlpha = if (colors.isDark) 0.10f else 0.35f)
                         .testTag("enable_live_detection_banner")
                 ) {
                     Row(
@@ -536,7 +544,10 @@ private fun DetectedCategoryTile(
         shape = RoundedCornerShape(14.dp),
         color = colors.subtleSurface,
         border = BorderStroke(1.dp, colors.cardBorder),
-        modifier = modifier
+        modifier = modifier.luxurySpecularTopEdge(
+            cornerRadius = 14.dp,
+            highlightAlpha = if (colors.isDark) 0.10f else 0.35f
+        )
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -561,14 +572,25 @@ private fun DetectedCategoryTile(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = if (masked) "••••••" else FormatUtils.formatCompactMoney(amount, currency),
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (masked) {
+                Text(
+                    text = "••••••",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                AnimatedMoneyText(
+                    amount = amount,
+                    currency = currency,
+                    compact = true,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     }
 }
@@ -597,6 +619,7 @@ private fun DetectedAccountRow(
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
+            .luxurySpecularTopEdge(cornerRadius = 14.dp, highlightAlpha = if (colors.isDark) 0.09f else 0.32f)
             .testTag("detected_account_row_${account.id}")
     ) {
         Row(

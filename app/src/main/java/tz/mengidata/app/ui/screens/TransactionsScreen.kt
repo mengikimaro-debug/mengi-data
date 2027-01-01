@@ -51,8 +51,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
@@ -70,7 +68,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -133,6 +130,9 @@ import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroDashboardCard
 import tz.mengidata.app.ui.components.HeroDashboardEyebrow
 import tz.mengidata.app.ui.components.HeroStatusCapsule
+import tz.mengidata.app.ui.components.LuxuryDialogContent
+import tz.mengidata.app.ui.components.LuxuryOptionPill
+import tz.mengidata.app.ui.components.LuxuryRotatingChevron
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.ModernSearchBar
 import tz.mengidata.app.ui.components.OneUiDialogShape
@@ -158,7 +158,10 @@ import tz.mengidata.app.ui.components.bucketVisualColors
 import tz.mengidata.app.ui.components.categoryAnalyticsLazyItems
 import tz.mengidata.app.ui.components.categoryIconForKey
 import tz.mengidata.app.ui.components.categoryIconForName
+import tz.mengidata.app.ui.components.luxuryPressScale
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
+import tz.mengidata.app.ui.components.rememberLuxuryHaptic
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.heroDashboardBrush
 import tz.mengidata.app.viewmodel.PastMonthSummary
@@ -473,20 +476,26 @@ fun TransactionsScreen(
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
+                                val csvHaptic = rememberLuxuryHaptic()
+                                val csvInteraction = remember { MutableInteractionSource() }
                                 Surface(
                                     onClick = {
+                                        csvHaptic(false)
                                         if (activeTab == "analytics") {
                                             onExportCategoryAnalyticsCsv(selectedPeriod)
                                         } else {
                                             onExportTransactionsCsv()
                                         }
                                     },
+                                    interactionSource = csvInteraction,
                                     shape = CircleShape,
                                     color = if (colors.isDark) Color(0xFF222227) else Color(0xFF353A46),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .heightIn(min = 36.dp)
                                         .padding(end = 2.dp)
+                                        .luxuryPressScale(csvInteraction, pressedScale = 0.94f)
+                                        .luxurySpecularTopEdge(18.dp, 0.22f)
                                         .testTag("txns_screen_export_csv_btn")
                                 ) {
                                     Row(
@@ -549,7 +558,12 @@ fun TransactionsScreen(
                         language = language,
                         onSelect = onSelectPeriod
                     )
-                    AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
+                    val perf = LocalDevicePerformance.current
+                    AnimatedVisibility(
+                        visible = selectedPeriod == PeriodFilter.LAST_MONTHS,
+                        enter = MengiMotion.luxuryExpandEnter(perf.animationScale),
+                        exit = MengiMotion.luxuryExpandExit(perf.animationScale)
+                    ) {
                         PastMonthSelectorRow(
                             months = effectivePastMonths,
                             selectedMonthKey = selectedPastMonthKey,
@@ -610,25 +624,40 @@ fun TransactionsScreen(
                             }
 
                             // Crisp Category Filter Pill on Pending Transactions Tab
+                            val pendingHaptic = rememberLuxuryHaptic()
+                            val perf = LocalDevicePerformance.current
+                            val animOn = perf.animationScale > 0.01f
                             val catActive = showPendingCategoryPop || pendingCategoryFilter != null
-                            val catBg = when {
-                                catActive && colors.isDark -> Color(0xFF2C2C30)
-                                catActive -> Color(0xFF161C2B)
-                                else -> MaterialTheme.colorScheme.surface
-                            }
-                            val catBorder = when {
-                                catActive -> MaterialTheme.colorScheme.primary
-                                else -> colors.cardBorder
-                            }
+                            val catBg by animateColorAsState(
+                                targetValue = when {
+                                    catActive && colors.isDark -> Color(0xFF2C2C30)
+                                    catActive -> Color(0xFF161C2B)
+                                    else -> MaterialTheme.colorScheme.surface
+                                },
+                                animationSpec = if (!animOn) snap() else tween(180, easing = MengiMotion.StandardEasing),
+                                label = "pending_cat_bg"
+                            )
+                            val catBorder by animateColorAsState(
+                                targetValue = if (catActive) MaterialTheme.colorScheme.primary else colors.cardBorder,
+                                animationSpec = if (!animOn) snap() else tween(180, easing = MengiMotion.StandardEasing),
+                                label = "pending_cat_border"
+                            )
                             val catFg = if (catActive) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
+                            val catInteraction = remember { MutableInteractionSource() }
                             Surface(
-                                onClick = { showPendingCategoryPop = true },
+                                onClick = {
+                                    pendingHaptic(true)
+                                    showPendingCategoryPop = true
+                                },
+                                interactionSource = catInteraction,
                                 shape = CircleShape,
                                 color = catBg,
                                 border = BorderStroke(1.dp, catBorder),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .heightIn(min = 38.dp)
+                                    .luxuryPressScale(catInteraction, pressedScale = 0.945f)
+                                    .luxurySpecularTopEdge(19.dp, if (catActive) 0.22f else if (colors.isDark) 0.09f else 0.30f)
                                     .testTag("pending_category_pop_filter_btn")
                             ) {
                                 Row(
@@ -657,14 +686,21 @@ fun TransactionsScreen(
                             }
 
                             if (pendingCategoryFilter != null) {
+                                val clearInteraction = remember { MutableInteractionSource() }
                                 Surface(
-                                    onClick = { pendingCategoryFilter = null },
+                                    onClick = {
+                                        pendingHaptic(false)
+                                        pendingCategoryFilter = null
+                                    },
+                                    interactionSource = clearInteraction,
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     border = BorderStroke(1.dp, colors.cardBorder),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .heightIn(min = 38.dp)
+                                        .luxuryPressScale(clearInteraction, pressedScale = 0.945f)
+                                        .luxurySpecularTopEdge(19.dp, if (colors.isDark) 0.09f else 0.30f)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
@@ -1121,6 +1157,9 @@ fun TransactionsScreen(
                             }
 
                             // Spacious Category Filter Pill with vivid icon & active category color
+                            val txnHaptic = rememberLuxuryHaptic()
+                            val perf = LocalDevicePerformance.current
+                            val animOn = perf.animationScale > 0.01f
                             val activeCatMeta = remember(categories, categoryFilter) {
                                 categoryFilter?.let { cf ->
                                     categories.firstOrNull { it.name.equals(cf, ignoreCase = true) }
@@ -1132,21 +1171,36 @@ fun TransactionsScreen(
                             } else {
                                 MaterialTheme.colorScheme.primary
                             }
-                            val catPillBg = when {
-                                catPillActive -> activeCatAccent
-                                colors.isDark -> Color(0xFF151518)
-                                else -> Color(0xFFFFFFFF)
-                            }
-                            val catPillBorder = if (catPillActive) activeCatAccent else colors.cardBorder
+                            val catPillBg by animateColorAsState(
+                                targetValue = when {
+                                    catPillActive -> activeCatAccent
+                                    colors.isDark -> Color(0xFF151518)
+                                    else -> Color(0xFFFFFFFF)
+                                },
+                                animationSpec = if (!animOn) snap() else tween(180, easing = MengiMotion.StandardEasing),
+                                label = "txn_cat_pill_bg"
+                            )
+                            val catPillBorder by animateColorAsState(
+                                targetValue = if (catPillActive) activeCatAccent else colors.cardBorder,
+                                animationSpec = if (!animOn) snap() else tween(180, easing = MengiMotion.StandardEasing),
+                                label = "txn_cat_pill_border"
+                            )
                             val catPillFg = if (catPillActive) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface
+                            val catInteraction = remember { MutableInteractionSource() }
                             Surface(
-                                onClick = { showCategoryStrip = true },
+                                onClick = {
+                                    txnHaptic(true)
+                                    showCategoryStrip = true
+                                },
+                                interactionSource = catInteraction,
                                 shape = RoundedCornerShape(14.dp),
                                 color = catPillBg,
                                 border = BorderStroke(if (catPillActive) 1.4.dp else 1.dp, catPillBorder),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .heightIn(min = 40.dp)
+                                    .luxuryPressScale(catInteraction, pressedScale = 0.945f)
+                                    .luxurySpecularTopEdge(14.dp, if (catPillActive) 0.22f else if (colors.isDark) 0.09f else 0.30f)
                                     .testTag("txn_category_pop_filter_btn")
                             ) {
                                 Row(
@@ -1179,14 +1233,21 @@ fun TransactionsScreen(
                             }
 
                             if (categoryFilter != null) {
+                                val clearCatInteraction = remember { MutableInteractionSource() }
                                 Surface(
-                                    onClick = { categoryFilter = null },
+                                    onClick = {
+                                        txnHaptic(false)
+                                        categoryFilter = null
+                                    },
+                                    interactionSource = clearCatInteraction,
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (colors.isDark) Color(0xFF222227) else Color(0xFFE7EAF0),
                                     border = BorderStroke(1.dp, colors.cardBorder),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .heightIn(min = 40.dp)
+                                        .luxuryPressScale(clearCatInteraction, pressedScale = 0.945f)
+                                        .luxurySpecularTopEdge(14.dp, if (colors.isDark) 0.09f else 0.30f)
                                         .testTag("clear_category_filter_chip")
                                 ) {
                                     Row(
@@ -1416,14 +1477,22 @@ fun TransactionsScreen(
                         ) {
                             val oldTxnCount = remember(oldGroups) { oldGroups.sumOf { it.second.size } }
                             val latestOldDate = oldGroups.firstOrNull()?.first.orEmpty()
+                            val toggleHaptic = rememberLuxuryHaptic()
+                            val toggleInteraction = remember { MutableInteractionSource() }
                             Surface(
-                                onClick = { expandOldLedgerGroups = !expandOldLedgerGroups },
+                                onClick = {
+                                    toggleHaptic(false)
+                                    expandOldLedgerGroups = !expandOldLedgerGroups
+                                },
+                                interactionSource = toggleInteraction,
                                 shape = RoundedCornerShape(16.dp),
                                 color = colors.subtleSurface,
                                 border = BorderStroke(1.dp, colors.cardBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
+                                    .luxuryPressScale(toggleInteraction, pressedScale = 0.975f)
+                                    .luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.10f else 0.34f)
                                     .testTag("ledger_old_groups_toggle_btn")
                             ) {
                                 Row(
@@ -1512,11 +1581,11 @@ fun TransactionsScreen(
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
-                                            Icon(
-                                                imageVector = if (expandOldLedgerGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                            LuxuryRotatingChevron(
+                                                expanded = expandOldLedgerGroups,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
+                                                size = 16.dp
                                             )
                                         }
                                     }
@@ -1765,7 +1834,7 @@ private fun LedgerHeroStatTile(
         shape = RoundedCornerShape(18.dp),
         color = colors.heroTileBg,
         border = BorderStroke(1.dp, colors.heroTileBorder),
-        modifier = modifier
+        modifier = modifier.luxurySpecularTopEdge(18.dp, highlightAlpha = 0.16f)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
@@ -1827,6 +1896,7 @@ private fun LedgerSolidFilterPill(
 ) {
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
+    val haptic = rememberLuxuryHaptic()
     val animationsActive = perf.animationScale > 0.01f
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -1859,7 +1929,10 @@ private fun LedgerSolidFilterPill(
         label = "ledger_filter_pill_fg"
     )
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptic(true)
+            onClick()
+        },
         interactionSource = interactionSource,
         shape = CircleShape,
         color = bg,
@@ -1871,6 +1944,7 @@ private fun LedgerSolidFilterPill(
                 scaleX = pillScale
                 scaleY = pillScale
             }
+            .luxurySpecularTopEdge(19.dp, if (selected) 0.22f else if (colors.isDark) 0.09f else 0.30f)
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -2310,54 +2384,57 @@ private fun TransactionEditorSheet(
             usePlatformDefaultWidth = false
         )
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 345.dp)
-                .heightIn(max = 465.dp)
-                .testTag("txn_editor_small_pop_dialog")
-        ) {
-            Column(
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 13.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .widthIn(max = 345.dp)
+                    .heightIn(max = 465.dp)
+                    .luxurySpecularTopEdge(26.dp, if (colors.isDark) 0.15f else 0.45f)
+                    .testTag("txn_editor_small_pop_dialog")
             ) {
-                // Compact Small-Size Pop-View Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Text(
-                        text = if (initial == null) {
-                            tr(language, "Ongeza Muamala", "Add Transaction")
-                        } else {
-                            tr(language, "Hariri Muamala", "Edit Transaction")
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .testTag("close_txn_editor_btn")
+                    // Compact Small-Size Pop-View Header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = tr(language, "Funga", "Close"),
-                            modifier = Modifier.size(17.dp)
+                        Text(
+                            text = if (initial == null) {
+                                tr(language, "Ongeza Muamala", "Add Transaction")
+                            } else {
+                                tr(language, "Hariri Muamala", "Edit Transaction")
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
                         )
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(36.dp)
+                                .testTag("close_txn_editor_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = tr(language, "Funga", "Close"),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
-                }
 
                 // Scrollable Small Pop-View Body
                 Column(
@@ -2422,40 +2499,24 @@ private fun TransactionEditorSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = tr(language, "Imekamilika", "Completed"),
                                 selected = !isPendingEntry,
                                 onClick = { isPendingEntry = false },
-                                shape = ReUiButtonShape,
-                                label = {
-                                    Text(
-                                        text = tr(language, "Imekamilika", "Completed"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
-                                    )
-                                },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(32.dp)
                                     .testTag("txn_status_completed")
                             )
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = if (type == "income") {
+                                    tr(language, "Inasubiri (Income)", "Pending (Income)")
+                                } else {
+                                    tr(language, "Inasubiri (Pending)", "Pending")
+                                },
                                 selected = isPendingEntry,
                                 onClick = { isPendingEntry = true },
-                                shape = ReUiButtonShape,
-                                label = {
-                                    Text(
-                                        text = if (type == "income") {
-                                            tr(language, "Inasubiri (Income)", "Pending (Income)")
-                                        } else {
-                                            tr(language, "Inasubiri (Pending)", "Pending")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
-                                    )
-                                },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(32.dp)
                                     .testTag("txn_status_pending")
                             )
                         }
@@ -2715,33 +2776,20 @@ private fun TransactionEditorSheet(
                     ) {
                         editorMethods.forEach { m ->
                             val selectedMethod = FormatUtils.samePaymentMethod(method, m)
-                            Surface(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedMethod(m, language),
+                                selected = selectedMethod,
                                 onClick = {
                                     method = m
                                     if (!NetworkFeeEngine.hasFeeByDefault(m)) {
                                         feeText = ""
                                     }
                                 },
-                                shape = ReUiButtonShape,
-                                color = if (selectedMethod) MaterialTheme.colorScheme.secondaryContainer else colors.subtleSurface,
-                                border = BorderStroke(
-                                    0.8.dp,
-                                    if (selectedMethod) MaterialTheme.colorScheme.secondary else colors.cardBorder
-                                ),
-                                modifier = Modifier.height(28.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = FormatUtils.localizedMethod(m, language),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selectedMethod) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selectedMethod) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                selectedBorderColor = MaterialTheme.colorScheme.secondary,
+                                unselectedContainerColor = colors.subtleSurface
+                            )
                         }
                     }
 
@@ -2783,7 +2831,12 @@ private fun TransactionEditorSheet(
                         )
                     }
 
-                    AnimatedVisibility(visible = isPendingEntry && initial == null) {
+                    val pendingPerf = LocalDevicePerformance.current
+                    AnimatedVisibility(
+                        visible = isPendingEntry && initial == null,
+                        enter = MengiMotion.luxuryExpandEnter(pendingPerf.animationScale),
+                        exit = MengiMotion.luxuryExpandExit(pendingPerf.animationScale)
+                    ) {
                         val totalVal = amountText.toDoubleOrNull() ?: 0.0
                         val partialVal = (partialPaidText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, totalVal.coerceAtLeast(0.0))
                         val remainVal = (totalVal - partialVal).coerceAtLeast(0.0)
@@ -2969,6 +3022,7 @@ private fun TransactionEditorSheet(
                         )
                     }
                 }
+            }
             }
         }
     }

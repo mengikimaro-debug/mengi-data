@@ -175,26 +175,22 @@ fun MengiCard(
     }
     val shape = MaterialTheme.shapes.large // 26.dp One UI 8.5 expressive squircle card
     val tonal = 0.dp
-    val shadow = if (highContrast) 0.dp else if (colors.isDark) 2.5.dp else 3.dp
+    val shadow = if (highContrast) 0.dp else if (colors.isDark) 3.dp else 3.5.dp
+    val topSpecAlpha = if (colors.isDark) 0.11f else 0.42f
 
     if (onClick != null) {
-        val perf = LocalDevicePerformance.current
         val interactionSource = remember { MutableInteractionSource() }
-        val isPressed by interactionSource.collectIsPressedAsState()
-        val cardScale by animateFloatAsState(
-            targetValue = if (isPressed && perf.animationScale > 0.01f) 0.985f else 1f,
-            animationSpec = if (perf.animationScale <= 0.01f) snap() else MengiMotion.snappySpring(),
-            label = "oneui_card_press_scale"
-        )
         Surface(
             onClick = onClick,
             interactionSource = interactionSource,
             modifier = modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    scaleX = cardScale
-                    scaleY = cardScale
-                },
+                .luxuryPressScale(interactionSource = interactionSource, pressedScale = 0.984f)
+                .luxurySpecularTopEdge(
+                    cornerRadius = 26.dp,
+                    highlightAlpha = topSpecAlpha,
+                    enabled = !highContrast
+                ),
             shape = shape,
             color = containerColor,
             border = border,
@@ -205,7 +201,13 @@ fun MengiCard(
         }
     } else {
         Surface(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .luxurySpecularTopEdge(
+                    cornerRadius = 26.dp,
+                    highlightAlpha = topSpecAlpha,
+                    enabled = !highContrast
+                ),
             shape = shape,
             color = containerColor,
             border = border,
@@ -213,6 +215,136 @@ fun MengiCard(
             shadowElevation = shadow
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
+        }
+    }
+}
+
+/**
+ * Unified Luxury Option Pill for all filters, currencies, units, methods, and quick controls.
+ * Provides smooth animated fill/border/text color, subtle specular highlight, haptics, and 48dp touch safety.
+ */
+@Composable
+fun LuxuryOptionPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingBadge: String? = null,
+    selectedContainerColor: Color = MaterialTheme.colorScheme.primary,
+    selectedContentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    unselectedContainerColor: Color = MaterialTheme.colorScheme.surface,
+    unselectedContentColor: Color = MaterialTheme.colorScheme.onSurface,
+    selectedBorderColor: Color = selectedContainerColor,
+    unselectedBorderColor: Color? = null,
+    showActiveDot: Boolean = false,
+    trailingIcon: ImageVector? = null,
+    trailingContentDescription: String? = null
+) {
+    val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
+    val haptics = LocalHapticFeedback.current
+    val animationsActive = perf.animationScale > 0.01f
+    val colorMs = perf.scaledDuration(175).coerceAtLeast(0)
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val bg by animateColorAsState(
+        targetValue = if (selected) selectedContainerColor else unselectedContainerColor,
+        animationSpec = if (!animationsActive || colorMs == 0) snap() else tween(colorMs, easing = MengiMotion.StandardEasing),
+        label = "luxury_pill_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) selectedContentColor else unselectedContentColor,
+        animationSpec = if (!animationsActive || colorMs == 0) snap() else tween(colorMs, easing = MengiMotion.StandardEasing),
+        label = "luxury_pill_fg"
+    )
+    val borderCol by animateColorAsState(
+        targetValue = if (selected) {
+            selectedBorderColor
+        } else {
+            unselectedBorderColor ?: colors.cardBorder
+        },
+        animationSpec = if (!animationsActive || colorMs == 0) snap() else tween(colorMs, easing = MengiMotion.StandardEasing),
+        label = "luxury_pill_border"
+    )
+
+    Surface(
+        onClick = {
+            if (!selected) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            onClick()
+        },
+        interactionSource = interactionSource,
+        shape = CircleShape,
+        color = bg,
+        border = BorderStroke(if (selected) 1.2.dp else 1.dp, borderCol),
+        tonalElevation = 0.dp,
+        shadowElevation = if (selected && !colors.isDark) 2.5.dp else if (!colors.isDark) 1.dp else 0.dp,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 38.dp)
+            .luxuryPressScale(interactionSource = interactionSource, pressedScale = 0.945f)
+            .luxurySpecularTopEdge(
+                cornerRadius = 19.dp,
+                highlightAlpha = if (selected) 0.24f else 0.08f,
+                enabled = !colors.isDark || selected
+            )
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+        ) {
+            if (leadingContent != null) {
+                leadingContent()
+            } else if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(15.dp)
+                )
+            } else if (showActiveDot) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) fg else MaterialTheme.colorScheme.tertiary)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!trailingBadge.isNullOrBlank()) {
+                Surface(
+                    shape = CircleShape,
+                    color = fg.copy(alpha = if (selected) 0.18f else 0.10f)
+                ) {
+                    Text(
+                        text = trailingBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = fg,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            if (trailingIcon != null) {
+                Icon(
+                    imageVector = trailingIcon,
+                    contentDescription = trailingContentDescription,
+                    tint = fg,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 }
@@ -326,6 +458,7 @@ fun OneUiSegmentedTabs(
     if (options.isEmpty()) return
     val colors = LocalMengiColors.current
     val perf = LocalDevicePerformance.current
+    val haptics = LocalHapticFeedback.current
     val animationsActive = perf.animationScale > 0.01f
     val clampedIndex = selectedIndex.coerceIn(0, options.lastIndex)
     val textFgMs = perf.scaledDuration(180)
@@ -333,7 +466,12 @@ fun OneUiSegmentedTabs(
     val thumbShape = CircleShape
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .luxurySpecularTopEdge(
+                cornerRadius = 28.dp,
+                highlightAlpha = if (colors.isDark) 0.09f else 0.30f
+            ),
         shape = trackShape,
         color = if (colors.isDark) Color(0xFF0C0C0D) else Color(0xFFE5EAF2),
         border = BorderStroke(1.dp, colors.cardBorder)
@@ -354,7 +492,7 @@ fun OneUiSegmentedTabs(
             val itemWidth = ((maxWidth - totalGap) / count).coerceAtLeast(1.dp)
             val indicatorOffset by animateDpAsState(
                 targetValue = (itemWidth + gap) * clampedIndex,
-                animationSpec = if (!animationsActive) snap() else MengiMotion.spatialSpring(),
+                animationSpec = if (!animationsActive) snap() else MengiMotion.luxuryTabSpring(),
                 label = "oneui_tab_slide"
             )
 
@@ -365,11 +503,15 @@ fun OneUiSegmentedTabs(
                     width = 1.dp,
                     color = if (colors.isDark) Color(0xFF3E3E44) else Color(0xFFD0D8E5)
                 ),
-                shadowElevation = 3.dp,
+                shadowElevation = if (colors.isDark) 4.dp else 3.5.dp,
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(itemWidth)
                     .height(indicatorHeight)
+                    .luxurySpecularTopEdge(
+                        cornerRadius = 24.dp,
+                        highlightAlpha = if (colors.isDark) 0.16f else 0.65f
+                    )
             ) {}
 
             Row(
@@ -384,7 +526,7 @@ fun OneUiSegmentedTabs(
                     val itemInteraction = remember { MutableInteractionSource() }
                     val itemPressed by itemInteraction.collectIsPressedAsState()
                     val itemScale by animateFloatAsState(
-                        targetValue = if (itemPressed && animationsActive) 0.96f else 1f,
+                        targetValue = if (itemPressed && animationsActive) 0.955f else 1f,
                         animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
                         label = "oneui_tab_scale"
                     )
@@ -408,7 +550,12 @@ fun OneUiSegmentedTabs(
                             .clickable(
                                 interactionSource = itemInteraction,
                                 indication = null,
-                                onClick = { onSelect(idx) }
+                                onClick = {
+                                    if (!selected) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onSelect(idx)
+                                }
                             )
                             .graphicsLayer {
                                 scaleX = itemScale
@@ -481,10 +628,14 @@ fun OneUiFloatingNavBar(
             color = colors.dockSurface,
             tonalElevation = 0.dp,
             border = BorderStroke(1.dp, colors.dockBorder),
-            shadowElevation = if (colors.isDark) 8.dp else 10.dp,
+            shadowElevation = if (colors.isDark) 10.dp else 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
+                .luxurySpecularTopEdge(
+                    cornerRadius = 32.dp,
+                    highlightAlpha = if (colors.isDark) 0.16f else 0.55f
+                )
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -497,7 +648,7 @@ fun OneUiFloatingNavBar(
                 val targetSlot = if (activeIdx >= 0) activeIdx else 0
                 val indicatorOffset by animateDpAsState(
                     targetValue = (slotWidth + gap) * targetSlot,
-                    animationSpec = if (!animationsActive) snap() else MengiMotion.expressiveSpring(),
+                    animationSpec = if (!animationsActive) snap() else MengiMotion.luxuryTabSpring(),
                     label = "oneui_dock_sliding_pill"
                 )
                 val indicatorAlpha by animateFloatAsState(
@@ -509,11 +660,17 @@ fun OneUiFloatingNavBar(
                 Surface(
                     shape = itemShape,
                     color = MaterialTheme.colorScheme.primary,
+                    border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.24f)),
+                    shadowElevation = if (colors.isDark) 3.dp else 4.dp,
                     modifier = Modifier
                         .offset(x = indicatorOffset)
                         .width(slotWidth)
                         .height(54.dp)
                         .graphicsLayer { alpha = indicatorAlpha }
+                        .luxurySpecularTopEdge(
+                            cornerRadius = 27.dp,
+                            highlightAlpha = 0.28f
+                        )
                 ) {}
 
                 Row(
@@ -616,6 +773,7 @@ fun OneUiFloatingFab(
     modifier: Modifier = Modifier
 ) {
     val perf = LocalDevicePerformance.current
+    val haptics = LocalHapticFeedback.current
     val animationsActive = perf.animationScale > 0.01f
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -625,7 +783,7 @@ fun OneUiFloatingFab(
     }
     val mountScale by animateFloatAsState(
         targetValue = if (fabMounted) 1f else 0.80f,
-        animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+        animationSpec = if (!animationsActive) snap() else MengiMotion.luxurySpring(),
         label = "oneui_fab_mount"
     )
     val pressScale by animateFloatAsState(
@@ -635,25 +793,30 @@ fun OneUiFloatingFab(
     )
     val scale = mountScale * pressScale
     val iconRotate by animateFloatAsState(
-        targetValue = if (isPressed && animationsActive) 18f else 0f,
+        targetValue = if (isPressed && animationsActive) 22f else 0f,
         animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
         label = "oneui_fab_rot"
     )
 
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
         interactionSource = interactionSource,
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
         tonalElevation = 0.dp,
-        shadowElevation = if (LocalMengiColors.current.isDark) 4.dp else 8.dp,
+        shadowElevation = if (LocalMengiColors.current.isDark) 6.dp else 10.dp,
         modifier = modifier
             .size(58.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
+            .luxurySpecularTopEdge(cornerRadius = 20.dp, highlightAlpha = 0.28f)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -742,11 +905,6 @@ fun PeriodSelectorRow(
     onSelect: (PeriodFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = LocalMengiColors.current
-    val perf = LocalDevicePerformance.current
-    val haptics = LocalHapticFeedback.current
-    val animationsActive = perf.animationScale > 0.01f
-    val chipShape = CircleShape
     val visiblePeriods = remember {
         listOf(
             PeriodFilter.DAY,
@@ -762,72 +920,12 @@ fun PeriodSelectorRow(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         visiblePeriods.forEach { period ->
-            val isSelected = period == selected
-            val interactionSource = remember { MutableInteractionSource() }
-            val isPressed by interactionSource.collectIsPressedAsState()
-            val chipScale by animateFloatAsState(
-                targetValue = if (isPressed && animationsActive) 0.95f else 1f,
-                animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
-                label = "oneui_period_scale"
+            LuxuryOptionPill(
+                label = if (language == AppLanguage.EN) period.labelEn else period.labelSw,
+                selected = period == selected,
+                onClick = { onSelect(period) },
+                modifier = Modifier.testTag("period_chip_${period.key}")
             )
-            val bg by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surface
-                },
-                animationSpec = if (!animationsActive) snap() else tween(170, easing = MengiMotion.StandardEasing),
-                label = "oneui_period_bg"
-            )
-            val fg by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                animationSpec = if (!animationsActive) snap() else tween(170, easing = MengiMotion.StandardEasing),
-                label = "oneui_period_fg"
-            )
-            val chipBorder = if (isSelected) {
-                BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-            } else {
-                BorderStroke(1.dp, colors.cardBorder)
-            }
-            Surface(
-                onClick = {
-                    if (!isSelected) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    onSelect(period)
-                },
-                interactionSource = interactionSource,
-                shape = chipShape,
-                color = bg,
-                border = chipBorder,
-                tonalElevation = 0.dp,
-                shadowElevation = if (isSelected) 0.dp else 1.5.dp,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 38.dp)
-                    .graphicsLayer {
-                        scaleX = chipScale
-                        scaleY = chipScale
-                    }
-                    .testTag("period_chip_${period.key}")
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = if (language == AppLanguage.EN) period.labelEn else period.labelSw,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                        color = fg,
-                        maxLines = 1
-                    )
-                }
-            }
         }
     }
 }
@@ -843,11 +941,6 @@ fun PastMonthSelectorRow(
     modifier: Modifier = Modifier
 ) {
     if (months.isEmpty()) return
-    val colors = LocalMengiColors.current
-    val perf = LocalDevicePerformance.current
-    val haptics = LocalHapticFeedback.current
-    val animationsActive = perf.animationScale > 0.01f
-    val chipShape = CircleShape
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -857,87 +950,13 @@ fun PastMonthSelectorRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         months.forEach { month ->
-            val isSelected = month.monthKey == selectedMonthKey
-            val interactionSource = remember { MutableInteractionSource() }
-            val isPressed by interactionSource.collectIsPressedAsState()
-            val chipScale by animateFloatAsState(
-                targetValue = if (isPressed && animationsActive) 0.95f else 1f,
-                animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
-                label = "oneui_past_month_scale"
+            LuxuryOptionPill(
+                label = month.label,
+                selected = month.monthKey == selectedMonthKey,
+                onClick = { onSelectMonth(month.monthKey) },
+                showActiveDot = month.transactionCount > 0,
+                modifier = Modifier.testTag("past_month_chip_${month.monthKey}")
             )
-            val bg by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surface
-                },
-                animationSpec = if (!animationsActive) snap() else tween(170, easing = MengiMotion.StandardEasing),
-                label = "oneui_past_month_bg"
-            )
-            val fg by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                animationSpec = if (!animationsActive) snap() else tween(170, easing = MengiMotion.StandardEasing),
-                label = "oneui_past_month_fg"
-            )
-            val border = if (isSelected) {
-                BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-            } else {
-                BorderStroke(1.dp, colors.cardBorder)
-            }
-            Surface(
-                onClick = {
-                    if (!isSelected) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    onSelectMonth(month.monthKey)
-                },
-                interactionSource = interactionSource,
-                shape = chipShape,
-                color = bg,
-                border = border,
-                tonalElevation = 0.dp,
-                shadowElevation = if (isSelected) 0.dp else 1.5.dp,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 38.dp)
-                    .graphicsLayer {
-                        scaleX = chipScale
-                        scaleY = chipScale
-                    }
-                    .testTag("past_month_chip_${month.monthKey}")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-                ) {
-                    if (month.transactionCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.tertiary
-                                    }
-                                )
-                        )
-                    }
-                    Text(
-                        text = month.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                        color = fg,
-                        maxLines = 1
-                    )
-                }
-            }
         }
     }
 }
@@ -1092,7 +1111,11 @@ fun IncomeExpenseBarChart(
                 if (incHeight > 0f) {
                     val topY = chartBottom - incHeight
                     drawRoundRect(
-                        color = incomeColor,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(incomeTopColor.copy(alpha = 0.92f), incomeColor),
+                            startY = topY,
+                            endY = chartBottom
+                        ),
                         topLeft = Offset(centerX - barWidth - gap / 2f, topY),
                         size = Size(barWidth, incHeight),
                         cornerRadius = corner
@@ -1101,7 +1124,11 @@ fun IncomeExpenseBarChart(
                 if (expHeight > 0f) {
                     val topY = chartBottom - expHeight
                     drawRoundRect(
-                        color = expenseColor,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(expenseSoftTop.copy(alpha = 0.85f), expenseColor),
+                            startY = topY,
+                            endY = chartBottom
+                        ),
                         topLeft = Offset(centerX + gap / 2f, topY),
                         size = Size(barWidth, expHeight),
                         cornerRadius = corner
@@ -1159,17 +1186,19 @@ fun ConfirmActionDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .widthIn(max = 380.dp)
-        ) {
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 6.dp else 10.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 380.dp)
+                    .luxurySpecularTopEdge(cornerRadius = 26.dp, highlightAlpha = if (colors.isDark) 0.14f else 0.45f)
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1223,6 +1252,7 @@ fun ConfirmActionDialog(
                     }
                 }
             }
+        }
         }
     }
 }

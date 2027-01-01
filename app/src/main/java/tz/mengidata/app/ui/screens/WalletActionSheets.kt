@@ -1,5 +1,6 @@
 package tz.mengidata.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +70,11 @@ import tz.mengidata.app.data.db.TransactionCategoryEntity
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.i18n.tr
+import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.components.AutoCategoryMatchPill
+import tz.mengidata.app.ui.components.LuxuryDialogContent
+import tz.mengidata.app.ui.components.LuxuryOptionPill
+import tz.mengidata.app.ui.components.MengiMotion
 import tz.mengidata.app.ui.components.OneUiDialogShape
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
@@ -79,6 +83,7 @@ import tz.mengidata.app.ui.components.PaymentBrandBadge
 import tz.mengidata.app.ui.components.ReUiButtonShape
 import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.StatusPill
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
@@ -140,12 +145,11 @@ fun WalletDepositSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FormatUtils.paymentMethods.forEach { ch ->
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = FormatUtils.localizedMethod(ch, language),
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                         onClick = { selectedChannel = ch },
-                        shape = ReUiButtonShape,
-                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
-                        label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
+                        leadingContent = { PaymentBrandBadge(channelKey = ch, size = 20.dp) }
                     )
                 }
             }
@@ -248,6 +252,7 @@ fun NetworkBankFeeInputSection(
             border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier
                 .fillMaxWidth()
+                .luxurySpecularTopEdge(if (compact) 14.dp else 16.dp, highlightAlpha = if (colors.isDark) 0.12f else 0.08f)
                 .testTag("network_fee_exempt_banner")
         ) {
             Row(
@@ -357,6 +362,7 @@ fun NetworkBankFeeInputSection(
         border = BorderStroke(1.dp, colors.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
+            .luxurySpecularTopEdge(if (compact) 14.dp else 16.dp, highlightAlpha = if (colors.isDark) 0.12f else 0.08f)
             .testTag("network_fee_input_section")
     ) {
         Column(
@@ -427,31 +433,24 @@ fun NetworkBankFeeInputSection(
                         FeeOperationType.SEND_OTHER_NETWORK -> sendOtherPreviewFee
                         FeeOperationType.PAY_LIPA_NAMBA -> lipaNambaPreviewFee
                     }
-                    FilterChip(
+                    val labelBase = TanzaniaTariffSchedule.shortOperationLabel(op, language)
+                    val opLabel = if (mainAmount > 0.0) {
+                        val feeLabel = if (opFeePreview <= 0.005) {
+                            tr(language, "BURE", "FREE")
+                        } else {
+                            FormatUtils.formatCompactMoney(opFeePreview, currency)
+                        }
+                        "$labelBase · $feeLabel"
+                    } else {
+                        labelBase
+                    }
+                    LuxuryOptionPill(
+                        label = opLabel,
                         selected = operationType == op && feeMode == 1,
                         onClick = {
                             userPinnedOperation = true
                             operationType = op
                             feeMode = 1
-                        },
-                        shape = ReUiButtonShape,
-                        label = {
-                            val labelBase = TanzaniaTariffSchedule.shortOperationLabel(op, language)
-                            Text(
-                                text = if (mainAmount > 0.0) {
-                                    val feeLabel = if (opFeePreview <= 0.005) {
-                                        tr(language, "BURE", "FREE")
-                                    } else {
-                                        FormatUtils.formatCompactMoney(opFeePreview, currency)
-                                    }
-                                    "$labelBase · $feeLabel"
-                                } else {
-                                    labelBase
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (operationType == op && feeMode == 1) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
                         },
                         modifier = Modifier.testTag("network_fee_op_${op.name.lowercase()}")
                     )
@@ -465,6 +464,7 @@ fun NetworkBankFeeInputSection(
                 border = BorderStroke(1.dp, colors.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .luxurySpecularTopEdge(12.dp, highlightAlpha = if (colors.isDark) 0.10f else 0.06f)
                     .testTag("network_fee_auto_breakdown")
             ) {
                 Column(
@@ -629,55 +629,32 @@ fun NetworkBankFeeInputSection(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
+                LuxuryOptionPill(
+                    label = tr(language, "Bila Makato (0)", "No Fee (0)"),
                     selected = feeMode == 0,
                     onClick = { feeMode = 0 },
-                    shape = ReUiButtonShape,
-                    label = {
-                        Text(
-                            text = tr(language, "Bila Makato (0)", "No Fee (0)"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (feeMode == 0) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    },
                     modifier = Modifier.testTag("network_fee_zero_chip")
                 )
-                FilterChip(
+                val autoChipText = if (mainAmount > 0.0) {
+                    val feeDisplay = if (quote.totalFee <= 0.005) {
+                        tr(language, "BURE", "FREE")
+                    } else {
+                        FormatUtils.formatMoney(quote.totalFee, currency)
+                    }
+                    "${tr(language, "⚡ Auto TZ", "⚡ Auto TZ")}: $feeDisplay"
+                } else {
+                    tr(language, "⚡ Auto TZ", "⚡ Auto TZ")
+                }
+                LuxuryOptionPill(
+                    label = autoChipText,
                     selected = feeMode == 1,
                     onClick = { feeMode = 1 },
-                    shape = ReUiButtonShape,
-                    label = {
-                        Text(
-                            text = if (mainAmount > 0.0) {
-                                val feeDisplay = if (quote.totalFee <= 0.005) {
-                                    tr(language, "BURE", "FREE")
-                                } else {
-                                    FormatUtils.formatMoney(quote.totalFee, currency)
-                                }
-                                "${tr(language, "⚡ Auto TZ", "⚡ Auto TZ")}: $feeDisplay"
-                            } else {
-                                tr(language, "⚡ Auto TZ", "⚡ Auto TZ")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (feeMode == 1) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    },
                     modifier = Modifier.testTag("network_fee_suggest_chip")
                 )
-                FilterChip(
+                LuxuryOptionPill(
+                    label = tr(language, "Weka Ada Halisi", "Custom Fee"),
                     selected = feeMode == 2,
                     onClick = { feeMode = 2 },
-                    shape = ReUiButtonShape,
-                    label = {
-                        Text(
-                            text = tr(language, "Weka Ada Halisi", "Custom Fee"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (feeMode == 2) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    },
                     modifier = Modifier.testTag("network_fee_custom_chip")
                 )
             }
@@ -834,7 +811,8 @@ fun WalletWithdrawSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 modeItems.forEachIndexed { i, (idx, label, icon) ->
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = label,
                         selected = modeIndex == idx,
                         onClick = {
                             modeIndex = idx
@@ -843,20 +821,8 @@ fun WalletWithdrawSheet(
                                 selectedChannel = preferredCashOutChannel
                             }
                         },
-                        shape = CircleShape,
-                        leadingIcon = {
-                            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = {
-                            Text(
-                                text = label,
-                                fontWeight = if (modeIndex == idx) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag(modeTags[i])
+                        leadingIcon = icon,
+                        modifier = Modifier.testTag(modeTags[i])
                     )
                 }
             }
@@ -866,7 +832,9 @@ fun WalletWithdrawSheet(
                 shape = RoundedCornerShape(14.dp),
                 color = colors.subtleSurface,
                 border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .luxurySpecularTopEdge(14.dp, highlightAlpha = if (colors.isDark) 0.12f else 0.08f)
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1001,7 +969,8 @@ fun WalletWithdrawSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 visibleChannels.forEach { ch ->
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = FormatUtils.localizedMethod(ch, language),
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                         onClick = {
                             selectedChannel = ch
@@ -1009,10 +978,7 @@ fun WalletWithdrawSheet(
                                 feeText = ""
                             }
                         },
-                        shape = ReUiButtonShape,
-                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
-                        label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) },
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        leadingContent = { PaymentBrandBadge(channelKey = ch, size = 20.dp) }
                     )
                 }
             }
@@ -1034,7 +1000,8 @@ fun WalletWithdrawSheet(
                     ) {
                         unpaidHouseholdBills.forEach { bill ->
                             val isPicked = selectedHouseholdBillId == bill.id
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = "${bill.name} · ${FormatUtils.formatCompactMoney(bill.amount, currency)}",
                                 selected = isPicked,
                                 onClick = {
                                     if (isPicked) {
@@ -1045,16 +1012,7 @@ fun WalletWithdrawSheet(
                                         description = bill.name
                                         party = bill.payee
                                     }
-                                },
-                                shape = ReUiButtonShape,
-                                label = {
-                                    Text(
-                                        text = "${bill.name} · ${FormatUtils.formatCompactMoney(bill.amount, currency)}",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                modifier = Modifier.heightIn(min = 48.dp)
+                                }
                             )
                         }
                     }
@@ -1175,12 +1133,10 @@ fun WalletWithdrawSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         expenseCategories.take(10).forEach { catName ->
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedCategory(catName, language),
                                 selected = selectedCategory.equals(catName, ignoreCase = true),
-                                onClick = { selectedCategory = catName },
-                                shape = CircleShape,
-                                label = { Text(FormatUtils.localizedCategory(catName, language), maxLines = 1) },
-                                modifier = Modifier.heightIn(min = 48.dp)
+                                onClick = { selectedCategory = catName }
                             )
                         }
                     }
@@ -1425,19 +1381,21 @@ fun AddDependsPopDialog(
             usePlatformDefaultWidth = false
         )
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 365.dp)
-                .heightIn(max = 540.dp)
-                .testTag("depends_add_pop_dialog")
-        ) {
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .widthIn(max = 365.dp)
+                    .heightIn(max = 540.dp)
+                    .luxurySpecularTopEdge(26.dp, highlightAlpha = if (colors.isDark) 0.14f else 0.10f)
+                    .testTag("depends_add_pop_dialog")
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1552,7 +1510,8 @@ fun AddDependsPopDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FormatUtils.paymentMethods.forEach { ch ->
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedMethod(ch, language),
                                 selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                                 onClick = {
                                     selectedChannel = ch
@@ -1560,9 +1519,7 @@ fun AddDependsPopDialog(
                                         feeText = ""
                                     }
                                 },
-                                shape = ReUiButtonShape,
-                                leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 18.dp) },
-                                label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
+                                leadingContent = { PaymentBrandBadge(channelKey = ch, size = 18.dp) }
                             )
                         }
                     }
@@ -1662,6 +1619,7 @@ fun AddDependsPopDialog(
                 }
             }
         }
+        }
     }
 }
 
@@ -1710,19 +1668,21 @@ fun SpendFromDependsSheet(
             usePlatformDefaultWidth = false
         )
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 365.dp)
-                .heightIn(max = 560.dp)
-                .testTag("depends_spend_pop_dialog")
-        ) {
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .widthIn(max = 365.dp)
+                    .heightIn(max = 560.dp)
+                    .luxurySpecularTopEdge(26.dp, highlightAlpha = if (colors.isDark) 0.14f else 0.10f)
+                    .testTag("depends_spend_pop_dialog")
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1871,11 +1831,10 @@ fun SpendFromDependsSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         quickCategories.forEach { cat ->
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedCategory(cat, language),
                                 selected = selectedCategory.equals(cat, ignoreCase = true),
-                                onClick = { selectedCategory = cat },
-                                shape = ReUiButtonShape,
-                                label = { Text(FormatUtils.localizedCategory(cat, language), maxLines = 1) }
+                                onClick = { selectedCategory = cat }
                             )
                         }
                     }
@@ -1936,6 +1895,7 @@ fun SpendFromDependsSheet(
                 }
             }
         }
+        }
     }
 }
 
@@ -1991,12 +1951,11 @@ fun ReturnDependsToWalletSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FormatUtils.paymentMethods.forEach { ch ->
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = FormatUtils.localizedMethod(ch, language),
                         selected = FormatUtils.samePaymentMethod(toChannel, ch),
                         onClick = { toChannel = ch },
-                        shape = ReUiButtonShape,
-                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
-                        label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
+                        leadingContent = { PaymentBrandBadge(channelKey = ch, size = 20.dp) }
                     )
                 }
             }
@@ -2105,7 +2064,8 @@ fun WalletTransferSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FormatUtils.paymentMethods.forEach { ch ->
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = FormatUtils.localizedMethod(ch, language),
                         selected = FormatUtils.samePaymentMethod(fromChannel, ch),
                         onClick = {
                             fromChannel = ch
@@ -2113,9 +2073,7 @@ fun WalletTransferSheet(
                                 feeText = ""
                             }
                         },
-                        shape = ReUiButtonShape,
-                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
-                        label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
+                        leadingContent = { PaymentBrandBadge(channelKey = ch, size = 20.dp) }
                     )
                 }
             }
@@ -2133,12 +2091,11 @@ fun WalletTransferSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FormatUtils.paymentMethods.forEach { ch ->
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = FormatUtils.localizedMethod(ch, language),
                         selected = FormatUtils.samePaymentMethod(toChannel, ch),
                         onClick = { toChannel = ch },
-                        shape = ReUiButtonShape,
-                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
-                        label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
+                        leadingContent = { PaymentBrandBadge(channelKey = ch, size = 20.dp) }
                     )
                 }
             }
@@ -2292,12 +2249,11 @@ fun WalletReconcileBalanceSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FormatUtils.paymentMethods.forEach { ch ->
-                    FilterChip(
+                    LuxuryOptionPill(
+                        label = FormatUtils.localizedMethod(ch, language),
                         selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                         onClick = { selectedChannel = ch },
-                        shape = ReUiButtonShape,
-                        leadingIcon = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
-                        label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) },
+                        leadingContent = { PaymentBrandBadge(channelKey = ch, size = 20.dp) },
                         modifier = Modifier.testTag("wallet_reconcile_ch_${ch.lowercase().replace(" ", "_")}")
                     )
                 }
@@ -2308,7 +2264,9 @@ fun WalletReconcileBalanceSheet(
                 shape = RoundedCornerShape(16.dp),
                 color = colors.subtleSurface,
                 border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .luxurySpecularTopEdge(16.dp, highlightAlpha = if (colors.isDark) 0.12f else 0.08f)
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -2383,17 +2341,10 @@ fun WalletReconcileBalanceSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(
+                LuxuryOptionPill(
+                    label = tr(language, "TSh 0 (Nimetoa Zote)", "0 (All Withdrawn)"),
                     selected = actualBalanceText == "0",
                     onClick = { actualBalanceText = "0" },
-                    shape = ReUiButtonShape,
-                    label = {
-                        Text(
-                            tr(language, "TSh 0 (Nimetoa Zote)", "0 (All Withdrawn)"),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
-                        )
-                    },
                     modifier = Modifier.testTag("wallet_reconcile_zero_chip")
                 )
             }

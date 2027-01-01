@@ -83,6 +83,7 @@ import tz.mengidata.app.R
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.system.DevicePerformanceProfile
+import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.updater.AppUpdateManager
 import tz.mengidata.app.updater.UpdateInfo
@@ -508,10 +509,11 @@ fun UpdateScreen(
                         }
 
                         // 4-Step Animated Update Pipeline Stepper
+                        val perf = LocalDevicePerformance.current
                         AnimatedVisibility(
                             visible = pipelineStep >= 0,
-                            enter = fadeIn(tween(220)) + expandVertically(),
-                            exit = fadeOut(tween(180)) + shrinkVertically()
+                            enter = MengiMotion.luxuryExpandEnter(perf.animationScale),
+                            exit = MengiMotion.luxuryExpandExit(perf.animationScale)
                         ) {
                             Column {
                                 Spacer(Modifier.height(16.dp))

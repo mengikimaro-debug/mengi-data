@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import tz.mengidata.app.i18n.AppLanguage
 import tz.mengidata.app.i18n.tr
 import tz.mengidata.app.notifications.LargeBillWarningPopup
+import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
 /**
@@ -61,6 +62,7 @@ fun LargeBillWarningPopOverlay(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
     val progress = remember(popup?.id) { Animatable(1f) }
 
     LaunchedEffect(popup?.id) {
@@ -78,8 +80,8 @@ fun LargeBillWarningPopOverlay(
 
     AnimatedVisibility(
         visible = popup != null,
-        enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(tween(220)),
-        exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(tween(220)),
+        enter = MengiMotion.luxuryBannerEnter(perf.animationScale),
+        exit = MengiMotion.luxuryBannerExit(perf.animationScale),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -97,10 +99,11 @@ fun LargeBillWarningPopOverlay(
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, colors.cardBorder),
                 tonalElevation = if (colors.isDark) 0.dp else 2.dp,
-                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                shadowElevation = if (colors.isDark) 6.dp else 8.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
+                    .luxurySpecularTopEdge(cornerRadius = 26.dp, highlightAlpha = if (colors.isDark) 0.14f else 0.45f)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(

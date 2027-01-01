@@ -1,9 +1,14 @@
 package tz.mengidata.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -245,17 +251,24 @@ fun ExcelReportPreviewDialog(
                                 if (idx == 0) null else countDataRows(sheet)
                             }
                             val accent = Color(sheet.accentHex)
+                            val interaction = remember { MutableInteractionSource() }
+                            val perf = tz.mengidata.app.system.LocalDevicePerformance.current
+                            val animMs = perf.scaledDuration(170)
+                            val tabBg by animateColorAsState(
+                                targetValue = when {
+                                    selected -> ExcelEditorialTokens.ObsidianDark
+                                    colors.isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                    else -> ExcelEditorialTokens.IvoryPaper
+                                },
+                                animationSpec = if (perf.animationScale <= 0.01f) snap() else tween(animMs),
+                                label = "excel_tab_bg"
+                            )
 
                             Surface(
                                 onClick = { selectedTabIndex = idx },
+                                interactionSource = interaction,
                                 shape = CircleShape,
-                                color = if (selected) {
-                                    ExcelEditorialTokens.ObsidianDark
-                                } else if (colors.isDark) {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                } else {
-                                    ExcelEditorialTokens.IvoryPaper
-                                },
+                                color = tabBg,
                                 border = BorderStroke(
                                     width = if (selected) 1.5.dp else 1.dp,
                                     color = if (selected) {
@@ -268,7 +281,10 @@ fun ExcelReportPreviewDialog(
                                 ),
                                 shadowElevation = if (selected) 3.dp else 0.dp,
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .height(42.dp)
+                                    .luxuryPressScale(interaction, pressedScale = 0.95f)
+                                    .luxurySpecularTopEdge(21.dp, if (selected) 0.24f else 0.08f)
                                     .testTag("excel_sheet_tab_$idx")
                             ) {
                                 Row(
@@ -322,18 +338,23 @@ fun ExcelReportPreviewDialog(
                 )
 
                 // Body Area
-                Box(
+                val perf = tz.mengidata.app.system.LocalDevicePerformance.current
+                AnimatedContent(
+                    targetState = selectedTabIndex,
+                    transitionSpec = { MengiMotion.luxuryTabContentTransform(perf.animationScale) },
+                    label = "excel_sheet_body",
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                ) {
-                    if (selectedTabIndex == 0 && preview.executiveSummary != null) {
+                ) { tabIdx ->
+                    val sheetForTab = preview.sheets.getOrNull(tabIdx) ?: preview.sheets.firstOrNull()
+                    if (tabIdx == 0 && preview.executiveSummary != null) {
                         ExecutiveSummaryTabContent(
                             summary = preview.executiveSummary,
                             filename = preview.filename,
                             language = language
                         )
-                    } else if (activeSheet == null || activeSheet.rows.isEmpty()) {
+                    } else if (sheetForTab == null || sheetForTab.rows.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
                                 text = tr(language, "Hakuna data kwenye ukurasa huu.", "No rows in this worksheet."),
@@ -343,8 +364,8 @@ fun ExcelReportPreviewDialog(
                         }
                     } else {
                         FramedLedgerSheetView(
-                            sheet = activeSheet,
-                            sheetIndex = selectedTabIndex,
+                            sheet = sheetForTab,
+                            sheetIndex = tabIdx,
                             language = language
                         )
                     }

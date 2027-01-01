@@ -1,22 +1,40 @@
 package tz.mengidata.app.ui.components
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,20 +44,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import tz.mengidata.app.i18n.FormatUtils
 import tz.mengidata.app.system.LocalDevicePerformance
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
- * Centralized Android Material 3 Expressive motion tokens for silky, native-feel physics.
+ * Centralized Android Material 3 Expressive motion tokens for silky, native-feel luxury physics.
  */
 object MengiMotion {
     val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
@@ -52,18 +79,33 @@ object MengiMotion {
     )
 
     fun <T> expressiveSpring() = spring<T>(
-        dampingRatio = 0.62f,
-        stiffness = 460f
+        dampingRatio = 0.68f,
+        stiffness = 440f
     )
 
     fun <T> snappySpring() = spring<T>(
-        dampingRatio = 0.76f,
-        stiffness = 560f
+        dampingRatio = 0.78f,
+        stiffness = 540f
     )
 
     fun <T> gentleSpring() = spring<T>(
         dampingRatio = 0.86f,
         stiffness = 280f
+    )
+
+    fun <T> luxurySpring() = spring<T>(
+        dampingRatio = 0.82f,
+        stiffness = 350f
+    )
+
+    fun <T> luxurySheetSpring() = spring<T>(
+        dampingRatio = 0.84f,
+        stiffness = 320f
+    )
+
+    fun <T> luxuryTabSpring() = spring<T>(
+        dampingRatio = 0.80f,
+        stiffness = 410f
     )
 
     fun listPlacementSpring() = spring(
@@ -76,6 +118,212 @@ object MengiMotion {
         dampingRatio = 0.88f,
         stiffness = 360f
     )
+
+    private fun scaledMs(baseMs: Int, scale: Float): Int {
+        if (scale <= 0.01f) return 0
+        return (baseMs * scale).roundToInt().coerceIn(70, 520)
+    }
+
+    fun luxuryExpandEnter(scale: Float): EnterTransition {
+        if (scale <= 0.01f) return EnterTransition.None
+        val ms = scaledMs(240, scale)
+        return expandVertically(
+            animationSpec = spring(
+                dampingRatio = 0.84f,
+                stiffness = if (scale < 0.85f) 420f else 330f,
+                visibilityThreshold = IntSize.VisibilityThreshold
+            )
+        ) + fadeIn(
+            animationSpec = tween(durationMillis = ms, easing = EmphasizedDecelerate)
+        )
+    }
+
+    fun luxuryExpandExit(scale: Float): ExitTransition {
+        if (scale <= 0.01f) return ExitTransition.None
+        val ms = scaledMs(185, scale)
+        return shrinkVertically(
+            animationSpec = tween(durationMillis = ms, easing = EmphasizedAccelerate)
+        ) + fadeOut(
+            animationSpec = tween(durationMillis = (ms * 0.82f).roundToInt().coerceAtLeast(60), easing = StandardEasing)
+        )
+    }
+
+    fun luxuryBannerEnter(scale: Float): EnterTransition {
+        if (scale <= 0.01f) return EnterTransition.None
+        val ms = scaledMs(260, scale)
+        return slideInVertically(
+            animationSpec = spring(
+                dampingRatio = 0.82f,
+                stiffness = 360f,
+                visibilityThreshold = IntOffset.VisibilityThreshold
+            ),
+            initialOffsetY = { -it / 3 }
+        ) + expandVertically(
+            animationSpec = tween(durationMillis = ms, easing = EmphasizedDecelerate)
+        ) + fadeIn(
+            animationSpec = tween(durationMillis = ms, easing = EmphasizedDecelerate)
+        )
+    }
+
+    fun luxuryBannerExit(scale: Float): ExitTransition {
+        if (scale <= 0.01f) return ExitTransition.None
+        val ms = scaledMs(190, scale)
+        return slideOutVertically(
+            animationSpec = tween(durationMillis = ms, easing = EmphasizedAccelerate),
+            targetOffsetY = { -it / 3 }
+        ) + shrinkVertically(
+            animationSpec = tween(durationMillis = ms, easing = EmphasizedAccelerate)
+        ) + fadeOut(
+            animationSpec = tween(durationMillis = (ms * 0.8f).roundToInt().coerceAtLeast(60), easing = StandardEasing)
+        )
+    }
+
+    fun luxuryTabContentTransform(scale: Float): ContentTransform {
+        if (scale <= 0.01f) return EnterTransition.None togetherWith ExitTransition.None
+        val inMs = scaledMs(210, scale)
+        val outMs = scaledMs(135, scale)
+        return (fadeIn(tween(inMs, easing = EmphasizedDecelerate)) +
+            scaleIn(
+                initialScale = 0.986f,
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = 390f)
+            )) togetherWith fadeOut(tween(outMs, easing = EmphasizedAccelerate))
+    }
+}
+
+/**
+ * Tactile weighted press micro-scale using GPU graphicsLayer (zero layout churn).
+ */
+fun Modifier.luxuryPressScale(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true,
+    pressedScale: Float = 0.968f
+): Modifier = composed {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = enabled && perf.animationScale > 0.01f
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && animationsActive) pressedScale else 1f,
+        animationSpec = if (!animationsActive) snap() else MengiMotion.snappySpring(),
+        label = "luxury_press_scale"
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/**
+ * Architectural top-edge metallic/satin specular hairline drawn purely on GPU canvas.
+ */
+fun Modifier.luxurySpecularTopEdge(
+    cornerRadius: Dp = 24.dp,
+    highlightAlpha: Float = 0.14f,
+    enabled: Boolean = true
+): Modifier {
+    if (!enabled || highlightAlpha <= 0.005f) return this
+    return this.drawWithContent {
+        drawContent()
+        val w = size.width
+        if (w.isFinite() && w > 8f) {
+            val inset = (cornerRadius.toPx() * 0.65f).coerceIn(4f, w * 0.25f)
+            val y = 1.dp.toPx()
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color.Transparent,
+                        0.22f to Color.White.copy(alpha = highlightAlpha),
+                        0.55f to Color.White.copy(alpha = highlightAlpha * 0.85f),
+                        0.82f to Color.White.copy(alpha = highlightAlpha * 0.40f),
+                        1.00f to Color.Transparent
+                    ),
+                    startX = inset,
+                    endX = w - inset
+                ),
+                start = Offset(inset, y),
+                end = Offset(w - inset, y),
+                strokeWidth = 0.9.dp.toPx()
+            )
+        }
+    }
+}
+
+/**
+ * Remembers a lightweight haptic callback for luxury interactive controls.
+ * Pass heavy = true for confirm/destructive actions or false for crisp selection ticks.
+ */
+@Composable
+fun rememberLuxuryHaptic(): (Boolean) -> Unit {
+    val haptics = LocalHapticFeedback.current
+    return remember(haptics) {
+        { heavy: Boolean ->
+            haptics.performHapticFeedback(
+                if (heavy) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+            )
+        }
+    }
+}
+
+/**
+ * Smooth rotating chevron icon for minimized/expandable sections (0deg collapsed -> 180deg expanded).
+ */
+@Composable
+fun LuxuryRotatingChevron(
+    expanded: Boolean,
+    contentDescription: String? = null,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    size: Dp = 20.dp,
+    modifier: Modifier = Modifier
+) {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (!animationsActive) snap() else MengiMotion.luxuryTabSpring(),
+        label = "luxury_chevron_rot"
+    )
+    Icon(
+        imageVector = Icons.Rounded.KeyboardArrowDown,
+        contentDescription = contentDescription,
+        tint = tint,
+        modifier = modifier
+            .size(size)
+            .graphicsLayer { rotationZ = rotation }
+    )
+}
+
+/**
+ * Weighted luxury spring entrance wrapper for custom Compose Dialog cards.
+ */
+@Composable
+fun LuxuryDialogContent(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val perf = LocalDevicePerformance.current
+    val animationsActive = perf.animationScale > 0.01f
+    val progress = remember { Animatable(if (animationsActive) 0f else 1f) }
+    LaunchedEffect(animationsActive) {
+        if (!animationsActive) {
+            progress.snapTo(1f)
+        } else {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = MengiMotion.luxurySheetSpring()
+            )
+        }
+    }
+    val p = progress.value.coerceIn(0f, 1.04f)
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = p.coerceIn(0f, 1f)
+            val s = 0.93f + (0.07f * p)
+            scaleX = s
+            scaleY = s
+            translationY = (1f - p) * 20f
+        }
+    ) {
+        content()
+    }
 }
 
 /**

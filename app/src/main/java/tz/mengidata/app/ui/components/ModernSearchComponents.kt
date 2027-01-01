@@ -3,6 +3,8 @@ package tz.mengidata.app.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -44,12 +46,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.theme.LocalMengiColors
 
 /**
@@ -71,6 +75,7 @@ fun ModernSearchBar(
     onSearchAction: (() -> Unit)? = null
 ) {
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
     val focusManager = LocalFocusManager.current
     var isFocused by remember { mutableStateOf(false) }
 
@@ -121,19 +126,33 @@ fun ModernSearchBar(
         label = "modern_search_icon_tint"
     )
 
+    val focusScale by animateFloatAsState(
+        targetValue = if (isFocused && perf.animationScale > 0.01f) 1.01f else 1f,
+        animationSpec = if (perf.animationScale <= 0.01f) snap() else MengiMotion.luxuryTabSpring(),
+        label = "modern_search_focus_scale"
+    )
+
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = containerColor,
         border = BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor),
         tonalElevation = 0.dp,
         shadowElevation = when {
-            isFocused && !colors.isDark -> 5.dp
-            !colors.isDark -> 1.dp
+            isFocused && !colors.isDark -> 6.dp
+            !colors.isDark -> 1.5.dp
             else -> 0.dp
         },
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
+            .graphicsLayer {
+                scaleX = focusScale
+                scaleY = focusScale
+            }
+            .luxurySpecularTopEdge(
+                cornerRadius = 22.dp,
+                highlightAlpha = if (isFocused) 0.20f else 0.09f
+            )
     ) {
         Row(
             modifier = Modifier

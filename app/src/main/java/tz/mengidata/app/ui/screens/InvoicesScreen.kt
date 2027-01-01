@@ -1,12 +1,16 @@
 package tz.mengidata.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.ui.components.MengiMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,7 +72,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -127,6 +130,8 @@ import tz.mengidata.app.ui.components.EmptyStateCard
 import tz.mengidata.app.ui.components.HeroDashboardCard
 import tz.mengidata.app.ui.components.HeroDashboardEyebrow
 import tz.mengidata.app.ui.components.HeroStatusCapsule
+import tz.mengidata.app.ui.components.LuxuryDialogContent
+import tz.mengidata.app.ui.components.LuxuryOptionPill
 import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.ModernSearchBar
 import tz.mengidata.app.ui.components.OneUiDialogShape
@@ -143,7 +148,10 @@ import tz.mengidata.app.ui.components.ReUiSheetDragHandle
 import tz.mengidata.app.ui.components.RecognizedNameSuggestionsBar
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.UniqueHandleStatusBar
+import tz.mengidata.app.ui.components.luxuryPressScale
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
+import tz.mengidata.app.ui.components.rememberLuxuryHaptic
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.heroDashboardBrush
 import tz.mengidata.app.viewmodel.PastMonthSummary
@@ -280,7 +288,12 @@ fun InvoicesScreen(
                     language = language,
                     onSelect = onSelectPeriod
                 )
-                AnimatedVisibility(visible = selectedPeriod == PeriodFilter.LAST_MONTHS) {
+                val invPerf = LocalDevicePerformance.current
+                AnimatedVisibility(
+                    visible = selectedPeriod == PeriodFilter.LAST_MONTHS,
+                    enter = MengiMotion.luxuryExpandEnter(invPerf.animationScale),
+                    exit = MengiMotion.luxuryExpandExit(invPerf.animationScale)
+                ) {
                     Column {
                         Spacer(Modifier.height(8.dp))
                         PastMonthSelectorRow(
@@ -342,7 +355,9 @@ fun InvoicesScreen(
                                         shape = RoundedCornerShape(18.dp),
                                         color = colors.heroTileBg,
                                         border = BorderStroke(1.dp, colors.heroTileBorder),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .luxurySpecularTopEdge(18.dp, 0.16f)
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(14.dp),
@@ -381,7 +396,9 @@ fun InvoicesScreen(
                                         shape = RoundedCornerShape(18.dp),
                                         color = colors.heroTileBg,
                                         border = BorderStroke(1.dp, colors.heroTileBorder),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .luxurySpecularTopEdge(18.dp, 0.16f)
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(14.dp),
@@ -426,7 +443,9 @@ fun InvoicesScreen(
                                             shape = RoundedCornerShape(18.dp),
                                             color = colors.heroTileBg,
                                             border = BorderStroke(1.dp, colors.heroTileBorder),
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .luxurySpecularTopEdge(18.dp, 0.16f)
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(12.dp),
@@ -467,7 +486,9 @@ fun InvoicesScreen(
                                             shape = RoundedCornerShape(18.dp),
                                             color = colors.heroTileBg,
                                             border = BorderStroke(1.dp, colors.heroTileBorder),
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .luxurySpecularTopEdge(18.dp, 0.16f)
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(12.dp),
@@ -516,7 +537,9 @@ fun InvoicesScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(1.dp, colors.cardBorder),
                     tonalElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .luxurySpecularTopEdge(26.dp, if (colors.isDark) 0.10f else 0.36f)
                 ) {
                     Row(
                         modifier = Modifier
@@ -600,29 +623,12 @@ fun InvoicesScreen(
                             "paid" to "${tr(language, "Zimelipwa", "Paid")} ($paidCount)",
                             "draft" to "${tr(language, "Rasimu", "Draft")} ($draftCount)"
                         ).forEach { (key, label) ->
-                            val selected = filter == key
-                            Surface(
+                            LuxuryOptionPill(
+                                label = label,
+                                selected = filter == key,
                                 onClick = { filter = key },
-                                shape = CircleShape,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else colors.cardBorder),
-                                tonalElevation = 0.dp,
-                                shadowElevation = if (selected || colors.isDark) 0.dp else 1.5.dp,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("inv_filter_$key")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp)
-                                    )
-                                }
-                            }
+                                modifier = Modifier.testTag("inv_filter_$key")
+                            )
                         }
                     }
                 }
@@ -1885,51 +1891,56 @@ private fun ConfirmInvoicePaidDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 380.dp)
-        ) {
-            Column(
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .widthIn(max = 380.dp)
+                    .luxurySpecularTopEdge(26.dp, if (colors.isDark) 0.15f else 0.45f)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr(language, "Thibitisha Ankara Imelipwa", "Confirm Invoice Paid"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${item.invoice.number} · ${item.invoice.customerName}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr(language, "Thibitisha Ankara Imelipwa", "Confirm Invoice Paid"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${item.invoice.number} · ${item.invoice.customerName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.minimumInteractiveComponentSize().size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = tr(language, "Funga", "Close"),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = tr(language, "Funga", "Close"),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
 
                 // Recognized Labour Charge -> Direct to Wallet Breakdown Card
                 Surface(
@@ -2017,11 +2028,10 @@ private fun ConfirmInvoicePaidDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             FormatUtils.paymentMethods.forEach { ch ->
-                                FilterChip(
+                                LuxuryOptionPill(
+                                    label = FormatUtils.localizedMethod(ch, language),
                                     selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
                                     onClick = { selectedChannel = ch },
-                                    shape = ReUiButtonShape,
-                                    label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) },
                                     modifier = Modifier.testTag("confirm_paid_wallet_${ch.lowercase().replace(" ", "_")}")
                                 )
                             }
@@ -2110,6 +2120,7 @@ private fun ConfirmInvoicePaidDialog(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -2138,54 +2149,56 @@ private fun PartialInvoicePaymentDialog(
             usePlatformDefaultWidth = false
         )
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .widthIn(max = 360.dp)
-        ) {
-            Column(
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .widthIn(max = 360.dp)
+                    .luxurySpecularTopEdge(26.dp, if (colors.isDark) 0.15f else 0.45f)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr(language, "Malipo ya Awamu", "Record Partial Payment"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${item.invoice.number} · ${tr(language, "Salio", "Balance")}: ${FormatUtils.formatMoney(item.balance, currency)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(30.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = tr(language, "Funga", "Close"),
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr(language, "Malipo ya Awamu", "Record Partial Payment"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${item.invoice.number} · ${tr(language, "Salio", "Balance")}: ${FormatUtils.formatMoney(item.balance, currency)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.minimumInteractiveComponentSize().size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = tr(language, "Funga", "Close"),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
-                }
 
                 OutlinedTextField(
                     value = amountText,
@@ -2238,11 +2251,10 @@ private fun PartialInvoicePaymentDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FormatUtils.paymentMethods.forEach { ch ->
-                            FilterChip(
+                            LuxuryOptionPill(
+                                label = FormatUtils.localizedMethod(ch, language),
                                 selected = FormatUtils.samePaymentMethod(selectedChannel, ch),
-                                onClick = { selectedChannel = ch },
-                                shape = ReUiButtonShape,
-                                label = { Text(FormatUtils.localizedMethod(ch, language), maxLines = 1) }
+                                onClick = { selectedChannel = ch }
                             )
                         }
                     }
@@ -2341,6 +2353,7 @@ private fun PartialInvoicePaymentDialog(
                 }
             }
         }
+    }
     }
 }
 
@@ -2466,7 +2479,13 @@ private fun InvoiceUnitSelectorField(
     val baseFieldColors = oneUiTextFieldColors()
     val hasUnit = selectedUnit.trim().isNotBlank()
 
-    Box(modifier = modifier) {
+    val unitInteraction = remember { MutableInteractionSource() }
+    val unitHaptic = rememberLuxuryHaptic()
+
+    Box(
+        modifier = modifier
+            .luxuryPressScale(unitInteraction, pressedScale = 0.97f)
+    ) {
         OutlinedTextField(
             value = displayText,
             onValueChange = {},
@@ -2514,7 +2533,13 @@ private fun InvoiceUnitSelectorField(
             modifier = Modifier
                 .matchParentSize()
                 .clip(OneUiFieldShape)
-                .clickable { showPicker = true }
+                .clickable(
+                    interactionSource = unitInteraction,
+                    indication = null
+                ) {
+                    unitHaptic(false)
+                    showPicker = true
+                }
                 .testTag(testTag)
         )
     }
@@ -2546,203 +2571,220 @@ private fun InvoiceUnitPickerDialog(
         mutableStateOf(if (!isKnown) selectedUnit.trim() else "")
     }
 
+    val unitPickerHaptic = rememberLuxuryHaptic()
+    val unitPickerPerf = LocalDevicePerformance.current
+    val unitPickerAnimOn = unitPickerPerf.animationScale > 0.01f
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            tonalElevation = 0.dp,
-            shadowElevation = 12.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp)
-                .widthIn(max = 460.dp)
-                .testTag("invoice_unit_picker_dialog")
-        ) {
-            Column(
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                tonalElevation = 0.dp,
+                shadowElevation = 12.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
+                    .widthIn(max = 460.dp)
+                    .luxurySpecularTopEdge(26.dp, if (colors.isDark) 0.16f else 0.45f)
+                    .testTag("invoice_unit_picker_dialog")
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Straighten,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = tr(language, "Chagua Kipimo", "Select Unit"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = tr(language, "Kipimo cha idadi kwenye ankara", "Quantity unit shown on invoice & PDF"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.testTag("invoice_unit_picker_close_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = tr(language, "Funga", "Close"),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                invoiceUnitGroups.forEach { group ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Straighten,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = tr(language, "Chagua Kipimo", "Select Unit"),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = tr(language, "Kipimo cha idadi kwenye ankara", "Quantity unit shown on invoice & PDF"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.testTag("invoice_unit_picker_close_btn")
                         ) {
                             Icon(
-                                imageVector = group.icon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = tr(language, group.titleSw, group.titleEn).uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = tr(language, "Funga", "Close"),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            group.options.forEach { opt ->
-                                val isSelected = selectedUnit.trim().equals(opt.code, ignoreCase = true)
-                                val bg = if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    colors.subtleSurface
-                                }
-                                val border = if (isSelected) {
-                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                } else {
-                                    BorderStroke(1.dp, colors.cardBorder)
-                                }
-                                val titleColor = if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
-                                val subColor = if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                Surface(
-                                    onClick = { onSelectUnit(opt.code) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = bg,
-                                    border = border,
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("unit_option_${opt.code.ifBlank { "none" }}")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    }
+
+                    invoiceUnitGroups.forEach { group ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = group.icon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = tr(language, group.titleSw, group.titleEn).uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                group.options.forEach { opt ->
+                                    val isSelected = selectedUnit.trim().equals(opt.code, ignoreCase = true)
+                                    val optInteraction = remember { MutableInteractionSource() }
+                                    val bg by animateColorAsState(
+                                        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else colors.subtleSurface,
+                                        animationSpec = if (!unitPickerAnimOn) snap() else tween(175, easing = MengiMotion.StandardEasing),
+                                        label = "unit_opt_bg"
+                                    )
+                                    val borderColor by animateColorAsState(
+                                        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else colors.cardBorder,
+                                        animationSpec = if (!unitPickerAnimOn) snap() else tween(175, easing = MengiMotion.StandardEasing),
+                                        label = "unit_opt_border"
+                                    )
+                                    val titleColor = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                    val subColor = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                    Surface(
+                                        onClick = {
+                                            unitPickerHaptic(true)
+                                            onSelectUnit(opt.code)
+                                        },
+                                        interactionSource = optInteraction,
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = bg,
+                                        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .luxuryPressScale(optInteraction, pressedScale = 0.945f)
+                                            .luxurySpecularTopEdge(14.dp, if (isSelected) 0.22f else if (colors.isDark) 0.09f else 0.30f)
+                                            .testTag("unit_option_${opt.code.ifBlank { "none" }}")
                                     ) {
-                                        Column {
-                                            Text(
-                                                text = if (opt.code.isBlank()) tr(language, "Idadi tu", "Count") else opt.code,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = titleColor,
-                                                maxLines = 1
-                                            )
-                                            Text(
-                                                text = tr(language, opt.labelSw, opt.labelEn),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = subColor,
-                                                maxLines = 1
-                                            )
-                                        }
-                                        if (isSelected) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.CheckCircle,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                        ) {
+                                            Column {
+                                                Text(
+                                                    text = if (opt.code.isBlank()) tr(language, "Idadi tu", "Count") else opt.code,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = titleColor,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = tr(language, opt.labelSw, opt.labelEn),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = subColor,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                HorizontalDivider(color = colors.cardBorder)
+                    HorizontalDivider(color = colors.cardBorder)
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = tr(language, "Kipimo kingine (hiari)", "Custom unit (optional)"),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = customUnit,
-                            onValueChange = { if (it.length <= 14) customUnit = it },
-                            placeholder = { Text(tr(language, "Mf. tray, drum, doz", "e.g. tray, drum, doz")) },
-                            singleLine = true,
-                            shape = OneUiFieldShape,
-                            colors = oneUiTextFieldColors(),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("invoice_custom_unit_input")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = tr(language, "Kipimo kingine (hiari)", "Custom unit (optional)"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Button(
-                            onClick = { onSelectUnit(customUnit.trim()) },
-                            enabled = customUnit.trim().isNotEmpty(),
-                            shape = ReUiButtonShape,
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("invoice_custom_unit_apply_btn")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(tr(language, "Tumia", "Use"), fontWeight = FontWeight.Bold)
+                            OutlinedTextField(
+                                value = customUnit,
+                                onValueChange = { if (it.length <= 14) customUnit = it },
+                                placeholder = { Text(tr(language, "Mf. tray, drum, doz", "e.g. tray, drum, doz")) },
+                                singleLine = true,
+                                shape = OneUiFieldShape,
+                                colors = oneUiTextFieldColors(),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("invoice_custom_unit_input")
+                            )
+                            Button(
+                                onClick = {
+                                    unitPickerHaptic(false)
+                                    onSelectUnit(customUnit.trim())
+                                },
+                                enabled = customUnit.trim().isNotEmpty(),
+                                shape = ReUiButtonShape,
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("invoice_custom_unit_apply_btn")
+                            ) {
+                                Text(tr(language, "Tumia", "Use"), fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -2890,18 +2932,20 @@ private fun InvoiceBuilderSheet(
             usePlatformDefaultWidth = false
         )
     ) {
-        Surface(
-            shape = OneUiDialogShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .widthIn(max = 480.dp)
-                .heightIn(max = 690.dp)
-                .testTag("invoice_builder_small_dialog")
-        ) {
+        LuxuryDialogContent {
+            Surface(
+                shape = OneUiDialogShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                shadowElevation = if (colors.isDark) 0.dp else 4.dp,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth(0.94f)
+                    .widthIn(max = 480.dp)
+                    .heightIn(max = 690.dp)
+                    .luxurySpecularTopEdge(26.dp, if (colors.isDark) 0.15f else 0.45f)
+                    .testTag("invoice_builder_small_dialog")
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3025,13 +3069,21 @@ private fun InvoiceBuilderSheet(
                                             )
                                         }
                                     }
+                                    val addMatHaptic = rememberLuxuryHaptic()
+                                    val addMatInteraction = remember { MutableInteractionSource() }
                                     Surface(
-                                        onClick = { materialItems.add(DraftLineItem(itemType = InvoiceLabourEngine.TYPE_MATERIAL)) },
+                                        onClick = {
+                                            addMatHaptic(false)
+                                            materialItems.add(DraftLineItem(itemType = InvoiceLabourEngine.TYPE_MATERIAL))
+                                        },
+                                        interactionSource = addMatInteraction,
                                         shape = ReUiButtonShape,
                                         color = MaterialTheme.colorScheme.surface,
                                         border = BorderStroke(1.dp, colors.cardBorder),
                                         modifier = Modifier
                                             .heightIn(min = 36.dp)
+                                            .luxuryPressScale(addMatInteraction, pressedScale = 0.94f)
+                                            .luxurySpecularTopEdge(18.dp, if (colors.isDark) 0.10f else 0.30f)
                                             .testTag("add_invoice_material_btn")
                                     ) {
                                         Row(
@@ -3229,13 +3281,21 @@ private fun InvoiceBuilderSheet(
                                         )
                                     }
                                 }
+                                val addLabHaptic = rememberLuxuryHaptic()
+                                val addLabInteraction = remember { MutableInteractionSource() }
                                 Surface(
-                                    onClick = { labourItems.add(DraftLineItem(itemType = InvoiceLabourEngine.TYPE_LABOUR)) },
+                                    onClick = {
+                                        addLabHaptic(false)
+                                        labourItems.add(DraftLineItem(itemType = InvoiceLabourEngine.TYPE_LABOUR))
+                                    },
+                                    interactionSource = addLabInteraction,
                                     shape = ReUiButtonShape,
                                     color = MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(1.dp, colors.cardBorder),
                                     modifier = Modifier
                                         .heightIn(min = 36.dp)
+                                        .luxuryPressScale(addLabInteraction, pressedScale = 0.94f)
+                                        .luxurySpecularTopEdge(18.dp, if (colors.isDark) 0.10f else 0.30f)
                                         .testTag("add_invoice_labour_btn")
                                 ) {
                                     Row(
@@ -3508,72 +3568,74 @@ private fun InvoiceBuilderSheet(
                                         )
                                     }
 
-                                    if (hasDueDate) {
-                                        val baseIssue = issueDate.ifBlank { FormatUtils.todayIso() }
-                                        val duePresets = remember(baseIssue, language) {
-                                            listOf(
-                                                tr(language, "Leo (Siku hiyo hiyo)", "Same Day") to baseIssue,
-                                                tr(language, "+3 Siku", "+3 Days") to FormatUtils.addDaysIso(baseIssue, 3),
-                                                tr(language, "+7 Siku", "+7 Days") to FormatUtils.addDaysIso(baseIssue, 7),
-                                                tr(language, "+14 Siku", "+14 Days") to FormatUtils.addDaysIso(baseIssue, 14)
-                                            )
-                                        }
-                                        OutlinedTextField(
-                                            value = dueDate,
-                                            onValueChange = { dueDate = it },
-                                            label = { Text(tr(language, "Tarehe ya Mwisho (YYYY-MM-DD)", "Due Date (YYYY-MM-DD)")) },
-                                            singleLine = true,
-                                            trailingIcon = {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    IconButton(
-                                                        onClick = { showDueDatePicker = true },
-                                                        modifier = Modifier.testTag("invoice_due_date_picker_btn")
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.CalendarMonth,
-                                                            contentDescription = tr(language, "Chagua tarehe ya mwisho", "Pick due date")
-                                                        )
-                                                    }
-                                                    if (dueDate.isNotBlank()) {
+                                    val duePerf = LocalDevicePerformance.current
+                                    AnimatedVisibility(
+                                        visible = hasDueDate,
+                                        enter = MengiMotion.luxuryExpandEnter(duePerf.animationScale),
+                                        exit = MengiMotion.luxuryExpandExit(duePerf.animationScale)
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            val baseIssue = issueDate.ifBlank { FormatUtils.todayIso() }
+                                            val duePresets = remember(baseIssue, language) {
+                                                listOf(
+                                                    tr(language, "Leo (Siku hiyo hiyo)", "Same Day") to baseIssue,
+                                                    tr(language, "+3 Siku", "+3 Days") to FormatUtils.addDaysIso(baseIssue, 3),
+                                                    tr(language, "+7 Siku", "+7 Days") to FormatUtils.addDaysIso(baseIssue, 7),
+                                                    tr(language, "+14 Siku", "+14 Days") to FormatUtils.addDaysIso(baseIssue, 14)
+                                                )
+                                            }
+                                            OutlinedTextField(
+                                                value = dueDate,
+                                                onValueChange = { dueDate = it },
+                                                label = { Text(tr(language, "Tarehe ya Mwisho (YYYY-MM-DD)", "Due Date (YYYY-MM-DD)")) },
+                                                singleLine = true,
+                                                trailingIcon = {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                                         IconButton(
-                                                            onClick = {
-                                                                dueDate = ""
-                                                                hasDueDate = false
-                                                            },
-                                                            modifier = Modifier.testTag("invoice_due_date_clear_btn")
+                                                            onClick = { showDueDatePicker = true },
+                                                            modifier = Modifier.testTag("invoice_due_date_picker_btn")
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Rounded.Close,
-                                                                contentDescription = tr(language, "Ondoa tarehe ya mwisho", "Clear due date")
+                                                                imageVector = Icons.Rounded.CalendarMonth,
+                                                                contentDescription = tr(language, "Chagua tarehe ya mwisho", "Pick due date")
                                                             )
                                                         }
+                                                        if (dueDate.isNotBlank()) {
+                                                            IconButton(
+                                                                onClick = {
+                                                                    dueDate = ""
+                                                                    hasDueDate = false
+                                                                },
+                                                                modifier = Modifier.testTag("invoice_due_date_clear_btn")
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.Close,
+                                                                    contentDescription = tr(language, "Ondoa tarehe ya mwisho", "Clear due date")
+                                                                )
+                                                            }
+                                                        }
                                                     }
-                                                }
-                                            },
-                                            shape = OneUiFieldShape,
-                                            colors = oneUiTextFieldColors(),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("invoice_due_date_input")
-                                        )
+                                                },
+                                                shape = OneUiFieldShape,
+                                                colors = oneUiTextFieldColors(),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("invoice_due_date_input")
+                                            )
 
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            duePresets.forEach { (chipLabel, presetIso) ->
-                                                FilterChip(
-                                                    selected = dueDate.trim() == presetIso,
-                                                    onClick = { dueDate = presetIso },
-                                                    label = {
-                                                        Text(
-                                                            text = chipLabel,
-                                                            style = MaterialTheme.typography.labelMedium
-                                                        )
-                                                    }
-                                                )
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                duePresets.forEach { (chipLabel, presetIso) ->
+                                                    LuxuryOptionPill(
+                                                        label = chipLabel,
+                                                        selected = dueDate.trim() == presetIso,
+                                                        onClick = { dueDate = presetIso }
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -3931,6 +3993,7 @@ private fun InvoiceBuilderSheet(
                         )
                     }
                 }
+            }
             }
         }
     }

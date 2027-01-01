@@ -1,7 +1,9 @@
 package tz.mengidata.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,8 +98,10 @@ import tz.mengidata.app.ui.components.MengiCard
 import tz.mengidata.app.ui.components.OneUiFieldShape
 import tz.mengidata.app.ui.components.OneUiScreenHeader
 import tz.mengidata.app.system.DeviceHardwareSnapshot
+import tz.mengidata.app.system.LocalDevicePerformance
 import tz.mengidata.app.system.OptimizationReport
 import tz.mengidata.app.system.SystemHealthSnapshot
+import tz.mengidata.app.ui.components.MengiMotion
 import tz.mengidata.app.ui.components.OneUiSegmentedTabs
 import tz.mengidata.app.ui.components.PinSetupDialog
 import tz.mengidata.app.ui.components.PremiumReveal
@@ -105,6 +109,8 @@ import tz.mengidata.app.ui.components.RecoveryVaultSheet
 import tz.mengidata.app.ui.components.ReportColorLegendStrip
 import tz.mengidata.app.ui.components.StatusPill
 import tz.mengidata.app.ui.components.TypedConfirmDangerDialog
+import tz.mengidata.app.ui.components.luxuryPressScale
+import tz.mengidata.app.ui.components.luxurySpecularTopEdge
 import tz.mengidata.app.ui.components.oneUiTextFieldColors
 import tz.mengidata.app.ui.theme.LocalMengiColors
 import tz.mengidata.app.ui.theme.LocalMengiThemeState
@@ -190,6 +196,7 @@ fun SettingsScreen(
     onClearAllData: () -> Unit
 ) {
     val colors = LocalMengiColors.current
+    val perf = LocalDevicePerformance.current
 
     var showPinSetupDialog by remember { mutableStateOf(false) }
     var showRecoveryVault by remember { mutableStateOf(false) }
@@ -232,14 +239,18 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                val updateBtnInteraction = remember { MutableInteractionSource() }
                                 Surface(
                                     onClick = onCheckUpdates,
+                                    interactionSource = updateBtnInteraction,
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .heightIn(min = 38.dp)
+                                        .luxuryPressScale(updateBtnInteraction, pressedScale = 0.95f)
+                                        .luxurySpecularTopEdge(19.dp, if (colors.isDark) 0.14f else 0.35f)
                                         .testTag("settings_hero_check_update_btn")
                                 ) {
                                     Row(
@@ -270,7 +281,9 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(16.dp),
                                     color = colors.subtleSurface,
                                     border = BorderStroke(1.dp, colors.cardBorder),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.10f else 0.35f)
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -294,7 +307,9 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(16.dp),
                                     color = colors.subtleSurface,
                                     border = BorderStroke(1.dp, colors.cardBorder),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .luxurySpecularTopEdge(16.dp, if (colors.isDark) 0.10f else 0.35f)
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -373,77 +388,84 @@ fun SettingsScreen(
                                 }
                             }
 
-                            if (lastOptimizationReport != null) {
-                                val optTime = remember(lastOptimizationReport.completedAtMillis) {
-                                    SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                                        .format(Date(lastOptimizationReport.completedAtMillis))
-                                }
-                                val freedKb = (lastOptimizationReport.freedCacheBytes / 1024L).coerceAtLeast(0L)
-                                val freedLabel = if (freedKb >= 1024L) {
-                                    String.format(Locale.US, "%.1f MB", freedKb / 1024.0)
-                                } else {
-                                    "$freedKb KB"
-                                }
-                                val latencyStr = String.format(Locale.US, "%.1f ms", lastOptimizationReport.dbLatencyMs)
-                                val dbOk = lastOptimizationReport.dbIntegrityOk
-                                val statusBits = buildList {
-                                    add(if (dbOk) "DB $latencyStr" else tr(language, "DB Kagua ($latencyStr)", "DB Check ($latencyStr)"))
-                                    add("Cache $freedLabel")
-                                    if (lastOptimizationReport.repairedRecordsCount > 0) {
-                                        add(tr(language, "${lastOptimizationReport.repairedRecordsCount} zimesawazishwa", "${lastOptimizationReport.repairedRecordsCount} repaired"))
+                            AnimatedVisibility(
+                                visible = lastOptimizationReport != null,
+                                enter = MengiMotion.luxuryExpandEnter(perf.animationScale),
+                                exit = MengiMotion.luxuryExpandExit(perf.animationScale)
+                            ) {
+                                lastOptimizationReport?.let { report ->
+                                    val optTime = remember(report.completedAtMillis) {
+                                        SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+                                            .format(Date(report.completedAtMillis))
+                                    }
+                                    val freedKb = (report.freedCacheBytes / 1024L).coerceAtLeast(0L)
+                                    val freedLabel = if (freedKb >= 1024L) {
+                                        String.format(Locale.US, "%.1f MB", freedKb / 1024.0)
                                     } else {
-                                        add(tr(language, "Salio & Akiba OK", "Ledger & Savings OK"))
+                                        "$freedKb KB"
                                     }
-                                    if (lastOptimizationReport.backupSynced) {
-                                        add("Backup OK")
-                                    }
-                                }.joinToString(" · ")
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (dbOk) colors.incomeSoft else colors.warningSoft,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        (if (dbOk) colors.income else colors.warning).copy(alpha = 0.35f)
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("settings_hero_optimization_proof")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    val latencyStr = String.format(Locale.US, "%.1f ms", report.dbLatencyMs)
+                                    val dbOk = report.dbIntegrityOk
+                                    val statusBits = buildList {
+                                        add(if (dbOk) "DB $latencyStr" else tr(language, "DB Kagua ($latencyStr)", "DB Check ($latencyStr)"))
+                                        add("Cache $freedLabel")
+                                        if (report.repairedRecordsCount > 0) {
+                                            add(tr(language, "${report.repairedRecordsCount} zimesawazishwa", "${report.repairedRecordsCount} repaired"))
+                                        } else {
+                                            add(tr(language, "Salio & Akiba OK", "Ledger & Savings OK"))
+                                        }
+                                        if (report.backupSynced) {
+                                            add("Backup OK")
+                                        }
+                                    }.joinToString(" · ")
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (dbOk) colors.incomeSoft else colors.warningSoft,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            (if (dbOk) colors.income else colors.warning).copy(alpha = 0.35f)
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .luxurySpecularTopEdge(14.dp, if (colors.isDark) 0.12f else 0.35f)
+                                            .testTag("settings_hero_optimization_proof")
                                     ) {
-                                        Icon(
-                                            imageVector = if (dbOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                                            contentDescription = null,
-                                            tint = if (dbOk) colors.income else colors.warning,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = if (dbOk) {
-                                                    tr(
-                                                        language,
-                                                        "Maboresho yamekamilika ($optTime)",
-                                                        "System optimized ($optTime)"
-                                                    )
-                                                } else {
-                                                    tr(
-                                                        language,
-                                                        "Maboresho yamekamilika — Kagua DB ($optTime)",
-                                                        "Optimization finished — Check DB ($optTime)"
-                                                    )
-                                                },
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (dbOk) colors.income else colors.warning
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (dbOk) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                                contentDescription = null,
+                                                tint = if (dbOk) colors.income else colors.warning,
+                                                modifier = Modifier.size(17.dp)
                                             )
-                                            Text(
-                                                text = statusBits,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = if (dbOk) {
+                                                        tr(
+                                                            language,
+                                                            "Maboresho yamekamilika ($optTime)",
+                                                            "System optimized ($optTime)"
+                                                        )
+                                                    } else {
+                                                        tr(
+                                                            language,
+                                                            "Maboresho yamekamilika — Kagua DB ($optTime)",
+                                                            "Optimization finished — Check DB ($optTime)"
+                                                        )
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (dbOk) colors.income else colors.warning
+                                                )
+                                                Text(
+                                                    text = statusBits,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -456,6 +478,7 @@ fun SettingsScreen(
             // 1. Appearance & Language + Security & Privacy (Bento paired on wide screens)
             item(key = "theme_and_security") {
                 val themeState = LocalMengiThemeState.current
+                PremiumReveal(delayMillis = 45) {
                 AdaptiveBentoPane(
                     breakpoint = 740.dp,
                     first = {
@@ -821,12 +844,14 @@ fun SettingsScreen(
                 }
                     }
                 )
+                }
             }
 
             // Copyright & Anti-Clone certificate lives cleanly inside About App to keep Settings uncluttered.
 
             // 2. Automatic Phone Storage Backup + Reports & Zero-Loss Backups (Bento paired on wide screens)
             item(key = "storage_and_backup") {
+                PremiumReveal(delayMillis = 90) {
                 AdaptiveBentoPane(
                     breakpoint = 740.dp,
                     first = {
@@ -1254,6 +1279,7 @@ fun SettingsScreen(
                 }
                     }
                 )
+                }
             }
         }
     }
